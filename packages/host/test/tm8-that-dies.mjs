@@ -7,7 +7,7 @@ const socket = connect(path);
 const say = (message) => socket.write(encodeMessage(message));
 const frames = new FrameReader();
 let read = 0;
-say({ t: 'hello', protocol: 1, boot: 'the-one-that-dies' });
+say({ t: 'hello', protocol: 1, boot: 'the-one-that-dies', server: 'prod' });
 say({ t: 'start', rid: 1, ...JSON.parse(start) });
 say({ t: 'output', rid: 2, epoch: JSON.parse(start).epoch, stream: 'out', from: 0 });
 socket.on('data', (chunk) => {

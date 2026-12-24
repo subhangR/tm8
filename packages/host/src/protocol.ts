@@ -110,9 +110,11 @@ export type ToHost =
   | ToHands
   /**
    * The first word. Without `boot` it is a guest, who only looks. The last tm8 to say it has the host,
-   * and says with it whether the host takes anybody new: no, when a newer one stands beside it.
+   * and says with it whether the host takes anybody new: no, when a newer one stands beside it. `server` is
+   * whose agents these are (`work_sessions.node_id`). While a host holds any, it refuses every other server:
+   * to that one they would all be unknown, and it would end them.
    */
-  | { t: 'hello'; protocol: number; boot?: string; drain?: boolean }
+  | { t: 'hello'; protocol: number; boot?: string; server?: string; drain?: boolean }
   | ({ t: 'start'; rid: number } & Start)
   | { t: 'resize'; epoch: string; cols: number; rows: number }
   /** To the program, or to its whole group. */
