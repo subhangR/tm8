@@ -126,8 +126,9 @@ export class Host {
     }, BOUND_MS).unref();
   }
 
-  /** Nobody gets output any more until a tm8 asks for it. */
+  /** Nobody gets output any more until a tm8 asks for it, and a start that waits has to be asked for again. */
   private quiet(): void {
+    this.waiting.clear();
     for (const program of this.programs.values()) {
       program.live.clear();
       program.behind.clear();
@@ -196,14 +197,14 @@ export class Host {
 
     const said: Array<() => void> = [];
     this.waiting.set(epoch, said);
-    const asked = this.tm8;
     void Promise.race([Promise.all(same.map((program) => program.gone)), delay(GONE_MS)]).then(() => {
+      // The tm8 that asked has gone since then, or has come again and asks anew.
+      if (this.waiting.get(epoch) !== said) return;
       this.waiting.delete(epoch);
-      // A tm8 that has come since then knows nothing of this start.
-      if (this.stopping || this.tm8 !== asked) return;
       try {
         if (same.some((program) => !program.ended)) throw refuse('former', 'The former program of this agent does not end.');
-        this.begin(message);
+        // From the beginning: somebody else may have begun meanwhile.
+        this.start(message);
       } catch (error) {
         this.sayError(message, error as NodeJS.ErrnoException);
       }
