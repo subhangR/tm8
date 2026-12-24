@@ -1091,7 +1091,6 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   const savedLogins = db ? new SavedLoginStore({ db, dataDir }) : undefined;
   const simpleBrowser = db && identityResolver && process.env.TM8_BROWSER_SIMPLE==='1'
     ? createConfiguredSimpleBrowser({db,dataDir,...(savedLogins?{logins:savedLogins}:{}),resolveIdentity:identityResolver,asks:bridgeAsks,captureOrigin:browserCaptureOrigin(process.env.TM8_PUBLIC_ORIGIN,process.env.TM8_BROWSER_CAPTURE_ORIGIN,message=>console.warn(message))}) : undefined;
-  await simpleBrowser?.service.recover();
   const bridgeRuntimeRoute = db && bridgeHub
     ? createBridgeRuntimeRoute({
         db,
@@ -1261,6 +1260,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
      */
     beforeServing: async () => {
       upAt = new Date();
+      await simpleBrowser?.service.recover();
       if (chat && typeof opts.chat === 'function') {
         void chat.reconcileOnBoot();
         // Expired leases are recovered while the node runs, not only at the next boot.
@@ -1851,12 +1851,14 @@ async function drainWorktreePool(pool: WarmLanePool | null, boundMs: number): Pr
 export async function main(): Promise<void> {
   let sidecar: SidecarManager | undefined;
   // It is heard from the first moment. As soon as tm8 is up it stops in the same order as ever: what is served meanwhile
-  // may be half done. Asked a second time before that, it ends at once.
-  let asked: string | undefined, hurry!: () => void;
+  // may be half done. A start that hangs, on a database that never answers, does not get there. It ends after ten seconds,
+  // or at once when it is asked a second time.
+  let asked: string | undefined, late: NodeJS.Timeout | undefined, hurry!: () => void;
   const stopAsked = new Promise<void>((resolve) => { hurry = resolve; });
   let stop = (signal: string): void => {
     if (asked !== undefined) process.exit(1);
     asked = signal;
+    late = setTimeout(() => process.exit(1), 10_000);
     hurry();
   };
   process.on('SIGINT', () => { stop('SIGINT'); });
@@ -1992,6 +1994,7 @@ export async function main(): Promise<void> {
         );
     };
     stop = shutdown;
+    clearTimeout(late);
     if (asked !== undefined) return shutdown(asked);
 
     report({ phase: 'ready', message: 'Ready', url: claimUrl ?? url });
