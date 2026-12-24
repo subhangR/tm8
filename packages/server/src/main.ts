@@ -149,6 +149,7 @@ import type { BridgeCommandHook } from './bridges/runtime/command-hook.js';
 import { bridgeWatchdogJob } from './scheduler/jobs/bridge-watchdog.js';
 import { createTelemetry, type Telemetry } from './telemetry/index.js';
 import { MachineReader } from './telemetry/machine.js';
+import { TalkRecorder, createTalkJob } from './talk/recorder.js';
 import { HostMetricsSampler } from './node-metrics/host-metrics.js';
 import { createComeBackJob } from './come-back/job.js';
 import { LOCAL_KEY_ID, localKeyProvider } from './credentials/key-provider.js';
@@ -1645,6 +1646,9 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           resume: (auth, request) => runtime.spawnService.resume(auth, request),
         }));
       }
+      // 489: what the agents inside a session write to each other, out of the
+      // records that the sessions of this node leave on its disk.
+      scheduler.register(createTalkJob(new TalkRecorder({ db, nodeId, dataDir })));
       // Warm worktree lanes follow their project's default base and refill
       // after bursts (TM8_WORKTREE_POOL; worktree reconciliation warms them at
       // boot).
