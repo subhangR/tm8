@@ -263,8 +263,6 @@ export interface BootstrappedServer {
   readonly execution?: ExecutionRuntime | undefined;
   /** The programs that hold the agents (490). Whoever owns the process closes them last: the agents go on there. */
   readonly sessionHosts?: Pick<SessionHosts, 'away' | 'close'> | undefined;
-  /** Settles when it is settled who lives. Later than `bootstrap` only while a session host does not answer. */
-  readonly judged: Promise<void>;
   /**
    * The recorder of the Observe dashboard, with the background jobs. Whoever owns
    * the process tells it when the process is asked to stop: without that word the
@@ -280,14 +278,14 @@ export interface BootstrappedServer {
   /**
    * Shutdown handle for the W2 B2 delivery pool, when one was configured.
    *
-   * Deliberately narrowed to `close` alone. The wiring object also carries
+   * Deliberately narrowed. The wiring object also carries
    * `messageDelivery`, and exposing that here would make the delivery identity
    * reachable from anything holding a `BootstrappedServer` — which is every
    * test that boots a node. The pool, the port and the principal stay private
-   * to the delivery service; this hands out the ability to CLOSE it and
-   * nothing else.
+   * to the delivery service; this hands out the ability to CLOSE it, and to ask
+   * whether something is still on its way.
    */
-  readonly delivery: { close(): Promise<void> } | undefined;
+  readonly delivery: { isBusy(): boolean; close(): Promise<void> } | undefined;
   /**
    * The SECOND-ORIGIN artifact-preview listener (design §9), only when the
    * node is explicitly configured with one (TM8_PREVIEW_HOST/PORT) AND has a
@@ -515,11 +513,6 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           : {}),
       })
     : undefined;
-  if (chat && typeof opts.chat === 'function') {
-    void chat.reconcileOnBoot();
-    // Expired leases are recovered while the node runs, not only at the next boot.
-    chat.startRecoverySweep();
-  }
 
   // Voice-channel roster (voice plan §2). Ephemeral for the same reason
   // presence is, but sourced from LiveKit webhooks rather than from client
@@ -664,10 +657,6 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     const spaceServiceKeys = new DbSpaceCredentialStore({ db, dataDir });
     tools = execution ? new ToolRuntime({ db, pty: execution.pty, spawnService: execution.spawnService, dataDir,
       baseUrl: config.publicOrigin ?? `http://${config.host}:${config.port}`, nodeId }) : undefined;
-    if (tools && owner) {
-      const o = await owner();
-      await tools.reconcile({ identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId: 'tool-startup-reconcile' });
-    }
     /**
      * Loops (design 01a182d4 §3.3): ONE executor port, shared by the scheduler
      * job below and by `loops.runNow` / `loops.runs.stop`, so a manual run
@@ -1258,6 +1247,22 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     vaultCapturePage,
     ...(db ? { sessionIssuedHere: (token: string) => sessionIssuedHere(db, token) } : {}),
     ...(config.uiDir ? { staticHandler: createStaticHandler(config.uiDir) } : {}),
+    /**
+     * Whoever serves the port has the agents, the chats and the tool runs of this server. So the port comes first, and then
+     * whatever a former tm8 has left of them. A second one that finds the port taken has touched nobody.
+     */
+    beforeServing: async () => {
+      if (chat && typeof opts.chat === 'function') {
+        void chat.reconcileOnBoot();
+        // Expired leases are recovered while the node runs, not only at the next boot.
+        chat.startRecoverySweep();
+      }
+      if (sessionHosts && execution) {
+        const judge = async () => { await repairToolRuns(); await retireGhosts(execution); };
+        // Less than the 15 seconds that an agent's command line waits for an answer.
+        await sessionHosts.arrive({ pty: execution.pty, sessions: execution.spawnService, tools, judge }, 10_000);
+      } else await repairToolRuns();
+    },
   });
 
   server.http.once('close', () => {
@@ -1265,8 +1270,6 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     void chatLeaseDb?.end().catch(() => undefined);
     void telemetry?.close();
   });
-  // A browser that comes back asks at once who lives, so what went on while tm8 was away is taken over before that.
-  if (sessionHosts && execution) await sessionHosts.arrive({ pty: execution.pty, sessions: execution.spawnService, tools }, 15_000);
   const { url } = await server.listen();
   const upAt = new Date();
 
@@ -1657,7 +1660,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           nodeId,
           machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir }) }),
           resume: (auth, request) => runtime.spawnService.resume(auth, request),
-          away: () => runtime.spawnService.away(),
+          away: () => runtime.spawnService.mayNotStart(),
         }));
       }
       // 490: an agent that is never resumed keeps the token it began with, and that lasts a week.
@@ -1698,8 +1701,13 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     }
   }
 
-  /** Who lives, and what is left of those who do not. */
-  const judge = async (execution: ExecutionRuntime): Promise<void> => {
+  async function repairToolRuns(): Promise<void> {
+    if (!tools || !owner) return;
+    const o = await owner();
+    await tools.reconcile({ identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId: 'tool-startup-reconcile' });
+  }
+
+  async function retireGhosts(execution: ExecutionRuntime): Promise<void> {
     const ghosts = await execution.reconcileGhosts();
     if (ghosts.retired > 0) {
       console.log(`  reconciled: retired ${ghosts.retired} ghost session(s) left by a previous run`);
@@ -1714,14 +1722,21 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     for (const problem of ghosts.errors) {
       console.log(`  ghost reconciliation could not finish: ${problem.message}`);
     }
-    // With hosts it could not be asked before: a run may have gone on in one of them.
-    if (sessionHosts && tools && owner) {
-      const o = await owner();
-      await tools.reconcile({ identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId: 'tool-startup-reconcile' });
+  }
+
+  const cleanUp = async (execution: ExecutionRuntime): Promise<void> => {
+    // With hosts, who is gone was judged before anybody was answered, or is as soon as the last of them answers.
+    if (sessionHosts) await sessionHosts.whole();
+    else {
+      await execution.sweepSecrets();
+      await retireGhosts(execution);
     }
     // After the sweep, because what it ended is part of what this restart cost.
     await telemetry?.begin(upAt, sessionHosts?.found());
-    sessionHosts?.recorded();
+    if (sessionHosts) {
+      sessionHosts.recorded();
+      await execution.sweepSecrets();
+    }
     // Worktree allocations, same posture, same place in the sequence. Kept
     // separate from the ghost sweep because they answer different questions: a
     // ghost is a stuck row, a stranded allocation is a leaked Git checkout —
@@ -1752,10 +1767,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       if (warming.length > 0) console.log(`  worktree pool: warming lanes for ${warming.length} project(s)`);
     }
   };
-  // While a host does not answer nobody can say who lives. tm8 serves meanwhile, and judges when it has answered.
-  const judged = !execution ? Promise.resolve() : (sessionHosts?.whole() ?? Promise.resolve()).then(() => judge(execution));
-  if (!sessionHosts?.away()) await judged;
-  else judged.catch((error: unknown) => { console.error('  the sessions of this server could not be judged:', error); });
+  // While a host does not answer nobody can say who lives. tm8 serves meanwhile, and cleans up when it has answered.
+  const cleanedUp = execution ? cleanUp(execution) : Promise.resolve();
+  if (!sessionHosts?.mayNotStart()) await cleanedUp;
+  else cleanedUp.catch((error: unknown) => { console.error('  what a former tm8 has left could not be cleaned up:', error); });
 
   let claimUrl: string | undefined;
   // LAST, and after the listener is up, so the printed URL is one the reader
@@ -1792,7 +1807,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       finally { await closeServer(); }
     };
   }
-  return { server, subscriptions, events, url, db, delivery, preview, scheduler, execution, sessionHosts, judged, telemetry, claimUrl, stopBridgeRuntimes };
+  return { server, subscriptions, events, url, db, delivery, preview, scheduler, execution, sessionHosts, telemetry, claimUrl, stopBridgeRuntimes };
 }
 
 /** How long shutdown waits for the warm lane pool to remove its lanes. */
@@ -1888,6 +1903,15 @@ export async function main(): Promise<void> {
       // Before anything awaits: the bridge runtimes are child processes, and a
       // close() that never resolves must not leave them running (see the field).
       stopBridgeRuntimes();
+      // Agents in a session host go on. So from the first moment nobody gets in any more: an agent's command line asks
+      // again when nobody listens, and the next tm8 hears it. The jobs end, too. Then what was sent to the agents is typed,
+      // and nothing is begun any more that this process could not finish.
+      const leave = async (execution: ExecutionRuntime): Promise<void> => {
+        server.closePort();
+        let jobsRun = true;
+        void scheduler?.stop(2_000).catch(() => undefined).then(() => { jobsRun = false; });
+        await execution.spawnService.leaveAgents(() => (scheduler !== undefined && jobsRun) || server.isBusy() || delivery?.isBusy() === true);
+      };
       // FIRST, before anything is torn down: tell every live session why it is
       // about to die (171). This process holds their PTYs, so they die with it
       // either way — but this is the only moment the reason is known
@@ -1899,7 +1923,7 @@ export async function main(): Promise<void> {
       // before the listener closes so the writes actually land. TimeoutStopSec
       // on the unit remains the outer bound.
       void Promise.all([
-        Promise.resolve(execution?.recordShutdown(signal)).catch(() => undefined),
+        Promise.resolve(sessionHosts && execution ? leave(execution) : execution?.recordShutdown(signal)).catch(() => undefined),
         // That it was asked to stop, and when: what tells a restart from a crash.
         telemetry?.stop(new Date()),
         // Warm lanes go with the process that made them. Bounded: a drain
@@ -1951,6 +1975,7 @@ export async function main(): Promise<void> {
     // must be loud — a server that silently declines to start is worse than
     // one that never started.
     console.error(`tm8-server failed to start: ${err instanceof Error ? err.message : String(err)}`);
-    process.exitCode = 1;
+    // Its connections would keep the process there, and whoever started it would take it for a server.
+    process.exit(1);
   }
 }
