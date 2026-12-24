@@ -1,108 +1,7 @@
-/** THE WORDS THAT DEPEND ON WHO READS THEM, AND WHEN. Which column a session stands in, and why, is pinned in the contract. */
+/** THE WORDS OF PULL REQUESTS that depend on when they are read. What a state is called, and why, is pinned in the contract. */
 import { describe, expect, it } from 'vitest';
-import {
-  HEAD, ME, NOW, OTHER, ask, back, board, check, checking, cutOff, failing, finished, merged, neverRead, owner, page, pull, row, session, withPull,
-} from './work-board.testkit';
-import { agentLine, askedLine, askedOf, checkTook, checkWord, checksLine, lanesOf, lastAsked, mergeDoubt, needsOf, nextMove, quietLine, settledLine, standingFor, standingTime, storyOf, waitLine } from './words';
-
-type Session = Parameters<typeof standingFor>[0];
-describe('who is waited for', () => {
-  const standing = (s: Session, viewer: string | null) => standingFor(s, viewer, NOW);
-  const wait = (sessions: Session[], viewer: string | null = ME.id) => waitLine(sessions, viewer, NOW);
-
-  it('names the person who was asked, and says "you" only to that person', () => {
-    const s = session(1, { ask: ask(1), asks: 1 });
-    expect(standing(s, ME.id).word).toBe('Waits for you');
-    expect(standing(s, OTHER.id).word).toBe('Waits for Mira');
-    expect(standing(s, null).word).toBe('Waits for Mira');
-    expect(askedOf(ask(1, { person: null }), ME.id)).toBe('a person');
-  });
-
-  it('a question stands under a person for everybody, and only its words say whether that is you', () => {
-    const s = session(1, { ...withPull(pull(7)), ask: ask(1, { person: OTHER }), asks: 2 });
-    for (const viewer of [ME.id, OTHER.id, null]) expect(standing(s, viewer).lane).toBe('person');
-    expect([standing(s, ME.id).word, standing(s, OTHER.id).word]).toEqual(['Waits for Noor', 'Waits for you']);
-  });
-
-  it('a merge that is asked for is that merge, whoever was asked', () => {
-    const s = session(1, { ...withPull(pull(7)), ask: ask(1, { toMerge: true, person: OTHER }), asks: 1 });
-    expect(standing(s, ME.id)).toMatchObject({ lane: 'ready', word: 'Ready to merge' });
-  });
-
-  it('counts the agents that wait, for you and for somebody else', () => {
-    const [yours, others, anybody] = [session(1, { ask: ask(1) }), session(2, { ask: ask(2, { person: OTHER }) }), session(5, { ask: ask(5, { person: null }) })];
-    expect(wait([])).toEqual({ yours: 0, text: 'No agent waits for an answer.' });
-    expect(wait([yours])).toEqual({ yours: 1, text: '1 agent waits for you.' });
-    expect(wait([yours, session(3, { ask: ask(3) }), others])).toEqual({ yours: 2, text: '2 agents wait for you, and 1 for somebody else.' });
-    expect(wait([yours, others, anybody]).text).toBe('1 agent waits for you, 1 for anybody, and 1 for somebody else.');
-    expect(wait([others])).toEqual({ yours: 0, text: 'No agent waits for you. 1 agent waits for somebody else.' });
-    // Nobody knows who is reading: then nobody in particular is not mistaken for them.
-    expect(wait([anybody], null)).toEqual({ yours: 0, text: 'No agent waits for you. 1 agent waits for anybody.' });
-    // Nobody waits for an answer about a pull request that is ready: that is a merge, and the board has a column for it.
-    expect(wait([session(4, { ...withPull(pull(7)), ask: ask(4, { toMerge: true }) })]).text).toBe('No agent waits for an answer.');
-  });
-});
-
-describe('what an agent is, and since when', () => {
-  it.each([
-    [session(1), 'Running for 3 h 12 min'],
-    [session(1, { status: 'spawning', startedAt: back(1) }), 'Starting for 1 min'],
-    [session(1, finished), 'Finished 2 h ago'],
-    [session(1, { outcome: 'completed' }), 'Finished, its process is still open'],
-    [session(1, cutOff), 'Interrupted 30 min ago'],
-    [session(1, { ...finished, endedAt: back(47 * 60 + 5) }), 'Finished 47 h 5 min ago'],
-    [session(1, { ...finished, endedAt: back(68 * 60) }), 'Finished 2 days ago'],
-  ] as const)('%#: %s', (s, line) => { expect(agentLine(s, NOW)).toBe(line); });
-
-  it('says how long the terminal is quiet, and claims nothing more', () => {
-    expect(quietLine(session(1, { status: 'idle', statusSince: back(125) }), NOW)).toBe('Terminal quiet for 2 h 5 min');
-    // A pause between two lines says nothing, and neither does the terminal of an agent that is done.
-    expect(quietLine(session(1, { status: 'idle', statusSince: back(0.5) }), NOW)).toBeNull();
-    expect(quietLine(session(1, { status: 'idle', statusSince: back(125), outcome: 'completed' }), NOW)).toBeNull();
-    expect(quietLine(session(1), NOW)).toBeNull();
-  });
-
-  it('beside the word of a column stands how long that has been so, and nothing when the word is about the pull request', () => {
-    const time = (s: Session) => standingTime(s, standingFor(s, ME.id, NOW), NOW);
-    expect(time(session(1))).toBe('3 h 12 min');
-    expect(time(session(1, { ask: ask(1) }))).toBe('40 min');
-    expect(time(session(1, { ...finished, ...withPull(pull(7)) }))).toBeNull();
-    // Under Running with a fix to make: its work is done, and its process is not.
-    expect(time(session(1, { outcome: 'completed', ...withPull(pull(7, failing)) }))).toBe('its process is still open');
-  });
-});
-
-describe('the columns', () => {
-  it('have every session once, and what nobody has to act on stands below them', () => {
-    const sessions = [
-      session(1), session(2, { ask: ask(2) }), session(3, { ...finished, ...withPull(pull(3, checking)) }), session(4, { ...finished, ...withPull(pull(4)) }), session(5, finished),
-    ];
-    const { lanes, ended } = lanesOf(board(sessions).sessions, ME.id, NOW);
-    expect(lanes.map((l) => [l.id, l.sessions.map((x) => x.session.title)])).toEqual([
-      ['running', ['Work 1']], ['person', ['Work 2']], ['review', ['Work 3']], ['ready', ['Work 4']],
-    ]);
-    expect(ended.map((x) => x.session.title)).toEqual(['Work 5']);
-  });
-
-  it('a person reads first what waits for them, the longest wait on top, and last what was cut off', () => {
-    const sessions = [
-      session(1, cutOff),
-      session(2, { ...finished, ...withPull(pull(2, failing)) }),
-      session(3, { ask: ask(3, { person: OTHER, at: back(500) }) }),
-      session(4, { ask: ask(4, { at: back(5) }) }),
-      session(5, { ask: ask(5, { at: back(50) }) }),
-      session(6, { ...cutOff, endedAt: back(3) }),
-    ];
-    const of = (viewer: string) => lanesOf(sessions, viewer, NOW).lanes.find((l) => l.id === 'person')!.sessions.map((x) => x.session.title);
-    expect(of(ME.id)).toEqual(['Work 5', 'Work 4', 'Work 3', 'Work 2', 'Work 6', 'Work 1']);
-    expect(of(OTHER.id)).toEqual(['Work 3', 'Work 5', 'Work 4', 'Work 2', 'Work 6', 'Work 1']);
-  });
-
-  it('what ended last stands first', () => {
-    const { ended } = lanesOf([session(1, finished), session(2, { ...finished, endedAt: back(5) }), session(3, { outcome: 'completed', startedAt: back(60) })], ME.id, NOW);
-    expect(ended.map((x) => x.session.title)).toEqual(['Work 2', 'Work 3', 'Work 1']);
-  });
-});
+import { HEAD, ME, NOW, back, check, checking, failing, merged, neverRead, owner, page, pull, row } from './work-board.testkit';
+import { checkTook, checkWord, checksLine, lastAsked, mergeDoubt, needsOf, nextMove, settledLine, storyOf } from './words';
 
 describe('a pull request', () => {
   it('its checks are counted, and none is not the same as passed', () => {
@@ -124,13 +23,6 @@ describe('a pull request', () => {
     expect(lines({ heldByGitHub: 'behind' })).toContain('GitHub: says that its branch is behind the branch it merges into, and has to be brought up to date first (info)');
     // GitHub calls it blocked while a required check fails, too. The check already says that.
     expect(lines({ ...failing, heldByGitHub: 'blocked' })).toHaveLength(2);
-  });
-
-  it('a card says when GitHub was last asked, for what can still change', () => {
-    expect(askedLine(pull(1), NOW)).toBe('GitHub asked 2 min ago');
-    expect(askedLine(pull(1, { lastPolledAt: back(5 * 24 * 60) }), NOW)).toBe('GitHub asked 5 days ago');
-    expect(askedLine(pull(1, { lastPolledAt: null }), NOW)).toBe('GitHub not asked yet');
-    expect(askedLine(pull(1, merged), NOW)).toBeNull();
   });
 
   it('the confirmation of a merge gets the sentence of the page, wherever the page does not call it ready and nothing stops the merge', () => {

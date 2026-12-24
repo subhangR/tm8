@@ -509,7 +509,7 @@ export function MobileDrawer(props: MobileDrawerProps) {
           {props.agentsBoard ? (
             <ul className="mdrawer__rows">
               <DestinationRow
-                art={VIEW_ART.board} label={AGENTS_TITLE.board} current={props.agentsBoard.current}
+                art={VIEW_ART.board} label={AGENTS_TITLE.list} current={props.agentsBoard.current}
                 onPress={() => { props.agentsBoard?.open(); onDismiss(); }}
               />
             </ul>

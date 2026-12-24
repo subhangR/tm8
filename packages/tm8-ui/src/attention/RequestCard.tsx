@@ -36,6 +36,8 @@ export interface RequestCardProps {
   above: string;
   /** It was settled elsewhere while the person was writing. The words stay until they put them away. */
   gone: boolean;
+  /** It stands on the page of this session, which asks. Then who asks is above it already, and what it asks about is not. */
+  onPageOf?: string;
   doors: NeedsYouDoors;
   onAnswered(): void;
 }
@@ -45,7 +47,7 @@ const LEVEL = { urgent: 'Urgent', high: 'High priority', normal: null, fyi: null
 /** tm8's own words can end with a command for the command line. The way there is a button here. */
 const COMMAND = /:? tm8 (?:bridge|loop) [^"]*$/;
 
-export function RequestCard({ request, noun, above, gone, doors, onAnswered }: RequestCardProps) {
+export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAnswered }: RequestCardProps) {
   const api = useAttention();
   const { oneSurface } = useMobileSurface();
   /* Kept while the person looks at something else, with the words it is for. And beyond the answer: Undo brings both back. */
@@ -154,21 +156,24 @@ export function RequestCard({ request, noun, above, gone, doors, onAnswered }: R
         </span>
         {LEVEL[levelOf(request)] ? <span>{LEVEL[levelOf(request)]}</span> : null}
         <Timestamp at={request.createdAt} prefix="Asked" />
+        {onPageOf && pinned.id !== onPageOf && pinned.label ? <span>About the {pinned.label.toLowerCase()} <Door onOpen={() => doors.openEntity(pinned.id, pinned.kind)}>{pinned.title}</Door></span> : null}
       </p>
       <h3 id={title} className="ny-ask__title">{asks ? request.reason.replace(COMMAND, '.') : request.reason}</h3>
-      <dl className="ny-ask__facts">
-        <div>
-          <dt>Asked by</dt>
-          <dd>
-            {by}
-            {session ? <>{by ? `, in ${sessionWord} ` : `${sessionLabel} `}<Door onOpen={() => doors.openEntity(session.id, session.kind)}>{session.title}</Door></> : null}
-            {session && request.sourceSessionLive === false ? ', which has ended' : null}
-          </dd>
-          {about.length > 0 ? <dt>About</dt> : null}
-          {about.map(({ id, title: name, kind, label }) => <dd key={id}><Door onOpen={() => doors.openEntity(id, kind)}>{name}</Door>, {label!.toLowerCase()}</dd>)}
-        </div>
-        {next ? <div><dt>What happens next</dt><dd>{next}</dd></div> : null}
-      </dl>
+      {onPageOf ? null : (
+        <dl className="ny-ask__facts">
+          <div>
+            <dt>Asked by</dt>
+            <dd>
+              {by}
+              {session ? <>{by ? `, in ${sessionWord} ` : `${sessionLabel} `}<Door onOpen={() => doors.openEntity(session.id, session.kind)}>{session.title}</Door></> : null}
+              {session && request.sourceSessionLive === false ? ', which has ended' : null}
+            </dd>
+            {about.length > 0 ? <dt>About</dt> : null}
+            {about.map(({ id, title: name, kind, label }) => <dd key={id}><Door onOpen={() => doors.openEntity(id, kind)}>{name}</Door>, {label!.toLowerCase()}</dd>)}
+          </div>
+          {next ? <div><dt>What happens next</dt><dd>{next}</dd></div> : null}
+        </dl>
+      )}
       <form
         className="ny-ask__answer"
         onSubmit={submit}
@@ -208,7 +213,7 @@ export function RequestCard({ request, noun, above, gone, doors, onAnswered }: R
             : writing ? (
               <>
                 <button key="send" type="submit" className="ny-btn ny-btn--primary" disabled={busy}>{question ? 'Send the answer' : 'Send the note'}</button>
-                {question ? resolve : button('Cancel', cancel, 'quiet')}
+                {!question ? button('Cancel', cancel, 'quiet') : onPageOf ? null : resolve}
               </>
             ) : (
               <>
@@ -219,6 +224,7 @@ export function RequestCard({ request, noun, above, gone, doors, onAnswered }: R
                 {asks && !only ? resolve : null}
               </>
             )}
+          {onPageOf && next ? <span className="ny-ask__next">{next}</span> : null}
         </div>
       </form>
     </section>

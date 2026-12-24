@@ -1,11 +1,10 @@
 /**
- * THE WORDS THAT DEPEND ON WHO READS THEM, AND WHEN. What a state is called, and why, is the contract's (`work-board.ts`),
- * so the board, the list and the page of a pull request cannot call one thing by two names.
+ * THE WORDS OF PULL REQUESTS that depend on when they are read. What a state is called, and why, is the contract's
+ * (`work-board.ts`), so an agent's page, the list and the page of one cannot call one thing by two names.
  */
 import {
-  HELD_BECAUSE, LANES, agentState, groupOf, pullRequestState, shortCommit, standingOf, whyNotRead,
-  type BoardSession, type LaneId, type PullRequestCheck, type PullRequestPage, type PullRequestRow, type PullRequestSentBack, type Standing, type WorkAsk,
-  type WorkPullRequest, type WorkTone,
+  HELD_BECAUSE, groupOf, pullRequestState, shortCommit, whyNotRead,
+  type PullRequestCheck, type PullRequestPage, type PullRequestRow, type PullRequestSentBack, type WorkPullRequest, type WorkTone,
 } from '@tm8/contract';
 import { ageAgo } from '../kit/time';
 import { count, instant, lasted } from '../observability/words';
@@ -16,80 +15,6 @@ export function agoOf(at: string, now: number): string {
   const ms = now - instant(at);
   return ageAgo(ms < 2 * DAY_MS ? lasted(ms) : count(Math.floor(ms / DAY_MS), 'day'));
 }
-
-/* -------------------------------------------------------------------- a session */
-
-/** "you", "Mira", or "a person" when nobody in particular was asked. */
-export const askedOf = (ask: WorkAsk, viewerId: string | null): string =>
-  (ask.person !== null && ask.person.id === viewerId ? 'you' : ask.person?.title ?? 'a person');
-
-/** The column and the word of a session, with the name of the person it waits for. */
-export function standingFor(s: BoardSession, viewerId: string | null, now: number): Standing {
-  const standing = standingOf(s, now);
-  return s.ask && standing.lane === 'person' ? { ...standing, word: `Waits for ${askedOf(s.ask, viewerId)}` } : standing;
-}
-
-/** Since when an agent is what it is: "3 h 12 min" while it runs, "2 h ago" once its process ended. */
-function agentTime(s: BoardSession, now: number): string {
-  const { key } = agentState(s);
-  if (s.endedAt !== null) return agoOf(s.endedAt, now);
-  // Its work is done or was stopped, and its process has not closed.
-  return key === 'running' || key === 'starting' ? lasted(now - instant(s.startedAt)) : 'its process is still open';
-}
-/** The same as a line of its own: "Running for 3 h 12 min", "Finished 2 h ago". */
-export function agentLine(s: BoardSession, now: number): string {
-  const { key, word } = agentState(s);
-  return `${word}${s.endedAt !== null ? ' ' : key === 'running' || key === 'starting' ? ' for ' : ', '}${agentTime(s, now)}`;
-}
-
-/** Beside the word of a column: how long somebody has been waited for, or the agent has been what it is. Null when the word is about its pull request. */
-export function standingTime(s: BoardSession, standing: Standing, now: number): string | null {
-  if (s.ask && standing.lane === 'person') return lasted(now - instant(s.ask.at));
-  return standing.word === agentState(s).word ? agentTime(s, now) : null;
-}
-
-/**
- * The one thing tm8 can see of an agent that runs: since when its terminal has printed nothing. Null while it prints, and
- * for less than a minute, because a pause between two lines says nothing.
- */
-export function quietLine(s: BoardSession, now: number): string | null {
-  const quiet = now - instant(s.statusSince);
-  return s.status === 'idle' && s.outcome === 'open' && quiet >= 60_000 ? `Terminal quiet for ${lasted(quiet)}` : null;
-}
-
-export interface Lane { id: LaneId; name: string; means: string; empty: string; sessions: { session: BoardSession; standing: Standing }[] }
-
-/**
- * The columns with their sessions. Under a person: what waits for the reader, then for somebody else, the longest wait
- * first, then a pull request nobody is on, then work that was cut off, the latest first.
- */
-export function lanesOf(sessions: readonly BoardSession[], viewerId: string | null, now: number): { lanes: Lane[]; ended: Lane['sessions'] } {
-  const all = sessions.map((session) => ({ session, standing: standingFor(session, viewerId, now) }));
-  const place = ({ session: s, standing }: (typeof all)[number]): [number, number] => {
-    if (s.ask) return [s.ask.person?.id === viewerId ? 0 : 1, instant(s.ask.at)];
-    return [standing.word === agentState(s).word ? 3 : 2, -instant(s.endedAt ?? s.startedAt)];
-  };
-  const inLane = (id: LaneId) => all.filter((x) => x.standing.lane === id);
-  const byPlace = (a: (typeof all)[number], b: (typeof all)[number]) => { const [x, y] = [place(a), place(b)]; return x[0] - y[0] || x[1] - y[1]; };
-  return {
-    lanes: LANES.map((lane) => ({ ...lane, sessions: lane.id === 'person' ? inLane(lane.id).sort(byPlace) : inLane(lane.id) })),
-    ended: inLane('ended').sort((a, b) => instant(b.session.endedAt ?? b.session.startedAt) - instant(a.session.endedAt ?? a.session.startedAt)),
-  };
-}
-
-/** "2 agents wait for you, and 1 for somebody else." Who asked nobody in particular waits for whoever comes first. */
-export function waitLine(sessions: readonly BoardSession[], viewerId: string | null, now: number): { yours: number; text: string } {
-  const asks = sessions.flatMap((s) => (s.ask && standingOf(s, now).lane === 'person' ? [s.ask] : []));
-  if (asks.length === 0) return { yours: 0, text: 'No agent waits for an answer.' };
-  const yours = asks.filter((a) => a.person !== null && a.person.id === viewerId).length;
-  const anybody = asks.filter((a) => a.person === null).length;
-  const parts = ([[yours, 'you'], [anybody, 'anybody'], [asks.length - yours - anybody, 'somebody else']] as const).filter(([n]) => n > 0);
-  const waits = parts.map(([n, whom], i) => (i === 0 ? `${count(n, 'agent')} ${n === 1 ? 'waits' : 'wait'} for ${whom}` : `${n} for ${whom}`));
-  const text = waits.length === 1 ? waits[0]! : `${waits.slice(0, -1).join(', ')}, and ${waits.at(-1)!}`;
-  return { yours, text: `${yours > 0 ? '' : 'No agent waits for you. '}${text}.` };
-}
-
-/* --------------------------------------------------------------- a pull request */
 
 /** "1 of 14 checks failed". Null: tm8 has none for the newest commit. */
 export function checksLine(pr: WorkPullRequest): string | null {
@@ -107,11 +32,6 @@ export function lastAsked(pr: WorkPullRequest, now: number): { text: string; old
   const why = whyNotRead(pr);
   if (pr.lastPolledAt === null) return { text: why ?? 'Not recorded', old: true };
   return { text: `${agoOf(pr.lastPolledAt, now)}${why ? `. ${why}` : ''}`, old: why !== null || now - instant(pr.lastPolledAt) > OLD_READ_MS };
-}
-/** The same beside its line on a card. Null once it is merged or closed: then nothing new is expected. */
-export function askedLine(pr: WorkPullRequest, now: number): string | null {
-  if (pr.state === 'merged' || pr.state === 'closed') return null;
-  return pr.lastPolledAt === null ? 'GitHub not asked yet' : `GitHub asked ${agoOf(pr.lastPolledAt, now)}`;
 }
 
 /** Nothing stops the merge in tm8, and the page still does not call it ready. The confirmation says why, in the same words. */
