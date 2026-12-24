@@ -17,7 +17,7 @@
  *     is never rewritten, because a Phase-2 deep link authored today must not
  *     be made lossy by a Phase-1 client.
  */
-import type { EntityId, MenuViewRef, SpaceId } from '@tm8/contract';
+import { parseTalkParty, type EntityId, type MenuViewRef, type SpaceId } from '@tm8/contract';
 import { isFileTabPath, isFileTabProjectId } from '@tm8/contract/workspace';
 import { ALL_MODES, VIEW_REF_ROUTE, kindBySlug } from '../domain';
 import type { CollectionMode } from '../domain';
@@ -34,6 +34,7 @@ import type {
   PanelTab,
   QValue,
   Route,
+  TalkPlace,
 } from './types';
 import {
   COCKPIT_STAGES,
@@ -274,6 +275,32 @@ function craftPath(view: CraftView): string {
   return `/${enc(view.craftId)}/${enc(view.pageId)}`;
 }
 
+/** What narrows Talk down, and what it is called in the address, in the order it is written there. */
+const TALK_PARAMS = [
+  ['session', 'in'], ['group', 'group'], ['withGroup', 'with'], ['who', 'who'], ['what', 'what'], ['since', 'since'], ['words', 'words'], ['at', 'at'],
+] as const;
+/** As long as the server takes a word or a key. */
+const TALK_VALUE_MAX = 200;
+
+/** `/observe/talk/…` → where in Talk. A conversation without two different sides is not one, and the first page opens. */
+function talkOf(segments: readonly string[], query: Query): TalkPlace {
+  const [view, a, b] = segments;
+  const place: TalkPlace = {};
+  if (view === 'earlier' || view === 'messages') place.view = view;
+  if (view === 'line' && a && b && a !== b && parseTalkParty(a) && parseTalkParty(b)) Object.assign(place, { view, a, b });
+  for (const [key, param] of TALK_PARAMS) {
+    const value = dec(query.get(param) ?? '');
+    if (value && value.length <= TALK_VALUE_MAX) place[key] = value;
+  }
+  return place;
+}
+
+/** Where in Talk → its path. The key of a side can stand in a path as it is. */
+function talkPath(place: TalkPlace = {}): string {
+  if (place.view === 'line') return `/line/${place.a}/${place.b}`;
+  return place.view ? `/${place.view}` : '';
+}
+
 export function parse(hash: string): ParseOutcome {
   const dropped: DropClass[] = [];
   const drop = (cls: DropClass) => () => {
@@ -493,6 +520,10 @@ function parseTarget(
       /* A page this build does not have opens the mode itself, as an unknown
          settings section does. Only One agent names a session. */
       const page = OBSERVE_PAGES.find((p) => p === rest[1]) ?? null;
+      if (page === 'talk') {
+        const talk = talkOf(rest.slice(2), query);
+        return { view: 'observe', page, ...(Object.keys(talk).length > 0 ? { talk } : {}) };
+      }
       const session = page === 'agent' ? rest[2] : undefined;
       return { view: 'observe', page, ...(session && ID_LIKE.test(session) ? { sessionId: session as EntityId } : {}) };
     }
@@ -647,6 +678,7 @@ function pathOf(route: Route): string {
       return `${base}/graph`;
     case 'observe':
       if (!t.page) return `${base}/observe`;
+      if (t.page === 'talk') return `${base}/observe/talk${talkPath(t.talk)}`;
       return `${base}/observe/${t.page}${t.page === 'agent' && t.sessionId ? `/${enc(t.sessionId)}` : ''}`;
     case 'agents':
       return t.page === 'board' ? `${base}/agents` : `${base}/agents/${t.page}`;
@@ -733,6 +765,8 @@ export function build(route: Route): BuildOutcome {
     if (t.kinds) viewParams.push(['kinds', t.kinds.map(enc).join(',')]);
   } else if (t.view === 'channel') {
     if (t.msg) viewParams.push(['msg', enc(t.msg)]);
+  } else if (t.view === 'observe') {
+    for (const [key, param] of TALK_PARAMS) if (t.talk?.[key]) viewParams.push([param, enc(t.talk[key])]);
   } else if (t.view === 'tabs') {
     if (t.tab) viewParams.push(['tab', enc(t.tab)]);
     else if (t.file) viewParams.push(['fp', enc(t.file.projectId)], ['f', enc(t.file.path)]);

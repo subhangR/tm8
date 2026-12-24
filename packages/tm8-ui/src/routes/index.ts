@@ -19,6 +19,7 @@ export type {
   QValue,
   ListPick,
   Route,
+  TalkPlace,
 } from './types';
 
 export {

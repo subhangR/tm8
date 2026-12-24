@@ -94,8 +94,13 @@ export function destKeyOf(view: NavView): string {
       return `n:${view.rootId ?? ''}`;
     case 'voice':
       return `r:${view.voiceChannelId}`;
-    case 'observe':
-      return `o:${view.page ?? ''}:${view.sessionId ?? ''}`;
+    case 'observe': {
+      /* Of Talk: a group somebody went into is a place, and so are the two lists. The conversation chosen on its first screen is not, and in
+         the list of every message a group is a filter. */
+      const { view: part, session, group } = view.talk ?? {};
+      const list = part === 'line' ? undefined : part;
+      return ['o', view.page, view.sessionId, list, ...(list ? [] : [session, group])].map((x) => x ?? '').join(':');
+    }
     case 'craft':
       return `craft:${view.craftId ?? ''}:${view.pageId ?? ''}`;
     case 'agents':
