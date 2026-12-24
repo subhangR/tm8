@@ -10,8 +10,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
-import { getOperation } from '@tm8/contract';
-import { Tm8Client, gapFailureKind, pathParamNames, responseMode } from '../src/client.js';
+import { gapFailureKind, getOperation } from '@tm8/contract';
+import { Tm8Client, pathParamNames, responseMode } from '../src/client.js';
 import { ApiError, ProtocolError, StreamOperationError, TransportError, exitCodeFor } from '../src/errors.js';
 import { CliError } from '../src/exit.js';
 

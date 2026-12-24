@@ -202,6 +202,85 @@ describe('one browser per requester, when the requester is a session', () => {
     await reread.recover();
     await reread.recover();
     expect(notices).toEqual([]);
-    expect(await reread.allowed(job)).toBe(false);
+  });
+});
+
+/**
+ * An agent in a session host lives on while tm8 restarts, and its browser with it. The next tm8 finds the job in its
+ * journal. A chat's browser ends with tm8, as the chat does: see simple-service.test.ts.
+ */
+describe('a session\'s browser that has outlived a restart of tm8', () => {
+  const job: BrowserJobBinding = { jobId: '11111111-1111-4111-8111-111111111111', spaceId: 'space-1', ownerId: 'owner-identity', workSessionId: 'session-a' };
+
+  /** tm8 before the restart, with one browser at work, and a way to restart it. */
+  async function restarting() {
+    const dir = mkdtempSync(join(tmpdir(), 'spawned-browser-restart-'));
+    const live = { value: true };
+    let service: BrowserSimpleService | undefined;
+    const boot = async () => {
+      service?.close();
+      service = new BrowserSimpleService({ file: join(dir, 'jobs.json'), authorize: async () => live.value, notice: async () => { throw new Error('nobody to tell'); } });
+      await service.recover();
+      return service;
+    };
+    cleanups.push(async () => { service?.close(); rmSync(dir, { recursive: true, force: true }); });
+    await (await boot()).start(job);
+    return { boot, live };
+  }
+
+  it('goes on, while its session lives and no longer', async () => {
+    const { boot, live } = await restarting();
+    for (let n = 0; n < 2; n += 1) expect(await (await boot()).allowed(job)).toBe(true);
+    const tm8 = await boot();
+    expect(await tm8.allowed({ ...job, workSessionId: 'session-b' })).toBe(false);
+    live.value = false;
+    expect(await tm8.allowed(job)).toBe(false);
+  });
+
+  it('is started once, also when tm8 restarted before it could answer', async () => {
+    const { boot } = await restarting();
+    const tm8 = await boot();
+    await tm8.start(job);
+    expect(await tm8.allowed(job)).toBe(true);
+  });
+
+  it('makes room for the next one of its session, whoever has resumed that', async () => {
+    const { boot } = await restarting();
+    const next = { ...job, jobId: '22222222-2222-4222-8222-222222222222', ownerId: 'somebody-else' };
+    const tm8 = await boot();
+    await tm8.start(next);
+    expect([await tm8.allowed(job), await tm8.allowed(next)]).toEqual([false, true]);
+    expect(await (await boot()).allowed(job)).toBe(false);
+  });
+
+  it('is over once it was closed', async () => {
+    const { boot } = await restarting();
+    const tm8 = await boot();
+    await tm8.finish(job);
+    expect(await tm8.allowed(job)).toBe(false);
+    expect(await (await boot()).allowed(job)).toBe(false);
+  });
+
+  it('counts as signed in: what it was given before the restart, tm8 does not know any more', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'spawned-browser-signed-in-'));
+    const asked = { by: 'launcher' };
+    const boot = () => {
+      const { service } = createConfiguredSimpleBrowser({
+        db: { query: async () => [{ ok: true }] } as unknown as Db, dataDir: dir, resolveIdentity: async () => workSession,
+        logins: { mayContinue: async () => asked.by !== 'outsider' } as never,
+      });
+      cleanups.push(async () => { service.close(); });
+      return service;
+    };
+    cleanups.push(async () => { rmSync(dir, { recursive: true, force: true }); });
+    const before = boot();
+    await before.start(job);
+    asked.by = 'outsider';
+    expect(await before.allowed(job)).toBe(true); // it was never given a login, and this tm8 knows that
+    before.close();
+    const tm8 = boot();
+    expect(await tm8.allowed(job)).toBe(false);
+    asked.by = 'launcher';
+    expect(await tm8.allowed(job)).toBe(true);
   });
 });

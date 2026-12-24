@@ -29,6 +29,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { AGENT_GAP_RETRY_MS } from '@tm8/contract';
 import { CliError, EXIT_USAGE } from './exit.js';
 import type { GlobalOptions } from './args.js';
 import { type OutputFormat, OUTPUT_FORMATS } from './output.js';
@@ -57,15 +58,6 @@ export interface SessionContext {
   /** `TM8_RETRY_WINDOW_MS`, when set: overrides the restart-gap retry default. */
   gapRetryMs?: number | undefined;
 }
-
-/**
- * How long an AGENT's call keeps re-sending while its node is down. A deploy
- * restarts the server under running agents: deploy.sh stops it, migrates, then
- * starts it, and boot reaches `listen()` last. Failing the agent's turn on the
- * first refusal turns a restart the agents should survive into a failed tool
- * call. A human at a terminal (no session id) keeps the immediate failure.
- */
-export const AGENT_GAP_RETRY_MS = 120_000;
 
 /** Step 3. Absent, unreadable, or malformed config is NOT an error — it is absent. */
 export interface LocalConfig {

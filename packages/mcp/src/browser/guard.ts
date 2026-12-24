@@ -54,7 +54,8 @@ export interface McpToolResult {
 /** The Playwright MCP server, seen through a JSON-RPC client. */
 export interface UpstreamMcp {
   listTools(): Promise<McpTool[]>;
-  callTool(name: string, args: Record<string, unknown>): Promise<McpToolResult>;
+  /** `givenUp`: the agent waits for it no longer. What has not begun by then does not begin. */
+  callTool(name: string, args: Record<string, unknown>, givenUp?: AbortSignal): Promise<McpToolResult>;
 }
 
 /** L2's port: turns a vault / one-time handle into the value, only inside the runtime. */

@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type {PaymentCheckout} from '@tm8/contract';
+import { patienceMs, postToTm8 } from '../patient.js';
+
+/**
+ * What tm8 may be asked a second time when no answer came back. The others send somebody a link, use up a login or a
+ * value, or release a payment: whether they were done, nobody can say then, and they are not sent again.
+ */
+const TWICE:ReadonlySet<string>=new Set(['start','authorize','finish','login-find','login-wait','login-code','login-finish']);
 
 /** One sign-in's worth of a login. `useId` is absent for one the person gave for this time only. */
 export interface SignInLogin { useId?: string; username: string; password: string; hasCodeKey: boolean }
@@ -28,7 +35,11 @@ export interface SimpleBrowserHost {
   releasePayment?(id:string,checkout:PaymentCheckout):Promise<{pending?:boolean;released?:boolean}>;
   paymentReceipt?(id:string,checkout:PaymentCheckout):Promise<{pending?:boolean;challenge?:boolean;receipt?:string}>;
   start(): Promise<void>;
-  authorize(): Promise<boolean>;
+  /**
+   * May the browser go on? A call of the agent waits for the answer while tm8 restarts, until `signal` says that the
+   * agent waits no longer. `now`: a page's own request does not wait, or the action that it belongs to would run out of time.
+   */
+  authorize(how?: { now?: boolean; signal?: AbortSignal | undefined }): Promise<boolean>;
   finish(): Promise<void>;
   requestInput(input: { origin: string; purpose: 'private-field' }): Promise<{ id: string; url: string }>;
   takeInput(id: string, signal: AbortSignal): Promise<Buffer>;
@@ -42,10 +53,13 @@ export function simpleBrowserHost(env: NodeJS.ProcessEnv): SimpleBrowserHost {
   if(base.protocol!=='http:'||base.hostname!=='127.0.0.1'||!base.port||base.username||base.password||base.pathname!=='/'||base.search||base.hash||!env.TM8_BROWSER_HOST_TOKEN)throw new Error('Browser requester/restart host is unavailable');
   const token=env.TM8_BROWSER_HOST_TOKEN;
   const jobId=randomUUID();
-  async function call(operation:string,input:Record<string,unknown>={},signal?:AbortSignal):Promise<any>{
-    const response=await fetch(new URL('/v2/browser-simple',base),{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({operation,jobId,...input}),redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
-    if(!response.ok){const body=await response.json().catch(()=>null) as {error?:unknown}|null;throw new Error(typeof body?.error==='string'&&/^Payment (blocked|receipt blocked):/.test(body.error)?body.error:'Browser host refused or unavailable');}
-    return response.json();
+  const patience=patienceMs(env);
+  async function call(operation:string,input:Record<string,unknown>={},signal?:AbortSignal,waitMs=patience):Promise<any>{
+    const {ok,text}=await postToTm8(new URL('/v2/browser-simple',base),{headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({operation,jobId,...input}),redirect:'error'},
+      {waitMs,timeoutMs:15000,twice:TWICE.has(operation),signal});
+    if(ok)return JSON.parse(text);
+    let error:unknown;try{error=(JSON.parse(text) as {error?:unknown}|null)?.error;}catch{/* it said nothing */}
+    throw new Error(typeof error==='string'&&/^Payment (blocked|receipt blocked):/.test(error)?error:'Browser host refused or unavailable');
   }
   /** The sign-in operations answer a refusal in the body, with a reason the agent can act on. */
   async function ask(operation:string,input:Record<string,unknown>,signal?:AbortSignal):Promise<any>{
@@ -75,7 +89,7 @@ export function simpleBrowserHost(env: NodeJS.ProcessEnv): SimpleBrowserHost {
     releasePayment:(id,checkout)=>call('payment-release',{id,checkout}),
     paymentReceipt:(id,checkout)=>call('payment-receipt',{id,checkout}),
     async start(){await call('start');},
-    async authorize(){try{return (await call('authorize')).ok===true;}catch{return false;}},
+    async authorize({now,signal}={}){try{return (await call('authorize',{},signal,now?0:patience)).ok===true;}catch{return false;}},
     async finish(){await call('finish');},
     requestInput:input=>call('input-open',input),
     async takeInput(id,signal){

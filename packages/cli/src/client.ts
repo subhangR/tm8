@@ -24,6 +24,8 @@
  */
 import {
   bindPath,
+  gapFailureKind,
+  GapPauses,
   getOperation,
   WireErrorBodySchema,
   type OperationName,
@@ -128,26 +130,6 @@ export interface ClientOptions {
 }
 
 /**
- * How a failed `fetch` failed, for the restart-gap retry.
- *
- * `refused` — the TCP connect was refused, so no byte of the request reached
- * any node. This is what a restart looks like from loopback: the port is
- * closed from the moment the old process exits until `server.listen()`, which
- * runs last in boot.
- *
- * `ambiguous` — any other transport failure (reset, socket closed, EPIPE…):
- * the node may have read and committed the request before the socket dropped.
- *
- * undici reports both as `TypeError('fetch failed')` with the errno on
- * `cause.code`; a dual-stack connect nests them in an AggregateError that
- * carries the same code.
- */
-export function gapFailureKind(err: unknown): 'refused' | 'ambiguous' {
-  const cause = (err as { cause?: unknown } | null)?.cause;
-  return (cause as { code?: unknown } | null)?.code === 'ECONNREFUSED' ? 'refused' : 'ambiguous';
-}
-
-/**
  * Whether this request may be sent again after `kind` of failure.
  *
  * A refused connect never reached a node: always. Otherwise the first attempt
@@ -174,9 +156,6 @@ function mayResend(method: string, body: unknown, kind: 'refused' | 'ambiguous')
   const cmid = (body as { clientMutationId?: unknown } | null | undefined)?.clientMutationId;
   return typeof cmid === 'string' && cmid !== '';
 }
-
-const GAP_RETRY_FIRST_DELAY_MS = 250;
-const GAP_RETRY_MAX_DELAY_MS = 5_000;
 
 export interface InvokeOptions {
   params?: Record<string, string>;
@@ -565,20 +544,7 @@ export class Tm8Client {
     // The per-request deadline is per ATTEMPT; the gap window bounds how long
     // attempts continue. A restart gap is the node being down, so an attempt
     // fails fast on the refusal and the time goes to the backoff, not to it.
-    const gapDeadlineMs = Date.now() + this.gapRetryMs;
-    let delayMs = GAP_RETRY_FIRST_DELAY_MS;
-    let retries = 0;
-    /** Sleeps and returns true when another attempt fits in the window. */
-    const backoff = async (why: string): Promise<boolean> => {
-      if (Date.now() + delayMs > gapDeadlineMs) return false;
-      retries += 1;
-      process.stderr.write(
-        `tm8: ${name} ${why}; retry ${retries} in ${delayMs}ms (server restart window ${Math.round(this.gapRetryMs / 1000)}s)\n`,
-      );
-      await this.sleep(delayMs);
-      delayMs = Math.min(delayMs * 2, GAP_RETRY_MAX_DELAY_MS);
-      return true;
-    };
+    const gap = new GapPauses(this.gapRetryMs, this.sleep);
     let controller: AbortController;
     let timer: ReturnType<typeof setTimeout>;
     let startedMs: number;
@@ -616,11 +582,13 @@ export class Tm8Client {
           );
         }
         const kind = gapFailureKind(err);
-        if (mayResend(op.method, opts.body, kind) && await backoff(`could not reach ${this.baseUrl} (${kind})`)) {
+        if (mayResend(op.method, opts.body, kind) && await gap.next((retry, pauseMs) => {
+          process.stderr.write(`tm8: ${name} could not reach ${this.baseUrl} (${kind}); retry ${retry} in ${pauseMs}ms (server restart window ${Math.round(this.gapRetryMs / 1000)}s)\n`);
+        })) {
           continue;
         }
         const reason = err instanceof Error ? err.message : String(err);
-        const retried = retries > 0 ? ` after ${retries} retries` : '';
+        const retried = gap.retries > 0 ? ` after ${gap.retries} retries` : '';
         throw new TransportError(
           `${op.method} ${url.pathname} failed: ${reason}${retried} (is tm8-server running at ${this.baseUrl}?)`,
           err,

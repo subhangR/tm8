@@ -358,7 +358,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     const authorizeRequest=async()=>{
       if(!options.host)return true;
       const now=Date.now();
-      if(!authorized||now-authorized.at>1000)authorized={at:now,ok:options.host.authorize().catch(()=>false)};
+      if(!authorized||now-authorized.at>1000)authorized={at:now,ok:options.host.authorize({now:true}).catch(()=>false)};
       return authorized.ok;
     };
     await owned.route('**/*',async route=>{
@@ -579,11 +579,13 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     const keys:Record<string,readonly string[]>={browser_navigate:['url'],browser_snapshot:[],browser_click:['target','approval'],browser_type:['target','text','submit','approval'],browser_select_option:['target','values'],browser_press_key:['target','key','approval'],browser_take_screenshot:[],browser_close:[]};
     return {
       async listTools(){return [...await guard.listTools(),{name:'browser_payment',description:'Payment-link checkout v1: review asks the original requester in chat; handoff waits for the trusted approval, rechecks the live final total and releases the link once; receipt waits up to five minutes through user checkout/challenges, reloads read-only and returns confirmation plus masked screenshot. No card/CVV/OTP or approval values accepted. User completes payment and challenges on the merchant page.',inputSchema:{type:'object' as const,properties:{action:{type:'string',enum:['review','handoff','receipt']}},required:['action']}},{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}},...SIGN_IN_TOOLS];},
-      callTool(name,args){
+      callTool(name,args,givenUp){
         const run=tail.then(async()=>{
           try{
             if(!active()||(!names.includes(name)&&!Object.hasOwn(HOST_TOOLS,name))||Object.keys(args).some(key=>!(HOST_TOOLS[name]??keys[name]!).includes(key)))return failure();
-            if(options.host&&!await options.host.authorize()){await close();return unavailable('Only the authenticated browser requester may drive this task. The disposable browser was closed.');}
+            const may=!options.host||await options.host.authorize({signal:givenUp});
+            if(givenUp?.aborted)return failure();// That was a wait for tm8. The agent may have asked again by now, so nothing begins, and nothing is closed.
+            if(!may){await close();return unavailable('Only the authenticated browser requester may drive this task. The disposable browser was closed.');}
             if(privatePending&&name!=='browser_close')return unavailable('Private handoff is pending. Only the trusted submission callback can resume this browser.');
             if(privatePage&&name==='browser_click')return unavailable('read_only: Controls on a private page cannot be activated. Finish on the merchant page.');
             if(name==='browser_payment'){
@@ -748,7 +750,7 @@ export async function createRestartingSimpleBrowserRuntime(options: SimpleBrowse
   const unavailableNow=(text:string)=>({isError:true,content:[{type:'text' as const,text}]});
   return {
     listTools(){return current.listTools();},
-    callTool(name,args){
+    callTool(name,args,givenUp){
       const run=tail.then(async()=>{
         if(!shut&&current.isClosed()&&name!=='browser_close'){
           if(restarts>=maxRestarts)return unavailableNow('Browser unavailable: the restart limit for this session was reached. Open the public site in your own browser.');
@@ -757,7 +759,7 @@ export async function createRestartingSimpleBrowserRuntime(options: SimpleBrowse
           try{current=await create(freshHost?{...options,host:freshHost()}:options);}
           catch(error){return unavailableNow(error instanceof Error?error.message:'Browser unavailable. Open the public site in your own browser.');}
         }
-        return current.callTool(name,args);
+        return current.callTool(name,args,givenUp);
       });
       tail=run.then(()=>{},()=>{});return run;
     },
