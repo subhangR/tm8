@@ -6,6 +6,9 @@
  * NEVER TWO OF ONE AGENT. Whoever has no terminal here may live in a host that has not answered yet. So until every host
  * has answered, and whatever it held is taken over or gone, `away` says why, and nobody is started, resumed, ended or swept.
  *
+ * NOBODY NEW AMONG THE LOST. Whoever has no terminal once everybody is taken over is gone, and his session is ended. One
+ * that is just being started has none either. So nobody is started before that is through (`mayNotStart`).
+ *
  * What a host holds when tm8 comes:
  *   it lives, and so does its row         it is taken over, with its bytes, its size and its epoch
  *   it lives, and its row has ended       it is ended: somebody stopped it while tm8 could not reach it
@@ -59,6 +62,8 @@ export interface Takers {
   readonly pty: PtyHostService;
   readonly sessions: Pick<SpawnService, 'adoptSession' | 'adoptToolSession' | 'finishLaunch' | 'killRecordedEnding'>;
   readonly tools?: Pick<ToolRuntime, 'takeOver'> | undefined;
+  /** Ends the session of everybody who has no terminal, now that all are taken over. */
+  readonly judge: () => Promise<void>;
 }
 
 interface OneHost {
@@ -82,6 +87,10 @@ export class SessionHosts implements SessionHostPort {
   private readonly ended = new Set<string>();
   /** Who was taken over and lives, by session. */
   private readonly since = new Map<string, { epoch: string; startedAt: string }>();
+  /** It is settled who of those that the former tm8 left lives, and who is gone. */
+  private judged = false;
+  /** How often a connection broke. */
+  private breaks = 0;
   private startIsRecorded = false;
   private closed = false;
   private waiting: Array<{ until: () => boolean; go: () => void }> = [];
@@ -101,7 +110,7 @@ export class SessionHosts implements SessionHostPort {
     }, this.ties(host), former);
   };
 
-  /** Why nobody may be started or judged now, in a sentence, or null. */
+  /** Why nobody may be judged now, in a sentence, or null. */
   away(): string | null {
     if (this.hosts.length === 0) return `tm8 finds no program that holds its agents (${this.options.sockets}). It goes on looking.`;
     for (const { connection, taken, settled, owed } of this.hosts) {
@@ -112,33 +121,60 @@ export class SessionHosts implements SessionHostPort {
     return null;
   }
 
+  /** Why nobody may be started now, in a sentence, or null. */
+  mayNotStart(): string | null {
+    return this.away() ?? (this.judged ? null : 'tm8 is looking who of its agents still lives. That takes a few seconds.');
+  }
+
   /**
-   * Connects, and waits until what the hosts held is taken over, `ms` at most. Before tm8 serves anybody: a browser that
-   * comes back asks at once who lives. A host that stays silent is taken over when it answers.
+   * Connects, takes over what the hosts held, and judges who is gone. It waits for that, `ms` at most. Before tm8 answers
+   * anybody: a browser that comes back asks at once who lives, and an agent may want to start somebody in the same second.
+   * A host that stays silent is taken over when it answers.
    */
   async arrive(takers: Takers, ms: number): Promise<void> {
     this.takers = takers;
     void this.connect();
+    void this.judge();
     const late = new AbortController();
-    await Promise.race([
-      this.when(() => this.hosts.length > 0 && this.hosts.every(({ settled }) => settled)),
-      delay(ms, undefined, { signal: late.signal }).catch(() => undefined),
-    ]);
+    await Promise.race([this.whole(), delay(ms, undefined, { signal: late.signal }).catch(() => undefined)]);
     late.abort();
-    const { pty } = takers, away = this.away();
-    this.log(`${String(pty.liveSessionIds().length)} went on while tm8 was away, ${String(this.ended.size)} ended${away === null ? '' : `. ${away}`}`);
+    const { pty } = takers, not = this.mayNotStart();
+    this.log(`${String(pty.liveSessionIds().length)} went on while tm8 was away, ${String(this.ended.size)} ended${not === null ? '' : `. ${not}`}`);
   }
 
-  /** Settles when nobody is away for the first time. From then on it can be judged who lives. */
+  /** Settles when everybody is taken over or gone, and that is judged. */
   whole(): Promise<void> {
+    return this.when(() => this.judged);
+  }
+
+  whenBack(): Promise<void> {
     return this.when(() => this.away() === null);
+  }
+
+  private async judge(): Promise<void> {
+    while (!this.judged) {
+      await this.whenBack();
+      const { breaks } = this;
+      try {
+        await this.takers!.judge();
+        // Whoever was looked at while a host was away was passed over. So all are looked at once more, also when it is back by now.
+        this.judged = this.breaks === breaks;
+      } catch (error) {
+        this.log(`judging who lives went wrong, and is tried again: ${error instanceof Error ? error.message : String(error)}`);
+        await delay(AGAIN_MS, undefined, { ref: false });
+      }
+    }
+    this.look();
   }
 
   /** For the record of this start (467): who went on, and who ended by himself while tm8 was away. */
   found(): HeldSessions {
-    const kept = this.takers!.pty.liveSessionIds();
-    // One that was taken over alive can have ended since, by himself like the others.
-    for (const id of this.since.keys()) if (!kept.includes(id)) this.ended.add(id);
+    const { pty } = this.takers!, live = pty.liveSessionIds(), kept: string[] = [];
+    for (const [id, { epoch }] of this.since) {
+      if (live.includes(id) && pty.getEpoch(id) === epoch) kept.push(id);
+      // It was taken over alive and has ended since, by itself like the others.
+      else this.ended.add(id);
+    }
     return { kept, ended: [...this.ended] };
   }
 
@@ -173,7 +209,10 @@ export class SessionHosts implements SessionHostPort {
       const connection = new HostConnection({
         path, boot: this.options.boot ?? NODE_BOOT_ID, server: this.options.nodeId, drain: i < paths.length - 1, log: (line) => { this.log(line); },
         here: (_hello, unknown) => { host.settled = false; void this.takeOver(host, unknown); },
-        away: () => { this.log(`the connection to the host at ${path} broke`); },
+        away: () => {
+          this.breaks += 1;
+          this.log(`the connection to the host at ${path} broke`);
+        },
         taken: () => { host.taken = true; },
       });
       const host: OneHost = { connection, word: null, settled: false, owed: new Set(), over: new Set(), taken: false };
@@ -188,6 +227,8 @@ export class SessionHosts implements SessionHostPort {
    */
   private async takeOver(host: OneHost, programs: Held[]): Promise<void> {
     const word = host.word = Symbol('hello'), done = new Set<string>();
+    /** A session that was resumed can have ended here twice. How it ended says the program that started last. */
+    const isFormer = ({ id, startedAt, ended }: Held) => ended !== null && programs.some((other) => other.id === id && other.startedAt > startedAt);
     /** After every wait: is this still the last the host has said? */
     const still = () => { if (host.word !== word || !host.connection.isHere) throw new HostError('away', 'The connection broke while tm8 took over.'); };
     for (;;) {
@@ -197,7 +238,8 @@ export class SessionHosts implements SessionHostPort {
         // Those that live come first: an ending is only written for a session that does not live.
         for (const held of [...programs].sort((a, b) => Number(a.ended !== null) - Number(b.ended !== null))) {
           if (done.has(held.epoch)) continue;
-          await this.takeOne(host, held, rows.get(held.id), still);
+          if (isFormer(held)) this.forget(host, held.epoch);
+          else await this.takeOne(host, held, rows.get(held.id), still);
           done.add(held.epoch);
         }
         await this.agree();

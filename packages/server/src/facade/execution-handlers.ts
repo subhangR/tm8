@@ -31,6 +31,7 @@ import { scanSpaceSkills } from '../skills/service.js';
 
 import {
   CREDENTIAL_PROVIDERS,
+  isHostAway,
   NODE_BOOT_ID,
   SpawnError,
   SpawnService,
@@ -39,6 +40,7 @@ import {
   readSessionTranscript,
   knownAgentConfigDirs,
   type GeneralBrowserLaunchProvider,
+  type SessionHostPort,
   type SessionHomeFacts,
   type SessionHomeOwnerFacts,
   type SessionHomeRetention,
@@ -1981,7 +1983,7 @@ export function resolveTerminalCap(env: NodeJS.ProcessEnv = process.env): number
 
 export interface ExecutionRuntimeDeps {
   /** The programs beside tm8 that hold its agents (490). Left out, they live in this process and end with it. */
-  hosts?: Pick<SessionHosts, 'open' | 'away' | 'endWithHost'> | undefined;
+  hosts?: Pick<SessionHosts, 'open' | keyof SessionHostPort> | undefined;
   onBrowserSessionEnd?(sessionId:string):Promise<void>;
   generalBrowserProvider?: GeneralBrowserLaunchProvider;
   db: Db;
@@ -2024,6 +2026,12 @@ export interface ExecutionRuntime {
   spawnService: SpawnService;
   graph: DbGraphPort;
   register(registry: HandlerRegistry, options?: RegisterHandlersOptions): void;
+  /**
+   * Take off the disk what a crash left there: space API keys in per-session homes (SC-2), and the Codex login copy in
+   * each per-session CODEX_HOME. It needs no identity, so a node whose graph is briefly unreachable does it, too. With a
+   * thousand homes it takes many seconds. Never rejects.
+   */
+  sweepSecrets(): Promise<void>;
   /**
    * Retire sessions this node left behind when it last died. Call ONCE at
    * startup, before serving: a fresh process has an empty PTY map, so any row
@@ -2076,6 +2084,14 @@ export interface ExecutionRuntime {
   reclaimSessionArtifacts(
     retention: SessionHomeRetention,
   ): Promise<{ reclaimed: number; errors: Array<{ message: string }> }>;
+}
+
+async function sweepSecrets(spawnService: SpawnService, logger: Logger | undefined): Promise<void> {
+  const failed = (what: string) => (error: unknown) => {
+    logger?.warn?.(`execution: ${what} sweep failed`, { code: (error as NodeJS.ErrnoException).code ?? 'unknown' });
+  };
+  await spawnService.sweepSpaceSessionSecrets().catch(failed('space credential'));
+  await spawnService.sweepCodexHomeSecrets().catch(failed('Codex home'));
 }
 
 /**
@@ -2191,6 +2207,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
         ...options,
         nodeId: deps.nodeId ?? `${deps.config.host}:${deps.config.port}`,
       }),
+    sweepSecrets: () => sweepSecrets(spawnService, deps.logger),
     reconcileGhosts: async () => {
       // Runs as the loopback OWNER, and `nodeAdmin: o.isNodeAdmin` is
       // LOAD-BEARING: reconciliation reads and writes through the node doors
@@ -2199,21 +2216,6 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
       //
       // Wrapped because resolving the owner touches the database, and a node
       // whose graph is briefly unreachable at boot must still start.
-      // SC-2: scrub space API keys a crash left in per-session homes. Runs
-      // BEFORE the owner lookup — it needs no identity, and a node whose graph
-      // is briefly unreachable must still take the keys off its disk.
-      await spawnService.sweepSpaceSessionSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: space credential sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
-      // The Codex login copy in each per-session CODEX_HOME, for the same
-      // reason and with the same posture.
-      await spawnService.sweepCodexHomeSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: Codex home sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
       try {
         const o = await owner();
         return await spawnService.reconcileNodeGhosts({
@@ -2446,22 +2448,8 @@ export function registerExecutionHandlers(
     register: () => {},
     // Same reconciliation as createExecutionRuntime — a node wired through the
     // legacy shape leaves the same ghosts behind and deserves the same cleanup.
+    sweepSecrets: () => sweepSecrets(spawnService, deps.logger),
     reconcileGhosts: async () => {
-      // SC-2: scrub space API keys a crash left in per-session homes. Runs
-      // BEFORE the owner lookup — it needs no identity, and a node whose graph
-      // is briefly unreachable must still take the keys off its disk.
-      await spawnService.sweepSpaceSessionSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: space credential sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
-      // The Codex login copy in each per-session CODEX_HOME, for the same
-      // reason and with the same posture.
-      await spawnService.sweepCodexHomeSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: Codex home sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
       try {
         const o = await owner();
         return await spawnService.reconcileNodeGhosts({
@@ -3270,7 +3258,7 @@ export function createLoopExecutorPort(deps: {
       requestId: `loop-executor:${loop.entityId}`,
     }),
     liveSessionIds: () => pty.liveSessionIds(),
-    away: () => spawnService.away(),
+    away: () => spawnService.mayNotStart(),
     comingBack: async () => db.rpc(await dueReadClaims(), 'sessions_coming_back', [deps.nodeId ?? null]),
     nodeId: deps.nodeId ?? null,
     async fire(loop, claims, firedAt, runId) {
@@ -3500,6 +3488,9 @@ async function endSession(
   },
 ): Promise<unknown> {
   const { completes, because } = input;
+  // One that tm8 cannot reach goes on, and so does its work. So that is asked before anything is written.
+  const away = await spawnService.outOfReach(sessionId);
+  if (away !== null && await sessionProcessLive(db, claims, sessionId)) throw fail('upstream_unavailable', away, { reason: 'host_away' });
   const outcome = await sessionOutcome(db, claims, sessionId);
   let written: unknown = { entity: { id: sessionId } };
   if (outcome === 'open') {
@@ -4633,9 +4624,10 @@ function registerHandlers(
       if (claims.workSessionId === sessionId) {
         scheduleSelfClose(claims, sessionId);
       } else {
-        await rethrowing(() =>
-          spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION }),
-        );
+        await spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION }).catch((error: unknown) => {
+          // That the work is done is written, and that is the answer. The auto-close job closes the process, once its host answers.
+          if (!isHostAway(error)) throw toCollabError(error);
+        });
       }
     }
     const assembled = (await assembleCommandResult(db, claims, raw, owner.identityId)) as Record<string, unknown>;

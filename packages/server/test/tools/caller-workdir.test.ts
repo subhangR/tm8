@@ -50,7 +50,7 @@ async function harness(row: { workdir_path: string | null; workdir_mode: string 
       ? [row] : [{ tool_version: 1, tool_source_sha256: tool.sourceSha256, tool_keep_open: false }],
   } as unknown as Db;
   const pty = { hasSession: () => false } as unknown as PtyHostService;
-  const runtime = new ToolRuntime({ db, pty, spawnService: {} as SpawnService, dataDir,
+  const runtime = new ToolRuntime({ db, pty, spawnService: { mayNotStart: () => null } as SpawnService, dataDir,
     baseUrl: 'http://127.0.0.1:4610', nodeId: 'unit' });
   const claims: DbClaims = { identityId: 'agent-1', nodeAdmin: false, requestId: 'r', workSessionId };
   const identity = { authKind: 'agent', actorId: randomUUID(), sessionId: randomUUID() } as unknown as RequestIdentity;

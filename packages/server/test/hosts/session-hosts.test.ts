@@ -11,7 +11,7 @@ import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PtyHostService, SpawnService, type GraphPort, type TerminalTag, type TransitionInput } from '@tm8/execution';
+import { CredentialSessionLauncher, PtyHostService, SpawnService, type GraphPort, type TerminalTag, type TransitionInput } from '@tm8/execution';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../../src/db/types.js';
@@ -39,6 +39,10 @@ class Record {
   readonly rows = new Map<string, Row>();
   /** Every ending that was written, in order. */
   readonly endings: string[] = [];
+  /** Who has done its work and stands idle for longer than its space allows. */
+  readonly idle: string[] = [];
+  /** How many stops were put on record. */
+  commands = 0;
   private gate: Promise<void> = Promise.resolve();
   private away = false;
 
@@ -74,6 +78,8 @@ class Record {
   } as unknown as Pick<Db, 'rpc'>;
 
   readonly graph = {
+    recordCommand: () => this.answer(() => { this.commands += 1; }),
+    listCompletedSessionsToClose: () => this.answer(() => this.idle.map((sessionId) => ({ sessionId, minutes: 30 }))),
     transition: (_auth: unknown, input: TransitionInput) => this.answer(() => {
       const row = this.rows.get(input.sessionId);
       if (!row || (!live(row.status) && row.status !== input.status)) throw Object.assign(new Error('illegal transition'), { code: 'invariant_violation' });
@@ -107,17 +113,21 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     /** One line about a host, as a script reads it. Asking takes it from nobody. */
     const ask = (number = 1) => execFileSync(process.execPath, [HOST, '--ask', socket(number)], { encoding: 'utf8', env: {} });
 
-    /** A tm8 that starts. It waits so long for its hosts before it answers anybody. */
-    async function tm8(ms = 15_000) {
+    /** A tm8 that starts. It waits so long for its hosts before it answers anybody. `around` sees to what happens while it judges. */
+    async function tm8(ms = 15_000, around: (judge: () => Promise<void>, hosts: SessionHosts) => Promise<void> = (judge) => judge()) {
       const said: string[] = [];
       const hosts = new SessionHosts({ sockets: join(dir, 'prod-*.sock'), nodeId: NODE, db: record.db, boot: randomUUID(), log: (line) => { said.push(line); } });
       let sessions!: SpawnService;
       const pty = new PtyHostService({ agentIsolation: null, open: hosts.open, onSessionStatus: (id, status, exit) => sessions.handlePtyExit(id, status, exit) });
       sessions = new SpawnService({ graph: record.graph, pty, hosts, nodeId: NODE, dataDir: dir, baseUrl: 'http://localhost', env: {} });
       closing.push(() => hosts.close());
-      await hosts.arrive({ pty, sessions }, ms);
+      let report!: Awaited<ReturnType<SpawnService['reconcileNodeGhosts']>>;
+      const judge = async () => { report = await sessions.reconcileNodeGhosts(MIA); };
+      await hosts.arrive({ pty, sessions, judge: () => around(judge, hosts) }, ms);
       return {
         hosts, pty, sessions, said,
+        /** Tears the line to the only host, as if either side had hung up. It is tried again at once. */
+        tear: () => { (hosts as unknown as { hosts: Array<{ connection: { socket: Socket } }> }).hosts[0]!.connection.socket.destroy(); },
         /** Starts a program for a session, as a launch does. `$1` in it is the folder of the test. */
         start(id: string, command: string, { kind = 'agent', status = 'running', tag = { kind: 'agent' } as TerminalTag } = {}) {
           record.rows.set(id, { kind: kind as Row['kind'], status });
@@ -125,13 +135,12 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
           pty.spawn({ sessionId: id, command: `echo $$ > ${id}.pid; ${command}`, cwd: dir, env: { PATH: process.env['PATH']!, SHELL: '/bin/sh' }, cols: 101, rows: 33, tag });
         },
         text: (id: string, from = -1) => pty.getReplay(id, from)?.data.toString() ?? null,
-        /** What tm8 does once every host has answered (main.ts). */
+        /** Whom tm8 found once every host had answered, and whose sessions it ended. It puts its start on record then (main.ts). */
         async judge() {
           await hosts.whole();
-          const { retired, errors } = await sessions.reconcileNodeGhosts(MIA);
           const found = hosts.found();
           hosts.recorded();
-          return { retired, errors, ...found };
+          return { retired: report.retired, errors: report.errors, ...found };
         },
       };
     }
@@ -170,24 +179,42 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     host();
     const first = await tm8();
     first.start('a', `${until('go')}; echo last words; exit 7`);
-    const agent = await pid('a');
+    await pid('a');
     await first.hosts.close();
     const before = Date.now();
     sign('go');
-    await soon(() => expect(alive(agent)).toBe(false));
+    await soon(() => expect(ask()).toContain('ended=1'));
     const after = Date.now();
-    await wait(300);
 
     const second = await tm8();
     await second.hosts.whole();
     expect(record.rows.get('a')).toMatchObject({ status: 'failed', exitCode: 7 });
     const at = Date.parse(record.rows.get('a')!.exitedAt!);
-    expect([at >= before, at <= after + 50]).toEqual([true, true]);
+    expect([at >= before, at <= after]).toEqual([true, true]);
     // Were tm8 to die now, the next one would still have to know that it was not the restart.
     expect(ask()).toContain('ended=1');
     expect(await second.judge()).toEqual({ retired: 0, errors: [], kept: [], ended: ['a'] });
     await soon(() => expect(ask()).toContain('ended=0'));
     expect(record.endings).toEqual(['a']);
+  });
+
+  it('writes the end of the program that started last, when one session has ended twice', async () => {
+    const { dir, record, host, ask, tm8, sign } = newWorld();
+    host();
+    const first = await tm8();
+    first.start('a', 'exit 5');
+    await soon(() => expect(record.endings).toEqual(['a']));
+    // It is resumed. tm8 goes down before its own start is on record, so the host still has the first end, and then a second one.
+    first.start('a', `touch up; ${until('go')}; exit 7`);
+    await soon(() => readFileSync(join(dir, 'up')));
+    await first.hosts.close();
+    sign('go');
+    await soon(() => expect(ask()).toContain('ended=2'));
+
+    const second = await tm8();
+    expect(await second.judge()).toEqual({ retired: 0, errors: [], kept: [], ended: ['a'] });
+    expect([record.rows.get('a')!.exitCode, record.endings]).toEqual([7, ['a', 'a']]);
+    await soon(() => expect(ask()).toContain('ended=0'));
   });
 
   it('ends whom somebody stopped while tm8 could not reach it, and starts nobody until it is gone', async () => {
@@ -200,7 +227,7 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     await first.hosts.close();
     record.rows.get('a')!.status = 'exited';
 
-    const second = await tm8();
+    const second = await tm8(500);
     await soon(() => expect(alive(login)).toBe(false));
     expect([second.pty.hasSession('a'), second.hosts.away()]).toEqual([false, expect.stringContaining('taking over')]);
     await expect(second.sessions.resume(MIA, { sessionId: 'a' })).rejects.toMatchObject({ detail: { reason: 'host_away' } });
@@ -229,7 +256,7 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
       await wait(300);
     }
 
-    const second = await tm8();
+    const second = await tm8(over ? undefined : 500);
     if (!over) {
       expect([second.pty.hasSession('a'), second.hosts.away()]).toEqual([false, expect.stringContaining('taking over')]);
       sign('go');
@@ -280,15 +307,109 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     expect(await sessions.reconcileNodeGhosts(MIA)).toMatchObject({ retired: 0, errors: [{ message: expect.stringContaining('cannot reach') }] });
     expect(await sessions.reapLostSessions(MIA, { staleAfterMs: 0 })).toMatchObject({ retired: 0, candidates: 0 });
     await expect(sessions.markLost(MIA, 'stays')).rejects.toMatchObject(away);
-    await expect(sessions.sweepCodexHomeSecrets()).rejects.toMatchObject(away);
-    await expect(sessions.sweepSpaceSessionSecrets()).rejects.toMatchObject(away);
-    expect([record.endings, alive(goesOn)]).toEqual([[], true]);
+    await expect(sessions.terminate(MIA, 'stays')).rejects.toMatchObject(away);
+    let swept = false;
+    const sweeps = Promise.all([sessions.sweepCodexHomeSecrets(), sessions.sweepSpaceSessionSecrets()]).then(() => { swept = true; });
+    await wait(100);
+    expect([record.endings, alive(goesOn), swept]).toEqual([[], true, false]);
 
     program.kill('SIGCONT');
+    await sweeps;
     const { retired, errors, kept, ended } = await second.judge();
     // Whether the host has noticed that one of them ended, in the moment in which it is asked, is a matter of luck.
     expect([retired, errors, kept.includes('stays'), [...kept, ...ended].sort()]).toEqual([0, [], true, ['ends', 'stays']]);
     await soon(() => expect([record.endings, record.rows.get('ends')!.exitCode, second.hosts.away()]).toEqual([['ends'], 7, null]));
+  });
+
+  it('starts nobody before it is judged who of the former ones is gone, and counts nobody new among them', async () => {
+    const { record, host, tm8, pid } = newWorld();
+    host();
+    record.rows.set('gone', { kind: 'agent', status: 'running' });
+    // The host holds nobody, so everybody is taken over. But the record takes its time to say whom it has as live.
+    const open = record.hold(), second = await tm8(500), { hosts, sessions } = second;
+    const not = { message: expect.stringContaining('looking who of its agents still lives') as string, detail: { reason: 'host_away' } };
+    await soon(() => expect(hosts.away()).toBe(null));
+    await expect(sessions.resume(MIA, { sessionId: 'gone' })).rejects.toMatchObject(not);
+    await expect(sessions.spawn(MIA, { spaceId: 'space', teamMemberId: 'mate' })).rejects.toMatchObject(not);
+    await expect(sessions.startShell(MIA, { spaceId: 'space', projectId: null })).rejects.toMatchObject(not);
+    open();
+    await soon(() => expect(hosts.mayNotStart()).toBe(null));
+    expect(record.endings).toEqual(['gone']);
+    second.start('new', 'exec cat');
+    await pid('new');
+    expect(await second.judge()).toEqual({ retired: 1, errors: [], kept: [], ended: [] });
+  });
+
+  it('judges once more when a host fell over in the middle of it, also when that one is back before it is through', async () => {
+    const { record, host, tm8 } = newWorld();
+    const program = host();
+    record.rows.set('gone', { kind: 'agent', status: 'running' });
+    let rounds = 0;
+    const only = await tm8(30_000, async (judge, hosts) => {
+      rounds += 1;
+      if (rounds > 1) return judge();
+      program.kill('SIGKILL');
+      await soon(() => expect(hosts.away()).toContain('cannot reach'));
+      await judge();
+      expect(record.endings).toEqual([]);
+      host();
+      await soon(() => expect(hosts.away()).toBe(null));
+    });
+    // Without that it reads "running" for ten minutes, and then as lost, which nobody brings back.
+    expect(await only.judge()).toEqual({ retired: 1, errors: [], kept: [], ended: [] });
+    expect([rounds, record.endings, record.rows.get('gone')!.endedKind]).toEqual([2, ['gone'], 'server_restart']);
+  });
+
+  it.each([['has just fallen silent', false], ['is out of reach', true]])('ends nobody whose host %s, and writes nothing that says otherwise', async (_how, noticed) => {
+    const { record, host, tm8, pid } = newWorld();
+    const program = host(), only = await tm8(), { sessions } = only;
+    only.start('a', 'exec cat');
+    const agent = await pid('a');
+    program.kill('SIGSTOP');
+    if (noticed) {
+      only.tear();
+      await soon(() => expect(only.hosts.away()).toContain('cannot reach'));
+    } else expect(only.hosts.away()).toBe(null); // By itself tm8 notices that after 25 seconds. A stop asks.
+    await expect(sessions.terminate(MIA, 'a')).rejects.toMatchObject({ message: expect.stringContaining('cannot reach'), detail: { reason: 'host_away' } });
+    expect([record.rows.get('a')!.status, record.endings, record.commands, alive(agent)]).toEqual(['running', [], 0, true]);
+
+    program.kill('SIGCONT');
+    await soon(() => expect(only.hosts.away()).toBe(null));
+    only.pty.write('a', 'still here\r');
+    await soon(() => expect(only.text('a')).toContain('still here\r\nstill here'));
+    await sessions.terminate(MIA, 'a');
+    expect(record.rows.get('a')).toMatchObject({ status: 'exited', endedKind: 'stopped_by_operator' });
+    await soon(() => expect(alive(agent)).toBe(false));
+  });
+
+  it('ends whoever must not go on as soon as it can reach him, and says until then that he lives', async () => {
+    const { record, host, tm8, pid } = newWorld();
+    const program = host(), only = await tm8(), { sessions } = only;
+    only.start('revoked', 'exec cat');
+    only.start('done', 'exec cat');
+    only.start('login', 'exec cat', { kind: 'credential', tag: { kind: 'login' } });
+    const [revoked, done, login] = [await pid('revoked'), await pid('done'), await pid('login')];
+    program.kill('SIGSTOP');
+    only.tear();
+    await soon(() => expect(only.hosts.away()).toContain('cannot reach'));
+    // Its credential was taken away.
+    expect(await sessions.containCredentialSession('revoked', 'space_credential_deleted')).toEqual({ outcome: 'error', recorded: false, reason: 'host_away' });
+    // Its work is done, and it stands idle.
+    record.idle.push('done');
+    expect(await sessions.closeIdleCompletedSessions(MIA)).toMatchObject({ retired: 0, errors: [{ message: expect.stringContaining('cannot reach') }] });
+    // Somebody closes his login. That one is told of a kill that failed, and writes no end.
+    expect(new CredentialSessionLauncher({ pty: only.pty }).terminate('login')).toBe('error');
+    // One that this tm8 was just starting lives nowhere else. So its failure is written at once.
+    record.rows.set('never', { kind: 'tool', status: 'running' });
+    sessions.adoptToolSession(MIA, 'never');
+    await sessions.terminate(MIA, 'never', { terminalStatus: 'failed' });
+    expect([record.endings, alive(revoked), alive(done), alive(login)]).toEqual([['never'], true, true, true]);
+
+    program.kill('SIGCONT');
+    await soon(() => expect([alive(revoked), alive(login), record.rows.get('revoked')]).toMatchObject([false, false, { status: 'failed', endedKind: 'credential_revoked' }]));
+    expect(await sessions.closeIdleCompletedSessions(MIA)).toMatchObject({ retired: 1, errors: [] });
+    await soon(() => expect(alive(done)).toBe(false));
+    expect(record.endings).toEqual(['never', 'revoked', 'done']);
   });
 
   it('never holds agents itself where a host should be, and finds the host when it comes', async () => {
@@ -449,6 +570,7 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     await soon(() => expect(first.hosts.away()).toContain('Another tm8 has the agents'));
     expect(await first.sessions.reconcileNodeGhosts(MIA)).toMatchObject({ retired: 0 });
     await expect(first.sessions.resume(MIA, { sessionId: 'a' })).rejects.toMatchObject({ detail: { reason: 'host_away' } });
+    await expect(first.sessions.terminate(MIA, 'a')).rejects.toMatchObject({ detail: { reason: 'host_away' } });
     expect([record.endings, alive(agent), second.hosts.away()]).toEqual([[], true, null]);
   });
 

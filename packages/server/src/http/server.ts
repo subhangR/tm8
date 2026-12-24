@@ -232,6 +232,11 @@ export interface FacadeServerOptions {
    * For counting only (telemetry/). It must not throw and must not wait.
    */
   readonly onAnswered?: (tookMs: number, error: unknown) => void;
+  /**
+   * What has to be done once the port is taken and before anybody is answered. Whoever comes meanwhile waits, and
+   * `/health` says `starting`. When somebody else has the port, `listen` rejects and this never runs.
+   */
+  readonly beforeServing?: (() => Promise<void>) | undefined;
 }
 
 export interface FacadeServer {
@@ -240,6 +245,10 @@ export interface FacadeServer {
   readonly registry: HandlerRegistry;
   readonly router: Router;
   listen(): Promise<{ host: string; port: number; url: string }>;
+  /** From now on nobody is heard any more, and whoever has asked already is answered. `close` comes later. */
+  closePort(): void;
+  /** Whether a command that came in before is still being carried out. */
+  isBusy(): boolean;
   close(): Promise<void>;
 }
 
@@ -257,7 +266,15 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
   // these paths to the SPA fallback.
   const wellKnown = createWellKnownRoute(config.mobileApp);
 
+  let serving = opts.beforeServing === undefined, serve!: () => void;
+  const ready = new Promise<void>((resolve) => { serve = () => { serving = true; resolve(); }; });
+  let refusing = false, commands = 0, closed: Promise<void> | undefined;
+
   const http = createServer((req, res) => {
+    // Over a connection from before. It gets no answer, because after one an agent's command line does not ask again.
+    if (refusing) return void req.socket.destroy();
+    const isCommand = req.method !== 'GET' && req.method !== 'HEAD';
+    if (isCommand) commands += 1;
     void handle(req, res).catch((err: unknown) => {
       // Last-resort net: `handle` already funnels its own failures, so
       // reaching here means the error writer itself threw.
@@ -266,11 +283,18 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
       } catch {
         res.destroy();
       }
-    });
+    }).finally(() => { if (isCommand) commands -= 1; });
   });
 
   if (upgrades || opts.remoteServerProxy) {
     http.on('upgrade', (req, socket, head) => {
+      // From here until a socket server has it, nobody else hears that the connection broke, and an error without a listener ends tm8.
+      socket.on('error', () => undefined);
+      if (serving) dispatchUpgrade(req, socket, head);
+      else void ready.then(() => { if (!socket.destroyed) dispatchUpgrade(req, socket, head); });
+    });
+
+    const dispatchUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
       // S2/S3 on the upgrade path. This listener never reaches `handle`, so
       // the transport checks there do NOT cover it (design C3: "two wiring
       // changes, not one") — a rebound Host or a foreign browser Origin must
@@ -321,7 +345,7 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
         refuseUpgrade(socket, upgradeRefusalStatus(error),
           error instanceof Error ? error.message : String(error));
       });
-    });
+    };
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -330,6 +354,9 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
     // The base is a placeholder: only pathname + search are ever read from it.
     const url = new URL(req.url ?? '/', 'http://tm8.invalid');
     const pathname = url.pathname;
+    // Whoever comes too early waits, and is not sent away: an agent's command line sends a command again when nobody
+    // listens, and never after an answer.
+    if (!serving && pathname !== '/health') await ready;
     // Held for the whole of a catalog read, released however it ends.
     let releaseRead: (() => void) | undefined;
     const arrivedAt = performance.now();
@@ -380,6 +407,11 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
         // `select 1` on a local node — anything slower IS the outage. `db`
         // is reported as its own field (and flips `ok`) so a probe reading
         // only `ok` and a human reading the body both get the truth.
+        if (!serving) {
+          // Without `db`: a deploy takes `db: ok` for the sign that tm8 is up.
+          sendRaw(res, 503, requestId, { ok: false, starting: true, server: 'tm8-server', contractVersion: CONTRACT_VERSION });
+          return;
+        }
         let dbOk: boolean | undefined;
         if (opts.healthProbe) {
           try {
@@ -721,8 +753,8 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
     config,
     registry,
     router,
-    listen() {
-      return new Promise((resolveListen, rejectListen) => {
+    async listen() {
+      const bound = await new Promise<{ host: string; port: number; url: string }>((resolveListen, rejectListen) => {
         http.once('error', rejectListen);
         http.listen(config.port, config.host, () => {
           http.removeListener('error', rejectListen);
@@ -737,14 +769,26 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
           });
         });
       });
+      await opts.beforeServing?.();
+      serve();
+      return bound;
     },
+    closePort() {
+      refusing = true;
+      void closeHttp().catch(() => undefined);
+    },
+    isBusy: () => commands > 0,
     close() {
       upgrades?.closeAll?.();
-      return new Promise((resolveClose, rejectClose) =>
-        http.close((e) => (e ? rejectClose(e) : resolveClose())),
-      );
+      return closeHttp();
     },
   };
+
+  function closeHttp(): Promise<void> {
+    return closed ??= new Promise((resolveClose, rejectClose) => {
+      http.close((e) => (e ? rejectClose(e) : resolveClose()));
+    });
+  }
 }
 
 /** Zod failure → the taxonomy's `invalid_input`, with the issue list as details. */

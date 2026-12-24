@@ -266,10 +266,18 @@ export type SessionLiveListener = (sessionId: string, cause: SessionLiveCause) =
 /** The session hosts of a server whose agents outlive it (490). */
 export interface SessionHostPort {
   /**
-   * Why nobody may be started or judged now, in a sentence, or null. A host does not answer, or what it holds is
-   * not taken over yet: whoever seems gone may live there. A second one of the same agent must never start.
+   * Why nobody may be judged now, in a sentence, or null. A host does not answer, or what it holds is not taken over yet:
+   * whoever seems gone may live there.
    */
   away(): string | null;
+  /** Settles when nobody is away. */
+  whenBack(): Promise<void>;
+  /**
+   * Why nobody may be started now, in a sentence, or null. Somebody is away, and a second one of the same agent must never
+   * start. Or it is not judged yet who of the former ones is gone, and a new one would be taken for one of them until its
+   * program is there.
+   */
+  mayNotStart(): string | null;
   /**
    * The host that held this session ended, and the session with it: writes that down, and puts an agent on the
    * list of who comes back. False: its row had not begun by then, and is left as it is. To ask again changes nothing.
@@ -642,7 +650,7 @@ function lostEnding(missingForMs?: number): {
 
 /** Per-session bound on the usage read inside `recordShutdown`. See there. */
 const SHUTDOWN_USAGE_READ_MS = 2_000;
-/** So long a stop waits for the message that is just being typed into an agent. */
+/** So long a stop takes at most to type what was sent to the agents. */
 const SHUTDOWN_TYPING_MS = 10_000;
 
 /**
@@ -736,6 +744,15 @@ function endingFromPtyExit(
  * they may, or it could not give the agent limits of its own.
  */
 const HOST_TROUBLE: ReadonlySet<string | undefined> = new Set(['away', 'draining', 'full', 'limits']);
+
+function refuseWhileAway(why: string | null): void {
+  if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away' });
+}
+
+/** Nothing was done, because a host did not answer. That passes. */
+export function isHostAway(error: unknown): boolean {
+  return error instanceof SpawnError && error.detail?.['reason'] === 'host_away';
+}
 
 /** What a launch says whose program ended before it was through. */
 function endedAtBoot(sessionId: string, exit: PtyExitInfo, windowMs: number): SpawnError {
@@ -1072,18 +1089,35 @@ export class SpawnService {
     }
   }
 
-  /** Why nobody may be started or judged now, or null. See `SessionHostPort.away`. */
+  /** Why nobody may be judged now, or null. See `SessionHostPort.away`. */
   away(): string | null {
     return this.hosts?.away() ?? null;
   }
 
-  /**
-   * Nobody can say who lives, so nobody is started and nobody is judged: not a resume, which could be the second
-   * one of an agent, and not a sweep, which would take the login of every agent that goes on in a host.
-   */
+  /** Why nobody may be started now, or null. See `SessionHostPort.mayNotStart`. */
+  mayNotStart(): string | null {
+    return this.hosts?.mayNotStart() ?? null;
+  }
+
+  /** Nobody can say who lives, so nobody is judged: a sweep would take the login of every agent that goes on in a host. */
   private assertNobodyIsAway(): void {
-    const why = this.away();
-    if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away' });
+    refuseWhileAway(this.away());
+  }
+
+  assertMayStart(): void {
+    refuseWhileAway(this.mayNotStart());
+  }
+
+  /**
+   * Why this session cannot be ended now, or null. Its host does not answer, or it may live in one that has not answered
+   * yet. It goes on there, so nothing is written that says otherwise.
+   */
+  async outOfReach(sessionId: string): Promise<string | null> {
+    // Its host is asked now. One that has fallen silent looks for 25 seconds like one that is there.
+    if (!this.hosts || await this.pty.isHeard(sessionId)) return null;
+    // This process is just starting it, so it lives nowhere else.
+    if (!this.pty.hasSession(sessionId) && this.sessionAuth.has(sessionId)) return null;
+    return this.away();
   }
 
   /**
@@ -1092,12 +1126,12 @@ export class SpawnService {
    * exit path; this is what catches it.
    *
    * Safe at boot ONLY because every agent that outlived this process has been
-   * taken over by then (`assertNobodyIsAway`): it would find its key scrubbed
-   * mid-session. Without a session host none outlives it (the unit's
-   * KillMode=control-group).
+   * taken over by then: it would find its key scrubbed mid-session. So it waits
+   * for that (`whenBack`), also when a host goes away meanwhile. Without a
+   * session host none outlives it (the unit's KillMode=control-group).
    */
   async sweepSpaceSessionSecrets(): Promise<{ scrubbed: string[]; errors: string[] }> {
-    this.assertNobodyIsAway();
+    await this.hosts?.whenBack();
     const result = await sweepSpaceSessionSecrets(
       this.dataDir,
       (sessionId) => this.pty.hasSession(sessionId) || this.sessionAuth.has(sessionId),
@@ -1118,7 +1152,7 @@ export class SpawnService {
    * above. The conversation stays; resume copies the login in again.
    */
   async sweepCodexHomeSecrets(): Promise<{ scrubbed: string[]; errors: string[] }> {
-    this.assertNobodyIsAway();
+    await this.hosts?.whenBack();
     const result = await sweepCodexMcpHomeSecrets(
       this.dataDir,
       (sessionId) => this.pty.hasSession(sessionId) || this.sessionAuth.has(sessionId),
@@ -2024,7 +2058,7 @@ export class SpawnService {
     server: SpawnServerFacts | undefined,
     timer: SpawnPhaseTimer,
   ): Promise<AdmittedLaunch> {
-    this.assertNobodyIsAway();
+    this.assertMayStart();
     const taskIds = request.taskIds ?? [];
     const [context, parentPosture, resolvedProfile] = await allOrFirstFailure([
       timer.time('loadSpawnContext', () => this.graph.loadSpawnContext(auth, {
@@ -2981,7 +3015,7 @@ export class SpawnService {
   }
 
   async startShell(auth: GraphAuth, request: ShellSessionRequest): Promise<ShellSessionResult> {
-    this.assertNobodyIsAway();
+    this.assertMayStart();
     const context = await this.graph.loadShellContext(auth, {
       spaceId: request.spaceId,
       projectId: request.projectId,
@@ -3121,7 +3155,7 @@ export class SpawnService {
    *   6. transition to `running`
    */
   async resume(auth: GraphAuth, request: ResumeRequest): Promise<SpawnResult> {
-    this.assertNobodyIsAway();
+    this.assertMayStart();
     let info = await this.graph.loadWorkSessionForResume(auth, request.sessionId);
     const sessionId = info.sessionId;
     let bootExit: PtyExitInfo | undefined;
@@ -4217,6 +4251,8 @@ export class SpawnService {
       endedReason?: string;
     } = {},
   ): Promise<{ outcome: string; commandResult: unknown }> {
+    // Before the command is on record: nobody has done what it says.
+    refuseWhileAway(await this.outOfReach(sessionId));
     const commandResult = await this.graph.recordCommand(auth, {
       sessionId,
       operation: 'execution.terminate',
@@ -4319,6 +4355,9 @@ export class SpawnService {
    *
    * Never throws. A transition that fails after a successful kill is returned
    * as `recorded: false` with a reason, for the caller's `failures`.
+   *
+   * One whose host does not answer goes on, and so its record says that it does.
+   * It is contained as soon as that host is back.
    */
   async containCredentialSession(
     sessionId: string,
@@ -4339,6 +4378,10 @@ export class SpawnService {
         endedReason: ending.endedReason,
       });
     } catch (error) {
+      if (isHostAway(error)) {
+        void this.hosts!.whenBack().then(() => this.containCredentialSession(sessionId, cause));
+        return { outcome: 'error', recorded: false, reason: 'host_away' };
+      }
       // Killed, but the ending could not be written: the row is a ghost until
       // the boot reconciliation retires it, so say so loudly.
       const sqlState = (error as { code?: string } | null)?.code ?? '(no sqlstate)';
@@ -4402,7 +4445,8 @@ export class SpawnService {
    *
    * Returns without writing when the kill failed (`error`), when there was
    * nothing to kill and the caller asked to `skip` that, or when there are no
-   * claims to write under. A transition that throws propagates.
+   * claims to write under. A transition that throws propagates. Refuses, and
+   * touches nothing, while the session is out of reach.
    */
   private async killThenRecordEnding<K extends WorkSessionEndedKind>(
     sessionId: string,
@@ -4415,6 +4459,7 @@ export class SpawnService {
       endedReason: string;
     },
   ): Promise<{ outcome: PtyKillOutcome; recorded: boolean }> {
+    refuseWhileAway(await this.outOfReach(sessionId));
     const outcome = this.pty.kill(sessionId, true);
     this.forgetSession(sessionId);
     // Even a failed kill must lose graph authority: a process whose lifecycle
@@ -4644,9 +4689,11 @@ export class SpawnService {
     const memoryKillHappened = (oomSinceBoot ?? 0) > 0;
 
     // Defensive, and what makes this safe to call at any time rather than
-    // only at boot: a session with a LIVE PTY on this node is not a ghost. The
-    // attribution rule below counts THESE, not the raw list.
-    const ghosts = candidates.filter(({ sessionId }) => !this.pty.hasSession(sessionId));
+    // only at boot: a session with a LIVE PTY on this node is not a ghost, and
+    // neither is one that this process is just starting, whose program is not
+    // there yet. The attribution rule below counts THESE, not the raw list.
+    const isGhost = (sessionId: string) => !this.pty.hasSession(sessionId) && !this.sessionAuth.has(sessionId);
+    const ghosts = candidates.filter(({ sessionId }) => isGhost(sessionId));
 
     // Attribution rule, per the honesty bound above: assert `out_of_memory`
     // ONLY when a memory kill happened AND this is the single ghost, because
@@ -4690,7 +4737,7 @@ export class SpawnService {
           '(crash or restart) before it could record its own exit',
         ...kind,
       },
-    })));
+    })), undefined, isGhost);
     if (report.retired > 0) {
       this.logger?.info('SpawnService: ghost reconciliation complete', { nodeId, retired: report.retired });
     }
@@ -4712,10 +4759,10 @@ export class SpawnService {
    *
    * `onAnswered` runs for every item the door answered (recorded or not), so
    * the reaper can forget its first sighting. `stillDue`, when given, is asked
-   * per item just before its kill: the reaper's candidates can come back to
-   * life (a resume) while earlier items are written, and the kill would end a
-   * live PTY. `candidates` is the item count; a job that saw more than it ends
-   * this pass overrides it.
+   * per item just before its kill: a candidate can come back to life (a resume)
+   * while earlier items are written, and the kill would end a live PTY.
+   * `candidates` is the item count; a job that saw more than it ends this pass
+   * overrides it.
    */
   private async sweepNodeEndings(
     auth: GraphAuth,
@@ -4893,15 +4940,12 @@ export class SpawnService {
    * having annotated fewer — the process is going away either way, and the
    * reconciler will still catch whatever this missed.
    *
+   * With session hosts nobody dies, and this is not called (`leaveAgents`).
+   *
    * @returns how many sessions were annotated.
    */
   async recordShutdown(auth: GraphAuth, signal: string): Promise<number> {
     this.goingDown = true;
-    if (this.hosts) {
-      // They go on, so there is nothing to record. Only nothing half typed may stay in one of them.
-      await this.pty.finishTyping(SHUTDOWN_TYPING_MS);
-      return 0;
-    }
     const live = this.pty.liveSessionIds();
     if (live.length === 0) return 0;
 
@@ -4942,6 +4986,16 @@ export class SpawnService {
     }
     this.logger?.info('SpawnService: recorded shutdown', { signal, annotated, live: live.length });
     return annotated;
+  }
+
+  /**
+   * tm8 stops, and its agents go on in their hosts. What was sent to them is typed, and whoever is just being started
+   * starts, ten seconds at most. By then nobody else gets in; `onTheirWay` says whether somebody who had asked before still
+   * brings something. After this nothing is typed any more.
+   */
+  async leaveAgents(onTheirWay: () => boolean): Promise<void> {
+    this.goingDown = true;
+    await this.pty.finishTyping(SHUTDOWN_TYPING_MS, () => onTheirWay() || this.bootingSessions.size > 0);
   }
 
   /**

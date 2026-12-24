@@ -47,6 +47,7 @@ export function createTelemetry(options: {
     memoryKills: readMemoryKills,
     machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir: options.dataDir }) }),
   });
+  let stopping: Promise<void> | undefined;
   return {
     onAnswered: (tookMs, error) => requests.record(tookMs, outcomeOf(error)),
     onEventRound: (longestWaitMs) => recorder.noteEventWait(longestWaitMs),
@@ -57,12 +58,15 @@ export function createTelemetry(options: {
         at, build, memoryKills, machineBootedAt: new Date(Date.now() - os.uptime() * 1000), held,
       });
     },
-    async stop(at) {
+    stop(at) {
       let timer: NodeJS.Timeout | undefined;
-      await Promise.race([recorder.stop(at), new Promise<void>((resolve) => { timer = setTimeout(resolve, STOP_BOUND_MS).unref(); })]);
-      clearTimeout(timer);
+      const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, STOP_BOUND_MS).unref(); });
+      return stopping = Promise.race([recorder.stop(at), late]).finally(() => { clearTimeout(timer); });
     },
-    close: () => db.end().catch(() => undefined),
+    async close() {
+      await stopping; // The listener can close, and the recorder with it, while that word is on its way.
+      await db.end().catch(() => undefined);
+    },
   };
 }
 

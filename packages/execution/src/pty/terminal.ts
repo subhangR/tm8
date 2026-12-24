@@ -46,6 +46,9 @@ export interface TerminalHandle {
   onRefused(listener: (bytes: number) => void): void;
   write(data: string | Buffer): void;
   resize(cols: number, rows: number): void;
+  /** Whether whoever holds it answers now, and so hears the next word, too. */
+  isHeard(): Promise<boolean>;
+  /** Throws when nobody can hear it. A hang-up is said then as soon as somebody does. */
   kill(signal?: string): void;
   /** Ends every process of its group, also after the program itself has ended. */
   killGroup(): void;
@@ -83,6 +86,7 @@ export function openHere({ file, args, cwd, env, cols, rows }: TerminalStart): T
     onExit: (listener) => { term.onExit(({ exitCode, signal }) => { listener({ exitCode: exitCode ?? null, signal: signal || null }); }); },
     write: (data) => { term.write(data as string); },
     resize: (columns, lines) => { term.resize(columns, lines); },
+    isHeard: () => Promise.resolve(true),
     kill: (signal) => { term.kill(signal); },
     killGroup: () => {
       if (process.platform === 'win32') term.kill();
@@ -112,15 +116,15 @@ export function openInHost(
   // Nobody knows whether this agent runs there, so nobody starts it a second time.
   if (!host.isHere) throw new HostError('away', 'tm8 cannot reach the program that holds its agents. Try again in a minute.');
   const { sessionId: id, epoch, file, args, cwd, env, cols, rows, tag } = start;
-  return inHost(id, epoch, ties, (hears) => host.start({ id, epoch, tag, how: 'terminal', file, args, cwd, env, cols, rows, ...limits }, hears, former));
+  return inHost(host, id, epoch, ties, (hears) => host.start({ id, epoch, tag, how: 'terminal', file, args, cwd, env, cols, rows, ...limits }, hears, former));
 }
 
 /** Takes over a terminal that a host kept while tm8 was away. Its output comes from the byte `from` on. */
 export function takeFromHost(host: HostConnection, held: Held, from: number, ties: HostTies): TerminalHandle {
-  return inHost(held.id, held.epoch, ties, (hears) => host.adopt(held, { out: from }, hears));
+  return inHost(host, held.id, held.epoch, ties, (hears) => host.adopt(held, { out: from }, hears));
 }
 
-function inHost(id: string, epoch: string, ties: HostTies, begin: (hears: ProgramHears) => HostProgram): TerminalHandle {
+function inHost(host: HostConnection, id: string, epoch: string, ties: HostTies, begin: (hears: ProgramHears) => HostProgram): TerminalHandle {
   const listeners = {
     data: [] as Array<(chunk: Buffer) => void>, exit: [] as Array<(exit: PtyExitInfo) => void>,
     missing: [] as Array<(bytes: number) => void>, refused: [] as Array<(bytes: number) => void>,
@@ -153,7 +157,11 @@ function inHost(id: string, epoch: string, ties: HostTies, begin: (hears: Progra
     onRefused: (listener) => { listeners.refused.push(listener); },
     write: (data) => { program.type(Buffer.from(data as string)); },
     resize: (columns, lines) => { program.resize(columns, lines); },
-    kill: (signal = 'SIGHUP') => { if (signal === 'SIGHUP') program.hangUp(); else program.signal(signal); },
+    isHeard: () => host.ask({ t: 'ping' }).then(() => true, () => false),
+    kill: (signal = 'SIGHUP') => {
+      if (signal === 'SIGHUP') program.hangUp(); else program.signal(signal);
+      if (!host.isHere) throw new HostError('away', 'The program that holds this terminal does not answer.');
+    },
     killGroup: () => { program.signal('SIGKILL', true); },
     mark: (at, picture) => { program.mark(at, picture); },
     noted: () => { ties.noted(epoch); },

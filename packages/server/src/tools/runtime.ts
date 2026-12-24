@@ -87,6 +87,8 @@ export class ToolRuntime {
     sessionId: string; toolId: string; toolVersion: number; sourceSha256: string; keepOpen: boolean; reused: boolean;
   }> {
     if (claims.viaLinkId || claims.authKind === 'link') throw new CollabError('forbidden', 'Tool runs are unavailable through space links');
+    const away = this.options.spawnService.mayNotStart();
+    if (away !== null) throw new CollabError('upstream_unavailable', away, { details: { reason: 'host_away' } });
     const tool = await this.options.db.tx(claims, q => loadTool(q, input.toolId));
     const access = tool.definition.tm8Access;
     // An agent's run token acts as its persona under its live bearer; a human's

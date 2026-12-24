@@ -13,6 +13,7 @@ export type { UnmetSetting } from './launch-settings.js';
 // Whether the kernel ended something for memory: the server records it as a reason it started again (467).
 export { oomKillObserved, readOomKillCount, readOomKillCountAbove } from './oom-witness.js';
 export {
+  isHostAway,
   SpawnService,
   type AdmitOptions,
   type CredentialContainmentCause,

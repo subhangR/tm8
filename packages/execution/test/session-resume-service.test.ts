@@ -474,7 +474,8 @@ describe('SpawnService.resume — guards and orchestration', () => {
       await mkdir(binDir, { recursive: true });
       await writeFile(join(binDir, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
       const service = new SpawnService({
-        graph, pty, baseUrl: 'http://127.0.0.1:4614', dataDir, nodeId: NODE_ID, hosts: { away: () => null, endWithHost },
+        graph, pty, baseUrl: 'http://127.0.0.1:4614', dataDir, nodeId: NODE_ID,
+        hosts: { away: () => null, mayNotStart: () => null, whenBack: () => Promise.resolve(), endWithHost },
         env: { PATH: `${binDir}:${process.env.PATH ?? ''}`, HOME: dataDir },
       });
       vi.spyOn(pty, 'beginPromptHandoff').mockImplementation(() => {});

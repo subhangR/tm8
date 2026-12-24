@@ -37,6 +37,7 @@ import { randomUUID } from 'node:crypto';
 
 import { CollabError } from '@tm8/contract';
 import {
+  NEVER_TYPED,
   W2MessageDeliveryAdapter,
   type Logger,
   type W2DeliveryBinding,
@@ -244,6 +245,8 @@ export async function promptInternal(
   }
 
   const result = await outcomePromise;
+  // It never left the line, so whoever sent it can send it again.
+  if (result.reason === NEVER_TYPED) return { outcome: 'refused', reason: NEVER_TYPED };
   return result.outcome === 'delivered'
     ? { outcome: 'delivered' }
     // Plainly, not a code: the closed loop's own exhausted-retries case already
@@ -811,6 +814,11 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
     }
   }
 
+  /** Whether a message is on its way to an agent, or back with how it went. */
+  isBusy(): boolean {
+    return this.inFlight.size > 0;
+  }
+
   /**
    * Release the delivery connection pool.
    *
@@ -893,6 +901,8 @@ export interface W2ExecutionDeliveryWiring {
     readonly adapter: PreReservedMessageDeliveryAdapter;
     readonly principalFor: (reservation: ReservedMessageDelivery) => unknown;
   };
+  /** Whether a message is on its way to an agent, or back with how it went. */
+  isBusy(): boolean;
   /** Release the delivery pool at shutdown. */
   close(): Promise<void>;
 }
@@ -943,6 +953,7 @@ export function createW2ExecutionDelivery(options: {
       adapter: service,
       principalFor: (reservation) => service.principalFor(reservation),
     },
+    isBusy: () => service.isBusy(),
     close: () => service.close(),
   };
 }

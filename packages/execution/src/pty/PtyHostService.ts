@@ -185,6 +185,12 @@ const MAX_PENDING_SNAPSHOT_BYTES = 4 * 1024 * 1024;
 const MAX_PENDING_PROMPT_SESSIONS = 64;
 const MAX_PENDING_PROMPTS_PER_SESSION = 32;
 const MAX_PENDING_PROMPT_BYTES_PER_SESSION = 256 * 1024;
+/** Why a message was not delivered that still waited in line when tm8 stopped. Nothing of it was typed. */
+export const NEVER_TYPED = 'server_stopped_with_prompt_queued';
+/** So much of the time that a stop has is for the messages that are just being typed by then. */
+const LAST_MESSAGE_MS = 3_000;
+/** So long a terminal has another size, so that its program notices and draws the screen again. */
+const REDRAW_MS = 250;
 
 // --- Prompt-injection closed-loop tunables --------------------------------
 // A server-owned prompt lands in the agent's composer but the trailing Enter can
@@ -439,6 +445,8 @@ export class PtyHostService {
   /** Spawn/resume events pause draining until the PTY lifecycle decision is
    * finished by spawn, spawnIfAbsent, or explicit reuse completion. */
   private readonly promptHandoffs = new Set<string>();
+  /** tm8 stops. Nothing more is begun, or it would be cut off between the text and its Enter. */
+  private linesAreClosed = false;
 
   private readonly logger: Logger;
   private readonly onSessionStatus?: (
@@ -659,9 +667,10 @@ export class PtyHostService {
       entry.output.skip(bytes);
       // A browser counts what it gets, and would go on from a wrong byte. So it comes again, and gets the screen.
       this.closeSubscribers(entry);
-      // Whatever was drawn meanwhile is unknown. A program that fills the screen draws all of it for a new size.
+      // Whatever was drawn meanwhile is unknown. A program that fills the screen draws all of it for a new size, once it has
+      // seen that one. Without the pause it finds the size that it had.
       proc.resize(entry.cols, entry.rows + 1);
-      proc.resize(entry.cols, entry.rows);
+      setTimeout(() => { if (this.sessions.get(sessionId) === entry) proc.resize(entry.cols, entry.rows); }, REDRAW_MS).unref();
     });
 
     proc.onData((chunk) => {
@@ -780,16 +789,20 @@ export class PtyHostService {
   }
 
   /**
-   * tm8 stops, and its agents go on: nothing half typed may stay in one of them. Waits until what is being
-   * typed is sent, `ms` at most. What still waits in line is not begun any more, and whoever sent it is told.
+   * tm8 stops, and its agents go on. Types what waits in line for them, `ms` at most, and nothing half typed stays in one
+   * of them. Nobody new gets in by then, but some may still be `onTheirWay` to the line, or back with how it went. What is
+   * left after that is not begun any more, and whoever sent it is told.
    */
-  async finishTyping(ms: number): Promise<void> {
+  async finishTyping(ms: number, onTheirWay: () => boolean = () => false): Promise<void> {
+    const end = Date.now() + ms;
+    const whilst = async (goesOn: () => boolean, until: number) => { while (goesOn() && Date.now() < until) await delay(20); };
+    await whilst(() => this.pendingPrompts.size > 0 || onTheirWay(), end - LAST_MESSAGE_MS);
+    this.linesAreClosed = true;
     for (const [sessionId, queue] of this.pendingPrompts) {
-      this.abandonQueuedPrompts(sessionId, queue, 'server_stopped_with_prompt_queued');
+      this.abandonQueuedPrompts(sessionId, queue, NEVER_TYPED);
       queue.deliveries.length = 0;
     }
-    const until = Date.now() + ms;
-    while (Date.now() < until && [...this.pendingPrompts.values()].some(({ draining }) => draining)) await delay(50);
+    await whilst(() => onTheirWay() || [...this.pendingPrompts.values()].some(({ draining }) => draining), end);
   }
 
   /**
@@ -884,6 +897,20 @@ export class PtyHostService {
     return this.sessions.has(sessionId);
   }
 
+  /** Whether the session has a terminal, and whoever holds that one answers now (`TerminalHandle.isHeard`). */
+  async isHeard(sessionId: string): Promise<boolean> {
+    return await this.sessions.get(sessionId)?.proc.isHeard() ?? false;
+  }
+
+  /**
+   * Settles when what a terminal had printed before it was taken over has been read, or it has gone. Until then a page that
+   * was open knows more of it than this process, and cannot go on from its byte.
+   */
+  async caughtUp(sessionId: string): Promise<void> {
+    const entry = this.sessions.get(sessionId);
+    while (entry && this.sessions.get(sessionId) === entry && entry.output.totalBytes < entry.before) await delay(10);
+  }
+
   /**
    * A21 liveness seam: the session ids with a genuinely live PTY right now.
    *
@@ -972,6 +999,7 @@ export class PtyHostService {
     deliveryId?: string,
     requireReadyOutput = false,
   ): Promise<boolean> {
+    if (this.linesAreClosed) return false;
     const bytes = Buffer.byteLength(content, 'utf8');
     if (bytes > MAX_PENDING_PROMPT_BYTES_PER_SESSION) {
       this.logger.warn('PtyHostService: dropping oversized pending prompt', {
@@ -1022,6 +1050,7 @@ export class PtyHostService {
   private drainPendingPrompts(sessionId: string): void {
     const queue = this.pendingPrompts.get(sessionId);
     if (
+      this.linesAreClosed ||
       !queue ||
       queue.draining ||
       this.promptHandoffs.has(sessionId) ||
@@ -1034,6 +1063,7 @@ export class PtyHostService {
     void (async () => {
       try {
         while (queue.deliveries.length > 0) {
+          if (this.linesAreClosed) return;
           // Explicit stop may discard the queue while an earlier send waits.
           if (this.pendingPrompts.get(sessionId) !== queue) return;
           // A resume event pauses the remaining FIFO before replacing/reusing.
