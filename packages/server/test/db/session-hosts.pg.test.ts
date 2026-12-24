@@ -478,9 +478,11 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
       'select t.state, t.failure, t.attempt_no, c.runtime_owner_boot_id from public.chat_turns t join public.chats c on c.entity_id = t.chat_id order by t.queued_at');
     await soon(async () => expect((await turns()).at(-1)).toMatchObject({ state: 'running' }));
     const before = await turns();
-    // A browser at work ends with the tm8 it belongs to. The next one says so in this file, and to whoever asked for it.
+    // The browser of a chat ends with the tm8 it belongs to. The next one says so in this file, and to whoever asked for it.
+    // That of an agent may live on: what becomes of it stands in `spawned-session-binding.test.ts`.
+    const [chat] = await database.query<{ id: string }>('select entity_id as id from public.chats order by entity_id desc limit 1');
     const browsers = join(dir, 'data', 'browser-simple', 'jobs.json');
-    const atWork = JSON.stringify([['job', { binding: { jobId: 'job', ownerId: 'somebody', workSessionId: works }, bootId: 'the first tm8', state: 'active', startedAt: Date.now() }]]);
+    const atWork = JSON.stringify([['job', { binding: { jobId: 'job', ownerId: 'somebody', chatId: chat!.id }, bootId: 'the first tm8', state: 'active', startedAt: Date.now() }]]);
     mkdirSync(dirname(browsers), { recursive: true });
     writeFileSync(browsers, atWork);
 
