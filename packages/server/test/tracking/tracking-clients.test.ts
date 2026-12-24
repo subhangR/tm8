@@ -268,9 +268,12 @@ describe('the backgroundJob claim', () => {
      *     the session's person, in `DbGraphPort.resumeWorkSession` and only for a
      *     resume that carries `comeBack`, which no request can.
      *
+     *   - `runs/controller.ts` (483): the constant `runs.controller` claim of the
+     *     scheduler job that looks after the runs of approved plans, naming nobody.
+     *
      * (db/types.ts declares it as an optional field, which this pattern does
      * not match.)
      */
-    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts']);
+    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts', 'runs/controller.ts']);
   });
 });

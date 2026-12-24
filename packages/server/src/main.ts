@@ -151,6 +151,9 @@ import { createTelemetry, type Telemetry } from './telemetry/index.js';
 import { MachineReader } from './telemetry/machine.js';
 import { HostMetricsSampler } from './node-metrics/host-metrics.js';
 import { createComeBackJob } from './come-back/job.js';
+import { createRunControllerJob } from './runs/controller.js';
+import { createRunPort } from './runs/port.js';
+import { runSettingsFromEnv } from './runs/settings.js';
 import { LOCAL_KEY_ID, localKeyProvider } from './credentials/key-provider.js';
 import pg from 'pg';
 import { WsAdmissionController } from './http/ws-admission.js';
@@ -312,6 +315,7 @@ export interface BootstrappedServer {
 
 export async function bootstrap(opts: BootstrapOptions = {}): Promise<BootstrappedServer> {
   const config = opts.config ?? loadConfig();
+  const runSettings = runSettingsFromEnv(process.env);
   const registry = opts.registry ?? new HandlerRegistry();
 
   /**
@@ -1650,6 +1654,15 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       // boot).
       const pool = runtime.worktreePool;
       if (pool) scheduler.register(createWorktreePoolJob({ maintain: () => pool.maintainAll() }));
+      // 483: the runs of approved build plans. Off unless TM8_RUNS says otherwise.
+      if (runSettings.mode !== 'off') {
+        scheduler.register(createRunControllerJob({
+          db,
+          slots: runSettings.slots,
+          port: createRunPort({ nodeId, pty: runtime.pty, machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir }) }) }),
+        }));
+        console.log(`  runs: watching every 10s, and starting nobody${runSettings.mode === 'act' ? ' (TM8_RUNS=act: this version cannot act yet)' : ''}`);
+      }
     }
     // W10b (R8 / N8): the backstop for revoke and switch-to-private. It runs
     // once at boot — the post-boot re-check — and then every minute, killing
