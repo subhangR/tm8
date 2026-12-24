@@ -122,8 +122,16 @@ export function mcpGateOpen(definition: Pick<McpServerDefinition, 'gates'>, gate
  * the Zod `ServerKey` and `internal.validate_mcp_definition` refuse it as an
  * explicit key; this set is what also catches a NAME that normalises onto it
  * (`tm8--` -> `tm8`) in a row written before migration 344 closed that hole.
+ *
+ * `browser` is tm8's General browser entry (`generalBrowserSurface`), added
+ * next to the connectors in every worker and chat launch when the node runs
+ * the browser. A connector named `browser` collided with it, and the launchers
+ * refuse a collision rather than drop either side, so ONE such connector set
+ * `defaultOn` failed every launch in its Space, WhatsApp chats included
+ * (2026-12-23). The database still admits the name; this set keeps it from
+ * ever reaching a launcher: such a connector gets the opaque key instead.
  */
-export const MCP_RESERVED_SERVER_KEYS: ReadonlySet<string> = new Set(['tm8']);
+export const MCP_RESERVED_SERVER_KEYS: ReadonlySet<string> = new Set(['tm8', 'browser']);
 /**
  * The shape `ServerKey` admits, and so the shape a bridge entry name may take:
  * alphanumeric segments joined by SINGLE underscores, because `__` is how

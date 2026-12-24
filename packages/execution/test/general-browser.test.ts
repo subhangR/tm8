@@ -49,6 +49,16 @@ describe('general browser launch boundary', () => {
   it('keeps existing connector-only behavior when off', () => {
     expect(agentMcpBridgeConfig({})).toEqual({});
   });
+  it('launches beside a connector named browser instead of refusing the launch', () => {
+    // 2026-12-23: a Space connector named `browser`, on by default, took this
+    // entry's name, and every launch in the Space failed with "MCP server key
+    // browser is already selected", WhatsApp chats included.
+    const surface = generalBrowserSurface(approved)!;
+    const connectorId = '01a22586-1e75-7c9b-a883-3e4769b3d9d3';
+    const config = agentMcpBridgeConfig({ generalBrowser: surface, mcpSelections: [{ serverId: connectorId, serverKey: 'browser' }] });
+    expect(config.browser.args).toEqual(surface.descriptor.args);
+    expect(config[`connector_${connectorId.replaceAll('-', '')}`]?.args.slice(-2)).toEqual(['--connector', connectorId]);
+  });
   it('instructs origin attachments, choices, approval, staging limits and secure handoff', () => {
     for (const text of ['originating chat', 'file upload', 'attach the returned file ids', 'bridge ask choice',
       'total amount and currency', 'one_time_input', 'no-save store alone', 'merchant-issued payment QR/link',
