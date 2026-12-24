@@ -41,9 +41,32 @@ export function parseInstant(value: string | number | Date | null | undefined): 
   return Number.isFinite(t) ? t : null;
 }
 
+/**
+ * One formatter per set of options. Building one costs far more than using it,
+ * and a chat formats every date on screen with each key press.
+ *
+ * A formatter keeps the time zone it was made in, so the kept ones are dropped
+ * with each tick of the shared clock and when the tab is shown again: a laptop
+ * that changes zone shows the right time without a reload.
+ */
+const localFormats = new Map<string, Intl.DateTimeFormat>();
+
+// Registered when the module loads, so it runs before the clocks redraw anything.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) localFormats.clear();
+  });
+}
+
 function dateFormat(options: Intl.DateTimeFormatOptions, t: number): string {
   try {
-    return new Intl.DateTimeFormat(undefined, options).format(new Date(t));
+    const key = JSON.stringify(options);
+    let format = localFormats.get(key);
+    if (!format) {
+      format = new Intl.DateTimeFormat(undefined, options);
+      localFormats.set(key, format);
+    }
+    return format.format(new Date(t));
   } catch {
     return '';
   }
@@ -225,6 +248,7 @@ const listeners = new Set<ClockListener>();
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function broadcast(): void {
+  localFormats.clear();
   const now = Date.now();
   for (const listener of listeners) listener(now);
 }
