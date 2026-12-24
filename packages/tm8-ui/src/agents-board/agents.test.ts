@@ -1,7 +1,7 @@
 /** WHAT THE AGENTS PAGE SAYS, on given facts: who needs the person, who works, and what became of the others. */
 import { describe, expect, it } from 'vitest';
 import {
-  ago, askingOf, became, becameAll, cutOffOf, dayAndTime, daysOf, doing, endedOf, findIn, headline, isOver, lanesOf, overAt, pullName, roughly, whoOf,
+  past, askingOf, became, becameAll, cutOffOf, dayAndTime, daysOf, doing, endedOf, findIn, headline, isOver, lanesOf, overAt, pullName, roughly, whoOf,
 } from './agents';
 import { ME, NOW, OTHER, ask, back, board, checking, cutOff, failing, finished, merged, neverRead, pull, session, withPull } from './work-board.testkit';
 
@@ -13,7 +13,7 @@ const titles = (all: readonly { session: Session }[]) => all.map((x) => x.sessio
 describe('times', () => {
   it('say the largest unit, and never more than has passed', () => {
     expect([35, 60, 119, 47 * HOUR + 59, 2 * DAY, 12 * DAY + 5].map((n) => roughly(n * 60_000))).toEqual(['35 min', '1 h', '1 h', '47 h', '2 days', '12 days']);
-    expect([ago(NOW - 30_000, NOW), ago(NOW - 17 * 60_000, NOW), ago(NOW - 26 * 3_600_000, NOW)]).toEqual(['just now', '17 min ago', '26 h ago']);
+    expect([past(NOW - 30_000, NOW), past(NOW - 17 * 60_000, NOW), past(NOW - 26 * 3_600_000, NOW)]).toEqual(['just now', '17 min ago', '26 h ago']);
   });
   it('name today and yesterday, and other days by their date', () => {
     expect(dayAndTime(NOW, NOW)).toMatch(/^today at \d\d:\d\d$/);

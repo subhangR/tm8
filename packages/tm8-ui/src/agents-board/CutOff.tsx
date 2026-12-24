@@ -5,7 +5,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { agentState, cutOffBy, type AgentsBoard, type BoardSession } from '@tm8/contract';
 import { count } from '../observability/words';
-import { ago, cutOffOf, overAt, type CutOff } from './agents';
+import { past, cutOffOf, overAt, type CutOff } from './agents';
 import { Answer, Door, Key } from './parts';
 import { useDoors } from './view';
 
@@ -78,7 +78,7 @@ function Row({ cut: { name, sessions }, now, busy, refused, act }: { cut: CutOff
     <li>
       <div>
         <Door open={() => openPage('agent', last.id)}>{name}</Door>
-        <span className="ab-line__sub">{sessions.length > 1 ? `${sessions.length} times, the last ` : ''}{ago(overAt(last), now)}: {whyCutOff(last)}</span>
+        <span className="ab-line__sub">{sessions.length > 1 ? `${sessions.length} times, the last ` : ''}{past(overAt(last), now)}: {whyCutOff(last)}</span>
         {said ? <span className="ab-refused" role="alert">{said}</span> : null}
       </div>
       {busy && sessions.some(({ id }) => busy.ids.includes(id)) ? <span className="ab-note" role="status">{ON_ITS_WAY[busy.act]}</span> : (

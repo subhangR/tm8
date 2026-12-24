@@ -6,7 +6,7 @@ import {
   LANES, agentState, groupOf, leadPullRequest, standingOf,
   type AgentStateKey, type AgentsBoard, type BoardSession, type LaneId, type PullRequestGroupId, type Standing, type WorkAsk, type WorkPullRequest,
 } from '@tm8/contract';
-import { clockTime, dayLabel, dayStart, weekdayDate } from '../kit/time';
+import { ageAgo, clockTime, dayLabel, dayStart, weekdayDate } from '../kit/time';
 import { count, instant, lasted, modelName } from '../observability/words';
 
 const MINUTE = 60_000;
@@ -15,7 +15,7 @@ const DAY = 24 * HOUR;
 
 /** "35 min", "6 h", "3 days": the largest unit says enough. */
 export const roughly = (ms: number): string => (ms < HOUR ? lasted(ms) : ms < 2 * DAY ? `${Math.floor(ms / HOUR)} h` : count(Math.floor(ms / DAY), 'day'));
-export const ago = (at: number, now: number): string => (now - at < MINUTE ? 'just now' : `${roughly(now - at)} ago`);
+export const past = (at: number, now: number): string => (now - at < MINUTE ? 'just now' : ageAgo(roughly(now - at)));
 /** "Today", "Yesterday", "Fri 18 Dec". */
 export function dayWord(at: number, now: number): string {
   const label = dayLabel(at, now);
@@ -35,8 +35,7 @@ function grouped<T, K>(all: readonly T[], keyOf: (one: T) => K): Map<K, T[]> {
 
 /* ---------------------------------------------------------------- one agent */
 
-export const NO_NAME = 'An agent without a name';
-export const nameOf = (s: { title: string | null }): string => s.title ?? NO_NAME;
+export const nameOf = (s: { title: string | null }): string => s.title ?? 'An agent without a name';
 /** Who does the work, and on which model. */
 export const whoOf = (s: Pick<BoardSession, 'teammate' | 'model'>): string => [s.teammate?.title, modelName(s.model)].filter(Boolean).join(', ');
 
@@ -168,7 +167,7 @@ export function lanesOf(sessions: readonly BoardSession[], viewerId: string, now
   const all = sessions.map((session): Card => {
     const standing = standingOf(session, now);
     if (session.ask && standing.lane === 'person') return { session, standing: { ...standing, word: waitsFor(session.ask, viewerId) }, time: roughly(now - instant(session.ask.at)) };
-    return { session, standing, time: isOver(session) ? ago(overAt(session), now) : roughly(now - instant(session.startedAt)) };
+    return { session, standing, time: isOver(session) ? past(overAt(session), now) : roughly(now - instant(session.startedAt)) };
   });
   const place = ({ session: s, standing }: Card): [number, number] => {
     if (s.ask && standing.lane === 'person') return [s.ask.person?.id === viewerId ? 0 : 1, instant(s.ask.at)];

@@ -9,7 +9,7 @@ import { agentState, groupOf, type AgentsBoard, type BoardSession, type PullRequ
 import { absTime, clockTime } from '../kit/time';
 import { count, dayName, instant } from '../observability/words';
 import {
-  ago, askingOf, became, becameAll, cutOffOf, dayAndTime, dayWord, daysOf, doing, endedOf, findIn, headline, isOver, nameOf, overAt, pullName, whoOf, type Asking, type CutOff,
+  past, askingOf, became, becameAll, cutOffOf, dayAndTime, dayWord, daysOf, doing, endedOf, findIn, headline, isOver, nameOf, overAt, pullName, whoOf, type Asking, type CutOff,
 } from './agents';
 import { BoardView } from './Board';
 import type { LastLook } from './last-looked';
@@ -89,7 +89,7 @@ function NeedsYou({ count: n, asking, cut, ready, stuck, now }: { count: number;
       {asking.length > 0 ? (
         <div className="ab-asks">
           <Lines label="Questions that wait for an answer" items={shown.map(({ session: s, ask, you }) => ({
-            id: ask.id, mark: <You />, title: ask.words, sub: `${nameOf(s)} asked ${you ? 'you' : 'anybody'} ${ago(instant(ask.at), now)}`, open: () => openPage('agent', s.id),
+            id: ask.id, mark: <You />, title: ask.words, sub: `${nameOf(s)} asked ${you ? 'you' : 'anybody'} ${past(instant(ask.at), now)}`, open: () => openPage('agent', s.id),
           }))} />
           {more}
         </div>
@@ -136,7 +136,7 @@ function Ended({ data, ended, fresh, find, look, now }: { data: AgentsBoard; end
           {fresh.length > 0 ? (
             <div className="ab-fresh">
               <h3>{look.first ? 'In the last day' : `Since you last looked, ${dayAndTime(look.at, now)}`}</h3>
-              <Lines label="Ended lately" items={shown.map((s) => line(s, ago(overAt(s), now)))} />
+              <Lines label="Ended lately" items={shown.map((s) => line(s, past(overAt(s), now)))} />
               {more}
             </div>
           ) : null}
@@ -172,11 +172,11 @@ function Found({ words, data, find, now }: { words: string; data: AgentsBoard; f
   const answered = older?.words === words;
   const items: Line[] = [
     ...here.map((s) => ({
-      id: s.id, mark: <StateMark of={s} />, title: nameOf(s), sub: isOver(s) ? became(s, now) : doing(s, now), meta: isOver(s) ? ago(overAt(s), now) : '', open: () => openPage('agent', s.id),
+      id: s.id, mark: <StateMark of={s} />, title: nameOf(s), sub: isOver(s) ? became(s, now) : doing(s, now), meta: isOver(s) ? past(overAt(s), now) : '', open: () => openPage('agent', s.id),
     })),
     // What the board does not have opens as what it is.
     ...(older?.found ?? []).filter(({ id }) => !known.has(id)).map((a) => ({
-      id: a.id, mark: <StateMark of={a} />, title: a.title, sub: agentState(a).word, meta: a.endedAt ? ago(instant(a.endedAt), now) : '', open: () => openEntity(a.id, 'work_session'),
+      id: a.id, mark: <StateMark of={a} />, title: a.title, sub: agentState(a).word, meta: a.endedAt ? past(instant(a.endedAt), now) : '', open: () => openEntity(a.id, 'work_session'),
     })),
   ];
   const { shown, more } = useFirst(items, FOUND);

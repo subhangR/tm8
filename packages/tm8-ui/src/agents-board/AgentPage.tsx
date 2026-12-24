@@ -6,15 +6,13 @@
 import { useEffect, type ReactNode } from 'react';
 import { agentState, pullRequestState, type AgentsBoard, type BoardSession, type WorkPullRequest } from '@tm8/contract';
 import { RequestCard, useAttentionOptional } from '../attention';
+import { agentTool } from '../domain/launch';
 import { count, instant } from '../observability/words';
-import { ago, dayAndTime, isOver, nameOf, overAt, pullName, roughly, whoOf } from './agents';
+import { past, dayAndTime, isOver, nameOf, overAt, pullName, roughly, whoOf } from './agents';
 import { ON_ITS_WAY, useActs, whyCutOff } from './CutOff';
 import { Answer, BackToAll, Door, Facts, Fold, Key, Lines, Mark, Part, State } from './parts';
 import { useDoors } from './view';
 import { checksLine } from './words';
-
-/** Claude Code, Codex. */
-const TOOLS: Readonly<Record<string, string>> = { 'claude-code': 'Claude Code', codex: 'Codex' };
 
 export function AgentPage({ data, sessionId, now, readAgain }: { data: AgentsBoard; sessionId: string | undefined; now: number; readAgain(): void }) {
   const { openEntity } = useDoors();
@@ -44,9 +42,9 @@ export function AgentPage({ data, sessionId, now, readAgain }: { data: AgentsBoa
 /** For how long, on what. The state beside the name says how it stands. */
 function soFar(s: BoardSession, now: number): string {
   const on = s.task ? ` on “${s.task.title}”${s.tasks > 1 ? ` and ${count(s.tasks - 1, 'more task')}` : ''}` : '';
-  if (isOver(s)) return `It ended ${ago(overAt(s), now)}, after ${roughly(overAt(s) - instant(s.startedAt))}${on}.`;
+  if (isOver(s)) return `It ended ${past(overAt(s), now)}, after ${roughly(overAt(s) - instant(s.startedAt))}${on}.`;
   const up = roughly(now - instant(s.startedAt));
-  return s.status === 'idle' ? `It has been quiet for ${roughly(now - instant(s.statusSince))}. It started ${up} ago${on}.` : `It has worked for ${up}${on}.`;
+  return s.status === 'idle' ? `It has been quiet for ${roughly(now - instant(s.statusSince))}. It started ${past(instant(s.startedAt), now)}${on}.` : `It has worked for ${up}${on}.`;
 }
 
 /** What it asks, answered here the one way everything is (`RequestCard`). */
@@ -113,7 +111,7 @@ function More({ s, now }: { s: BoardSession; now: number }): ReactNode {
     <Facts label={`More about ${nameOf(s)}`} stacked items={[
       { label: s.tasks > 1 ? `Newest of ${s.tasks} tasks` : 'Task', value: task ? <><Door open={() => openEntity(task.id, 'task')}>{task.title}</Door> <span className="ab-quiet">{task.status.replace(/_/g, ' ')}</span></> : 'None' },
       { label: 'Project', value: project ? <Door open={() => openEntity(project.id, 'project')}>{project.title ?? 'A project without a name'}</Door> : 'None' },
-      { label: 'Agent tool', value: s.agentTool === null ? 'Not recorded' : TOOLS[s.agentTool] ?? s.agentTool },
+      { label: 'Agent tool', value: agentTool(s.agentTool)?.label ?? s.agentTool ?? 'Not recorded' },
       { label: 'Started', value: dayAndTime(instant(s.startedAt), now) },
       { label: 'Ended', value: s.endedAt ? dayAndTime(instant(s.endedAt), now) : 'Its process is open' },
       { label: `Why “${agentState(s).word}”`, value: agentState(s).why },
