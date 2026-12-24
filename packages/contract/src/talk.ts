@@ -1,7 +1,7 @@
 /**
  * TALK: who among the agents of a Space writes to whom, and every word of it (Observe, Talk).
  *
- *   talk.pairs           GET /v2/spaces/:spaceId/talk/pairs       every conversation in a line, the one that spoke last first
+ *   talk.pairs           GET /v2/spaces/:spaceId/talk/pairs       the conversations, message by message, the one that spoke last first
  *   talk.map             GET /v2/spaces/:spaceId/talk             who with whom in a period. With `session`, the inside of that one
  *   talk.list            GET /v2/spaces/:spaceId/talk/messages    every message, the newest first
  *   talk.thread          GET /v2/spaces/:spaceId/talk/thread      what two of them wrote to each other, the oldest first
@@ -45,6 +45,10 @@ export const TALK_OPEN_MAX = 50;
 export const TALK_TEXT_MAX = 20_000;
 /** One line to know a message by: the sender's own, or the first line of the text with words in it, without marks of Markdown. */
 export const TALK_WORDS_MAX = 300;
+/** A conversation ends with a break of so many minutes. So many messages of a long one come from its beginning and from its end. */
+export const TALK_BREAK_MINUTES = 60;
+export const TALK_HEAD = 3;
+export const TALK_TAIL = 5;
 /** Stands in a text where a token was. */
 export const TALK_HIDDEN_MARK = '[credential-redacted]';
 
@@ -146,8 +150,6 @@ export const TalkPartySchema = TalkSideSchema.extend({
   /** Of a helper: its place in the order they were started, from 1, and who started it. */
   number: z.number().int().positive().nullable(),
   startedBy: TalkPartyKeySchema.nullable(),
-  /** Of a helper: the first line of the text it was started with. `name` is what its agent calls it, in a few words. */
-  task: z.string().max(TALK_WORDS_MAX).nullable(),
   effort: z.string().nullable(),
   startedAt: IsoTimestamp.nullable(),
   /**
@@ -206,21 +208,6 @@ export const TalkPullSchema = z.object({
 }).strict();
 export type TalkPull = z.infer<typeof TalkPullSchema>;
 
-/**
- * What came before a message, so that a reader sees why it was written: the newest message its receiver had written to its
- * sender. For the task a helper is started with there is none, so it is the newest one that anybody had written to the sender.
- */
-export const TalkBeforeSchema = z.object({
-  /** Null: it is no message of `talk.list`, but what a person wrote to a chat. */
-  id: z.string().min(1).max(200).nullable(),
-  from: TalkPartyKeySchema,
-  at: IsoTimestamp,
-  kind: TalkKindSchema,
-  /** At most `TALK_WORDS_MAX`. Null: a person wrote it, and what they wrote stands in their chat or their session. */
-  words: z.string().max(TALK_WORDS_MAX).nullable(),
-}).strict();
-export type TalkBefore = z.infer<typeof TalkBeforeSchema>;
-
 export const TalkMessageSchema = z.object({
   /** For `at` in `talk.thread`. A message to several is one for each of them. */
   id: z.string().min(1).max(200),
@@ -246,8 +233,6 @@ export const TalkMessageSchema = z.object({
   pulls: z.array(TalkPullSchema),
   /** Files that came with it. */
   files: Count,
-  /** Null: nothing came before it. */
-  before: TalkBeforeSchema.nullable(),
 }).strict();
 export type TalkMessage = z.infer<typeof TalkMessageSchema>;
 
@@ -323,11 +308,11 @@ export const TalkMapSchema = z.object({
 }).strict();
 export type TalkMap = z.infer<typeof TalkMapSchema>;
 
-/* ------------------------------------------------- every conversation in a line */
+/* ------------------------------------------------------- the conversations */
 
 const Cursor = z.string().min(1).max(500);
 const Group = z.string().min(1).max(200);
-/** `who`, `session`, `group`, `withGroup` and `words` as in `talk.list`: the conversations with a message that fits. */
+/** `who`, `session`, `group`, `withGroup` and `words` as in `talk.list`: the conversations with a message that fits, whole. */
 export const TalkPairsQuerySchema = z.object({
   ...Period, who: TalkPartyKeySchema.optional(), session: Id.optional(), group: Group.optional(), withGroup: Group.optional(),
   words: z.string().trim().min(1).max(200).optional(), before: Cursor.optional(),
@@ -336,17 +321,24 @@ export const TalkPairsQuerySchema = z.object({
   .refine((q) => q.withGroup === undefined || (q.group !== undefined && q.group !== q.withGroup), '`withGroup` goes with another `group`');
 export type TalkPairsQuery = z.infer<typeof TalkPairsQuerySchema>;
 
+/** A message in one line. `talk.thread` has the whole text. */
+export const TalkShortSchema = z.object({
+  id: z.string().min(1).max(200), at: IsoTimestamp, from: TalkPartyKeySchema, kind: TalkKindSchema, purpose: TalkPurposeSchema.nullable(), asks: z.boolean(),
+  words: z.string().max(TALK_WORDS_MAX), arrived: TalkArrivedSchema,
+}).strict();
+export type TalkShort = z.infer<typeof TalkShortSchema>;
+
+/**
+ * One conversation: what two of them wrote to each other without a break of more than an hour. A task given begins a new one,
+ * so the same two can have several. It belongs to the period its last message is in, and is whole there, with what is older.
+ */
 export const TalkPairSchema = z.object({
+  /** Whoever wrote first in it, and the other one. */
   a: TalkSideSchema, b: TalkSideSchema,
-  /** In the period. */
-  fromA: Count, fromB: Count,
-  /** The newest message of the period. `words` is one line of it, `talk.thread` has all of them. */
-  last: z.object({
-    id: z.string().min(1).max(200), at: IsoTimestamp, from: TalkPartyKeySchema, kind: TalkKindSchema, purpose: TalkPurposeSchema.nullable(), asks: z.boolean(),
-    words: z.string().max(TALK_WORDS_MAX), arrived: TalkArrivedSchema,
-  }).strict(),
-  /** What came before `last`, also when that is older than the period. */
-  before: TalkBeforeSchema.nullable(),
+  /** The oldest first. Of more than `TALK_HEAD` and `TALK_TAIL` together, only so many from its beginning and its end. */
+  messages: z.array(TalkShortSchema).min(1).max(TALK_HEAD + TALK_TAIL),
+  /** All of them. */
+  count: Count,
 }).strict();
 export type TalkPair = z.infer<typeof TalkPairSchema>;
 
@@ -363,7 +355,7 @@ export const TalkPairsSchema = z.object({
   /** More about everybody in `items`. `group`: as on the map of the same question, so without `session` a helper is in the group of its session. */
   parties: z.array(TalkPartySchema),
   groups: z.array(TalkGroupSchema),
-  /** In the whole period: who wrote or got a message, helpers too, how many messages, and how many conversations. */
+  /** In the whole period: who wrote or got a message, helpers too, how many messages, and how many conversations ended in it so far. */
   agents: Count, messages: Count, total: Count,
   next: Cursor.nullable(),
   /** When anybody wrote last, also before the period. Null: nobody ever did. */
@@ -419,7 +411,7 @@ export type TalkList = z.infer<typeof TalkListSchema>;
 
 /* -------------------------------------------------------- one conversation */
 
-/** From the last message backwards, unless it says at which message to open, or goes on from a key. It has no period. */
+/** The end of it, unless it goes on from a key, or says at which message to begin: `at` is then the first one. It has no period. */
 export const TalkThreadQuerySchema = z.object({
   a: TalkPartyKeySchema, b: TalkPartyKeySchema,
   at: z.string().min(1).max(200).optional(), before: Cursor.optional(), after: Cursor.optional(),

@@ -4,9 +4,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  TALK_HEAD,
   TALK_LIST_LIMIT_MAX,
   TALK_MODEL_NOT_KNOWN,
   TALK_NO_SIGN_MINUTES,
+  TALK_TAIL,
   TalkListQuerySchema,
   TalkListSchema,
   TalkMapQuerySchema,
@@ -40,7 +42,7 @@ const BUILDER: TalkSide = { key: builder, kind: 'helper', name: 'Builder: the da
 const STRANGER: TalkSide = { key: talkParty.session(OTHER), kind: 'session', name: 'Reviewer', title: 'Read the map', model: TALK_MODEL_NOT_KNOWN };
 
 const party = (side: TalkSide, over: Partial<TalkParty> = {}): TalkParty => ({
-  ...side, models: side.model === null ? [] : [side.model], open: true, placeKind: null, teammate: null, worksFor: null, group: null, number: null, startedBy: null, task: null,
+  ...side, models: side.model === null ? [] : [side.model], open: true, placeKind: null, teammate: null, worksFor: null, group: null, number: null, startedBy: null,
   effort: null, startedAt: null, state: null, endedAt: null, lastSignAt: null, inStep: false, step: null, record: null, inside: null, ...over,
 });
 const PARTIES: TalkParty[] = [
@@ -50,14 +52,13 @@ const PARTIES: TalkParty[] = [
     lastSignAt: later(50), inStep: true, step: { words: 'Read the plan', at: later(50) }, record: 'live',
   }),
   party(BUILDER, {
-    worksFor: talkParty.person(MIRA), group: 'builder', number: 1, startedBy: lead, task: 'Build the table that holds the map.', effort: 'max', startedAt: AT, state: 'at_work', lastSignAt: later(20), inStep: true,
+    worksFor: talkParty.person(MIRA), group: 'builder', number: 1, startedBy: lead, effort: 'max', startedAt: AT, state: 'at_work', lastSignAt: later(20), inStep: true,
     step: { words: 'Run the tests', at: later(20) },
   }),
 ];
 const message = (over: Partial<TalkMessage> = {}): TalkMessage => ({
   id: 'b.7', at: AT, from: BUILDER, to: LEAD, kind: 'message', purpose: 'question', asks: true, summary: 'Which name?', text: 'Which name should the table have?', chars: 32,
-  cut: false, hidden: 0, arrived: 'yes', whyNot: null, sentTo: null, place: null, pulls: [], files: 0,
-  before: { id: 'b.6', from: lead, at: AT, kind: 'brief', words: 'Build the table that holds the map.' }, ...over,
+  cut: false, hidden: 0, arrived: 'yes', whyNot: null, sentTo: null, place: null, pulls: [], files: 0, ...over,
 });
 
 describe('who wrote or got a message', () => {
@@ -82,22 +83,20 @@ describe('who wrote or got a message', () => {
 describe('the answers', () => {
   const recording = { on: true, notBefore: null, changedAt: null, changedBy: null, mayChange: true };
 
-  it('gives every conversation in a line: who, on which model, the last words, and what came before them', () => {
+  it('gives the conversations: who, on which model, each message in a line, and how long it is', () => {
+    const line = (n: number, over = {}) => ({ id: `b.${n}`, at: later(n), from: builder, kind: 'message', purpose: null, asks: false, words: `Line ${n}`, arrived: 'yes', ...over });
     const pairs = {
       spaceId: SPACE, readAt: later(60), from: AT, to: later(60), me: talkParty.person(MIRA), recording,
-      items: [{
-        a: LEAD, b: BUILDER, fromA: 1, fromB: 2, last: { id: 'b.7', at: later(9), from: builder, kind: 'message', purpose: 'question', asks: true, words: 'Which name?', arrived: 'yes' },
-        before: { id: 'b.6', from: lead, at: AT, kind: 'brief', words: 'Build the table that holds the map.' },
-      }, {
-        // The task itself: what made the agent give it was a person.
-        a: LEAD, b: { ...BUILDER, key: talkParty.helper(SESSION, 'b2'), model: TALK_MODEL_NOT_KNOWN }, fromA: 1, fromB: 0,
-        last: { id: 'b.6', at: AT, from: lead, kind: 'brief', purpose: 'task', asks: false, words: 'Read what the builder made.', arrived: 'yes' },
-        before: { id: null, from: talkParty.person(MIRA), at: AT, kind: 'message', words: null },
-      }],
+      items: [
+        { a: BUILDER, b: LEAD, messages: [line(1), line(2), line(3), line(8), line(9), line(10), line(11), line(12, { from: lead, purpose: 'question', asks: true })], count: 12 },
+        { a: LEAD, b: { ...BUILDER, model: TALK_MODEL_NOT_KNOWN }, messages: [line(0, { from: lead, kind: 'brief', purpose: 'task', words: 'Build the table that holds the map.' })], count: 1 },
+      ],
       parties: PARTIES, groups: [{ key: `session.${SESSION}`, kind: 'session', id: SESSION, name: 'Build the map', worksFor: talkParty.person(MIRA) }],
-      agents: 3, messages: 4, total: 2, next: null, lastAt: later(9),
+      agents: 2, messages: 13, total: 2, next: null, lastAt: later(12),
     };
     expect(TalkPairsSchema.parse(pairs)).toEqual(pairs);
+    expect(TALK_HEAD + TALK_TAIL).toBe(8);
+    expect(TalkPairsSchema.safeParse({ ...pairs, items: [{ ...pairs.items[0], messages: [...pairs.items[0]!.messages, line(13)] }] }).success).toBe(false);
     expect(TalkPairsSchema.parse({ ...pairs, items: [], agents: 0, messages: 0, total: 0, lastAt: null }).lastAt).toBeNull();
     expect(TalkPairsQuerySchema.parse({ session: SESSION, group: 'builders', withGroup: 'readers', limit: '100' })).toEqual({ session: SESSION, group: 'builders', withGroup: 'readers', limit: 100 });
     expect(TalkPairsQuerySchema.safeParse({ withGroup: 'readers' }).success).toBe(false);
