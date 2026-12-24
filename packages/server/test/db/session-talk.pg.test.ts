@@ -7,8 +7,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { cleanTalkText } from '@tm8/execution';
 import type { DbClaims } from '../../src/db/types.js';
-import { TALK_WORKER, agentOf, helper, onPrivateLogin, record, said, talkEvents, talkOf, who } from './talk-world.js';
+import { TALK_WORKER, agentOf, helper, onPrivateLogin, read, record, said, talkEvents, talkOf, who } from './talk-world.js';
 import { NODE, TelemetryWorld } from './telemetry-world.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
@@ -219,6 +220,57 @@ describe('the switch', () => {
     expect((await talkOf(world, id)).map((r) => r.key)).toEqual(['toolu_1', 'toolu_3']);
     // Pressed twice: still from the first moment.
     expect(await flip(world.claims('bo'), true)).toMatchObject({ notBefore: on.notBefore });
+
+    // What a helper was started for and what it did last are words as well.
+    const before = new Date(Date.parse(on.changedAt as string) - 1000).toISOString(); const doing = { step: 'A step from then', stepAt: before, lastSignAt: before, inStep: true };
+    await record(world, id, { who: [who(ANNA, { name: 'Started while it was off', ...doing }), who(BEN, { name: 'Started later', step: 'A step from now', stepAt: later })],
+      said: [said('b1', { kind: 'brief', at: before, summary: 'Started while it was off' }), said('b2', { kind: 'brief', at: later, to: null, summary: 'Started later' })],
+      answers: [{ call: 'b1', helper: ANNA, refused: false }, { call: 'b2', helper: BEN, refused: false }] });
+    expect(await helpers(id)).toMatchObject([{ helper: '' }, { helper: ANNA, name: null, step: null }, { helper: BEN, name: 'Started later', step: 'A step from now' }]);
+  });
+
+  it('means off at once: whoever is told so knows that nothing is under way any more, also the very first time', async () => {
+    for (const round of ['first', 'second']) {
+      const id = await world.session('A'); const c = await world.scratch.pool.connect(); let told = false;
+      try {
+        await c.query('begin');
+        await c.query(`select set_config('tm8.background_job', 'talk', true)`);
+        await c.query('select public.record_session_talk($1, null, $2, $3)', [id, 'reading', read({ who: [who('')], said: [said('toolu_1', { at: new Date(Date.now() + 60_000).toISOString() })] })]);
+        const off = flip(world.claims('olu', 'A'), false, 'A').then((r) => { told = true; return r; });
+        await new Promise((resolve) => { setTimeout(resolve, 400); });
+        expect(told, round).toBe(false);
+        await c.query('commit');
+        expect(await off).toMatchObject({ on: false });
+        expect(await record(world, id, { said: [said('toolu_2')] })).toEqual({ off: true });
+        expect(await talkOf(world, id)).toHaveLength(1);
+        await flip(world.claims('olu', 'A'), true, 'A');
+      } finally {
+        c.release();
+      }
+    }
+    await world.scratch.query('delete from public.space_talk where space_id = $1', [world.spaces.A]);
+  });
+});
+
+describe('tokens', () => {
+  const secret = 'Made0up1secret2of3nobody4at5all6xyz7ABCDEFG'; const id = '0f8fad5b-d9cb-469f-a165-70867728950e'; // Made up.
+  it.each([
+    ['Take', KEY], ['Take', `tm8s_${id}.${secret}`], ['Take', `tm8m_${id}.${secret}`], ['Take', `tm8g_${secret}`], ['Take', `tm8pair_${secret}`], ['Take', `[credential-redacted].${secret}`],
+    ['{"out":"x\\n', KEY], ['{"out":"x\\u000a', KEY], ['https://x.test/?key%3D', KEY], ['(', `ghp_${'a1'.repeat(12)}`], ['Take', `xoxb-${'1a'.repeat(8)}`],
+  ])('are refused in the same shapes as the server takes them out: %s %s', async (before, token) => {
+    const text = before === 'Take' ? `Take ${token} for it.` : `${before}${token}"}`;
+    const has = async (t: string) => (await world.scratch.query<{ has: boolean }>('select internal.talk_has_token($1) as has', [t]))[0]!.has;
+    expect(await has(text)).toBe(true);
+    const clean = cleanTalkText(text).text;
+    expect(clean).not.toContain(token.split('.').at(-1)!);
+    expect(await has(clean)).toBe(false);
+  });
+
+  it('are not every long word', async () => {
+    for (const text of ['The branch is task-0123456789abcdef0123456789.', 'tm8_talk_dev and tm8s_ and tm8_w1_scratch_0123456789abcdef', 'See [credential-redacted].', `sha ${'0f'.repeat(32)}`]) {
+      expect((await world.scratch.query<{ has: boolean }>('select internal.talk_has_token($1) as has', [text]))[0]!.has, text).toBe(false);
+      expect(cleanTalkText(text)).toMatchObject({ text, hidden: 0 });
+    }
   });
 });
 

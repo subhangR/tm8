@@ -120,6 +120,7 @@ export {
 export { knownAgentConfigDirs } from './transcript/agent-config-dirs.js';
 // What an agent and the helpers inside its session write to each other, out of the same records.
 export {
+  cleanTalkText,
   listTalkFiles,
   readTalk,
   readTalkMeta,
