@@ -27,6 +27,7 @@ import { McpTestResultSchema } from '@tm8/contract';
  */
 import type { IncomingMessage } from 'node:http';
 import { resolve as pathResolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { CollabError, FILE_MAX_SIZE_BYTES_DEFAULT } from '@tm8/contract';
 import { CredentialSessionLauncher, type HarnessRegistry, type WarmLanePool } from '@tm8/execution';
 import { ensureLaunchResources } from './bootstrap/launch-resources.js';
@@ -55,7 +56,7 @@ import type { LoopExecutorPort } from './scheduler/jobs/loops.js';
 import type { ExecutionRuntime } from './facade/execution-handlers.js';
 import { createDefaultScheduler, type Scheduler } from './scheduler/index.js';
 import { commandEnvelope } from './facade/context.js';
-import { createW2ExecutionDelivery, verifyDeliveryPrincipal } from './facade/services/w2/execution.js';
+import { createW2ExecutionDelivery, verifyDeliveryPrincipal, type W2ExecutionDeliveryWiring } from './facade/services/w2/execution.js';
 import { HandlerRegistry, registerFacadeHandlers } from './facade/index.js';
 import type { McpRegistryClient } from './mcp/registry.js';
 import { jevAdvisorForKey } from './jev/jev-adapter.js';
@@ -152,6 +153,7 @@ import { MachineReader } from './telemetry/machine.js';
 import { HostMetricsSampler } from './node-metrics/host-metrics.js';
 import { createTokenRenewalJob } from './come-back/held.js';
 import { createComeBackJob } from './come-back/job.js';
+import { createTakeUpLaunchesJob, createTypeWaitingJob, waitingMessages } from './come-back/taken.js';
 import { SessionHosts } from './hosts/index.js';
 import { LOCAL_KEY_ID, localKeyProvider } from './credentials/key-provider.js';
 import pg from 'pg';
@@ -218,6 +220,8 @@ export interface BootstrapOptions {
    * shut it down. That is `main()`, which passes true and stops it on signal.
    */
   readonly startBackgroundJobs?: boolean;
+  /** Settles when tm8 is told to stop while it still starts. Then the start waits for no tidying up any more. */
+  readonly stopAsked?: Promise<unknown>;
   /**
    * Handlers to mount. Empty by default — see facade/registry.ts for why an
    * empty registry is the current acceptance criterion rather than a gap.
@@ -282,10 +286,10 @@ export interface BootstrappedServer {
    * `messageDelivery`, and exposing that here would make the delivery identity
    * reachable from anything holding a `BootstrappedServer` — which is every
    * test that boots a node. The pool, the port and the principal stay private
-   * to the delivery service; this hands out the ability to CLOSE it, and to ask
-   * whether something is still on its way.
+   * to the delivery service; this hands out the ability to CLOSE it, to take no
+   * more from the line before that, and to ask whether something is on its way.
    */
-  readonly delivery: { isBusy(): boolean; close(): Promise<void> } | undefined;
+  readonly delivery: Pick<W2ExecutionDeliveryWiring, 'typeNoMore' | 'isBusy' | 'close'> | undefined;
   /**
    * The SECOND-ORIGIN artifact-preview listener (design §9), only when the
    * node is explicitly configured with one (TM8_PREVIEW_HOST/PORT) AND has a
@@ -541,6 +545,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           connectionString: deliveryUrl,
           pty: execution.pty,
           promptSettlement: execution.promptSettlement,
+          ...(db ? { waiting: waitingMessages(db, nodeId) } : {}),
         })
       : undefined;
 
@@ -600,6 +605,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       })
     : undefined;
   if (formDelivery) execution?.spawnService.onSessionLive((sessionId) => formDelivery.onSessionLive(sessionId));
+  if (delivery) execution?.spawnService.onSessionLive(() => delivery.typeWaiting());
 
   let remoteSpaceLinkRoute: RemoteSpaceLinkRoute | undefined;
   // §7.1 / G14: handed over by `registerMcpRuntimeHandlers`, built from the same
@@ -1221,6 +1227,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     ? createArtifactPreviewHandler({ preview: config.preview, db, blobStore, owner })
     : undefined;
 
+  /** When this tm8 took the port. What it finds dead ended later than that (467). */
+  let upAt = new Date();
   const server = createFacadeServer({
     ...(artifactPreviewRoute ? { artifactPreviewRoute } : {}),
     config,
@@ -1252,6 +1260,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
      * whatever a former tm8 has left of them. A second one that finds the port taken has touched nobody.
      */
     beforeServing: async () => {
+      upAt = new Date();
       if (chat && typeof opts.chat === 'function') {
         void chat.reconcileOnBoot();
         // Expired leases are recovered while the node runs, not only at the next boot.
@@ -1271,7 +1280,6 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     void telemetry?.close();
   });
   const { url } = await server.listen();
-  const upAt = new Date();
 
   // Bridges (§2.5): the hub starts pushing once a runtime connects; with a
   // token file configured, the node mints the runtime's bridge_runtime session
@@ -1663,6 +1671,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           away: () => runtime.spawnService.mayNotStart(),
         }));
       }
+      scheduler.register(createTakeUpLaunchesJob(() => runtime.spawnService.takeUpLaunches()));
+      if (delivery) scheduler.register(createTypeWaitingJob(() => delivery.typeWaiting()));
       // 490: an agent that is never resumed keeps the token it began with, and that lasts a week.
       if (sessionHosts) scheduler.register(createTokenRenewalJob({ db, nodeId, live: () => runtime.pty.liveSessionIds() }));
       // Warm worktree lanes follow their project's default base and refill
@@ -1708,19 +1718,26 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   }
 
   async function retireGhosts(execution: ExecutionRuntime): Promise<void> {
-    const ghosts = await execution.reconcileGhosts();
-    if (ghosts.retired > 0) {
-      console.log(`  reconciled: retired ${ghosts.retired} ghost session(s) left by a previous run`);
-    }
-    if (ghosts.notRecorded > 0) {
-      console.log(`  reconciled: ${ghosts.notRecorded} ghost session(s) had already ended before the write`);
-    }
-    // Printed for the same reason the worktree errors below are, and it is the
-    // omission of exactly this that hid a node reconciling nothing on every boot:
-    // a refusal here leaves rows claiming to be running with no process, which
-    // the UI paints as live agents and the concurrency cap counts forever.
-    for (const problem of ghosts.errors) {
-      console.log(`  ghost reconciliation could not finish: ${problem.message}`);
+    for (let refused = 0; ;) {
+      const ghosts = await execution.reconcileGhosts();
+      if (ghosts.retired > 0) {
+        console.log(`  reconciled: retired ${ghosts.retired} ghost session(s) left by a previous run`);
+      }
+      if (ghosts.notRecorded > 0) {
+        console.log(`  reconciled: ${ghosts.notRecorded} ghost session(s) had already ended before the write`);
+      }
+      // Printed for the same reason the worktree errors below are, and it is the
+      // omission of exactly this that hid a node reconciling nothing on every boot:
+      // a refusal here leaves rows claiming to be running with no process, which
+      // the UI paints as live agents and the concurrency cap counts forever.
+      for (const problem of ghosts.errors) {
+        console.log(`  ghost reconciliation could not finish: ${problem.message}`);
+      }
+      // Whoever is left reads as if he lived, and does not come back. So it is repeated: until the database has said who
+      // is there, and then for the ones that it did not take. A row that it refuses ten times holds up nobody else.
+      if (ghosts.errors.length === 0 || (ghosts.candidates > 0 && (refused += 1) === 10)) return;
+      if (sessionHosts?.away()) return; // They ask for all of this again when they are back.
+      await delay(1_000, undefined, { ref: false });
     }
   }
 
@@ -1767,10 +1784,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       if (warming.length > 0) console.log(`  worktree pool: warming lanes for ${warming.length} project(s)`);
     }
   };
-  // While a host does not answer nobody can say who lives. tm8 serves meanwhile, and cleans up when it has answered.
+  // With hosts it runs beside: one of them may be silent for minutes.
   const cleanedUp = execution ? cleanUp(execution) : Promise.resolve();
-  if (!sessionHosts?.mayNotStart()) await cleanedUp;
-  else cleanedUp.catch((error: unknown) => { console.error('  what a former tm8 has left could not be cleaned up:', error); });
+  cleanedUp.catch((error: unknown) => { console.error('  what a former tm8 has left could not be cleaned up:', error); });
+  if (!sessionHosts) await Promise.race([cleanedUp, ...(opts.stopAsked ? [opts.stopAsked] : [])]);
 
   let claimUrl: string | undefined;
   // LAST, and after the listener is up, so the printed URL is one the reader
@@ -1833,6 +1850,23 @@ async function drainWorktreePool(pool: WarmLanePool | null, boundMs: number): Pr
 
 export async function main(): Promise<void> {
   let sidecar: SidecarManager | undefined;
+  // It is heard from the first moment. As soon as tm8 is up it stops in the same order as ever: what is served meanwhile
+  // may be half done. Asked a second time before that, it ends at once.
+  let asked: string | undefined, hurry!: () => void;
+  const stopAsked = new Promise<void>((resolve) => { hurry = resolve; });
+  let stop = (signal: string): void => {
+    if (asked !== undefined) process.exit(1);
+    asked = signal;
+    hurry();
+  };
+  process.on('SIGINT', () => { stop('SIGINT'); });
+  process.on('SIGTERM', () => { stop('SIGTERM'); });
+  // The desktop shell asks over IPC rather than by signal: `before-quit` runs
+  // while the child is still a well-behaved child, and a message can be
+  // acknowledged where a signal cannot.
+  process.on('message', (msg: unknown) => {
+    if ((msg as { type?: string } | null)?.type === 'tm8:shutdown') stop('IPC shutdown');
+  });
   try {
     // The desktop app owns its Postgres. Everything about that lives behind
     // this one flag in `desktop.ts`; a server install takes neither branch.
@@ -1842,6 +1876,7 @@ export async function main(): Promise<void> {
     // can therefore stop what it starts (see BootstrapOptions.startBackgroundJobs).
     const { server, url, db, delivery, preview, scheduler, execution, sessionHosts, telemetry, claimUrl, stopBridgeRuntimes } = await bootstrap({
       startBackgroundJobs: true,
+      stopAsked,
       ...(sidecar ? { config: await desktopServerConfig() } : {}),
       // The shared registry owns Claude/Codex execution. The orchestrator owns
       // durable turn claims, portable history and generation-fenced launch grants.
@@ -1898,14 +1933,16 @@ export async function main(): Promise<void> {
     // process alive past the point the operator asked it to stop, which reads
     // as a hang rather than as the clean exit it nearly was.
     const shutdown = (signal: string): void => {
+      stop = () => undefined;
       console.log(`\n${signal} — shutting down`);
       report({ phase: 'stopping', message: 'Shutting down…' });
       // Before anything awaits: the bridge runtimes are child processes, and a
       // close() that never resolves must not leave them running (see the field).
       stopBridgeRuntimes();
+      // What waits for the agents is for the next tm8 (491).
+      delivery?.typeNoMore();
       // Agents in a session host go on. So from the first moment nobody gets in any more: an agent's command line asks
-      // again when nobody listens, and the next tm8 hears it. The jobs end, too. Then what was sent to the agents is typed,
-      // and nothing is begun any more that this process could not finish.
+      // again when nobody listens, and the next tm8 hears it. The jobs end, too. And what is just being typed is finished.
       const leave = async (execution: ExecutionRuntime): Promise<void> => {
         server.closePort();
         let jobsRun = true;
@@ -1954,14 +1991,8 @@ export async function main(): Promise<void> {
           () => process.exit(1),
         );
     };
-    process.on('SIGINT', () => shutdown('SIGINT'));
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
-    // The desktop shell asks over IPC rather than by signal: `before-quit` runs
-    // while the child is still a well-behaved child, and a message can be
-    // acknowledged where a signal cannot.
-    process.on('message', (msg: unknown) => {
-      if ((msg as { type?: string } | null)?.type === 'tm8:shutdown') shutdown('IPC shutdown');
-    });
+    stop = shutdown;
+    if (asked !== undefined) return shutdown(asked);
 
     report({ phase: 'ready', message: 'Ready', url: claimUrl ?? url });
   } catch (err) {
