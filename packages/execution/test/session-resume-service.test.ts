@@ -481,8 +481,10 @@ describe('SpawnService.resume — guards and orchestration', () => {
       vi.spyOn(pty, 'beginPromptHandoff').mockImplementation(() => {});
       vi.spyOn(pty, 'spawnIfAbsent').mockReturnValue({ reused: false });
       // As PtyHostService does it: whoever waits for the start hears of the end, and the record in the same breath.
-      vi.spyOn(pty, 'waitForBootSettlement').mockImplementation(async () => { void service.handlePtyExit(SESSION_ID, 'failed', exit); return exit; });
+      let recorded: Promise<void> | undefined;
+      vi.spyOn(pty, 'waitForBootSettlement').mockImplementation(async () => { recorded = service.handlePtyExit(SESSION_ID, 'failed', exit); return exit; });
       const error: unknown = await service.resume(AUTH, { sessionId: SESSION_ID }).then(() => null, (e: unknown) => e);
+      await recorded;
       const written = graph.transitions.filter(({ status }) => status === 'failed').map(({ endedReason, exitedAt }) => ({ endedReason, exitedAt }));
       return { error, written, endWithHost };
     }
