@@ -95,6 +95,17 @@ describe.runIf(process.platform === 'linux')('a message that is not as it should
     }
   });
 
+  it('takes an argument and a value as long as the kernel takes them, and not a byte more', async () => {
+    const most = 128 * KB - 1, start = (one: number, value: number) => {
+      const epoch = randomUUID();
+      return tm8.ask({ ...samples().start[0], t: 'start', id: epoch, epoch, args: ['-c', 'exit 7 #'.padEnd(one, 'x')], env: { ...host.env, LONG: long(value) } } as never);
+    };
+    const longest = await start(most, most - '+LONG='.length) as { epoch: string };
+    expect((await tm8.end(longest.epoch)).ended).toMatchObject({ code: 7 });
+    expect(await start(most + 1, 1)).toMatchObject({ t: 'error', code: 'wrong' });
+    expect(await start(8, most - '+LONG='.length + 1)).toMatchObject({ t: 'error', code: 'wrong' });
+  });
+
   it('what nobody here knows is refused by name, and more than is asked for does no harm', async () => {
     expect(await answerTo({ t: 'constructor', rid: 7 })).toEqual([{ t: 'error', rid: 7, code: 'unknown', message: `This host does not know 'constructor'.` }]);
     for (const nothing of [null, 5, 'text', [], {}, { t: null }, { t: ['ping'] }]) {

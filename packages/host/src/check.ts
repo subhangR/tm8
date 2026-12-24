@@ -47,7 +47,8 @@ const args: Look = (value) => {
 const env: Look = (value) => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return ' is no list of names with values';
   for (const [key, one] of Object.entries(value)) {
-    const wrong = key === '' || /[=\0]/.test(key) ? ' is no name' : plain(MOST_OF_ONE - Buffer.byteLength(key) - 1)(one);
+    // `=`, and the `+` that exec-clean.ts puts before each name.
+    const wrong = key === '' || /[=\0]/.test(key) ? ' is no name' : plain(MOST_OF_ONE - Buffer.byteLength(key) - 2)(one);
     if (wrong !== null) return `[${JSON.stringify(key.slice(0, 100))}]${wrong}`;
   }
   return null;
