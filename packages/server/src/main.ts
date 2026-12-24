@@ -150,7 +150,9 @@ import { bridgeWatchdogJob } from './scheduler/jobs/bridge-watchdog.js';
 import { createTelemetry, type Telemetry } from './telemetry/index.js';
 import { MachineReader } from './telemetry/machine.js';
 import { HostMetricsSampler } from './node-metrics/host-metrics.js';
+import { createTokenRenewalJob } from './come-back/held.js';
 import { createComeBackJob } from './come-back/job.js';
+import { SessionHosts } from './hosts/index.js';
 import { LOCAL_KEY_ID, localKeyProvider } from './credentials/key-provider.js';
 import pg from 'pg';
 import { WsAdmissionController } from './http/ws-admission.js';
@@ -259,6 +261,10 @@ export interface BootstrappedServer {
    * and after that only inferable (171).
    */
   readonly execution?: ExecutionRuntime | undefined;
+  /** The programs that hold the agents (490). Whoever owns the process closes them last: the agents go on there. */
+  readonly sessionHosts?: Pick<SessionHosts, 'away' | 'close'> | undefined;
+  /** Settles when it is settled who lives. Later than `bootstrap` only while a session host does not answer. */
+  readonly judged: Promise<void>;
   /**
    * The recorder of the Observe dashboard, with the background jobs. Whoever owns
    * the process tells it when the process is asked to stop: without that word the
@@ -396,6 +402,11 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   // `desktopNodeId`.
   const nodeId = isDesktopProfile() && dataDir ? desktopNodeId(dataDir) : `${config.host}:${config.port}`;
 
+  // The programs beside tm8 that hold its agents, so that a restart of tm8 ends nobody (490, hosts/index.ts). Unset, tm8
+  // holds them itself, and they end with it.
+  const hostSockets = process.env.TM8_SESSION_HOSTS?.trim();
+  const sessionHosts = db && hostSockets ? new SessionHosts({ sockets: hostSockets, nodeId, db }) : undefined;
+
   /**
    * The execution block builds its OWN PtyHostService and hands it back.
    *
@@ -419,6 +430,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         dataDir,
         owner,
         nodeId,
+        hosts: sessionHosts,
       })
     : undefined;
 
@@ -1253,6 +1265,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     void chatLeaseDb?.end().catch(() => undefined);
     void telemetry?.close();
   });
+  // A browser that comes back asks at once who lives, so what went on while tm8 was away is taken over before that.
+  if (sessionHosts && execution) await sessionHosts.arrive({ pty: execution.pty, sessions: execution.spawnService, tools }, 15_000);
   const { url } = await server.listen();
   const upAt = new Date();
 
@@ -1643,8 +1657,11 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           nodeId,
           machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir }) }),
           resume: (auth, request) => runtime.spawnService.resume(auth, request),
+          away: () => runtime.spawnService.away(),
         }));
       }
+      // 490: an agent that is never resumed keeps the token it began with, and that lasts a week.
+      if (sessionHosts) scheduler.register(createTokenRenewalJob({ db, nodeId, live: () => runtime.pty.liveSessionIds() }));
       // Warm worktree lanes follow their project's default base and refill
       // after bursts (TM8_WORKTREE_POOL; worktree reconciliation warms them at
       // boot).
@@ -1681,7 +1698,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     }
   }
 
-  if (execution) {
+  /** Who lives, and what is left of those who do not. */
+  const judge = async (execution: ExecutionRuntime): Promise<void> => {
     const ghosts = await execution.reconcileGhosts();
     if (ghosts.retired > 0) {
       console.log(`  reconciled: retired ${ghosts.retired} ghost session(s) left by a previous run`);
@@ -1696,8 +1714,14 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     for (const problem of ghosts.errors) {
       console.log(`  ghost reconciliation could not finish: ${problem.message}`);
     }
+    // With hosts it could not be asked before: a run may have gone on in one of them.
+    if (sessionHosts && tools && owner) {
+      const o = await owner();
+      await tools.reconcile({ identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId: 'tool-startup-reconcile' });
+    }
     // After the sweep, because what it ended is part of what this restart cost.
-    await telemetry?.begin(upAt);
+    await telemetry?.begin(upAt, sessionHosts?.found());
+    sessionHosts?.recorded();
     // Worktree allocations, same posture, same place in the sequence. Kept
     // separate from the ghost sweep because they answer different questions: a
     // ghost is a stuck row, a stranded allocation is a leaked Git checkout —
@@ -1727,7 +1751,11 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       for (const problem of errors) console.log(`  worktree pool could not remove ${problem.path}: ${problem.message}`);
       if (warming.length > 0) console.log(`  worktree pool: warming lanes for ${warming.length} project(s)`);
     }
-  }
+  };
+  // While a host does not answer nobody can say who lives. tm8 serves meanwhile, and judges when it has answered.
+  const judged = !execution ? Promise.resolve() : (sessionHosts?.whole() ?? Promise.resolve()).then(() => judge(execution));
+  if (!sessionHosts?.away()) await judged;
+  else judged.catch((error: unknown) => { console.error('  the sessions of this server could not be judged:', error); });
 
   let claimUrl: string | undefined;
   // LAST, and after the listener is up, so the printed URL is one the reader
@@ -1764,7 +1792,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       finally { await closeServer(); }
     };
   }
-  return { server, subscriptions, events, url, db, delivery, preview, scheduler, execution, telemetry, claimUrl, stopBridgeRuntimes };
+  return { server, subscriptions, events, url, db, delivery, preview, scheduler, execution, sessionHosts, judged, telemetry, claimUrl, stopBridgeRuntimes };
 }
 
 /** How long shutdown waits for the warm lane pool to remove its lanes. */
@@ -1797,7 +1825,7 @@ export async function main(): Promise<void> {
 
     // TRUE only here: this is the one caller that owns the process lifetime and
     // can therefore stop what it starts (see BootstrapOptions.startBackgroundJobs).
-    const { server, url, db, delivery, preview, scheduler, execution, telemetry, claimUrl, stopBridgeRuntimes } = await bootstrap({
+    const { server, url, db, delivery, preview, scheduler, execution, sessionHosts, telemetry, claimUrl, stopBridgeRuntimes } = await bootstrap({
       startBackgroundJobs: true,
       ...(sidecar ? { config: await desktopServerConfig() } : {}),
       // The shared registry owns Claude/Codex execution. The orchestrator owns
@@ -1887,6 +1915,8 @@ export async function main(): Promise<void> {
         .then(() => scheduler?.stop(2_000))
         .catch(() => undefined)
         .then(() => server.close())
+        // Nothing is typed any more. The agents go on, and the next tm8 finds them.
+        .then(() => sessionHosts?.close())
         .then(() => preview?.close())
         .then(() => delivery?.close())
         .then(() => db?.end())
