@@ -207,6 +207,8 @@ function startServer() {
   child.stdout?.on('data', (b) => process.stdout.write(`[server] ${b}`));
   child.stderr?.on('data', (b) => process.stderr.write(`[server] ${b}`));
 
+  // It ends after it has said why it could not start, and that reason has to stay on the screen.
+  let failed = false;
   child.on('message', (msg) => {
     if (msg === null || typeof msg !== 'object' || msg.type !== 'tm8:desktop') return;
     if (msg.phase === 'ready' && typeof msg.url === 'string') {
@@ -215,6 +217,7 @@ function startServer() {
       return;
     }
     if (msg.phase === 'failed') {
+      failed = true;
       fatal(msg.message ?? 'tm8 failed to start', msg.detail);
       return;
     }
@@ -223,7 +226,7 @@ function startServer() {
 
   child.on('exit', (code, signal) => {
     child = null;
-    if (quitting) return;
+    if (quitting || failed) return;
     fatal(
       'The tm8 server stopped',
       `It exited with ${signal !== null ? `signal ${signal}` : `code ${code}`}. See the log above for detail.`,

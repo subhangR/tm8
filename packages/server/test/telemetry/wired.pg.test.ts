@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
+import { TOKEN_RENEWAL_JOB_NAME } from '../../src/come-back/held.js';
 import { loadConfig } from '../../src/http/config.js';
 import { bootstrap, type BootstrappedServer } from '../../src/main.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from '../db/w1-pg.js';
@@ -53,7 +54,10 @@ it('records its start, itself every tick, the requests it answered, and what the
   const starts = () => database.query<{ id: number; reason: string; build: string | null; ended_sessions: string[]; away_since: Date | null; stopped_at: Date | null; jobs: object }>(
     'select * from public.telemetry_starts order by id');
   expect(await starts()).toMatchObject([{ reason: 'first_start', build: expect.stringMatching(/^[0-9a-f]{40}$/), ended_sessions: [] }]);
-  expect(first.scheduler!.status().jobs.map((job) => job.name)).toEqual(expect.arrayContaining(['telemetry.recorder', 'telemetry.totals', 'retention.telemetry']));
+  const jobs = first.scheduler!.status().jobs.map((job) => job.name);
+  expect(jobs).toEqual(expect.arrayContaining(['telemetry.recorder', 'telemetry.totals', 'retention.telemetry', 'execution.come-back']));
+  // It is for agents that outlive tm8, and without a host none does.
+  expect(jobs).not.toContain(TOKEN_RENEWAL_JOB_NAME);
 
   const call = (path: string, init: RequestInit = {}) => fetch(new URL(path, first.url), init);
   const space = await (await call('/v2/spaces', { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -92,5 +96,6 @@ it('records its start, itself every tick, the requests it answered, and what the
   await boot();
   const [before, after] = await starts();
   expect(before!.stopped_at).not.toBeNull();
-  expect(after).toMatchObject({ reason: 'requested', away_since: before!.stopped_at, ended_sessions: [agent] });
+  // No host is configured, so nobody can have gone on.
+  expect(after).toMatchObject({ reason: 'requested', away_since: before!.stopped_at, ended_sessions: [agent], kept_sessions: null });
 });

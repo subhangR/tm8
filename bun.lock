@@ -77,10 +77,23 @@
       "dependencies": {
         "@iarna/toml": "^2.2.5",
         "@tm8/contract": "workspace:*",
+        "@tm8/host": "workspace:*",
         "@tm8/prompt": "workspace:*",
         "@xterm/addon-serialize": "^0.14.0",
         "@xterm/headless": "^6.0.0",
         "node-pty": "^1.0.0",
+      },
+      "devDependencies": {
+        "@types/node": "^20.14.0",
+        "typescript": "^5.5.0",
+        "vitest": "^4.1.11",
+      },
+    },
+    "packages/host": {
+      "name": "@tm8/host",
+      "version": "0.1.0",
+      "dependencies": {
+        "node-pty": "1.1.0",
       },
       "devDependencies": {
         "@types/node": "^20.14.0",
@@ -163,6 +176,7 @@
         "@tm8/browse-chat": "workspace:*",
         "@tm8/contract": "workspace:*",
         "@tm8/execution": "workspace:*",
+        "@tm8/host": "workspace:*",
         "@tm8/integrations": "workspace:*",
         "@tm8/jev": "workspace:*",
         "@tm8/mcp": "workspace:*",
@@ -799,6 +813,8 @@
     "@tm8/desktop": ["@tm8/desktop@workspace:apps/desktop"],
 
     "@tm8/execution": ["@tm8/execution@workspace:packages/execution"],
+
+    "@tm8/host": ["@tm8/host@workspace:packages/host"],
 
     "@tm8/integrations": ["@tm8/integrations@workspace:packages/integrations"],
 

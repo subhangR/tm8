@@ -22,8 +22,7 @@
 // src/facade/execution-handlers.ts.
 
 export { NODE_BOOT_ID, PtyHostService, stripScrollbackDeviceQueries } from './pty/PtyHostService.js';
-export { spawnClean } from './pty/exec-clean.js';
-export { OutputBuffer, type ReplaySlice } from './pty/OutputBuffer.js';
+export { OutputBuffer, spawnClean, type ReplaySlice } from '@tm8/host';
 export { TerminalStateMirror } from './pty/TerminalStateMirror.js';
 // Two-signal prompt-delivery completion bridge (honest delivery-saga settle —
 // see PromptSettlementWaiter's own docs). Exported for the same reason
@@ -57,6 +56,7 @@ export type {
   PtySessionStatus,
   PtySpawnParams,
 } from './pty/types.js';
+export { openInHost, takeFromHost, type HostTies, type TerminalHandle, type TerminalStart, type TerminalTag } from './pty/terminal.js';
 
 export * from './spawn/index.js';
 // Structured, non-PTY chat runtime. Deliberately a sibling of SpawnService:

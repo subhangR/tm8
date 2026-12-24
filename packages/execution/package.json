@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@tm8/contract": "workspace:*",
+    "@tm8/host": "workspace:*",
     "@tm8/prompt": "workspace:*",
     "@xterm/addon-serialize": "^0.14.0",
     "@xterm/headless": "^6.0.0",

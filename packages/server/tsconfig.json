@@ -21,6 +21,9 @@
       "path": "../execution"
     },
     {
+      "path": "../host"
+    },
+    {
       "path": "../prompt"
     },
     {

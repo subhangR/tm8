@@ -42,9 +42,9 @@ export function AfterRestartSection({ port }: { port: NonNullable<Seam['comeBack
     <SectionFrame title="After a restart">
       <div className="set-spc set-spc--server">
         <p className="set-spc__lede">
-          A restart of tm8 ends every agent that is running. With this on, tm8 starts them again by itself, a few at a time and
-          when there is room: for the same person, with the same login, model and folder. What somebody stopped, or what had
-          ended before, stays ended. One that does not come back can be resumed by hand, and says why.
+          When a restart ends agents that are running, and this is on, tm8 starts them again by itself, a few at a time and when
+          there is room: for the same person, with the same login, model and folder. What somebody stopped, or what had ended
+          before, stays ended. One that does not come back can be resumed by hand, and says why.
         </p>
         {failure ? <p className="set-spc__fail set-spc__fail--refused" role="alert">{failure}</p> : null}
         {!view ? (failure ? null : <p role="status">Reading what the last restarts ended…</p>) : (

@@ -24,7 +24,7 @@ import { randomUUID } from 'node:crypto';
 import { access, chmod, lstat, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { PtyHostService } from '../pty/PtyHostService.js';
+import { NODE_BOOT_ID, type PtyHostService } from '../pty/PtyHostService.js';
 import type {
   PromptSettlementResult,
   PromptSettlementWaiter,
@@ -154,6 +154,7 @@ import type {
   GitHubCredential,
   GitHubCredentialPort,
   InteractionProfilePinContext,
+  KeptLaunch,
   ResumeRequest,
   SessionLaunchPosture,
   ShellSessionRequest,
@@ -176,6 +177,7 @@ import type {
   WorktreeAllocationRow,
 } from './types.js';
 import { emptySweep, SpawnError } from './types.js';
+import { isNo, untilAnswered } from './until-answered.js';
 import { ContextBudgetsSchema, SpawnSelectionReasonsSchema, SpawnSelectionSchema, type SpawnSelection } from '@tm8/contract';
 
 /**
@@ -262,7 +264,32 @@ const CREDENTIAL_CONTAINMENT_ENDINGS: Record<
 export type SessionLiveCause = 'spawn' | 'resume' | 'running' | 'idle';
 export type SessionLiveListener = (sessionId: string, cause: SessionLiveCause) => void | Promise<void>;
 
+/** The session hosts of a server whose agents outlive it (490). */
+export interface SessionHostPort {
+  /**
+   * Why nobody may be judged now, in a sentence, or null. A host does not answer, or what it holds is not taken over yet:
+   * whoever seems gone may live there.
+   */
+  away(): string | null;
+  /** Settles when nobody is away. */
+  whenBack(): Promise<void>;
+  /**
+   * Why nobody may be started now, in a sentence, or null. Somebody is away, and a second one of the same agent must never
+   * start. Or it is not judged yet who of the former ones is gone, and a new one would be taken for one of them until its
+   * program is there.
+   */
+  mayNotStart(): string | null;
+  /**
+   * The host that held this session ended, and the session with it: writes that down, and puts an agent on the
+   * list of who comes back. False: its row had not begun by then, and is left as it is. To ask again changes nothing.
+   * Rejects when the database does not answer.
+   */
+  endWithHost(sessionId: string, lostAt: string): Promise<boolean>;
+}
+
 export interface SpawnServiceOptions {
+  /** Left out where agents end with this process. */
+  hosts?: SessionHostPort;
   /** Trusted server composition; absent plus enabled flags fails closed. */
   generalBrowserProvider?: GeneralBrowserLaunchProvider;
   /**
@@ -271,7 +298,7 @@ export interface SpawnServiceOptions {
    * the model will read (§4.2) — derived from the definition it resolved, never
    * from the request.
    */
-  mcpBindings?: { bind(auth: GraphAuth, input: { sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[]; mcpSelections?: Array<{serverId: string; credentialId?: string}>; agentToken: string; resume?: boolean; comeBack?: boolean }): Promise<Array<{serverId: string; credentialId?: string; serverKey?: string}>> };
+  mcpBindings?: { bind(auth: GraphAuth, input: { sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[]; mcpSelections?: Array<{serverId: string; credentialId?: string}>; agentToken: string; resume?: boolean; comeBack?: boolean; kept?: boolean }): Promise<Array<{serverId: string; credentialId?: string; serverKey?: string}>> };
   graph: GraphPort;
   pty: PtyHostService;
   /** Where the agent reports back — becomes TM8_BASE_URL. */
@@ -387,8 +414,12 @@ interface AdmittedLaunch {
   nativeSessionId: string | null;
   workdir: ReturnType<typeof resolveWorkdir>;
   cwd: string;
-  /** Null for any other mode, and for a replay (whose reservation was abandoned). */
+  /** Null for any other mode, for a replay (whose reservation was abandoned), and for a checkout that is there already. */
   worktree: ReservedWorktree | null;
+  /** In whose name the rest of the launch goes on. */
+  auth: GraphAuth;
+  /** The next server starts it when this one does not get to it (491). */
+  kept: boolean;
   routedTaskIds: string[] | undefined;
   spawnFacts: { createdTaskId?: string; routedTaskIds?: string[] };
 }
@@ -423,6 +454,8 @@ export interface AdmitOptions {
    * of the launch ran beside it. Absent, the boot starts at once.
    */
   bootAfter?: Promise<unknown>;
+  /** Whoever asked has his answer at admission. So the launch is kept until its agent begins (491). */
+  keep?: boolean;
   /** Called as its agent begins. From here on it may do work, so a start that fails now is not made once more. */
   agentBegins?: () => void;
 }
@@ -624,6 +657,8 @@ function lostEnding(missingForMs?: number): {
 
 /** Per-session bound on the usage read inside `recordShutdown`. See there. */
 const SHUTDOWN_USAGE_READ_MS = 2_000;
+/** So long a stop takes at most to type what was sent to the agents. */
+const SHUTDOWN_TYPING_MS = 10_000;
 
 /**
  * Turn a {@link PtyExitInfo} into the honest, human-readable statement that
@@ -639,7 +674,9 @@ const SHUTDOWN_USAGE_READ_MS = 2_000;
  * only called for the `failed` branch.
  */
 function describePtyExit(exitInfo: PtyExitInfo): string {
-  const { exitCode, signal } = exitInfo;
+  const { exitCode, signal, host } = exitInfo;
+  if (host?.lost) return 'The program that holds the agents of tm8 ended, and this one with it.';
+  if (host?.problem) return host.problem.message;
   if (signal !== null && exitCode !== null) {
     return `agent process exited with code ${String(exitCode)} after signal ${String(signal)}`;
   }
@@ -688,6 +725,7 @@ function endingFromPtyExit(
     // the WORK is finished is the outcome, which only `session complete` sets.
     return { endedKind: 'exited_clean', endedReason: 'The process ended by itself (exit code 0).' };
   }
+  if (exitInfo.host?.lost || exitInfo.host?.problem) return { endedKind: 'crashed', endedReason: describePtyExit(exitInfo) };
   // A signal death that was NOT a memory kill. This is the deploy/restart
   // shape — but from here it is genuinely indistinguishable from an operator
   // running `kill` by hand, so the sentence says what is known and stops.
@@ -706,6 +744,30 @@ function endingFromPtyExit(
         ? 'Stopped unexpectedly, and no reason was reported. It can be resumed to try again.'
         : 'Stopped because it hit an error and could not continue. It can be resumed to try again.',
   };
+}
+
+/**
+ * Why a host did not take a start, where that passes: it gave no answer, it stops, all together have as many processes as
+ * they may, or it could not give the agent limits of its own.
+ */
+const HOST_TROUBLE: ReadonlySet<string | undefined> = new Set(['away', 'draining', 'full', 'limits']);
+
+function refuseWhileAway(why: string | null): void {
+  if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away' });
+}
+
+/** Nothing was done, because a host did not answer. That passes. */
+export function isHostAway(error: unknown): boolean {
+  return error instanceof SpawnError && error.detail?.['reason'] === 'host_away';
+}
+
+/** What a launch says whose program ended before it was through. */
+function endedAtBoot(sessionId: string, exit: PtyExitInfo, windowMs: number): SpawnError {
+  const { exitCode, signal, host } = exit;
+  // Trouble of the host itself. It passes, and says nothing about this agent.
+  if (host?.lost || HOST_TROUBLE.has(host?.problem?.code)) return new SpawnError(describePtyExit(exit), 'internal', { sessionId, reason: 'host_away' });
+  if (host?.problem) return new SpawnError(host.problem.message, 'internal', { sessionId, exitCode, signal });
+  return new SpawnError(`agent process exited during the ${String(windowMs)}ms boot settlement window`, 'internal', { sessionId, exitCode, signal });
 }
 
 /**
@@ -797,6 +859,8 @@ export class SpawnService {
   private readonly sessionAuth = new Map<string, GraphAuth>();
   /** Tool exit codes describe the command result, rather than an agent crash. */
   private readonly toolSessions = new Set<string>();
+  /** Endings that `handlePtyExit` is writing just now, by session. */
+  private readonly endings = new Map<string, Promise<void>>();
   /**
    * The cgroup OOM-kill counter as it stood when each session's PTY was
    * spawned (171). The exit path compares against it: an ADVANCE across a
@@ -838,13 +902,18 @@ export class SpawnService {
   /** Drain-on-live listeners (Forms W2, 214). See `onSessionLive`. */
   private readonly sessionLiveListeners = new Set<SessionLiveListener>();
 
+  /** Every ghost that `reconcileNodeGhosts` has found. */
+  private readonly ghosts = new Set<string>();
+
   /** From the first moment of a shutdown (`recordShutdown`) nobody is brought back by itself: it would only be cut off again. */
   private goingDown = false;
 
+  private readonly hosts: SessionHostPort | undefined;
   private readonly mcpBindings: SpawnServiceOptions['mcpBindings'];
   private readonly generalBrowserProvider: GeneralBrowserLaunchProvider | undefined;
 
   constructor(options: SpawnServiceOptions) {
+    this.hosts = options.hosts;
     this.mcpBindings = options.mcpBindings;
     this.generalBrowserProvider = options.generalBrowserProvider;
     this.graph = options.graph;
@@ -1030,16 +1099,52 @@ export class SpawnService {
     }
   }
 
+  /** Why nobody may be judged now, or null. See `SessionHostPort.away`. */
+  away(): string | null {
+    return this.hosts?.away() ?? null;
+  }
+
+  /** Why nobody may be started now, or null. See `SessionHostPort.mayNotStart`. */
+  mayNotStart(): string | null {
+    return this.hosts?.mayNotStart() ?? null;
+  }
+
+  /** Nobody can say who lives, so nobody is judged: a sweep would take the login of every agent that goes on in a host. */
+  private assertNobodyIsAway(): void {
+    refuseWhileAway(this.away());
+  }
+
+  assertMayStart(): void {
+    refuseWhileAway(this.mayNotStart());
+  }
+
+  /**
+   * Why this session cannot be ended now, or null. Its host does not answer, or it may live in one that has not answered
+   * yet. It goes on there, so nothing is written that says otherwise.
+   */
+  async outOfReach(sessionId: string): Promise<string | null> {
+    // Its host is asked now. One that has fallen silent looks for 25 seconds like one that is there.
+    if (!this.hosts || await this.pty.isHeard(sessionId)) return null;
+    // This process is just starting it, so it lives nowhere else.
+    if (!this.pty.hasSession(sessionId) && this.sessionAuth.has(sessionId)) return null;
+    const why = this.away();
+    if (why === null || !this.nodeId) return why;
+    // Nobody has begun it yet (491), so it lives nowhere.
+    return (await this.graph.listKeptLaunches(this.nodeId, NODE_BOOT_ID)).some((kept) => kept.sessionId === sessionId) ? null : why;
+  }
+
   /**
    * The boot sweep for space API keys: scrub every per-session home whose
    * session has no live PTY and no in-flight claims here. A crash skips the
    * exit path; this is what catches it.
    *
-   * Safe at boot ONLY because no agent survives the server: PTYs die with it
-   * (the unit's KillMode=control-group, PtyHostService.ts ~585). An
-   * agent that outlived a restart would find its key scrubbed mid-session.
+   * Safe at boot ONLY because every agent that outlived this process has been
+   * taken over by then: it would find its key scrubbed mid-session. So it waits
+   * for that (`whenBack`), also when a host goes away meanwhile. Without a
+   * session host none outlives it (the unit's KillMode=control-group).
    */
   async sweepSpaceSessionSecrets(): Promise<{ scrubbed: string[]; errors: string[] }> {
+    await this.hosts?.whenBack();
     const result = await sweepSpaceSessionSecrets(
       this.dataDir,
       (sessionId) => this.pty.hasSession(sessionId) || this.sessionAuth.has(sessionId),
@@ -1060,6 +1165,7 @@ export class SpawnService {
    * above. The conversation stays; resume copies the login in again.
    */
   async sweepCodexHomeSecrets(): Promise<{ scrubbed: string[]; errors: string[] }> {
+    await this.hosts?.whenBack();
     const result = await sweepCodexMcpHomeSecrets(
       this.dataDir,
       (sessionId) => this.pty.hasSession(sessionId) || this.sessionAuth.has(sessionId),
@@ -1089,7 +1195,7 @@ export class SpawnService {
     opts: { retention: SessionHomeRetention; now?: number },
   ): Promise<{ reclaimed: number; errors: Array<{ message: string }> }> {
     const listFacts = this.graph.listSessionHomeFacts?.bind(this.graph);
-    if (!listFacts) return { reclaimed: 0, errors: [] };
+    if (!listFacts || this.away() !== null) return { reclaimed: 0, errors: [] };
     const listOwners = this.graph.listSessionHomeOwners?.bind(this.graph);
     try {
       const report = await reclaimSessionArtifacts({
@@ -1274,6 +1380,7 @@ export class SpawnService {
     if (!this.worktrees || !this.nodeId) {
       return { examined: 0, repaired: [], quarantined: [], errors: [] };
     }
+    this.assertNobodyIsAway();
     return reconcileNodeWorktrees({
       auth,
       graph: this.graph,
@@ -1868,7 +1975,7 @@ export class SpawnService {
     const timer = new SpawnPhaseTimer();
     let admitted: AdmittedLaunch;
     try {
-      admitted = await this.admitLaunch(auth, request, server, timer);
+      admitted = await this.admitLaunch(auth, request, server, timer, options.keep ? 'keep' : undefined);
     } catch (error) {
       this.logSpawnTimings(timer, null, 'refused', error);
       throw error;
@@ -1888,7 +1995,28 @@ export class SpawnService {
         boot: Promise.resolve({ ok: true, result: { ...this.replayedResult(request, admitted), timings } }),
       };
     }
-    return { admission, boot: this.boot(auth, request, admitted, timer, options) };
+    return { admission, boot: this.boot(admitted.auth, request, admitted, timer, options) };
+  }
+
+  /**
+   * Starts the agents that another tm8 before this one had taken and not begun (491), each in the session that it has.
+   * Whoever is refused by now ends with the reason. What may pass is asked again the next time. Gives how many it began.
+   */
+  async takeUpLaunches(): Promise<number> {
+    if (!this.nodeId || this.goingDown || this.mayNotStart() !== null) return 0;
+    let begun = 0;
+    for (const kept of await this.graph.listKeptLaunches(this.nodeId, NODE_BOOT_ID)) {
+      const { sessionId, auth, request } = kept, timer = new SpawnPhaseTimer();
+      try {
+        const admitted = await this.admitLaunch(auth, request, undefined, timer, kept);
+        void this.boot(auth, request, admitted, timer, {});
+        begun += 1;
+      } catch (error) {
+        this.logSpawnTimings(timer, sessionId, 'refused', error);
+        if (isNo(error)) await this.failSession(auth, sessionId, error);
+      }
+    }
+    return begun;
   }
 
   /**
@@ -1957,13 +2085,19 @@ export class SpawnService {
    * Steps 1-3 precede 4 because the RPC persists the resolved model/agentTool/
    * mode and the workdir path onto the row, and resolving them needs the
    * persona's defaults and the reservation.
+   *
+   * `kept` 'keep': the request goes down with the row (491). Or it is what an
+   * earlier server had kept so: then the session is there, and is taken up.
    */
   private async admitLaunch(
     auth: GraphAuth,
     request: SpawnRequest,
     server: SpawnServerFacts | undefined,
     timer: SpawnPhaseTimer,
+    kept?: 'keep' | KeptLaunch,
   ): Promise<AdmittedLaunch> {
+    const takenUp = typeof kept === 'object' ? kept : null;
+    this.assertMayStart();
     const taskIds = request.taskIds ?? [];
     const [context, parentPosture, resolvedProfile] = await allOrFirstFailure([
       timer.time('loadSpawnContext', () => this.graph.loadSpawnContext(auth, {
@@ -2047,16 +2181,21 @@ export class SpawnService {
     // costs no reservation; the only refusal left after it is the row write
     // itself, and that one settles the reservation below.
     const worktree =
-      workdir.mode === 'worktree'
+      workdir.mode === 'worktree' && !takenUp?.checkout
         ? await timer.time('reserveWorktree', () => this.reserveWorktreeFor(auth, request, context, workdir.baseRef))
         : null;
     // In flight from here: the reconciler leaves this reservation alone for as
     // long as this process is admitting or booting into it.
     if (worktree) this.bootingWorktrees.add(worktree.worktreeId);
 
+    const workdirPath = worktree?.path ?? takenUp?.checkout ?? workdir.path;
     let created: Awaited<ReturnType<GraphPort['createWorkSession']>>;
     try {
-      created = await timer.time('createWorkSession', () => this.graph.createWorkSession(auth, {
+      created = takenUp ? await timer.time('takeUpLaunch', async () => {
+        const { sessionId } = takenUp;
+        await this.graph.takeUpLaunch(auth, { sessionId, by: NODE_BOOT_ID, workdirPath, baseRef: worktree?.baseRef ?? null });
+        return { sessionId, commandResult: null, replayed: false, keptFor: auth };
+      }) : await timer.time('createWorkSession', () => this.graph.createWorkSession(auth, {
         spaceId: request.spaceId,
         teamMemberId: request.teamMemberId,
         parentSessionId: request.parentSessionId ?? null,
@@ -2068,7 +2207,7 @@ export class SpawnService {
         // worktree had already been reserved from the resolved id.
         projectId: context.project?.id ?? null,
         workdirMode: workdir.mode,
-        workdirPath: worktree ? worktree.path : workdir.path,
+        workdirPath,
         // The SYMBOLIC ref the server actually resolved, not the one asked for:
         // an absent `baseRef` becomes the repository's own HEAD branch, and
         // recording the request rather than the resolution would make the row a
@@ -2093,6 +2232,7 @@ export class SpawnService {
         ...(server?.triggeredByLoopId ? { triggeredByLoopId: server.triggeredByLoopId } : {}),
         // 399: from `server`, never from `request`, for the same reason.
         ...(server?.bridgeOrigins?.length ? { bridgeOrigins: server.bridgeOrigins } : {}),
+        ...(kept === 'keep' ? { keep: { request, by: NODE_BOOT_ID } } : {}),
       }));
     } catch (error) {
       // The row was refused, so nothing will ever boot into the reservation.
@@ -2101,7 +2241,7 @@ export class SpawnService {
       if (worktree) await this.abandonReservation(auth, worktree.worktreeId, 'spawn_refused', error);
       throw error;
     }
-    const { sessionId, commandResult, replayed, createdTaskId } = created;
+    const { sessionId, commandResult, replayed, createdTaskId, keptFor } = created;
     // A ledger replay names the ORIGINAL launch, which reserved its own
     // checkout: this call's reservation belongs to nobody.
     if (replayed && worktree) {
@@ -2142,19 +2282,17 @@ export class SpawnService {
     // path, and the row above persisted this exact string (G3.6). A REPLAY's
     // worktree is the original launch's, whose path only its row knows: this
     // call's reservation was just abandoned and will never be created.
-    const cwd = worktree
-      ? replayed
-        ? await this.recordedWorkdirPath(auth, sessionId, worktree.path)
-        : worktree.path
+    const cwd = worktree && replayed
+      ? await this.recordedWorkdirPath(auth, sessionId, worktree.path)
       : context.project
-        ? workdir.path
+        ? workdirPath
         : join(this.dataDir, 'scratch', sessionId);
 
     if (!replayed) {
       // The claims the exit path writes with (see `sessionAuth`), from the
       // moment the row exists: a boot can fail, or its PTY exit, at any point
       // after this.
-      this.sessionAuth.set(sessionId, auth);
+      this.sessionAuth.set(sessionId, keptFor ?? auth);
       this.bootingSessions.add(sessionId);
     }
 
@@ -2162,6 +2300,8 @@ export class SpawnService {
       request, sessionId, commandResult, replayed, context, launch, commandNetwork, resolvedProfile,
       contextIndex, nativeSessionId, workdir, cwd,
       worktree: replayed ? null : worktree,
+      auth: keptFor ?? auth,
+      kept: keptFor !== undefined,
       routedTaskIds,
       spawnFacts: {
         ...(createdTaskId ? { createdTaskId } : {}),
@@ -2248,6 +2388,8 @@ export class SpawnService {
     let agentTokenIssued = false;
     let leased = false;
     let spaceCredentialIds: string[] = [];
+    /** Its agent has been told what to do, or is in the next moment. */
+    let begun = !admitted.kept;
 
     try {
       // Let the caller finish its answer first (see AdmitOptions.bootAfter):
@@ -2307,6 +2449,7 @@ export class SpawnService {
               sessionId, spaceId: request.spaceId, teamMemberId: request.teamMemberId,
               targetIds: context.tasks.map(task => task.id), agentToken,
               ...(request.mcpSelections !== undefined ? { mcpSelections: request.mcpSelections } : {}),
+              ...(admitted.kept ? { kept: true } : {}),
             }))
           : Promise.resolve(undefined),
         timer.time('resolveSandboxPosture', () => this.resolveSandboxPosture(launch)),
@@ -2511,6 +2654,17 @@ export class SpawnService {
       throwIfStopped(await briefingPhase);
 
       // --- agent --------------------------------------------------------------
+      // A kept launch waits for its host, and when tm8 stops it waits for the
+      // next tm8 (491). Once it has begun nobody begins it a second time.
+      const begins = async (): Promise<boolean> => begun || (begun = await this.graph.launchBegins(auth, sessionId));
+      if (!begun) await this.hosts?.whenBack();
+      if (!begun && this.goingDown) {
+        throw new SpawnError('tm8 is stopping. The next one starts this agent.', 'conflict', { sessionId, reason: 'going_down' });
+      }
+      if (positionalTask && !(await begins())) {
+        throw new SpawnError(`work session ${sessionId} was stopped while it was starting`, 'conflict', { sessionId, reason: 'boot_cancelled' });
+      }
+
       // Prompts accepted between here and the PTY being live must not be
       // dropped on the floor; the handoff parks them in the bounded FIFO and
       // spawnIfAbsent drains it.
@@ -2530,6 +2684,7 @@ export class SpawnService {
           'send',
           deliveryId,
           true,
+          begins,
         ));
         if (!queued) {
           this.promptSettlement.cancel(deliveryId);
@@ -2547,6 +2702,7 @@ export class SpawnService {
         env,
         ...(request.cols ? { cols: request.cols } : {}),
         ...(request.rows ? { rows: request.rows } : {}),
+        tag: { kind: 'agent', ...(positionalTask ? {} : { typed: true }) },
       }));
       agentBegins?.();
       this.wakeTerminalWaiters(sessionId);
@@ -2598,11 +2754,7 @@ export class SpawnService {
       }
       if (earlyExit) {
         bootExit = earlyExit;
-        throw new SpawnError(
-          `agent process exited during the ${String(this.bootSettlementMs)}ms boot settlement window`,
-          'internal',
-          { sessionId, exitCode: earlyExit.exitCode, signal: earlyExit.signal },
-        );
+        throw endedAtBoot(sessionId, earlyExit, this.bootSettlementMs);
       }
       if (promptOutcome.outcome !== 'delivered') {
         throw new SpawnError(
@@ -2639,6 +2791,11 @@ export class SpawnService {
       // Whoever waits on this terminal hears the failure now, not after the
       // cleanup below, and is never told a PTY about to be killed is live.
       this.wakeTerminalWaiters(sessionId, error instanceof Error ? error.message : String(error));
+      // tm8 stops, and the next one starts this agent from the beginning.
+      if (!begun && this.goingDown) {
+        this.sessionAuth.delete(sessionId);
+        return { ok: false, error };
+      }
       // The row exists and the graph believes a session is spawning. Leaving it
       // there would burn a slot against the concurrency cap forever, so mark it
       // failed — the same write moves its boot phase to `failed` and says why —
@@ -2902,7 +3059,28 @@ export class SpawnService {
     this.toolSessions.add(sessionId);
   }
 
+  /**
+   * A host kept this session while tm8 was away. From here on this process writes about it, in the name of the
+   * person it works for: what it does, and how it ends. Said before its terminal is taken over, because it may
+   * have ended meanwhile. Null: that person has no access any more, and nobody writes in his name.
+   */
+  adoptSession(auth: GraphAuth | null, sessionId: string): void {
+    if (auth !== null) this.sessionAuth.set(sessionId, auth);
+  }
+
+  /**
+   * tm8 went down while it was starting this session. The process is there, and what it has to do went in with the
+   * command, so the launch has succeeded.
+   */
+  async finishLaunch(sessionId: string): Promise<void> {
+    const auth = this.sessionAuth.get(sessionId);
+    if (auth === undefined) return;
+    await this.graph.transition(auth, { sessionId, status: 'running' });
+    this.notifySessionLive(sessionId, 'spawn');
+  }
+
   async startShell(auth: GraphAuth, request: ShellSessionRequest): Promise<ShellSessionResult> {
+    this.assertMayStart();
     const context = await this.graph.loadShellContext(auth, {
       spaceId: request.spaceId,
       projectId: request.projectId,
@@ -3042,6 +3220,7 @@ export class SpawnService {
    *   6. transition to `running`
    */
   async resume(auth: GraphAuth, request: ResumeRequest): Promise<SpawnResult> {
+    this.assertMayStart();
     let info = await this.graph.loadWorkSessionForResume(auth, request.sessionId);
     const sessionId = info.sessionId;
     let bootExit: PtyExitInfo | undefined;
@@ -3592,6 +3771,7 @@ export class SpawnService {
         env,
         ...(request.cols ? { cols: request.cols } : {}),
         ...(request.rows ? { rows: request.rows } : {}),
+        tag: { kind: 'agent' },
       });
       launchedPty = !reused;
 
@@ -3602,11 +3782,7 @@ export class SpawnService {
       const earlyExit = await bootSettlement;
       if (earlyExit) {
         bootExit = earlyExit;
-        throw new SpawnError(
-          `agent process exited during the ${String(this.bootSettlementMs)}ms boot settlement window`,
-          'internal',
-          { sessionId, exitCode: earlyExit.exitCode, signal: earlyExit.signal },
-        );
+        throw endedAtBoot(sessionId, earlyExit, this.bootSettlementMs);
       }
 
       this.logger?.info('SpawnService: session resumed', { sessionId, cwd, reused });
@@ -3881,6 +4057,9 @@ export class SpawnService {
     exitInfo?: PtyExitInfo,
     phase: 'spawn' | 'resume' = 'spawn',
   ): Promise<void> {
+    // Its host ended under it. `handlePtyExit` writes that, and perhaps that it comes back by itself: nothing goes over it.
+    const written = exitInfo?.host?.lost ? this.endings.get(sessionId) : undefined;
+    if (written) return written;
     const message = error instanceof Error ? error.message : String(error);
     // A NAMED unknown, never blank: an Error with an empty message would
     // otherwise write error = '' — a value that PASSES a `NOT NULL`-style
@@ -4137,6 +4316,8 @@ export class SpawnService {
       endedReason?: string;
     } = {},
   ): Promise<{ outcome: string; commandResult: unknown }> {
+    // Before the command is on record: nobody has done what it says.
+    refuseWhileAway(await this.outOfReach(sessionId));
     const commandResult = await this.graph.recordCommand(auth, {
       sessionId,
       operation: 'execution.terminate',
@@ -4239,6 +4420,9 @@ export class SpawnService {
    *
    * Never throws. A transition that fails after a successful kill is returned
    * as `recorded: false` with a reason, for the caller's `failures`.
+   *
+   * One whose host does not answer goes on, and so its record says that it does.
+   * It is contained as soon as that host is back.
    */
   async containCredentialSession(
     sessionId: string,
@@ -4259,6 +4443,10 @@ export class SpawnService {
         endedReason: ending.endedReason,
       });
     } catch (error) {
+      if (isHostAway(error)) {
+        void this.hosts!.whenBack().then(() => this.containCredentialSession(sessionId, cause));
+        return { outcome: 'error', recorded: false, reason: 'host_away' };
+      }
       // Killed, but the ending could not be written: the row is a ghost until
       // the boot reconciliation retires it, so say so loudly.
       const sqlState = (error as { code?: string } | null)?.code ?? '(no sqlstate)';
@@ -4322,7 +4510,8 @@ export class SpawnService {
    *
    * Returns without writing when the kill failed (`error`), when there was
    * nothing to kill and the caller asked to `skip` that, or when there are no
-   * claims to write under. A transition that throws propagates.
+   * claims to write under. A transition that throws propagates. Refuses, and
+   * touches nothing, while the session is out of reach.
    */
   private async killThenRecordEnding<K extends WorkSessionEndedKind>(
     sessionId: string,
@@ -4335,6 +4524,7 @@ export class SpawnService {
       endedReason: string;
     },
   ): Promise<{ outcome: PtyKillOutcome; recorded: boolean }> {
+    refuseWhileAway(await this.outOfReach(sessionId));
     const outcome = this.pty.kill(sessionId, true);
     this.forgetSession(sessionId);
     // Even a failed kill must lose graph authority: a process whose lifecycle
@@ -4527,11 +4717,16 @@ export class SpawnService {
    */
   async reconcileNodeGhosts(auth: GraphAuth): Promise<NodeEndingSweepReport> {
     if (!this.nodeId) return emptySweep();
+    const away = this.away();
+    if (away !== null) return emptySweep([{ message: away }]);
     const nodeId = this.nodeId;
 
     let candidates: Array<{ sessionId: string; status: WorkSessionStatus }>;
     try {
-      candidates = await this.graph.listNodeLiveSessions(auth, nodeId);
+      const live = await this.graph.listNodeLiveSessions(auth, nodeId);
+      // These have not begun, and `takeUpLaunches` starts them.
+      const kept = new Set((await this.graph.listKeptLaunches(nodeId, NODE_BOOT_ID)).map(({ sessionId }) => sessionId));
+      candidates = live.filter(({ sessionId }) => !kept.has(sessionId));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger?.warn?.('SpawnService: ghost reconciliation could not list sessions', { nodeId, error: message });
@@ -4562,9 +4757,13 @@ export class SpawnService {
     const memoryKillHappened = (oomSinceBoot ?? 0) > 0;
 
     // Defensive, and what makes this safe to call at any time rather than
-    // only at boot: a session with a LIVE PTY on this node is not a ghost. The
-    // attribution rule below counts THESE, not the raw list.
-    const ghosts = candidates.filter(({ sessionId }) => !this.pty.hasSession(sessionId));
+    // only at boot: a session with a LIVE PTY on this node is not a ghost, and
+    // neither is one that this process is just starting, whose program is not
+    // there yet. The attribution rule below counts THESE, not the raw list.
+    const isGhost = (sessionId: string) => !this.pty.hasSession(sessionId) && !this.sessionAuth.has(sessionId);
+    const ghosts = candidates.filter(({ sessionId }) => isGhost(sessionId));
+    // Repeated for those that could not be ended before, the last one that is left was not the only one.
+    for (const { sessionId } of ghosts) this.ghosts.add(sessionId);
 
     // Attribution rule, per the honesty bound above: assert `out_of_memory`
     // ONLY when a memory kill happened AND this is the single ghost, because
@@ -4573,7 +4772,7 @@ export class SpawnService {
     // kind drops to 'unknown' and the sentence says both halves out loud
     // rather than picking a victim.
     const kind: Pick<NodeEnding, 'endedKind' | 'endedReason'> = memoryKillHappened
-      ? ghosts.length === 1
+      ? this.ghosts.size === 1
         ? {
             endedKind: 'out_of_memory',
             endedReason:
@@ -4608,7 +4807,7 @@ export class SpawnService {
           '(crash or restart) before it could record its own exit',
         ...kind,
       },
-    })));
+    })), undefined, isGhost);
     if (report.retired > 0) {
       this.logger?.info('SpawnService: ghost reconciliation complete', { nodeId, retired: report.retired });
     }
@@ -4630,10 +4829,10 @@ export class SpawnService {
    *
    * `onAnswered` runs for every item the door answered (recorded or not), so
    * the reaper can forget its first sighting. `stillDue`, when given, is asked
-   * per item just before its kill: the reaper's candidates can come back to
-   * life (a resume) while earlier items are written, and the kill would end a
-   * live PTY. `candidates` is the item count; a job that saw more than it ends
-   * this pass overrides it.
+   * per item just before its kill: a candidate can come back to life (a resume)
+   * while earlier items are written, and the kill would end a live PTY.
+   * `candidates` is the item count; a job that saw more than it ends this pass
+   * overrides it.
    */
   private async sweepNodeEndings(
     auth: GraphAuth,
@@ -4690,7 +4889,7 @@ export class SpawnService {
     auth: GraphAuth,
     opts: { staleAfterMs: number; now?: number },
   ): Promise<NodeEndingSweepReport> {
-    if (!this.nodeId) return emptySweep();
+    if (!this.nodeId || this.away() !== null) return emptySweep();
     const nodeId = this.nodeId;
     const now = opts.now ?? Date.now();
     let candidates: Array<{ sessionId: string; status: WorkSessionStatus }>;
@@ -4740,6 +4939,7 @@ export class SpawnService {
    * node still holds a live PTY for the session, because then it is not lost.
    */
   async markLost(auth: GraphAuth, sessionId: string): Promise<{ outcome: string; commandResult: unknown }> {
+    this.assertNobodyIsAway();
     if (this.pty.hasSession(sessionId)) {
       throw new SpawnError(`work session ${sessionId} has a live process on this node; it is not lost`, 'conflict', {
         sessionId,
@@ -4810,6 +5010,8 @@ export class SpawnService {
    * having annotated fewer — the process is going away either way, and the
    * reconciler will still catch whatever this missed.
    *
+   * With session hosts nobody dies, and this is not called (`leaveAgents`).
+   *
    * @returns how many sessions were annotated.
    */
   async recordShutdown(auth: GraphAuth, signal: string): Promise<number> {
@@ -4854,6 +5056,16 @@ export class SpawnService {
     }
     this.logger?.info('SpawnService: recorded shutdown', { signal, annotated, live: live.length });
     return annotated;
+  }
+
+  /**
+   * tm8 stops, and its agents go on in their hosts. What is just being typed is finished, and whoever has begun starts, ten
+   * seconds at most: the next tm8 begins the rest (491). By then nobody else gets in; `onTheirWay` says whether somebody
+   * who had asked before still brings something. After this nothing is typed any more.
+   */
+  async leaveAgents(onTheirWay: () => boolean): Promise<void> {
+    this.goingDown = true;
+    await this.pty.finishTyping(SHUTDOWN_TYPING_MS, () => onTheirWay() || this.bootingSessions.size > 0);
   }
 
   /**
@@ -4951,17 +5163,25 @@ export class SpawnService {
    * `createExecutionPtyHost` in the server's execution-handlers does exactly
    * that, and it is the only reason the graph ever learns an agent finished.
    */
-  handlePtyExit = async (
+  handlePtyExit = (
     sessionId: string,
     status: PtySessionStatus,
     exitInfo: PtyExitInfo = { exitCode: null, signal: null },
   ): Promise<void> => {
+    const written = this.recordPtyExit(sessionId, status, exitInfo).finally(() => {
+      if (this.endings.get(sessionId) === written) this.endings.delete(sessionId);
+    });
+    this.endings.set(sessionId, written);
+    return written;
+  };
+
+  private async recordPtyExit(sessionId: string, status: PtySessionStatus, exitInfo: PtyExitInfo): Promise<void> {
     const auth = this.sessionAuth.get(sessionId);
     this.sessionAuth.delete(sessionId);
     // Tools report a nonzero command result in tool_exit_code. A wrapper
     // that exits normally has ended cleanly, including when that result is
     // nonzero; signal deaths still use the shared failure classification.
-    if (this.toolSessions.delete(sessionId) && exitInfo.signal === null && exitInfo.exitCode !== null) {
+    if (this.toolSessions.delete(sessionId) && exitInfo.signal === null && exitInfo.exitCode !== null && !exitInfo.host?.problem) {
       status = 'completed';
     }
     // FIRST, before any graph write can fail, and on the ghost path too: the
@@ -4969,6 +5189,14 @@ export class SpawnService {
     // the secret leaves the disk. A kill (containment) arrives here like any
     // other exit.
     await this.scrubSessionSecrets(sessionId);
+    const { host } = exitInfo;
+    if (host?.lost && await this.endWithHost(sessionId, host.at)) {
+      if (auth !== undefined) {
+        await this.recordUsageAfterExit(auth, sessionId);
+        await this.releaseWorktreeLeaseAfterExit(auth, sessionId);
+      }
+      return;
+    }
     if (auth === undefined) {
       this.loud(
         `PTY for session ${sessionId} exited (${status}) with no captured claims — ` +
@@ -4984,12 +5212,16 @@ export class SpawnService {
     // positive attributes cleanly.
     const oomBefore = this.oomKillAtSpawn.get(sessionId) ?? null;
     this.oomKillAtSpawn.delete(sessionId);
-    const killedForMemory =
-      exitInfo.signal !== null && oomKillObserved(oomBefore, await readOomKillCount());
+    // A host has a group for each of its agents, and knows whether it was this one.
+    const killedForMemory = host
+      ? host.outOfMemory === true
+      : exitInfo.signal !== null && oomKillObserved(oomBefore, await readOomKillCount());
     try {
-      await this.graph.transition(auth, {
+      const ending: TransitionInput = {
         sessionId,
         status: EXIT_STATUS_MAP[status],
+        // A row that is still live after the end of its host began later than that.
+        ...(host && !host.lost ? { exitedAt: host.at } : {}),
         exitCode: exitInfo.exitCode,
         // A clean 'completed' exit needs no narrative — exit_code alone says
         // it. 'failed' always gets an explicit statement of what the PTY
@@ -4997,7 +5229,10 @@ export class SpawnService {
         // stay NULL by default.
         ...(status === 'failed' ? { error: describePtyExit(exitInfo) } : {}),
         ...endingFromPtyExit(status, exitInfo, killedForMemory),
-      });
+      };
+      // An ending in this process has only this one moment. One in a host is kept there until it is written down.
+      if (host) await this.untilWritten(sessionId, () => this.graph.transition(auth, ending));
+      else await this.graph.transition(auth, ending);
       // The one path with a real exit event, and so the one moment the file
       // is complete — the process that wrote it has exited. Runs after the
       // transition and inside its own catch; see the method.
@@ -5029,7 +5264,26 @@ export class SpawnService {
       // the agent is gone, and the checkout must come back either way.
       await this.releaseWorktreeLeaseAfterExit(auth, sessionId);
     }
-  };
+  }
+
+  /** It ended with its host, whoever it works for. That puts an agent on the list of who comes back (490). */
+  private async endWithHost(sessionId: string, lostAt: string): Promise<boolean> {
+    try {
+      return await this.untilWritten(sessionId, async () => await this.hosts?.endWithHost(sessionId, lostAt) ?? false);
+    } catch (error) {
+      this.loud(`session ${sessionId} ended with its host, and that could not be recorded: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
+
+  /** Writes an ending that a host keeps for us, also when the database is away for a while. */
+  private untilWritten<T>(sessionId: string, write: () => Promise<T>): Promise<T> {
+    return untilAnswered(write, (error) => {
+      this.logger?.warn?.('SpawnService: an ending waits for the database', {
+        sessionId, error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
 
   /**
    * The one lookup that turns a session (or a path) back into the worktree it

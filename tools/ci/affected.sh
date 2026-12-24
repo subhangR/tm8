@@ -63,6 +63,7 @@ declare -A MODULE_OF=(
   [packages/server]=server
   [packages/cli]=cli
   [packages/execution]=execution
+  [packages/host]=execution
   [packages/tm8-ui]=ui
   [packages/integrations]=small
   [packages/contract]=small

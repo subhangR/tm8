@@ -16,7 +16,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -297,6 +297,103 @@ describe('SpawnService.admit — answer at admission, boot behind it', () => {
   });
 });
 
+describe('a launch that is answered at admission is kept until its agent begins (491)', () => {
+  const earlier = () => [{ sessionId: SESSION_ID, auth: AUTH, request: { ...REQUEST, clientMutationId: null }, checkout: null, by: 'the server before' }];
+  let home: string;
+  let graph: FakeGraph;
+  let service: SpawnService;
+  let order: string[];
+  const bind = vi.fn(async () => []);
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'tm8-kept-launch-'));
+    await writeFile(join(home, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    graph = new FakeGraph({ workingDir: home, sessionId: SESSION_ID });
+    const pty = new PtyHostService();
+    service = new SpawnService({
+      graph, pty, mcpBindings: { bind }, baseUrl: 'http://127.0.0.1:4611', dataDir: join(home, 'data'), nodeId: 'node-1', bootSettlementMs: 25,
+      env: { PATH: `${home}:${process.env.PATH ?? ''}`, HOME: home },
+    });
+    order = [];
+    bind.mockClear();
+    vi.spyOn(pty, 'beginPromptHandoff').mockImplementation(() => {});
+    vi.spyOn(pty, 'waitForBootSettlement').mockResolvedValue(null);
+    vi.spyOn(pty, 'spawnIfAbsent').mockImplementation(() => { order.push('starts'); return { reused: false } as never; });
+    const begins = graph.launchBegins.bind(graph);
+    vi.spyOn(graph, 'launchBegins').mockImplementation((...args) => { order.push('begins'); return begins(...args); });
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await rm(home, { recursive: true, force: true });
+  });
+  const statuses = () => graph.transitions.map(({ status }) => status);
+
+  it('with its request, and nobody begins it after that', async () => {
+    const { boot } = await service.admit(AUTH, REQUEST, undefined, { keep: true });
+    expect(graph.keptLaunches).toMatchObject([{ sessionId: SESSION_ID, request: REQUEST }]);
+    expect((await boot).ok).toBe(true);
+    expect([order, graph.keptLaunches]).toEqual([['begins', 'starts'], []]);
+    // One that nobody was told yes about yet is asked for again.
+    await service.spawn(AUTH, REQUEST);
+    expect(order).toEqual(['begins', 'starts', 'starts']);
+  });
+
+  it('goes on without whoever asked, in the name that is kept and with the person who was behind it then', async () => {
+    graph.keptFor = { identityId: 'the person behind it' };
+    let answered!: () => void;
+    const { boot } = await service.admit(AUTH, REQUEST, undefined, { keep: true, bootAfter: new Promise<void>((resolve) => { answered = resolve; }) });
+    graph.authSeen.length = 0;
+    answered();
+    expect((await boot).ok).toBe(true);
+    expect([...new Set(graph.authSeen)]).toEqual([graph.keptFor]);
+    expect(bind.mock.calls).toMatchObject([[graph.keptFor, { sessionId: SESSION_ID, kept: true }]]);
+  });
+
+  it('the next server begins it in the same session, once, and counts it among nobody who is gone', async () => {
+    graph.keptLaunches = earlier();
+    graph.nodeLiveSessions = [{ sessionId: SESSION_ID, status: 'spawning' }];
+    expect(await service.reconcileNodeGhosts(AUTH)).toMatchObject({ candidates: 0, retired: 0, errors: [] });
+    expect([await service.takeUpLaunches(), await service.takeUpLaunches()]).toEqual([1, 0]);
+    await vi.waitFor(() => expect(statuses()).toEqual(['running']));
+    expect([order, graph.created]).toEqual([['begins', 'starts'], []]);
+    expect(graph.takenUp).toMatchObject([{ sessionId: SESSION_ID, workdirPath: home }]);
+  });
+
+  it('a stop of the server leaves it to the next one', async () => {
+    const { boot } = await service.admit(AUTH, REQUEST, undefined, { keep: true, bootAfter: service.leaveAgents(() => false) });
+    expect(await boot).toMatchObject({ ok: false, error: { detail: { reason: 'going_down' } } });
+    expect([order, statuses(), graph.keptLaunches.length]).toEqual([[], [], 1]);
+  });
+
+  it('ends when somebody stops it before anybody has begun it, also while no host answers', async () => {
+    const silent = () => 'The host does not answer.', hosts = { away: silent, mayNotStart: silent, whenBack: () => new Promise<void>(() => undefined), endWithHost: vi.fn() };
+    const waits = new SpawnService({ graph, pty: new PtyHostService(), hosts, baseUrl: 'http://127.0.0.1:4611', dataDir: join(home, 'data'), nodeId: 'node-1' });
+    // One that has begun may live in that host.
+    await expect(waits.terminate(AUTH, SESSION_ID)).rejects.toMatchObject({ message: silent() });
+    expect(statuses()).toEqual([]);
+    graph.keptLaunches = earlier();
+    await waits.terminate(AUTH, SESSION_ID);
+    expect(statuses()).toEqual(['exited']);
+  });
+
+  it('starts nobody whom somebody has stopped just before', async () => {
+    const record = graph.recordManifest.bind(graph);
+    vi.spyOn(graph, 'recordManifest').mockImplementation(async (...args) => { graph.keptLaunches = []; return record(...args); });
+    const { boot } = await service.admit(AUTH, REQUEST, undefined, { keep: true });
+    expect(await boot).toMatchObject({ ok: false, error: { detail: { reason: 'boot_cancelled' } } });
+    expect(order).toEqual(['begins']);
+  });
+
+  it('ends one that is refused by now, and asks again for what may pass', async () => {
+    graph.keptLaunches = earlier();
+    const read = vi.spyOn(graph, 'loadSpawnContext').mockRejectedValueOnce(new Error('the database is away'));
+    expect([await service.takeUpLaunches(), graph.transitions]).toEqual([0, []]);
+    read.mockRejectedValueOnce(Object.assign(new Error('its teammate is gone'), { code: 'not_found' }));
+    expect(await service.takeUpLaunches()).toBe(0);
+    expect(graph.transitions).toMatchObject([{ sessionId: SESSION_ID, status: 'failed', endedReason: `${LAUNCH_FAILED_PREFIX}its teammate is gone` }]);
+  });
+});
+
 describe('SpawnService.admit — a worktree launch', () => {
   let dataDir: string;
   let projectDir: string;
@@ -381,6 +478,22 @@ describe('SpawnService.admit — a worktree launch', () => {
     const allocations = [...graph.worktreeAllocations.values()];
     expect(allocations.map((a) => a.state).sort()).toEqual(['failed', 'ready']);
     expect(allocations.find((a) => a.state === 'failed')?.failureCode).toBe('spawn_replayed');
+  });
+
+  it('a launch that is taken up works in the checkout that was ready, or gets one of its own', async () => {
+    const kept = { sessionId: SESSION_ID, auth: AUTH, request: WORKTREE_REQUEST, by: 'the server before' };
+    graph.keptLaunches = [{ ...kept, checkout: projectDir }];
+    await service.takeUpLaunches();
+    await vi.waitFor(() => expect(graph.transitions).toEqual([{ sessionId: SESSION_ID, status: 'running' }]));
+    expect(graph.takenUp).toMatchObject([{ workdirPath: projectDir, baseRef: null }]);
+    expect([graph.worktreeCalls, graph.manifests.at(-1)?.manifest.session.workingDirectory]).toEqual([[], projectDir]);
+
+    graph.keptLaunches = [{ ...kept, checkout: null }];
+    await service.takeUpLaunches();
+    await vi.waitFor(() => expect(graph.transitions).toHaveLength(2));
+    const [reserved] = [...graph.worktreeAllocations.values()];
+    expect(graph.takenUp.at(-1)).toMatchObject({ workdirPath: reserved!.path, baseRef: 'main' });
+    expect(graph.worktreeCalls.map((c) => c.call)).toEqual(['reserve', 'createEntity', 'lease', 'edge', 'state:ready']);
   });
 
   it('a session stopped during its lane phase gets no briefing and no process, and its lease is released', async () => {

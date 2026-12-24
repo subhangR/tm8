@@ -444,6 +444,10 @@ export function createPtyWsServer(opts: PtyWsServerOptions): PtyWsServer {
         return;
       }
     }
+    // Right after a restart tm8 still reads what a terminal has printed meanwhile. A page that is ahead of it would get
+    // everything from the beginning, once more.
+    await pty.caughtUp(sessionId);
+    if (socket.destroyed) return;
 
     const lease = admission.admit(clientKey, subjectIdentity);
     if (!('ok' in lease)) {

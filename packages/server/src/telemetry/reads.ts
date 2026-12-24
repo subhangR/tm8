@@ -42,14 +42,14 @@ export function machineOf(reading: MachineReading): TelemetryMachine {
 }
 
 interface RawRestart {
-  at: string; sessionsEnded: number | null; cameBack: number; recorded: boolean;
+  at: string; sessionsEnded: number | null; cameBack: number; wentOn: number | null; recorded: boolean;
   reason: NonNullable<TelemetryStartReason['value']> | null; downSeconds: number | null;
 }
 /** Why tm8 restarted and how long it was away is about the machine: a member learns that it did, and what that cost them. */
 function restartOf(raw: RawRestart, operator: boolean): TelemetryRestart {
   const missing = operator ? 'not_recorded' : 'not_allowed';
   return {
-    at: iso(raw.at), sessionsEnded: number(raw.sessionsEnded, 'not_recorded'), cameBack: raw.cameBack, recorded: raw.recorded,
+    at: iso(raw.at), sessionsEnded: number(raw.sessionsEnded, 'not_recorded'), cameBack: raw.cameBack, wentOn: raw.wentOn, recorded: raw.recorded,
     reason: raw.reason === null ? { value: null, missing } : { value: raw.reason, missing: null },
     downSeconds: number(raw.downSeconds, missing),
   };

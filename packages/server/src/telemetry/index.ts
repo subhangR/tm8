@@ -15,7 +15,7 @@ import { createDb } from '../db/index.js';
 import { HostMetricsSampler } from '../node-metrics/host-metrics.js';
 import type { ScheduledJob } from '../scheduler/types.js';
 import { MachineReader } from './machine.js';
-import { TelemetryRecorder, telemetryJobs, type MemoryKills, type TelemetryRecorderOptions } from './recorder.js';
+import { TelemetryRecorder, telemetryJobs, type HeldSessions, type MemoryKills, type TelemetryRecorderOptions } from './recorder.js';
 import { RequestTotals, outcomeOf } from './requests.js';
 
 export interface Telemetry {
@@ -24,8 +24,8 @@ export interface Telemetry {
   /** One round of sending events is over: none of them waited longer than this. */
   onEventRound(longestWaitMs: number): void;
   readonly jobs: readonly ScheduledJob[];
-  /** The boot is over. Never rejects. */
-  begin(at: Date): Promise<void>;
+  /** The boot is over. `held`: what the session hosts said, where there are any (490). Never rejects. */
+  begin(at: Date, held?: HeldSessions): Promise<void>;
   /** Asked to stop. Bounded, and never rejects. */
   stop(at: Date): Promise<void>;
   close(): Promise<void>;
@@ -47,22 +47,26 @@ export function createTelemetry(options: {
     memoryKills: readMemoryKills,
     machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir: options.dataDir }) }),
   });
+  let stopping: Promise<void> | undefined;
   return {
     onAnswered: (tookMs, error) => requests.record(tookMs, outcomeOf(error)),
     onEventRound: (longestWaitMs) => recorder.noteEventWait(longestWaitMs),
     jobs: telemetryJobs(recorder),
-    async begin(at) {
+    async begin(at, held) {
       const [build, memoryKills] = await Promise.all([readBuild(REPO_ROOT), readMemoryKills()]);
       await recorder.begin({
-        at, build, memoryKills, machineBootedAt: new Date(Date.now() - os.uptime() * 1000),
+        at, build, memoryKills, machineBootedAt: new Date(Date.now() - os.uptime() * 1000), held,
       });
     },
-    async stop(at) {
+    stop(at) {
       let timer: NodeJS.Timeout | undefined;
-      await Promise.race([recorder.stop(at), new Promise<void>((resolve) => { timer = setTimeout(resolve, STOP_BOUND_MS).unref(); })]);
-      clearTimeout(timer);
+      const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, STOP_BOUND_MS).unref(); });
+      return stopping = Promise.race([recorder.stop(at), late]).finally(() => { clearTimeout(timer); });
     },
-    close: () => db.end().catch(() => undefined),
+    async close() {
+      await stopping; // The listener can close, and the recorder with it, while that word is on its way.
+      await db.end().catch(() => undefined);
+    },
   };
 }
 
