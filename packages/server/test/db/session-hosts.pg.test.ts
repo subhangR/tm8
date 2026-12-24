@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -305,7 +305,10 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     return (await Promise.all([five, startTm8(settings)]))[0];
   }
   /** The process of each of its starts. */
-  const startsOf = (id: string) => readFileSync(join(dir, `${id}.starts`), 'utf8').split('\n').slice(0, -1).map(Number);
+  const startsOf = (id: string) => {
+    const starts = join(dir, `${id}.starts`);
+    return existsSync(starts) ? readFileSync(starts, 'utf8').split('\n').slice(0, -1).map(Number) : [];
+  };
 
   it('starts every agent that it was asked for, once, whether tm8 is stopped or killed meanwhile', async () => {
     const asked: string[] = [];
@@ -420,10 +423,10 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     const waits = await agent();
     const { messages: [message] } = await untilTaken<{ messages: { id: string }[] }>('/v2/messages', { anchorIds: [waits], body: 'for later' });
     const asked = await fiveAndRestart('SIGKILL', {});
-    // Whoever had begun went down with tm8 and is on the list. The others begin now.
+    // Whoever had begun went down with tm8, perhaps before its first line, and is on the list. The others begin now.
     await soon(async () => {
       const listed = new Set((await comebacks()).map(({ session_id }) => session_id));
-      for (const id of [waits, ...asked]) expect(startsOf(id).map(alive)).toEqual([!listed.has(id)]);
+      for (const id of [waits, ...asked]) expect(listed.has(id) ? [[], [false]] : [[true]]).toContainEqual(startsOf(id).map(alive));
       expect([listed.has(waits), asked.some((id) => !listed.has(id))]).toEqual([true, true]);
     });
     // The message waits for its agent, which comes back in a minute.
