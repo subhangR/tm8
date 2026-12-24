@@ -31,7 +31,7 @@ describe.runIf(process.platform !== 'win32')('typing into a terminal', () => {
     for (let round = 0; round < 5; round += 1) {
       const next = `next ${String(round)}`;
       start('silent', 'stty raw -echo; echo "$$ is up"; exec sleep 60');
-      const pid = Number((await soon(() => /(\d+) is up/.exec(screen('silent'))!))[1]);
+      const pid = await soon(() => Number(/(\d+) is up/.exec(screen('silent'))![1]));
       // More than anybody holds for a program that does not read.
       service.write('silent', 'x'.repeat(40_000));
       await wait(20);
