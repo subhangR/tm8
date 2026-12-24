@@ -80,6 +80,14 @@ describe('Codex pinned-v2 conformance', () => {
     expect(JSON.stringify(receipt)).not.toContain('private cleanup diagnostic');
   });
 
+  it('tells Codex how long a connector may take, and sets no limit for a server without one', async () => {
+    const base = material(), own = base.mcpServers[0]!;
+    await open(input({ ...base, mcpServers: [own, { ...own, name: 'slow', startupTimeoutSec: 15 }] }));
+    const start = (await frames()).find((f) => f.method === 'thread/start');
+    expect(start.params.config.mcp_servers.slow.startup_timeout_sec).toBe(15);
+    expect(start.params.config.mcp_servers.tm8).not.toHaveProperty('startup_timeout_sec');
+  });
+
   it('uses returned opaque IDs; folds deltas/snapshots, pairs completion-only tools and truthful usage', async () => {
     const data = input(material()),
       session = await open(data),

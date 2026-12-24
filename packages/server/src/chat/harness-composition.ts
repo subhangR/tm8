@@ -76,6 +76,26 @@ export interface ChatHarnessComposition extends ChatCredentialResolverOptions {
   readonly onCleanupFailure?: (retry: () => Promise<void>) => void;
 }
 
+/**
+ * How long a chat may be held up by its connectors.
+ *
+ * Claude's first turn waits for every MCP server, 30 seconds for one that never
+ * answers. The 2 second limit applies to tm8's own server too, so that one is
+ * marked `alwaysLoad`: Claude starts only when its tools are there, for at most
+ * `MCP_CONNECT_TIMEOUT_MS` (5 seconds if unset, too short on a busy node). A
+ * connector that misses the limit goes on connecting and joins a later request.
+ */
+export const CLAUDE_CONNECTOR_WAIT_ENV = {
+  CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '2000', MCP_CONNECT_TIMEOUT_MS: '20000',
+} as const;
+/**
+ * Codex sends the first request without waiting for any connector, so a short
+ * limit would win no time. It drops a connector that misses its limit until the
+ * chat's process restarts, so this one is generous: a healthy connector took 8.5 s
+ * at load 75 on 8 cores.
+ */
+export const CODEX_CONNECTOR_START_SEC = 30;
+
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 /** Translate only selected bridge descriptors; no raw connector definitions or vendor keys. */
@@ -83,6 +103,7 @@ export function chatCodexMcpSettings(servers: readonly McpDescriptor[]): Json {
   return { mcp_servers: Object.fromEntries(servers.map(server => [server.name, {
     command: server.command, args: [...server.args], env: { ...server.env },
     ...(server.cwd ? { cwd: server.cwd } : {}),
+    ...(server.startupTimeoutSec ? { startup_timeout_sec: server.startupTimeoutSec } : {}),
   }])) };
 }
 
@@ -187,11 +208,12 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
         } },
         ...Object.entries(connectors).map(([name, config]) => ({
           name, command: process.execPath, args: [cliPath, ...config.args.slice(-2)], cwd: input.cwd, env: connectorEnv,
+          startupTimeoutSec: CODEX_CONNECTOR_START_SEC,
         })),
       ];
       if (browserSurface) {
         if (descriptors.some(s => s.name === browserSurface.descriptor.name)) throw new Error('Browser connector name collision');
-        descriptors.push(browserSurface.descriptor);
+        descriptors.push({ ...browserSurface.descriptor, startupTimeoutSec: CODEX_CONNECTOR_START_SEC });
       }
       const allowedTools = [
         ...(route.harness === 'claude' ? tools.allowedTools : tm8Tools.map(name => `mcp__tm8__${name}`)),
@@ -209,6 +231,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       const capabilityPlanId = digest(capabilityDescriptor);
       const mcpConfigPath = await root.write('mcp.json', `${JSON.stringify({ mcpServers: Object.fromEntries(descriptors.map(s => [s.name, {
         command: s.command, args: s.args, env: s.env, ...(s.cwd ? { cwd: s.cwd } : {}),
+        ...(s.name === 'tm8' ? { alwaysLoad: true } : {}),
       }])) }, null, 2)}\n`);
       const minted = grant;
       const revalidate = async () => {
@@ -252,6 +275,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
             harness: route.harness,
             command: options.commands?.[route.harness] ?? (route.harness === 'antigravity' ? ANTIGRAVITY_BINARY : route.harness === 'deepseek' ? 'dsh' : route.harness),
             argvPrefix: [], cwd: input.cwd, ...currentMaterial, instructionText,
+            ...(route.harness === 'claude' ? { env: { ...currentMaterial.env, ...CLAUDE_CONNECTOR_WAIT_ENV } } : {}),
             providerConfig: route.harness === 'codex' ? { ...codexSettings, ...chatCodexMcpSettings(descriptors) as Record<string, Json> } : {
               ...(route.harness === 'claude' && options.skillsPluginDir ? { pluginDir: options.skillsPluginDir } : {}),
             },
