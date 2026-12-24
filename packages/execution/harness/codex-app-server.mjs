@@ -32,6 +32,9 @@ lines.on('line', (line) => {
     });
   else if (frame.method === 'thread/start' && process.env.TM8_FAKE_CODEX_THREAD_START === 'silent')
     return;
+  else if (frame.method === 'thread/start' && process.env.TM8_FAKE_CODEX_THREAD_START === 'unknown')
+    // What codex-cli 0.177.4 answers to a method it does not know.
+    send({ id: frame.id, error: { code: -32600, message: 'Invalid request: unknown variant `thread/start`' } });
   else if (frame.method === 'thread/start' || frame.method === 'thread/resume') {
     if (frame.method === 'thread/resume' && process.env.TM8_FAKE_CODEX_RESUME === 'missing')
       send({ id: frame.id, error: { code: -32000, message: 'missing' } });
@@ -54,6 +57,9 @@ lines.on('line', (line) => {
       id = 'codex-turn-' + ++seq,
       params = { threadId: native, turnId: id };
     active = { id, text };
+    if (process.env.TM8_FAKE_CODEX_RESUME === 'usage-again')
+      notify('thread/tokenUsage/updated', { threadId: native, turnId: 'turn-before-the-resume', tokenUsage: {
+        total: { inputTokens: 1, outputTokens: 1 }, last: { inputTokens: 1 }, modelContextWindow: 1000 } });
     // Notifications deliberately precede the dispatch response.
     notify('turn/started', { threadId: native, turn: turn(id, 'inProgress') });
     if (text === 'hang' || text === 'cancel-success') {
