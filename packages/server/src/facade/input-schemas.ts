@@ -205,6 +205,7 @@ import {
   WithdrawAttentionRequestInputSchema,
   ServerConnectionCreateInputSchema,
   ServerConnectionDeleteInputSchema,
+  TalkRecordingInputSchema,
   TaskAxisInputSchema,
   TaskWorkflowInputSchema,
   WorkflowInputSchema,
@@ -395,6 +396,7 @@ export const INPUT_SCHEMAS: Partial<Record<OperationName, ZodTypeAny>> = {
   'credentials.space.policy.set': CredentialsSpacePolicySetInputSchema,
   'node.credentials.policy.set': NodeCredentialsPolicySetInputSchema,
   'node.comeBack.set': ComeBackSetInputSchema,
+  'talk.recording.set': TalkRecordingInputSchema,
   'node.pathGrants.create': PathGrantCreateInputSchema,
   'node.pathGrants.revoke': PathGrantRevokeInputSchema,
 
