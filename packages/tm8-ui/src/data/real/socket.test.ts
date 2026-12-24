@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_CONTROL_FRAME_SPACES } from '@tm8/contract';
 import { openSocket, parseFrame, type SocketHandlers } from './socket';
+import { isChatTurnFrame } from '../../chat-home/types';
 import { FakeSocket, fakeSocketPool } from './test-support';
 
 interface Recorder extends SocketHandlers {
@@ -198,6 +199,10 @@ describe('socket: parseFrame in isolation', () => {
       context: { usedTokens: 10, capacityTokens: null },
     }).kind).toBe('chat-context');
     expect(parseFrame({ type: 'chat.context', chatId: 'r', context: null }).kind).toBe('malformed');
+    // Known, so not reported as malformed, and never a turn frame, which would end the turn.
+    const step = { type: 'chat.step', chatId: 'r', turnId: 't', step: 'connecting', connectors: { ready: 0, total: 2 } };
+    expect(parseFrame(step).kind).toBe('chat-step');
+    expect(isChatTurnFrame(step)).toBe(false);
     expect(parseFrame({ type: 'x', spaceId: 's', seq: 1 }).kind).toBe('event');
   });
 

@@ -3,7 +3,7 @@ import { providerClient } from './provider-config.js';
 import {
  CollabError, McpCredentialRotateInputSchema, McpCredentialCreateInputSchema, McpCredentialCommandInputSchema,
  McpCredentialShareInputSchema, McpOAuthBeginInputSchema, McpOAuthCallbackInputSchema,
- McpServerTestInputSchema, McpProxyRequestInputSchema, McpCredentialRevokeAllInputSchema, type McpCredentialRevokeAllResult, type McpCredentialView, type McpServerDefinition, type McpServerView,
+ McpServerTestInputSchema, McpProxyRequestInputSchema, McpCredentialRevokeAllInputSchema, type McpCredentialRevokeAllResult, type McpCredentialView, type McpServerDefinition, type McpServerView, type McpTestResult,
 } from '@tm8/contract';
 import type { FacadeDeps } from '../facade/deps.js';
 import type { HandlerRegistry } from '../facade/registry.js';
@@ -33,6 +33,8 @@ export interface McpRuntimeHandlerOptions {
  definition(claims:DbClaims,serverId:string):Promise<McpServerView & {securityRevision?:number}>;
  authorize:McpProxyPorts['authorize'];
  recordTest?:(claims:DbClaims,serverId:string,result:unknown)=>Promise<void>;
+ /** A connector of this chat has just given its tools. */
+ onChatConnector?:(chatId:string,serverId:string)=>void;
  /** Pending sign-ins (§5.4). Defaults to Postgres; tests without a database pass their own. */
  oauthPending?:McpOAuthPendingStore;
  /** Seals pending sign-ins and connections. Defaults to the node-local key under dataDir. */
@@ -104,6 +106,21 @@ export function registerMcpRuntimeHandlers(registry:HandlerRegistry,deps:FacadeD
  const views=(auth:DbClaims,serverId:string|null,id:string|null=null)=>deps.db.rpc<McpCredentialView[]>(auth,'list_mcp_credentials',[serverId,id]);
  const view=async(auth:DbClaims,id:string)=>{const row=(await views(auth,null,id))[0];if(!row)throw new CollabError('not_found','MCP account unavailable');return row;};
  const approved=async(auth:DbClaims,id:string)=>{const server=await options.definition(auth,id);if(!server.definition.approved)throw new CollabError('forbidden','MCP connector is not approved: a space administrator must approve it before an account can be connected or a session can use it');return server;};
+ const recordHealth=async(auth:DbClaims,serverId:string,result:McpTestResult):Promise<void>=>{
+  if(options.recordTest)await options.recordTest(auth,serverId,result);
+  else await deps.db.rpc(auth,'record_mcp_server_health',[serverId,result]);
+ };
+ /**
+  * What a chat learns about a connector, written where the Test button writes it.
+  * A failure lets the next message go without it for a while (`leaveOutFailed`);
+  * an answer after a failure clears that. Never in the way of the call itself.
+  */
+ const rememberChatCheck=async(auth:DbClaims,serverId:string,result:McpTestResult):Promise<void>=>{
+  try{
+   if(result.ready && (await options.definition(auth,serverId)).health?.ready!==false)return;
+   await recordHealth(auth,serverId,result);
+  }catch(error){console.warn(`mcp: could not record the check of connector ${serverId}: ${String(error)}`);}
+ };
  registry.registerAll({
   'mcp.credentials.create':requireHumanSession(async ctx=>{
    const input=McpCredentialCreateInputSchema.parse({...ctx.body as object,serverId:path(ctx,'serverId')});const auth=await claims(ctx);const server=await approved(auth,input.serverId);
@@ -248,10 +265,10 @@ export function registerMcpRuntimeHandlers(registry:HandlerRegistry,deps:FacadeD
    const began=performance.now();
    const testRow=(entry:Pick<McpTestAuditEntry,'outcome'|'denyReason'|'responseBytes'>):McpTestAuditEntry=>
     ({serverId:server.id,credentialId:input.credentialId??null,latencyMs:performance.now()-began,requestBytes:byteSize({}),...entry});
-   let result;
+   let result:McpTestResult;
    if(readiness!=='ready'){
     await recordMcpTestCallSafely(deps.db,auth,testRow({outcome:'denied',denyReason:readiness}));
-    result={ready:false,reason:readiness,tools:[],checkedAt:new Date().toISOString()};
+    result={ready:false,reason:readiness as McpTestResult['reason'],tools:[],checkedAt:new Date().toISOString()};
    }
    else {
     await recordMcpTestCall(deps.db,auth,testRow({outcome:'started'}));
@@ -273,8 +290,7 @@ export function registerMcpRuntimeHandlers(registry:HandlerRegistry,deps:FacadeD
     const unavailableTools=opened.secret.kind==='oauth'?firstParty(server.definition)?.uncovered(server.definition,opened.secret.grantedScopes)??[]:[];
     if(unavailableTools.length)result={...result,unavailableTools};
    }
-   if(options.recordTest)await options.recordTest(auth,server.id,result);
-   else await deps.db.rpc(auth,'record_mcp_server_health',[server.id,result]);return result;
+   await recordHealth(auth,server.id,result);return result;
   }),
   'mcp.proxy.request':async ctx=>{
    const input=McpProxyRequestInputSchema.parse({...ctx.body as object,sessionId:path(ctx,'sessionId'),serverId:path(ctx,'serverId')});const method=input.message.method;
@@ -307,6 +323,7 @@ export function registerMcpRuntimeHandlers(registry:HandlerRegistry,deps:FacadeD
     if(isRuntime && runtimeId)await auditAfter({sessionId:runtimeId,outcome:'denied',denyReason:'session_mismatch'});
     throw new CollabError('forbidden','MCP session bearer mismatch');
    }
+   const chatListsTools=method==='tools/list' && ctx.identity.runtimeChatId===input.sessionId;
    let grant;
    try {grant=await options.authorize(runtimeClaims,input.sessionId,input.serverId);}
    catch(error){await auditAfter({outcome:'denied',denyReason:mcpDenyReason(error)??'forbidden'});throw error;}
@@ -318,9 +335,22 @@ export function registerMcpRuntimeHandlers(registry:HandlerRegistry,deps:FacadeD
     // The proxy re-authorizes before every send, so access lost mid-call is a
     // refusal too; anything else (the provider, the network) is a failure.
     const denyReason=mcpDenyReason(error);
-    await auditAfter(denyReason?{outcome:'denied',grant,denyReason}:{outcome:'failed',grant});throw error;
+    await auditAfter(denyReason?{outcome:'denied',grant,denyReason}:{outcome:'failed',grant});
+    // Only what the connector itself did (it has a detail): trouble inside tm8 is not the connector's failure.
+    const detail=mcpFailureDetail(error);
+    if(chatListsTools && !denyReason && detail){
+     await rememberChatCheck(runtimeClaims,input.serverId,{ready:false,reason:'server_unavailable',tools:[],checkedAt:new Date().toISOString(),detail});
+    }
+    throw error;
    }
-   await auditAfter({outcome:'succeeded',grant,responseBytes:byteSize(result)});return result;
+   await auditAfter({outcome:'succeeded',grant,responseBytes:byteSize(result)});
+   if(chatListsTools){
+    options.onChatConnector?.(input.sessionId,input.serverId);
+    // Not waited for: the chat is, for these tools.
+    void (async()=>rememberChatCheck(runtimeClaims,input.serverId,{ready:true,reason:'ready',checkedAt:new Date().toISOString(),
+     tools:(result as {tools:unknown[]}).tools.map(tool=>McpToolSchema.parse(tool))}))().catch(()=>{});
+   }
+   return result;
   },
  });
 }

@@ -390,6 +390,65 @@ it('chat about-task defaults honor omission and a new sender cannot inherit the 
  expect(await bindings.bind({...auth,identityId:otherIdentity},input)).toEqual([]);
 });
 
+it('a chat goes without a Space default that just failed, and a work session, a hand-picked one and a passed check do not',async()=>{
+ let up=false;const upstream=createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=String(chunk);const message=JSON.parse(body);
+  if(!up){res.writeHead(503);res.end('down');return;}
+  res.setHeader('content-type','application/json');if(message.id===undefined){res.writeHead(202);res.end();return;}
+  res.end(JSON.stringify({jsonrpc:'2.0',id:message.id,result:message.method==='initialize'?{protocolVersion:'2025-03-26'}:{tools:[{name:'look',inputSchema:{type:'object'}}]}}));});
+ await new Promise<void>(resolve=>upstream.listen(0,'127.0.0.1',resolve));
+ const made=await db.rpc<{entity:{id:string}}>(auth,'create_mcp_server_entity',[space,JSON.stringify({...definition,name:'flakyShop',
+  url:`http://127.0.0.1:${(upstream.address() as {port:number}).port}/mcp`,allowPrivateNetwork:true,auth:{type:'none'},headerKeys:[],defaultOn:true}),null,randomUUID()]);
+ const id=made.entity.id;const mine=(picks:readonly {serverId:string}[])=>picks.some(pick=>pick.serverId===id);
+ const answered=vi.fn();const registry=new HandlerRegistry();
+ registerMcpRuntimeHandlers(registry,{db,owner:async()=>({identityId:identity,memberId:member,spaceId:space})} as unknown as FacadeDeps,{
+  dataDir:tmpdir(),callbackUrl:'http://127.0.0.1/callback',definition:(claims,serverId)=>db.tx(claims,q=>loadMcpServer(q,serverId)),
+  authorize:(claims,sessionId,serverId)=>bindings.authorize(claims,sessionId,serverId),onChatConnector:answered});
+ const health=async()=>(await db.tx(auth,q=>loadMcpServer(q,id))).health;
+ try {
+  const chatId=randomUUID();
+  await db.rpc(auth,'start_chat',[chatId,space,teammate,'claude-sonnet-4-5','anthropic','claude-code','ask','scratch',null,randomUUID(),'/tmp/mcp-chat-fixture','MCP chat','Hello',[],null,randomUUID()]);
+  const minted=await issueAgentRuntimeSession(db,auth,{chatId,teamMemberId:teammate});
+  const leftOut=vi.fn();const input={sessionId:chatId,spaceId:space,teamMemberId:teammate,agentToken:minted.token,resume:true,onLeftOut:leftOut};
+  const list=(session:object,sessionId:string)=>registry.get('mcp.proxy.request')!({body:{message:{jsonrpc:'2.0',id:1,method:'tools/list'}},
+   params:{sessionId,serverId:id},query:new URLSearchParams(),requestId:randomUUID(),headers:{},identity:{kind:'bearer',identityId:identity,sessionSpaceId:space,...session}} as unknown as RequestContext);
+  const asChat=()=>list({authKind:'agent_runtime',sessionId:minted.sessionId,runtimeChatId:chatId},chatId);
+
+  // A work session's failure is not written down: only a chat waits for connectors with every message.
+  const work=await runtime();await bindings.bind(auth,{sessionId:work.sessionId,spaceId:space,teamMemberId:teammate,agentToken:work.token});
+  await expect(list({authKind:'agent',sessionId:work.authSessionId,workSessionId:work.sessionId},work.sessionId)).rejects.toThrow('503');
+  expect(await health()).toBeUndefined();
+
+  expect(mine(await bindings.bind(auth,input))).toBe(true);
+  await expect(asChat()).rejects.toThrow('503');
+  expect(await health()).toMatchObject({ready:false,reason:'server_unavailable',detail:'HTTP 503',tools:[]});
+  expect(mine(await bindings.bind(auth,input))).toBe(false);
+  expect(leftOut).toHaveBeenCalledExactlyOnceWith(['flakyShop']);
+  expect(mine(await bindings.effectiveChatSelection(auth,{chatId,spaceId:space,teamMemberId:teammate}))).toBe(false);
+
+  // A work session gets it all the same, and so does a chat where somebody picked it.
+  const second=await runtime();
+  expect(mine(await bindings.bind(auth,{sessionId:second.sessionId,spaceId:space,teamMemberId:teammate,agentToken:second.token}))).toBe(true);
+  await db.rpc(auth,'update_chat_mcp_selections',[chatId,JSON.stringify([{serverId:id}])]);
+  expect(mine(await bindings.bind(auth,input))).toBe(true);
+  // An answer clears the failure at once, as a passed test in Settings does.
+  up=true;expect(await asChat()).toMatchObject({tools:[{name:'look'}]});expect(answered).toHaveBeenCalledWith(chatId,id);
+  await vi.waitFor(async()=>expect(await health()).toMatchObject({ready:true,tools:[{name:'look'}]}));
+
+  // Ten minutes after a failure it gets another try, and not before.
+  const failed=(minutes:number)=>db.rpc(auth,'record_mcp_server_health',[id,JSON.stringify({ready:false,reason:'server_unavailable',tools:[],checkedAt:new Date(Date.now()-minutes*60_000).toISOString()})]);
+  const inAnotherChat=async()=>mine((await db.tx(auth,q=>resolveMcpSelections(q,{spaceId:space},{leaveOutFailed:true}))).selections.map(s=>({serverId:s.server.id})));
+  await failed(9);expect(await inAnotherChat()).toBe(false);
+  await failed(11);expect(await inAnotherChat()).toBe(true);
+  // One that somebody attached is chosen by hand, whatever it did a moment ago.
+  await failed(1);await db.rpc(auth,'write_edge',[teammate,id,'equips','{}',null,randomUUID()]);
+  expect(mine((await db.tx(auth,q=>resolveMcpSelections(q,{spaceId:space,teamMemberId:teammate},{leaveOutFailed:true}))).selections.map(s=>({serverId:s.server.id})))).toBe(true);
+ } finally {
+  // It is on for the whole Space: gone again before the next test counts the defaults.
+  await new Promise<void>(resolve=>upstream.close(()=>resolve()));
+  await db.rpc(auth,'delete_entity',[id,null,randomUUID()]);
+ }
+});
+
 it('Craft and chat context defaults reach the runtime while account ownership and deselection remain enforced',async()=>{
  const made=await db.rpc<{entity:{id:string}}>(auth,'create_mcp_server_entity',[space,JSON.stringify({...definition,name:'craftDefault',auth:{type:'none'},headerKeys:[]}),null,randomUUID()]);
  const privateMade=await db.rpc<{entity:{id:string}}>(auth,'create_mcp_server_entity',[space,JSON.stringify({...definition,name:'craftPrivate'}),null,randomUUID()]);

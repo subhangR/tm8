@@ -723,6 +723,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           return mcpBindings.authorize(claims, sessionId, serverId);
         },
         maxBodyBytes: config.maxBodyBytes,
+        onChatConnector: (chatId, serverId) => chat?.connectorAnswered(chatId, serverId),
         onEndpoint: (route: McpEndpointRoute) => { mcpEndpointRoute = route; },
         recordTest: async (claims, serverId, result) => {
           const health = McpTestResultSchema.parse(result);

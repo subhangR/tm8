@@ -42,6 +42,8 @@ export interface PreparedChatLaunch {
   readonly instructionHash: string;
   readonly toolPolicyHash: string;
   readonly mcpBindingRevision: string;
+  /** What the chat is told while it waits. `leftOut` names what it goes without because it failed a moment ago. */
+  readonly connectors?: { readonly total: number; readonly leftOut: readonly string[] };
   /** Live guarded reads only: never mint, rotate, bind or rewrite files. */
   revalidate(): Promise<void>;
 }
@@ -180,9 +182,10 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       grant = await issueAgentRuntimeSession(options.db, claims, {
         chatId: input.chatId, teamMemberId: input.teammateId, fence,
       });
+      let leftOut: readonly string[] = [];
       const selections = await bindings.bind(claims, {
         sessionId: input.chatId, spaceId: input.spaceId, teamMemberId: input.teammateId,
-        agentToken: grant.token, resume: true,
+        agentToken: grant.token, resume: true, onLeftOut: names => { leftOut = names; },
       });
       const browserEnv = options.browserEnv ?? process.env;
       const simpleBrowser = browserEnv.TM8_BROWSER_SIMPLE === '1';
@@ -290,6 +293,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
         credentialRevision: null, launchFingerprint: null,
         instructionHash: digest(instructionText), toolPolicyHash: capabilityPlanId,
         mcpBindingRevision: digest(capabilityDescriptor.selections), revalidate,
+        connectors: { total: selections.length, leftOut },
       };
     } catch (error) {
       const cause = redactedCause(error);

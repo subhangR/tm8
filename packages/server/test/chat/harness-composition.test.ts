@@ -370,6 +370,17 @@ describe('private generation launch composition', () => {
     await prepared.launch.release();
   });
 
+  it('says how many connectors the chat waits for and which it goes without', async () => {
+    const { resolve, bind } = await rig();
+    bind.mockImplementationOnce((async (_claims: unknown, asked: { onLeftOut(names: string[]): void }) => {
+      asked.onLeftOut(['shop']);
+      return [{ serverId: CONNECTOR, credentialId: CREDENTIAL }];
+    }) as never);
+    const prepared = await resolve(input, owner, fence);
+    expect(prepared.connectors).toEqual({ total: 1, leftOut: ['shop'] });
+    await prepared.launch.release();
+  });
+
   it('cleans the exact grant and private files after a connector binding boot race', async () => {
     const { resolve, bind, rpc, dataDir } = await rig();
     bind.mockRejectedValueOnce(new Error(SECRET_ERROR));
