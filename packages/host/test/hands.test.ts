@@ -1,11 +1,13 @@
 // Files and commands through the host, compared with what Node itself does with the same folder.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { spawnClean } from '../src/exec-clean.js';
 import { encodeBytes, type FILE_CALLS, type FileStat, type FromHost, type ToHands } from '../src/protocol.js';
 import { alive, HostProcess, soon, type Tm8 } from './tm8.js';
 
@@ -77,7 +79,7 @@ describe.runIf(process.platform === 'linux')('files and commands through the hos
     expect(await call('rm', at('a'), { recursive: true })).toBe(null);
     expect([await call('stat', at('a')), await call('access', at('a')), await call('unlink', at('nothing'))]).toEqual(['ENOENT', 'ENOENT', 'ENOENT']);
     // Nothing but what stands in the list.
-    expect(await call('open' as 'stat', at('link'))).toBe('ENOSYS');
+    expect(await call('open' as 'stat', at('link'))).toBe('wrong');
   });
 
   it('reads a large file piece by piece, from the same file even when another takes its place', async () => {
@@ -152,9 +154,13 @@ describe.runIf(process.platform === 'linux')('files and commands through the hos
     const agent = await tm8.start(host, 'exec cat');
     // `ls` opens the folder it lists, and that is all it has besides its input, output and errors.
     expect((await run('ls', ['/proc/self/fd'])).out).toBe('0\n1\n2\n3\n');
-    const times: number[] = [];
-    for (let i = 0; i < 9; i += 1) { const begun = performance.now(); await run('true', []); times.push(performance.now() - begun); }
-    expect(times.sort((a, b) => a - b)[4]).toBeLessThan(40);
+    // So it needs no clean start, which takes longer than all of this.
+    const middle = async (command: () => Promise<unknown>) => {
+      const times: number[] = [];
+      for (let i = 0; i < 9; i += 1) { const begun = performance.now(); await command(); times.push(performance.now() - begun); }
+      return times.sort((a, b) => a - b)[4]!;
+    };
+    expect(await middle(() => run('true', []))).toBeLessThan(await middle(() => once(spawnClean('true', [], { stdio: 'ignore' }), 'exit')));
 
     const [helper] = (await run('sh', ['-c', 'echo $PPID'])).out.split('\n').map(Number);
     const open = run('sleep', ['60']);

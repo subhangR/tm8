@@ -132,12 +132,13 @@ export class Program {
     }
   }
 
-  /** Hangs up, and does not ask twice. */
+  /** Hangs up, and does not ask twice. One that has become somebody else (`exec sudo`) may not be signalled, and goes with its group. */
   end(): void {
     if (this.leaving || this.ended) return;
     this.leaving = true;
-    this.signal(this.term ? 'SIGHUP' : 'SIGTERM');
-    setTimeout(() => this.signal('SIGKILL'), ASKED_FOR_MS).unref();
+    const say = (name: string) => { try { this.signal(name); return true; } catch { return false; } };
+    setTimeout(() => { if (!say('SIGKILL')) this.group?.kill(); }, ASKED_FOR_MS).unref();
+    say(this.term ? 'SIGHUP' : 'SIGTERM');
   }
 
   setMark(at: number, note: string): void {
@@ -176,5 +177,6 @@ export class Program {
     this.ended = { code, signal, at: new Date().toISOString(), outOfMemory: !killed ? false : kills === null ? null : kills > 0 };
     this.hears.ended(this);
     this.go();
+    if (this.start.endsGroup) this.signal('SIGKILL', true);
   }
 }

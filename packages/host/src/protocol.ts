@@ -73,8 +73,12 @@ export interface Start {
   rows?: number;
   /** Bytes of memory for it and everything it starts. */
   memory?: number;
+  /** How many processes and threads it and everything it starts may be. */
+  processes?: number;
   /** What it leaves running is ended this long after the last end of its `id`. Without it, that is left alone. */
   leftoversMs?: number;
+  /** What it leaves in its own process group ends with it. */
+  endsGroup?: boolean;
   /** It ends with the tm8 that started it. */
   bound?: boolean;
 }
@@ -109,10 +113,10 @@ export type ToHands =
 export type ToHost =
   | ToHands
   /**
-   * The first word. Without `boot` it is a guest, who only looks. The last tm8 to say it has the host,
-   * and says with it whether the host takes anybody new: no, when a newer one stands beside it. `server` is
-   * whose agents these are (`work_sessions.node_id`). While a host holds any, it refuses every other server:
-   * to that one they would all be unknown, and it would end them.
+   * The first word. Without `boot` it is a guest, who only looks. The last tm8 to come has the host, and one that has
+   * lost it to another does not get it back: it is told `taken`. `drain`: a newer host stands beside this one, which
+   * takes everybody new. `server` is whose agents these are (`work_sessions.node_id`). While a host holds any, it
+   * refuses every other server: to that one they would all be unknown, and it would end them.
    */
   | { t: 'hello'; protocol: number; boot?: string; server?: string; drain?: boolean }
   | ({ t: 'start'; rid: number } & Start)
@@ -209,7 +213,10 @@ export class FrameReader<Message> {
   private length = 0;
   private parts: Buffer[] = [];
 
-  /** What is whole now. It throws at anything that is no frame, and the connection is of no use from then on. */
+  /**
+   * What is whole now. It throws at anything that is no frame, and the connection is of no use from then on. What a
+   * message says is not looked at here (check.ts).
+   */
   push(chunk: Buffer): Array<Frame<Message>> {
     this.chunks.push(chunk);
     this.length += chunk.length;
@@ -245,9 +252,10 @@ export class FrameReader<Message> {
     this.parts.push(Buffer.from(body));
     if (this.parts.length * MAX_FRAME > MAX_MESSAGE + MAX_FRAME) throw new Error('A message without an end');
     if (kind === PART) return null;
-    const message = JSON.parse(Buffer.concat(this.parts).toString('utf8')) as Message;
+    let message: unknown;
+    // The words of JSON.parse show a piece of what it was given, and somebody logs them.
+    try { message = JSON.parse(Buffer.concat(this.parts).toString('utf8')); } catch { throw new Error('A message that is no JSON'); }
     this.parts = [];
-    if (typeof (message as { t?: unknown } | null)?.t !== 'string') throw new Error('A message that does not say what it is');
-    return { message };
+    return { message: (typeof message === 'object' && message !== null ? message : {}) as Message };
   }
 }

@@ -25,11 +25,25 @@ type Answer = Extract<FromHost, { rid: number }>;
 interface Asked {
   resolve(answer: Answer): void;
   reject(error: Error): void;
-  timer?: NodeJS.Timeout;
+  /** It is over, and its time does not matter any more. */
+  stop(): void;
   /** The bytes that come before an answer. */
   bytes: { out: Buffer[]; err: Buffer[] };
 }
 export type HelloFromHost = Extract<FromHost, { t: 'hello' }>;
+
+/**
+ * Judges the host when the time is up, and gives a way to call that off. One turn of the loop passes before: perhaps tm8
+ * itself has stood still, and the answer lies there unread.
+ */
+function afterTime(ms: number, judge: () => void): () => void {
+  let turn: NodeJS.Immediate | undefined;
+  const timer = setTimeout(() => { turn = setImmediate(judge); }, ms).unref();
+  return () => {
+    clearTimeout(timer);
+    clearImmediate(turn);
+  };
+}
 
 /** Why a host did not do something. `away`: nobody knows, because the connection is broken. */
 export class HostError extends Error {
@@ -99,10 +113,10 @@ export class HostConnection {
     if (this.state === 'over') return;
     const socket = this.socket = connect(this.options.path);
     const frames = new FrameReader<FromHost>();
-    const silent = setTimeout(() => {
+    const stop = afterTime(ANSWER_MS, () => {
       this.trouble(`it did not answer within ${String(ANSWER_MS / 1000)} seconds`);
       socket.destroy();
-    }, ANSWER_MS);
+    });
     socket.on('error', (error) => { this.trouble(error.message); }); // 'close' comes next.
     socket.on('connect', () => {
       const { boot, server, drain } = this.options;
@@ -114,7 +128,7 @@ export class HostConnection {
           if (this.state === 'over') return;
           if (bytes?.key.startsWith('#')) this.asked.get(Number(bytes.key.slice(1)))?.bytes[bytes.stream as Output].push(bytes.data);
           else if (bytes) this.programs.get(bytes.key)?.print(bytes.stream as Output, bytes.offset, bytes.data);
-          else if (message.t === 'hello') { clearTimeout(silent); this.greet(message); }
+          else if (message.t === 'hello') { stop(); this.greet(message); }
           else this.hear(message);
         }
       } catch (error) {
@@ -123,7 +137,7 @@ export class HostConnection {
       }
     });
     socket.on('close', () => {
-      clearTimeout(silent);
+      stop();
       if (socket === this.socket) this.broke();
     });
   }
@@ -202,11 +216,11 @@ export class HostConnection {
     return new Promise((resolve, reject) => {
       if (this.state !== 'here') return void reject(new HostError('away', 'tm8 cannot reach the program that holds its agents.'));
       const rid = this.rids += 1, bytes = { out: [], err: [] };
-      const timer = timeoutMs === null ? undefined : setTimeout(() => {
+      const stop = timeoutMs === null ? () => undefined : afterTime(timeoutMs, () => {
         this.trouble(`it did not answer '${question.t}' within ${String(timeoutMs / 1000)} seconds`);
         this.socket?.destroy();
-      }, timeoutMs);
-      this.asked.set(rid, { resolve: (answer) => { resolve({ answer, bytes }); }, reject, timer, bytes });
+      });
+      this.asked.set(rid, { resolve: (answer) => { resolve({ answer, bytes }); }, reject, stop, bytes });
       this.say({ ...question, rid } as ToHost);
       said?.(rid);
     });
@@ -269,7 +283,7 @@ export class HostConnection {
           return;
         }
         this.asked.delete(message.rid!);
-        clearTimeout(asked.timer);
+        asked.stop();
         if (message.t === 'error') asked.reject(new HostError(message.code, message.message));
         else asked.resolve(message);
       }
@@ -285,8 +299,8 @@ export class HostConnection {
 
   private broke(): void {
     clearInterval(this.ping);
-    for (const { reject, timer } of this.asked.values()) {
-      clearTimeout(timer);
+    for (const { reject, stop } of this.asked.values()) {
+      stop();
       reject(new HostError('away', 'The connection to the program that holds this agent broke.'));
     }
     this.asked.clear();
@@ -318,7 +332,8 @@ export class HostProgram {
   private answered: boolean;
   /** A former program of its agent still ends in another host. Its own host has not heard of it. */
   private waits = false;
-  private limit: NodeJS.Timeout | undefined;
+  /** Its start has been answered, and its time does not matter any more. */
+  private stop: (() => void) | null = null;
   /** Its start got no answer in time, and tm8 has said that it failed. If it has begun after all, it is ended. */
   givenUp = false;
   private told = false;
@@ -367,7 +382,7 @@ export class HostProgram {
 
   beginAfter(former: ReadonlyArray<Promise<void>>): void {
     // One limit for the whole start: for the former ones to go, and for each time it is asked for, also after a break.
-    this.limit = setTimeout(() => { this.giveUp(); }, START_MS).unref();
+    this.stop = afterTime(START_MS, () => { this.giveUp(); });
     if (former.length === 0) return this.begin();
     this.waits = true;
     void Promise.all(former).then(() => {
@@ -379,7 +394,7 @@ export class HostProgram {
   private begin(): void {
     const start = this.start!;
     this.host.ask<'started'>({ t: 'start', ...start }, null).then(({ epoch, pid }) => {
-      clearTimeout(this.limit);
+      this.stop!();
       this.answered = true;
       if (epoch !== this.epoch) return this.never(new HostError('lives', 'This agent runs already, and tm8 did not know it.'));
       this.pid = pid;
@@ -473,7 +488,7 @@ export class HostProgram {
   }
 
   private never(error: HostError): void {
-    clearTimeout(this.limit);
+    this.stop?.();
     this.host.forget(this.epoch);
     this.tell(() => this.hears.failed(error));
   }
