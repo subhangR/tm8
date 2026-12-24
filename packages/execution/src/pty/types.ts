@@ -96,6 +96,8 @@ export interface PtySpawnParams {
   rows?: number;
   /** What this is. A session host needs it for the tm8 after this one. */
   tag?: TerminalTag;
+  /** Its Space, or null for what belongs to none. With `TM8_TENANT_USERS` it says which system user it runs as, and a start without it is refused. */
+  space?: string | null;
 }
 
 /** A terminal that a session host kept while tm8 was away. */

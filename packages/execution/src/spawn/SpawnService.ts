@@ -177,6 +177,8 @@ import type {
   WorktreeAllocationRow,
 } from './types.js';
 import { emptySweep, SpawnError } from './types.js';
+import { Folders, type Hands } from '../folders/index.js';
+import { refuseForTenant, tenantUsersInUse, type Tenant, type TenantUsers } from '../tenants/index.js';
 import { isNo, untilAnswered } from './until-answered.js';
 import { ContextBudgetsSchema, SpawnSelectionReasonsSchema, SpawnSelectionSchema, type SpawnSelection } from '@tm8/contract';
 
@@ -285,11 +287,19 @@ export interface SessionHostPort {
    * Rejects when the database does not answer.
    */
   endWithHost(sessionId: string, lostAt: string): Promise<boolean>;
+  /** Why nobody of this Space may start now, or null. A tenant's Space waits for its own host as well (`TM8_TENANT_USERS`). */
+  awayFor?(spaceId: string): string | null;
+  /** The hands of a tenant's host, for the door (`Folders`). Null while it is not here. */
+  handsOf?(tenant: Tenant): Hands | null;
+  /** What a tenant's host said of itself: whom what starts there runs as. Null while it is not here. */
+  helloOf?(tenant: Tenant): { user: string; home: string; shell: string; path: string; language: string } | null;
 }
 
 export interface SpawnServiceOptions {
   /** Left out where agents end with this process. */
   hosts?: SessionHostPort;
+  /** `TM8_TENANT_USERS`: Spaces whose programs run as a system user of their own, in a host of their own. */
+  tenants?: TenantUsers | null;
   /** Trusted server composition; absent plus enabled flags fails closed. */
   generalBrowserProvider?: GeneralBrowserLaunchProvider;
   /**
@@ -909,11 +919,16 @@ export class SpawnService {
   private goingDown = false;
 
   private readonly hosts: SessionHostPort | undefined;
+  private readonly tenants: TenantUsers | null;
+  /** How tm8 opens a tenant's files: through its host, never itself. */
+  private readonly folders: Folders;
   private readonly mcpBindings: SpawnServiceOptions['mcpBindings'];
   private readonly generalBrowserProvider: GeneralBrowserLaunchProvider | undefined;
 
   constructor(options: SpawnServiceOptions) {
     this.hosts = options.hosts;
+    this.tenants = options.tenants !== undefined ? options.tenants : tenantUsersInUse();
+    this.folders = new Folders(this.tenants, (tenant) => this.hosts?.handsOf?.(tenant) ?? null);
     this.mcpBindings = options.mcpBindings;
     this.generalBrowserProvider = options.generalBrowserProvider;
     this.graph = options.graph;
@@ -1621,9 +1636,10 @@ export class SpawnService {
   }
 
   private async ensurePrivateScratchDirectory(path: string): Promise<void> {
-    await mkdir(path, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+    // In a tenant's folder the door asks its host: tm8 may not enter there. Anywhere else it is `node:fs`, as before.
+    await this.folders.mkdir(path, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
     // As above, `mode` does not repair an existing directory (notably resume).
-    await chmod(path, PRIVATE_DIRECTORY_MODE);
+    await this.folders.chmod(path, PRIVATE_DIRECTORY_MODE);
   }
 
   /**
@@ -1972,6 +1988,8 @@ export class SpawnService {
     server?: SpawnServerFacts,
     options: AdmitOptions = {},
   ): Promise<AdmittedSpawn> {
+    // Before anything is read or written: an agent in a tenant's Space is not started as tm8's own user.
+    refuseForTenant(this.tenants, request.spaceId, 'Agents');
     const timer = new SpawnPhaseTimer();
     let admitted: AdmittedLaunch;
     try {
@@ -2703,6 +2721,7 @@ export class SpawnService {
         ...(request.cols ? { cols: request.cols } : {}),
         ...(request.rows ? { rows: request.rows } : {}),
         tag: { kind: 'agent', ...(positionalTask ? {} : { typed: true }) },
+        space: request.spaceId,
       }));
       agentBegins?.();
       this.wakeTerminalWaiters(sessionId);
@@ -3079,12 +3098,43 @@ export class SpawnService {
     this.notifySessionLive(sessionId, 'spawn');
   }
 
+  /**
+   * What a terminal of a tenant's Space needs, or why it cannot have it: its host is here, its project folder lies in the
+   * tenant's folder, and its environment comes from what the host said of itself.
+   */
+  private tenantShell(tenant: Tenant, spaceId: string, projectDir: string | null): { env: NodeJS.ProcessEnv } {
+    const away = this.hosts?.awayFor ? this.hosts.awayFor(spaceId) : `tm8 runs no hosts here, and the programs of this Space run only in the host of ${tenant.user}.`;
+    if (away !== null) throw new SpawnError(away, 'internal', { reason: 'host_away', tenant: tenant.user });
+    if (projectDir !== null && !this.tenants!.holds(tenant, projectDir)) {
+      throw new SpawnError(`This project's folder (${projectDir}) is not in the folder of ${tenant.user} (${tenant.root}). A terminal of this Space opens only there.`,
+        'invalid_input', { reason: 'outside_tenant', tenant: tenant.user });
+    }
+    const hello = this.hosts?.helloOf?.(tenant);
+    if (!hello) throw new SpawnError(`tm8 cannot reach the host of ${tenant.user}. It goes on trying.`, 'internal', { reason: 'host_away', tenant: tenant.user });
+    return { env: { HOME: hello.home, USER: hello.user, LOGNAME: hello.user, SHELL: hello.shell, PATH: hello.path, LANG: hello.language } };
+  }
+
+  /** The branch of a tenant's checkout, asked through its host: git there runs what the repository names, as that tenant. */
+  private async tenantBranch(cwd: string): Promise<string | null> {
+    try {
+      const result = await this.folders.git(cwd, ['branch', '--show-current']);
+      const branch = result.code === 0 ? result.stdout.trim() : '';
+      return branch === '' ? null : branch;
+    } catch {
+      return null;
+    }
+  }
+
   async startShell(auth: GraphAuth, request: ShellSessionRequest): Promise<ShellSessionResult> {
     this.assertMayStart();
     const context = await this.graph.loadShellContext(auth, {
       spaceId: request.spaceId,
       projectId: request.projectId,
     });
+    // A tenant's Space: the terminal runs in its host, as its user, in its folder. Refused before any row exists when
+    // that cannot be: a terminal of this Space never runs as tm8's own user.
+    const tenant = this.tenants?.forSpace(request.spaceId) ?? null;
+    const asTenant = tenant ? this.tenantShell(tenant, request.spaceId, context.project?.workingDir ?? null) : null;
 
     // Re-asserted here for the same reason `resolveWorkdir` re-asserts it: the
     // DB CHECK already enforces this shape, and a future direct-write path must
@@ -3115,12 +3165,13 @@ export class SpawnService {
     // reason: the row must record the path the PTY will actually use.
     const cwd = context.project
       ? context.project.workingDir
-      : join(this.dataDir, 'scratch', sessionId);
+      : join(tenant?.root ?? this.dataDir, 'scratch', sessionId);
 
     const launcher = new ShellSessionLauncher({
       pty: this.pty,
       baseUrl: this.baseUrl,
-      env: this.env,
+      // A tenant's terminal gets the home, user, shell and path its host runs with, and nothing of tm8's own.
+      env: asTenant?.env ?? this.env,
       ...(this.logger ? { logger: this.logger } : {}),
     });
 
@@ -3153,6 +3204,7 @@ export class SpawnService {
       const launched = launcher.launch({
         sessionId,
         cwd,
+        space: request.spaceId,
         ...(request.cols ? { cols: request.cols } : {}),
         ...(request.rows ? { rows: request.rows } : {}),
       });
@@ -3165,7 +3217,7 @@ export class SpawnService {
       // current branch. A scratch terminal has no repo — nothing to probe,
       // and NULL already says so. Best-effort like every lane-fact write.
       if (context.project) {
-        await this.captureCheckoutBranch(auth, sessionId, await detectCheckoutBranch(cwd));
+        await this.captureCheckoutBranch(auth, sessionId, tenant ? await this.tenantBranch(cwd) : await detectCheckoutBranch(cwd));
       }
 
       return {
@@ -3222,6 +3274,7 @@ export class SpawnService {
   async resume(auth: GraphAuth, request: ResumeRequest): Promise<SpawnResult> {
     this.assertMayStart();
     let info = await this.graph.loadWorkSessionForResume(auth, request.sessionId);
+    refuseForTenant(this.tenants, info.spaceId, 'Agents');
     const sessionId = info.sessionId;
     let bootExit: PtyExitInfo | undefined;
     // Cleanup owns only a child THIS invocation created. `spawnIfAbsent` can
@@ -3772,6 +3825,7 @@ export class SpawnService {
         ...(request.cols ? { cols: request.cols } : {}),
         ...(request.rows ? { rows: request.rows } : {}),
         tag: { kind: 'agent' },
+        space: info.spaceId,
       });
       launchedPty = !reused;
 

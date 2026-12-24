@@ -589,6 +589,7 @@ export class PtyHostService {
     const epoch = this.newEpoch();
     const proc = this.open({
       sessionId, epoch, file: launch.file, args: launch.args, cwd, env, cols: initialCols, rows: initialRows, tag: params.tag ?? null,
+      ...(params.space === undefined ? {} : { space: params.space }),
     });
     this.install(sessionId, {
       proc,

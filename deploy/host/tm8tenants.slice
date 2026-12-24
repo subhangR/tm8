@@ -1,0 +1,10 @@
+# All session hosts of tm8's customers together (tm8-tenant@.service): they cannot take the machine
+# from tm8 and its own host. No dash in its name: systemd would put it under a "tm8.slice" of its own.
+[Unit]
+Description=tm8's customers, together
+
+[Slice]
+MemoryMax=8G
+MemorySwapMax=2G
+CPUWeight=30
+TasksMax=8000

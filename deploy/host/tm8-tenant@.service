@@ -1,0 +1,52 @@
+# tm8 session host of the customer %i, which runs as that customer's own system user: tm8 starts the
+# programs of the customer's Spaces here, and opens their files only through here (TM8_TENANT_USERS).
+# %i is the user, tm8-t-<name>. Its folder and home is /data/tm8-tenants/%i, which only it may open.
+# The names differ from tm8-host@prod-<n> on purpose: what looks for tm8's own hosts by number does not
+# see these. A new host protocol gets a new program folder (tenant-2), as prod-2 does.
+[Unit]
+Description=tm8 session host of the customer %i
+Requires=tm8-tenant@%i.socket tm8-tenants-firewall.service
+After=tm8-tenant@%i.socket tm8-tenants-firewall.service
+StartLimitIntervalSec=0
+# As tm8-host@.service: it ends only with its socket, so that an automatic restart after a library
+# update ends nobody.
+RefuseManualStop=yes
+
+[Service]
+User=%i
+Group=%i
+WorkingDirectory=~
+Environment=LANG=C.UTF-8
+# Shared programs (claude, codex, gh, bun, uv) are a copy that root owns, never those in another home.
+Environment=PATH=/opt/tm8-tools/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node /opt/tm8-host/tenant-1/dist/main.js
+Restart=always
+RestartSec=1
+KillMode=mixed
+TimeoutStopSec=20
+# All customers together have a limit of their own, beside tm8 and its own host.
+Slice=tm8tenants.slice
+CPUWeight=50
+Delegate=yes
+DelegateSubgroup=host
+OOMPolicy=continue
+OOMScoreAdjust=-300
+MemoryMax=4G
+MemorySwapMax=1G
+TasksMax=3000
+
+# What a customer's programs may not do or see.
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+# Only its own processes, and their command lines, are there in /proc.
+ProtectProc=invisible
+PrivateTmp=yes
+# /home, /root and /run/user: the folder of this customer lies under /data.
+ProtectHome=yes
+ProtectSystem=full
+# Terminals still work: the pseudo terminals stay.
+PrivateDevices=yes
+InaccessiblePaths=-/run/postgresql -/var/run/postgresql -/run/docker.sock -/var/run/docker.sock -/run/tailscale -/var/run/tailscale -/etc/tm8 -/run/tm8-host
+# The machine's own networks. The firewall (tm8-tenants-firewall.service) closes the machine's own
+# addresses as well, but for tm8's port. Not localhost here: the tm8 command must reach tm8.
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10

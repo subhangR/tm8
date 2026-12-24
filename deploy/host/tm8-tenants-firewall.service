@@ -1,0 +1,17 @@
+# What the users of tm8's customers may reach on the network: tm8's port on this machine, its name
+# server, and the internet. Nothing else of this machine, and none of its private networks.
+# It loads its own table and nothing else. It never empties the rules of the machine: Docker and
+# others keep theirs beside it. Every tm8-tenant@ host needs it, and does not start without it.
+[Unit]
+Description=tm8: what the users of customers may reach on the network
+Before=tm8tenants.slice
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/sbin/nft delete table inet tm8_tenants
+ExecStart=/usr/sbin/nft -f /etc/tm8/tenants-firewall.nft
+ExecStop=/usr/sbin/nft delete table inet tm8_tenants
+
+[Install]
+WantedBy=multi-user.target

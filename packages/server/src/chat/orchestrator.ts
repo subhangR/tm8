@@ -10,7 +10,7 @@ import {
   type MessageView,
   type SessionTranscriptContext,
 } from '@tm8/contract';
-import type { HarnessRegistry } from '@tm8/execution';
+import { tenantRefusal, tenantUsersInUse, type HarnessRegistry } from '@tm8/execution';
 import { isReadOnlyMode } from '@tm8/mcp';
 import { executeFencedTurn, type ActiveChatHarness, type FencedClaim, type FencedTurnOptions } from './fenced-turn.js';
 import { chatCredentialRoute } from './credentials.js';
@@ -1045,6 +1045,9 @@ export class ChatOrchestrator {
     };
 
     try {
+      // This runtime runs in tm8 itself. A Space with a system user of its own does not get it (TM8_TENANT_USERS).
+      const notHere = tenantRefusal(tenantUsersInUse(), turn.spaceId, 'Chats');
+      if (notHere !== null) throw new CollabError('invalid_input', notHere, { details: { reason: 'tenant_not_ready' } });
       const threadId = await this.ensureRuntime(turn);
       const about = await this.readAbout(turn);
       const team = await this.readTeam(turn);

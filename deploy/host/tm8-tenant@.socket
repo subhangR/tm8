@@ -1,0 +1,16 @@
+# Where tm8 reaches the session host of the customer %i. systemd holds it, root owns it, and only
+# the group of tm8 may connect: not the customer, and not another customer.
+[Unit]
+Description=Where tm8 reaches the session host of the customer %i
+
+[Socket]
+ListenStream=/run/tm8-tenant/%i.sock
+SocketUser=root
+SocketGroup=tm8
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

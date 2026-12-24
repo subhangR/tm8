@@ -57,7 +57,7 @@
  */
 import { CollabError } from '@tm8/contract';
 import type { CredentialProvider, CredentialSessionLauncher, Logger } from '@tm8/execution';
-import { ANTIGRAVITY_INSTALL, composeCredentialEnv, CREDENTIAL_LOGIN_COMMANDS, CREDENTIAL_PROVIDERS } from '@tm8/execution';
+import { ANTIGRAVITY_INSTALL, composeCredentialEnv, CREDENTIAL_LOGIN_COMMANDS, CREDENTIAL_PROVIDERS, tenantRefusal, tenantUsersInUse } from '@tm8/execution';
 
 import type { Db, DbClaims } from '../../../db/types.js';
 import {
@@ -569,6 +569,8 @@ export class W2CredentialSessionsService {
         provider,
         homeDir,
         configDir,
+        // A person's own login belongs to no Space.
+        space: null,
         ...(input.cols ? { cols: input.cols } : {}),
         ...(input.rows ? { rows: input.rows } : {}),
       });
@@ -1280,6 +1282,10 @@ export class W2CredentialSessionsService {
       );
     }
 
+    // A Space whose programs run as a system user of its own: its logins are not made as tm8's user (TM8_TENANT_USERS).
+    const notHere = tenantRefusal(tenantUsersInUse(), input.spaceId, 'Logins');
+    if (notHere !== null) throw new CollabError('invalid_input', notHere, { details: { reason: 'tenant_not_ready' } });
+
     await this.reclaimExpiredSpaceLogins(principal, input.spaceId, provider, target);
 
     let started: Awaited<ReturnType<SpaceLoginStorePort['startLogin']>>;
@@ -1327,6 +1333,7 @@ export class W2CredentialSessionsService {
         provider,
         homeDir,
         configDir,
+        space: input.spaceId,
         ...(input.cols ? { cols: input.cols } : {}),
         ...(input.rows ? { rows: input.rows } : {}),
       });

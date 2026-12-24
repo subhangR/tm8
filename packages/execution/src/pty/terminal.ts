@@ -28,6 +28,8 @@ export interface TerminalStart {
   cols: number;
   rows: number;
   tag: TerminalTag | null;
+  /** Whose Space it works in, or null for what belongs to none (a person's own login). tm8 keeps it to choose the host. */
+  space?: string | null;
 }
 
 export interface TerminalHandle {

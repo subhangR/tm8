@@ -494,8 +494,11 @@ if selected "test:packages/integrations"; then
   # Its session host under a real systemd. That test changes the machine it runs on.
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
     run_stage "test deploy/host under systemd" sudo env PATH="$PATH" GITHUB_ACTIONS=true timeout 300 bash deploy/host/systemd.test.sh
+    # Two customers with a system user and a host of their own: what one may not reach of the other (TM8_TENANT_USERS).
+    run_stage "test deploy/host tenants under systemd" sudo env PATH="$PATH" GITHUB_ACTIONS=true timeout 300 bash deploy/host/tenants.test.sh
   else
     skip "test deploy/host under systemd" "only on a machine that is thrown away afterwards"
+    skip "test deploy/host tenants under systemd" "only on a machine that is thrown away afterwards"
   fi
 fi
 
