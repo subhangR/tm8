@@ -229,9 +229,9 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     const { record, host, tm8, pid, sign } = newWorld();
     const program = host();
     const first = await tm8();
-    first.start('goes on', 'exec cat');
+    first.start('stays', 'exec cat');
     first.start('ends', `${until('go')}; exit 7`);
-    const [goesOn, ends] = [await pid('goes on'), await pid('ends')];
+    const [goesOn, ends] = [await pid('stays'), await pid('ends')];
     await first.hosts.close();
     sign('go');
     program.kill('SIGSTOP');
@@ -242,20 +242,20 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     expect(second.said.at(-1)).toMatch(/^0 went on while tm8 was away, 0 ended\. tm8 cannot reach the program that holds its agents.*It goes on trying\.$/);
     const { sessions } = second, away = { detail: { reason: 'host_away' } };
     // Nobody starts.
-    await expect(sessions.resume(MIA, { sessionId: 'goes on' })).rejects.toMatchObject(away);
+    await expect(sessions.resume(MIA, { sessionId: 'stays' })).rejects.toMatchObject(away);
     await expect(sessions.spawn(MIA, { spaceId: 'space', teamMemberId: 'mate' })).rejects.toMatchObject(away);
     await expect(sessions.startShell(MIA, { spaceId: 'space', projectId: null })).rejects.toMatchObject(away);
-    expect(() => { second.pty.spawn({ sessionId: 'goes on', command: 'true', cwd: '/', env: {} }); }).toThrow(expect.objectContaining(away));
+    expect(() => { second.pty.spawn({ sessionId: 'stays', command: 'true', cwd: '/', env: {} }); }).toThrow(expect.objectContaining(away));
     // Nobody is ended, and no login is taken from him.
     expect(await sessions.reconcileNodeGhosts(MIA)).toMatchObject({ retired: 0, errors: [{ message: expect.stringContaining('cannot reach') }] });
     expect(await sessions.reapLostSessions(MIA, { staleAfterMs: 0 })).toMatchObject({ retired: 0, candidates: 0 });
-    await expect(sessions.markLost(MIA, 'goes on')).rejects.toMatchObject(away);
+    await expect(sessions.markLost(MIA, 'stays')).rejects.toMatchObject(away);
     await expect(sessions.sweepCodexHomeSecrets()).rejects.toMatchObject(away);
     await expect(sessions.sweepSpaceSessionSecrets()).rejects.toMatchObject(away);
     expect([record.endings, alive(goesOn)]).toEqual([[], true]);
 
     program.kill('SIGCONT');
-    expect(await second.judge()).toEqual({ retired: 0, errors: [], kept: ['goes on'], ended: ['ends'] });
+    expect(await second.judge()).toEqual({ retired: 0, errors: [], kept: ['stays'], ended: ['ends'] });
     expect([record.endings, record.rows.get('ends')!.exitCode, second.hosts.away()]).toEqual([['ends'], 7, null]);
   });
 
