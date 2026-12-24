@@ -14,7 +14,7 @@ import { constants } from 'node:os';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { encodeBytes, encodeMessage, FILE_CALLS, FrameReader, type FileKind, type FileStat, type FromHost, type ToHands } from './protocol.js';
+import { encodeBytes, encodeMessage, FrameReader, type FileKind, type FileStat, type FromHost, type ToHands } from './protocol.js';
 
 const { O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_NONBLOCK } = fs.constants;
 const MB = 1024 * 1024;
@@ -78,7 +78,6 @@ class Hands {
   }
 
   private async file({ rid, name, args }: Ask<'file'>): Promise<FromHost> {
-    if (!FILE_CALLS.includes(name)) throw wrong('ENOSYS', `The host does not do '${name}'`);
     let result = await (fs[name] as (...all: unknown[]) => Promise<unknown>)(...args);
     if (name === 'stat' || name === 'lstat') result = plain(result as Stats);
     if (name === 'readdir') {
@@ -207,7 +206,9 @@ class Hands {
   }
 }
 
+/** The host has looked at every question before it comes here (check.ts). */
 export function serveHands(input: Readable, output: Writable): void {
+  process.title = 'tm8-host-hands';
   const hands = new Hands(output);
   const frames = new FrameReader<ToHands>();
   input.on('data', (chunk: Buffer) => {

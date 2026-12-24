@@ -71,9 +71,10 @@ export class Tm8 {
     });
   }
 
-  static async connect(path: string, boot?: string, protocol = PROTOCOL, drain = false, server = 'prod'): Promise<Tm8> {
+  /** Without `boot` it is a guest. `more` is what it says otherwise in its first word, or wrong. */
+  static async connect(path: string, boot?: string, more: object = {}): Promise<Tm8> {
     const tm8 = new Tm8(connect(path));
-    tm8.say({ t: 'hello', protocol, ...(boot === undefined ? {} : { boot, server, drain }) });
+    tm8.say({ t: 'hello', protocol: PROTOCOL, ...(boot === undefined ? {} : { boot, server: 'prod', drain: false }), ...more });
     await soon(() => { if (tm8.heard.length === 0) throw new Error('No answer'); });
     return tm8;
   }
