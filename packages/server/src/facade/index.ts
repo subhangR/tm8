@@ -22,6 +22,7 @@ import { registerNodeMetricsHandlers } from '../node-metrics/handlers.js';
 import { registerTelemetryHandlers, type TelemetryHandlerOptions } from '../telemetry/handlers.js';
 import { registerComeBackHandlers } from '../come-back/handlers.js';
 import { registerWorkBoardHandlers } from '../work-board/handlers.js';
+import { registerTalkHandlers, type TalkHandlerOptions } from '../talk/handlers.js';
 import type { JevAdvisorResolver } from '../jev/port.js';
 import type { SessionSocketPort } from '../identity/session-sockets.js';
 /**
@@ -127,6 +128,8 @@ export interface RegisterFacadeHandlersDeps {
    * Absent: they answer for `<host>:<port>`, and count no job of this run.
    */
   readonly telemetry?: TelemetryHandlerOptions;
+  /** What the reads of Talk need from this process: its recorder. Absent: an old session waits for the server that has one. */
+  readonly talk?: TalkHandlerOptions;
   /**
    * The MCP Registry reader behind `mcp.registry.*`. Absent means the live
    * registry. A harness passes one with a fixture fetch so a test run never
@@ -347,6 +350,8 @@ export function registerFacadeHandlers(
   registerComeBackHandlers(registry, facade, thisServer);
   // The agents board and the pull request pages (477, 478).
   registerWorkBoardHandlers(registry, facade);
+  // Talk (489, 492): what agents write to each other.
+  registerTalkHandlers(registry, facade, deps.talk);
   // Tier 4 git×graph: the read-only file-contention map over active worktrees.
   registerContentionHandlers(registry, facade);
   // Git UI wave: the session git rail — status/diff reads and the #76 verbs

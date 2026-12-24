@@ -219,9 +219,18 @@ describe('WorkspaceEventMapper passthrough arm', () => {
       'identity.style_prefs.updated',
       'menu.updated',
       'personal_style.updated',
+      // 489: record_session_talk writes it, for a table no trigger covers.
+      'session.talk_changed',
       'space.default_channel.updated',
       'space.style_default.updated',
     ]);
+  });
+
+  it('projects session.talk_changed: which session, and nothing that was said in it', () => {
+    const payload = { type: 'session.talk_changed', sessionId: TASK };
+    expect(mapper.mapRow(row({ event_type: 'session.talk_changed', payload }), entities)).toMatchObject(payload);
+    // A text that came along would be refused, not delivered.
+    expect(() => mapper.mapRow(row({ event_type: 'session.talk_changed', payload: { ...payload, body: 'The words.' } }), entities)).toThrow(UnprojectableEventError);
   });
 
   // 082's git facts: authored by capture triggers on the FACTS tables

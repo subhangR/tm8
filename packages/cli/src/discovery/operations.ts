@@ -1396,6 +1396,62 @@ const ROWS: Record<OperationName, Row> = {
       'with `spaceId` it answers for one Space; without, for every Space together, which only a server admin may read',
     ],
   },
+  'talk.pairs': {
+    cmd: null,
+    sum: 'Read the conversations between the agents of a Space: who wrote to whom, on which model, and each message in a line',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'agents', 'messages', 'conversation', 'helpers', 'model'],
+    reason: 'ui_observe_only',
+    notes: [
+      'a conversation is what two of them wrote to each other without a break of more than an hour; a task given begins a new one',
+      'the last 24 hours unless `from` says otherwise; a session on somebody else’s private login is left out',
+    ],
+  },
+  'talk.map': {
+    cmd: null,
+    sum: 'Read who writes to whom among the agents of a Space, and how much; with a session, the inside of it',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'agents', 'messages', 'helpers', 'groups', 'model'],
+    reason: 'ui_observe_only',
+    notes: [
+      'a session whose words are closed to you is there with how much it talks, and nothing it says',
+      'a session from before tm8 recorded this is read when you ask for its inside: `record` says `reading`, ask again',
+    ],
+  },
+  'talk.list': {
+    cmd: null,
+    sum: 'Read every message between the agents of a Space in full, the newest first',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'agents', 'messages', 'search', 'reports', 'model'],
+    reason: 'ui_observe_only',
+    notes: [
+      'a message keeps the model its two sides ran on at that moment; `not_known` is a value',
+      'tokens of known shapes are taken out before a text is stored; a password in a sentence is not recognised',
+    ],
+  },
+  'talk.thread': {
+    cmd: null,
+    sum: 'Read what two agents wrote to each other, the oldest first, in full',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'agents', 'messages', 'conversation'],
+    reason: 'ui_observe_only',
+  },
+  'talk.recording.set': {
+    cmd: null,
+    sum: 'Switch on or off that tm8 writes down what agents say inside their sessions — admin of the Space, human sessions only',
+    authz: 'space',
+    input: 'bound',
+    tags: ['observe', 'agents', 'messages', 'privacy', 'settings'],
+    reason: 'human_settings_only',
+    notes: [
+      'what was recorded stays as long as its session; what is said while it is off is not read later either',
+      'what sessions write to each other are messages of tm8 and are not touched by this',
+    ],
+  },
   'serverConnections.list': {
     cmd: ['server', 'list'],
     syn: 'tm8 server list',
@@ -4602,6 +4658,8 @@ const NOUN_BY_FAMILY: Record<string, string> = {
   // `telemetry.*` (Observe, 469): the dashboard's reads, no CLI command.
   // generator.ts nounForOperation says the same.
   telemetry: 'telemetry',
+  // `talk.*` (Observe, 489 and 492). generator.ts nounForOperation says the same.
+  talk: 'talk',
 };
 
 function nounFor(operation: OperationName): string {
@@ -4755,7 +4813,8 @@ export const CATALOG_DIGEST =
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +3 execution.board.get, tracking.pr.list|get (477, 478), beside the two above. MEASURED. */
-  'sha256:332e7a2c2d47a1a4730f9ae33205cb2265c0ef3b67b609169c9e74b5d92b7760';
+  /* +5 talk.* (489, 492): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
+  'sha256:ea0d41cba993c9043853b002309aa3e575ab1ce37dd2ec803375fcdde711d648';
 
 export const GRAMMAR_VERSION = '2';
 
@@ -5977,6 +6036,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   skill: 'Skills: create, edit, list, and equip a teammate with one',
   worktree: 'Git worktrees of a session: status, stage, commit, merge, branch, stash',
   telemetry: 'The numbers behind Observe: how sessions ended, tokens and cost, delivery, stopped logins',
+  talk: 'What agents write to each other, between sessions and inside them: who, on which model, and every word',
 };
 
 /** Family nouns ∪ command nouns, sorted. Both resolve through `tm8 help <noun>`. */

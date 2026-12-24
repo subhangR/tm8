@@ -1,28 +1,28 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:332e7a2c2d47a1a4730f9ae33205cb2265c0ef3b67b609169c9e74b5d92b7760",
+  "catalogDigest": "sha256:ea0d41cba993c9043853b002309aa3e575ab1ce37dd2ec803375fcdde711d648",
   "catalog": {
-    "total": 454,
-    "v1": 452,
+    "total": 459,
+    "v1": 457,
     "reserved": 2,
-    "http": 452,
+    "http": 457,
     "ws": 1,
-    "registerableV1Http": 450,
+    "registerableV1Http": 455,
     "methods": {
-      "GET": 160,
+      "GET": 164,
       "POST": 221,
       "PATCH": 25,
       "DELETE": 23,
-      "PUT": 23,
+      "PUT": 24,
       "WS": 2
     },
     "kinds": {
-      "read": 167,
-      "command": 285,
+      "read": 171,
+      "command": 286,
       "stream": 2
     },
-    "uniqueNames": 454,
-    "uniqueBindings": 453
+    "uniqueNames": 459,
+    "uniqueBindings": 458
   },
   "reservedOperations": [
     "search.query",
@@ -3169,6 +3169,41 @@
         "source": "server-router"
       },
       {
+        "operation": "talk.pairs",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/talk/pairs",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.map",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/talk",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.list",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/talk/messages",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.thread",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/talk/thread",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.recording.set",
+        "method": "PUT",
+        "path": "/v2/spaces/:spaceId/talk/recording",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "node.comeBack.get",
         "method": "GET",
         "path": "/v2/node/come-back",
@@ -3582,7 +3617,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 422
+    "unimplementedV1Http": 427
   },
   "schemas": {
     "additive": {
@@ -10891,6 +10926,87 @@
           "telemetry",
           "alerts",
           "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.pairs",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.pairs",
+        "intentTags": [
+          "talk",
+          "pairs"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.map",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.map",
+        "intentTags": [
+          "talk",
+          "map"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.list",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.list",
+        "intentTags": [
+          "talk",
+          "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.thread",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.thread",
+        "intentTags": [
+          "talk",
+          "thread"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.recording.set",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.recording.set",
+        "intentTags": [
+          "talk",
+          "recording",
+          "set"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

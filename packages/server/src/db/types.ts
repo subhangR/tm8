@@ -136,6 +136,9 @@ export const BACKGROUND_JOB_CLAIMS = [
   // 490: and the doors for agents that a session host holds: whose they are,
   // the end of their tokens, and that a host ended with them.
   'execution.come-back',
+  // 489: the recorder of Talk. It opens the doors that write down what the
+  // agents inside a session say to each other, and nothing else.
+  'talk',
 ] as const;
 export type BackgroundJobClaim = (typeof BACKGROUND_JOB_CLAIMS)[number];
 

@@ -150,6 +150,7 @@ import type { BridgeCommandHook } from './bridges/runtime/command-hook.js';
 import { bridgeWatchdogJob } from './scheduler/jobs/bridge-watchdog.js';
 import { createTelemetry, type Telemetry } from './telemetry/index.js';
 import { MachineReader } from './telemetry/machine.js';
+import { TALK_JOB_NAME, TalkRecorder, createTalkJob } from './talk/recorder.js';
 import { HostMetricsSampler } from './node-metrics/host-metrics.js';
 import { createTokenRenewalJob } from './come-back/held.js';
 import { createComeBackJob } from './come-back/job.js';
@@ -686,6 +687,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     registerFacadeHandlers(registry, {
       ...(opts.mcpRegistry ? { mcpRegistry: opts.mcpRegistry } : {}),
       telemetry: { nodeId, jobs: () => scheduler?.status().jobs },
+      talk: { nodeId, recordNow: () => { if (scheduler?.has(TALK_JOB_NAME)) void scheduler.runNow(TALK_JOB_NAME); } },
       ...(tools ? { tools } : {}),
       // Bridges B1b-5/B1b-7: the QR relay, and the runtime hub (built further down,
       // so reached per call; B1b-7 closed the gap where begin answered 'offline').
@@ -1675,6 +1677,9 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       if (delivery) scheduler.register(createTypeWaitingJob(() => delivery.typeWaiting()));
       // 490: an agent that is never resumed keeps the token it began with, and that lasts a week.
       if (sessionHosts) scheduler.register(createTokenRenewalJob({ db, nodeId, live: () => runtime.pty.liveSessionIds() }));
+      // 489: what the agents inside a session write to each other, out of the
+      // records that the sessions of this node leave on its disk.
+      scheduler.register(createTalkJob(new TalkRecorder({ db, nodeId, dataDir })));
       // Warm worktree lanes follow their project's default base and refill
       // after bursts (TM8_WORKTREE_POOL; worktree reconciliation warms them at
       // boot).
