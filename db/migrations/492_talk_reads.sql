@@ -303,7 +303,9 @@ language sql stable set search_path = public, internal, pg_temp set jit = off as
              'models', (select coalesce(jsonb_agg(m.model order by m.since desc), '[]') from public.session_models m
                          where m.session_id = a.id and m.helper = a.helper and m.since < p_to
                            and coalesce((select n.since from public.session_models n where n.session_id = m.session_id and n.helper = m.helper and n.since > m.since order by n.since limit 1), 'infinity') > p_from),
-             'effort', h.effort, 'lastSignAt', h.last_sign_at, 'inStep', h.in_step, 'step', h.step, 'stepAt', h.step_at, 'group', g."group", 'task', g.task)
+             'effort', h.effort, 'lastSignAt', h.last_sign_at, 'inStep', h.in_step, 'group', g."group", 'task', g.task,
+             -- Its last step is out of its record, and so among its words.
+             'step', case when s.open then h.step end, 'stepAt', case when s.open then h.step_at end)
            || case when a.helper = '' then jsonb_build_object(
              'teammate', case when s.teammate_id is not null then jsonb_build_object('id', s.teammate_id, 'title', s.teammate) end,
              'startedAt', s.started_at, 'endedAt', case when not s.live then s.exited_at end, 'outcome', s.outcome, 'endedKind', s.ended_kind, 'agentTool', s.agent_tool, 'record', s.state)
