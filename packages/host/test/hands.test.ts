@@ -77,7 +77,7 @@ describe.runIf(process.platform === 'linux')('files and commands through the hos
     expect(await call('rm', at('a'), { recursive: true })).toBe(null);
     expect([await call('stat', at('a')), await call('access', at('a')), await call('unlink', at('nothing'))]).toEqual(['ENOENT', 'ENOENT', 'ENOENT']);
     // Nothing but what stands in the list.
-    expect(await call('open' as 'stat', at('link'))).toBe('ENOSYS');
+    expect(await call('open' as 'stat', at('link'))).toBe('wrong');
   });
 
   it('reads a large file piece by piece, from the same file even when another takes its place', async () => {

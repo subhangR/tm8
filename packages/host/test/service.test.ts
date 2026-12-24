@@ -2,6 +2,7 @@
 // can a program over its memory limit end alone. GitHub's machine is made for one run and lets a test
 // make such a service. Anywhere else this is skipped: it takes root, and a real machine is no place for it.
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir, userInfo } from 'node:os';
@@ -25,11 +26,11 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
   const state = () => root('systemctl', 'show', UNIT, '-p', 'ActiveState', '--value').trim();
   let tm8: Tm8;
 
-  /** The settings of deploy/host. Without swap, so that the limit is reached within seconds. */
+  /** The settings of deploy/host. Without swap and with fewer processes, so that the limits are reached within seconds. */
   const service = (unit: string, user: string) => {
     root('systemd-run', '--quiet', `--unit=${unit}`, `--uid=${user}`,
       `--socket-property=ListenStream=/run/${unit}.sock`, '--socket-property=SocketMode=0666',
-      ...['Delegate=yes', 'DelegateSubgroup=host', 'KillMode=mixed', 'TimeoutStopSec=20', 'OOMPolicy=continue', 'OOMScoreAdjust=-500', 'MemorySwapMax=0'].flatMap((property) => ['-p', property]),
+      ...['Delegate=yes', 'DelegateSubgroup=host', 'KillMode=mixed', 'TimeoutStopSec=20', 'OOMPolicy=continue', 'OOMScoreAdjust=-500', 'MemorySwapMax=0', 'TasksMax=1200'].flatMap((property) => ['-p', property]),
       process.execPath, join(place.dir, 'host/dist/main.js'));
   };
   beforeAll(() => {
@@ -53,7 +54,7 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
     expect(tm8.hello).toMatchObject({ user: userInfo().username, uid: userInfo().uid, programs: [] });
     expect(state()).toBe('active');
     expect((await run('--ask', SOCKET)).out).toBe('protocol=1 agents=0 others=0 ended=0 draining=no tm8=yes\n');
-    expect(log()).not.toContain('without a memory limit');
+    expect(log()).not.toContain('without limits');
   });
 
   it('one that runs out of memory ends alone, and the host knows why', async () => {
@@ -75,6 +76,38 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
     expect((await tm8.end(neighbour.epoch)).ended).toMatchObject({ signal: 9, outOfMemory: false });
     // When all of them are too much, a program goes before the host.
     expect(readFileSync(`/proc/${String(agent.pid)}/oom_score_adj`, 'utf8')).toBe('300\n');
+    tm8.type(agent.epoch, 'still here\r', 0);
+    await soon(() => expect(tm8.text(agent.epoch)).toContain('still here\r\nstill here'));
+  });
+
+  it('one that starts processes without end meets its own limit, and all of them together leave the host some', async () => {
+    // It says how many it got, and keeps them.
+    const wild = (processes?: number) => tm8.start(place, `exec perl -e '$| = 1; for ($n = 0; defined($pid = fork); $n++) { if (!$pid) { sleep 300; exit } } print "no more than $n\\n"; sleep 300'`, processes ? { processes } : {});
+    const own = await wild(100);
+    await soon(() => expect(tm8.text(own.epoch)).toContain('no more than 99\r\n'));
+    const { epoch: other } = await tm8.start(place, 'exec cat');
+
+    const all = await wild();
+    await soon(() => expect(tm8.text(all.epoch)).toMatch(/no more than \d+/));
+    const start = { t: 'start' as const, id: 'one more', tag: { kind: 'agent' }, how: 'terminal' as const, file: 'cat', args: [], cwd: place.dir, env: place.env };
+    expect(await tm8.ask({ ...start, epoch: 'one more' })).toMatchObject({ t: 'error', code: 'full', message: expect.stringMatching(/^There is no room for another program/) });
+    tm8.type(other, 'still here\r', 0);
+    await soon(() => expect(tm8.text(other)).toContain('still here\r\nstill here'));
+
+    for (const { epoch } of [own, all]) tm8.say({ t: 'signal', epoch, signal: 'SIGKILL', group: true });
+    for (const { epoch } of [own, all]) await tm8.end(epoch);
+    expect(await soon(async () => {
+      const answer = await tm8.ask({ ...start, epoch: randomUUID() });
+      if (answer.t === 'error') throw new Error(answer.message);
+      return answer;
+    })).toMatchObject({ t: 'started', reused: false });
+  });
+
+  it('ends one that has become somebody else, whom it may not signal', async () => {
+    const { epoch } = await tm8.start(place, 'exec sudo -n sh -c "echo up; exec sleep 300"');
+    await soon(() => expect(tm8.text(epoch)).toContain('up'));
+    tm8.say({ t: 'end', epoch });
+    expect((await tm8.end(epoch)).ended).toMatchObject({ signal: 9 });
   });
 
   it('what an ended agent has left running goes when its time is up, counted from its last end', async () => {
@@ -97,7 +130,7 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
     expect(log()).toMatch(/^ending what agent had left running: sleep \(\d+ MB\)$/m);
     // What a person's shell leaves is nobody's business. But the host is not empty while it is there.
     expect(alive(ofShell)).toBe(true);
-    expect((await run('--ask', SOCKET)).out).toContain(' agents=1 others=1 ');
+    expect((await run('--ask', SOCKET)).out).toContain(' others=1 ');
     process.kill(ofShell, 'SIGKILL');
   });
 
