@@ -7,17 +7,17 @@
 //                              agent waited for it
 //   a call of `SendMessage`    a message: from the agent to a helper, back, or between helpers. Its result says when nobody has
 //                              the name it was sent to. "Queued for delivery" is all it says otherwise, and that is not arrived
-//   <task-notification>        the report of a helper that ran in the background. It can stand there twice: in the queue, then
-//                              as a line of its own
+//   <task-notification>        the report of a helper that ran in the background, in the record of the one who got it
 //   a line with an `origin`    a message as its receiver got it. Only this proves that it arrived
 //
-// NOT READ: tool calls and their results, thinking, the talk with the person, and what was summed up when the conversation grew
-// too long, which holds old messages once more.
+// NOT READ: tool calls and their results, thinking, the talk with the person, what was summed up when the conversation grew too
+// long, which holds old messages once more, and the queue of the session: every report waits in it, whoever it is for.
 //
 // READING COSTS NEXT TO NOTHING, on purpose: a record can have 150 MB and a line two of them. A file is read from where the last
 // read ended, a small part at a time. The bytes are searched for the marks below, and only a line that has one is parsed.
 //
-// EVERY TEXT LEAVES HERE CLEAN: without tokens of known shapes, no longer than tm8 keeps, and storable. So no caller can forget.
+// EVERYTHING LEAVES HERE CLEAN: without tokens of known shapes, no longer than tm8 keeps, and storable, also what is odd: a time
+// that is none, a name of a call nobody expects. So no caller can forget, and one odd line spoils nothing around it.
 //
 // The shapes are those of 2.1.322, read off a record and out of the program in December 2026. Codex has helpers too; nobody here
 // has used one, so its record is not read.
@@ -27,7 +27,7 @@ import { lstat, open, readdir, type FileHandle } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 import { TALK_TEXT_MAX } from '@tm8/contract';
-import { REDACTION_MARKER, redactSecretTokens } from '../spawn/secret-redaction.js';
+import { REDACTION_MARKER, SECRET_TOKEN_SOURCE } from '../spawn/secret-redaction.js';
 
 /** `null`: the agent of the session itself. Otherwise the id of a helper, as the record has it. */
 export type TalkWho = string | null;
@@ -102,9 +102,8 @@ const MODEL = Buffer.from('"message":{"model":"');
 const COPY = Buffer.from('{"type":"api-request');
 
 export async function readTalk(path: string, who: TalkWho, options: ReadTalkOptions = {}): Promise<TalkRead> {
-  const handle = await openFile(path);
+  const { handle, size } = await openFile(path);
   try {
-    const { size } = await handle.stat();
     const start = (options.start ?? 0) > size ? 0 : options.start ?? 0;
     const most = options.most ?? Number.POSITIVE_INFINITY;
     const facts: TalkFact[] = []; const models: TalkModelSince[] = [];
@@ -156,6 +155,8 @@ export async function readTalk(path: string, who: TalkWho, options: ReadTalkOpti
 type Line = Record<string, unknown>;
 const lineOf = (v: unknown): Line | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Line : null);
 const textOf = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
+/** One word such as the name of a model, `claude-opus-5-6[1m]`. What looks different is none. */
+const wordOf = (v: unknown, most: number): string | null => (typeof v === 'string' && v.length <= most && /^[\w.:@/[\]+-]+$/.test(v) ? v : null);
 /** The id of a helper, as it stands in the name of its file. */
 const idOf = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(v) ? v : null);
 const listOf = (v: unknown): Line[] => (Array.isArray(v) ? v.map(lineOf).filter((x): x is Line => x !== null) : []);
@@ -202,10 +203,7 @@ function modelsIn(lines: Buffer, models: TalkModelSince[]): void {
   }
 }
 /** `<synthetic>` stands where the tool answered by itself. */
-function modelOf(line: Line): string | null {
-  const model = textOf(lineOf(line.message)?.model);
-  return model === null || model.startsWith('<') || model.length > 200 ? null : model;
-}
+const modelOf = (line: Line): string | null => wordOf(lineOf(line.message)?.model, 200);
 
 function factsOf(line: Line, who: TalkWho): TalkFact[] {
   const at = timeOf(line);
@@ -214,40 +212,39 @@ function factsOf(line: Line, who: TalkWho): TalkFact[] {
   switch (line.type) {
     case 'assistant': return listOf(message?.content).flatMap((block) => callOf(block, at, who));
     case 'user': return userLine(line, message, at, who);
-    case 'queue-operation': return reportsIn(textOf(line.content), at, who);
     case 'attachment': {
-      const attachment = lineOf(line.attachment);
-      return receiptOf(lineOf(attachment?.origin), textOf(attachment?.prompt), at, who);
+      const attachment = lineOf(line.attachment); const origin = lineOf(attachment?.origin); const text = textOf(attachment?.prompt);
+      return origin?.kind === 'task-notification' || attachment?.commandMode === 'task-notification' ? reportsIn(text, at, who, true) : receiptOf(origin, text, at, who);
     }
     default: return [];
   }
 }
 
 function callOf(block: Line, at: string, who: TalkWho): TalkFact[] {
-  const input = lineOf(block.input); const key = textOf(block.id);
+  const input = lineOf(block.input); const key = keyOf(block.id);
   if (block.type !== 'tool_use' || input === null || key === null) return [];
   if (block.name === 'Agent') {
     const text = textOf(input.prompt);
-    return text === null ? [] : [{ fact: 'brief', key, at, from: who, name: short(input.description), text: clean(text) }];
+    return text === null ? [] : [{ fact: 'brief', key, at, from: who, name: short(input.description), text: cleanTalkText(text) }];
   }
   if (block.name === 'SendMessage') {
     // What is no text is a sign between the tools of a team, and nobody said it.
     const text = textOf(input.message); const to = short(input.to);
-    return text === null || to === null ? [] : [{ fact: 'message', key, at, from: who, to, summary: short(input.summary, 500), text: clean(text) }];
+    return text === null || to === null ? [] : [{ fact: 'message', key, at, from: who, to, summary: short(input.summary, 500), text: cleanTalkText(text) }];
   }
   return [];
 }
 
 function userLine(line: Line, message: Line | null, at: string, who: TalkWho): TalkFact[] {
   const result = lineOf(line.toolUseResult);
-  const call = textOf(listOf(message?.content).find((block) => block.type === 'tool_result')?.tool_use_id);
+  const call = keyOf(listOf(message?.content).find((block) => block.type === 'tool_result')?.tool_use_id);
   if (result !== null && call !== null) return answerOf(result, call, at, who);
   const text = typeof message?.content === 'string'
     ? message.content : listOf(message?.content).filter((block) => block.type === 'text').map((block) => String(block.text ?? '')).join('\n');
   const origin = lineOf(line.origin);
   if (origin?.kind === 'coordinator' || origin?.kind === 'peer') return receiptOf(origin, text, at, who);
   // A person can write or paste anything. What the harness says, it signs.
-  return origin === null || origin.kind === 'task-notification' ? reportsIn(text, at, who) : [];
+  return origin === null || origin.kind === 'task-notification' ? reportsIn(text, at, who, origin !== null) : [];
 }
 
 function answerOf(result: Line, call: string, at: string, who: TalkWho): TalkFact[] {
@@ -267,9 +264,12 @@ function answerOf(result: Line, call: string, at: string, who: TalkWho): TalkFac
 
 /** Each ends where the next one begins, or where the text does: a report can quote one. */
 const NOTE = /<task-notification>([\s\S]*?)<\/task-notification>(?=\s*(?:<task-notification>|$))/g;
-function reportsIn(text: string | null, at: string, who: TalkWho): TalkFact[] {
-  if (text === null || !text.trimStart().startsWith('<task-notification>')) return [];
-  return [...text.matchAll(NOTE)].flatMap(([, note]) => {
+const [BEGINS, ENDS] = ['<task-notification>', '</task-notification>'] as const;
+/** `signed`: by the harness, which can have a few words of its own before and behind them. */
+function reportsIn(text: string | null, at: string, who: TalkWho, signed: boolean): TalkFact[] {
+  const from = text?.indexOf(BEGINS) ?? -1;
+  if (text === null || from < 0 || (!signed && text.slice(0, from).trim() !== '')) return [];
+  return [...text.slice(from, signed ? text.lastIndexOf(ENDS) + ENDS.length : undefined).matchAll(NOTE)].flatMap(([, note]) => {
     const head = note!.split('<result>', 1)[0]!;
     const helper = idOf(/<task-id>([^<]+)<\/task-id>/.exec(head)?.[1]);
     const report = textOf(/<result>([\s\S]*)<\/result>/.exec(note!)?.[1]?.trim());
@@ -282,7 +282,7 @@ function reportsIn(text: string | null, at: string, who: TalkWho): TalkFact[] {
 /** One run of a helper can report more than once, and two runs in the same words. */
 function reportOf(helper: string, to: TalkWho, call: string, text: string, at: string): TalkFact {
   const key = `report_${createHash('sha256').update(`${helper}\n${call}\n${text.trim()}`).digest('hex').slice(0, 32)}`;
-  return { fact: 'report', key, at, from: helper, to, text: clean(text.trim()) };
+  return { fact: 'report', key, at, from: helper, to, text: cleanTalkText(text.trim()) };
 }
 
 /** Of a message, the beginning is enough to know it by. */
@@ -290,12 +290,19 @@ const RECEIPT_CHARS = 1_000;
 function receiptOf(origin: Line | null, text: string | null, at: string, who: TalkWho): TalkFact[] {
   if (origin?.kind !== 'coordinator' && origin?.kind !== 'peer') return [];
   const got = textOf(origin.body) ?? text;
-  return got === null ? [] : [{ fact: 'receipt', at, to: who, text: clean(got, RECEIPT_CHARS).text }];
+  return got === null ? [] : [{ fact: 'receipt', at, to: who, text: cleanTalkText(got, RECEIPT_CHARS).text }];
 }
 
+/** Null: no time at which anything can have been said. */
 function timeOf(line: Line): string | null {
   const at = typeof line.timestamp === 'string' ? Date.parse(line.timestamp) : Number.NaN;
-  return Number.isNaN(at) ? null : new Date(at).toISOString();
+  return at >= Date.UTC(2020) && at < Date.now() + 86_400_000 ? new Date(at).toISOString() : null;
+}
+
+/** What a call is known by. One that looks like none of the tool's gets a name of its own, always the same. */
+function keyOf(id: unknown): string | null {
+  const key = textOf(id);
+  return key === null || /^[A-Za-z0-9_.:-]{1,200}$/.test(key) ? key : `call_${createHash('sha256').update(key).digest('hex').slice(0, 32)}`;
 }
 
 /* ------------------------------------------------------------- the texts */
@@ -305,9 +312,20 @@ const count = (text: string, part: string): number => text.split(part).length - 
 /** One half of a character that takes two. The database does not store it, and no zero character either. */
 const HALF = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 
-/** Tokens go first, so that none is cut in half and passes for something else. */
-function clean(raw: string, most = TALK_TEXT_MAX): TalkText {
-  const whole = redactSecretTokens(raw.replaceAll('\u0000', '').replace(HALF, '\ufffd'));
+/**
+ * The tokens tm8 knows, and its own in full: behind the dot stands the secret of a login. Where another tool took out only the first
+ * half of one, the second half goes too. 489 refuses the same (`talk_has_token`), so the two change together.
+ */
+const TOKEN = new RegExp([
+  // At the edge of a word, or behind a character that is written as several: `\n` in a quoted answer, `%3D` in an address.
+  '(?:(?<![A-Za-z0-9_-])|(?<=\\\\[abfnrtv])|(?<=\\\\u[0-9A-Fa-f]{4})|(?<=%[0-9A-Fa-f]{2}))',
+  `(?:tm8[a-z]+_[A-Za-z0-9_-]{20,}(?:\\.[A-Za-z0-9_-]+)*|${SECRET_TOKEN_SOURCE})`,
+].join(''), 'g');
+const REST = new RegExp(`${REDACTION_MARKER.replace(/[[\]]/g, '\\$&')}(?:\\.[A-Za-z0-9_-]{16,})+`, 'g');
+
+/** Tokens go first, so that none is cut in half and passes for something else. Also for the messages that tm8 keeps itself, on their way out. */
+export function cleanTalkText(raw: string, most = TALK_TEXT_MAX): TalkText {
+  const whole = raw.replaceAll('\u0000', '').replace(HALF, '\ufffd').replace(TOKEN, REDACTION_MARKER).replace(REST, REDACTION_MARKER);
   const hidden = count(whole, REDACTION_MARKER) - count(raw, REDACTION_MARKER);
   if (whole.length <= most) return { text: whole, chars: raw.length, cut: false, hidden };
   let text = whole.slice(0, most).replace(HALF, '');
@@ -321,7 +339,7 @@ function clean(raw: string, most = TALK_TEXT_MAX): TalkText {
 /** A name or a line about something: one line, and not a long one. */
 function short(raw: unknown, most = 200): TalkText | null {
   const text = textOf(raw);
-  return text === null ? null : clean(text.replace(/\s+/g, ' ').trim(), most);
+  return text === null ? null : cleanTalkText(text.replace(/\s+/g, ' ').trim(), most);
 }
 
 /* ----------------------------------------------------------- the last sign */
@@ -355,9 +373,9 @@ function signIn(lines: Buffer, whole: boolean): TalkSign | null {
     if (line.type !== 'assistant') continue;
     const message = lineOf(line.message);
     inStep ??= message?.stop_reason !== 'end_turn';
-    effort ??= textOf(line.effort);
+    effort ??= wordOf(line.effort, 40);
     const call = listOf(message?.content).filter((block) => block.type === 'tool_use' && typeof block.name === 'string').at(-1);
-    if (step === null && call) step = { words: clean(stepWords(call.name as string, lineOf(call.input) ?? {}), 200).text, at: time };
+    if (step === null && call) step = { words: cleanTalkText(stepWords(call.name as string, lineOf(call.input) ?? {}), 200).text, at: time };
   }
   return at === null ? null : { at, inStep, effort, step };
 }
@@ -421,15 +439,25 @@ export async function listTalkFiles(path: string): Promise<TalkFile[]> {
 
 /** Null: a plain file with something in it is not there. A link could lead to the record of somebody else. */
 const sizeOf = (path: string): Promise<number | null> => lstat(path).then((s) => (s.isFile() ? s.size : null), () => null);
-const openFile = (path: string): Promise<FileHandle> => open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+/** What is no plain file is as good as not there. Without `O_NONBLOCK` a pipe would hold this thread until somebody writes to it. */
+async function openFile(path: string): Promise<{ handle: FileHandle; size: number }> {
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const s = await handle.stat().catch(async (error: unknown) => { await handle.close(); throw error; });
+  if (s.isFile()) return { handle, size: s.size };
+  await handle.close();
+  throw Object.assign(new Error('this is no plain file'), { code: 'ENOENT' });
+}
+
+/** What the tool notes about a helper has a few hundred bytes. */
+const META_MAX = 64 * 1024;
 
 /** Null: it is not there, or it is being written at this moment. */
 export async function readTalkMeta(file: TalkFile): Promise<TalkMeta | null> {
   try {
-    const handle = await openFile(file.path.replace(/\.jsonl$/, '.meta.json'));
+    const { handle, size } = await openFile(file.path.replace(/\.jsonl$/, '.meta.json'));
     try {
-      const meta = lineOf(JSON.parse(await handle.readFile('utf8')));
-      return meta && { name: short(meta.description), call: textOf(meta.toolUseId), effort: textOf(meta.effort), finished: meta.finished === true };
+      const meta = size > META_MAX ? null : lineOf(JSON.parse(await handle.readFile('utf8')));
+      return meta && { name: short(meta.description), call: keyOf(meta.toolUseId), effort: wordOf(meta.effort, 40), finished: meta.finished === true };
     } finally {
       await handle.close();
     }
