@@ -1,7 +1,7 @@
 import * as pty from 'node-pty';
 import type { IPty } from 'node-pty';
 import { randomUUID } from 'node:crypto';
-import { execClean, hear, isStarting, OutputBuffer, type ReplaySlice } from '@tm8/host';
+import { execClean, hear, isStarting, OutputBuffer, typeInto, type ReplaySlice } from '@tm8/host';
 import {
   agentLaunchArgv,
   agentWorkdirRefusal,
@@ -575,6 +575,7 @@ export class PtyHostService {
       env: clean.env,
       encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
     });
+    typeInto(proc);
 
     const entry: PtyEntry = {
       proc,

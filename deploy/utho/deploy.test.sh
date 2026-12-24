@@ -296,6 +296,20 @@ exec 8>>"$BOX/run/tm8-deploy-prod.lock"; flock 8; echo 4711 >"$BOX/run/tm8-deplo
 says "a deploy that hangs before the stop: --status says how to end it" "It has not stopped tm8" "kill 4711"
 echo "stopping" >"$BOX/run/tm8-deploy-prod.log"; deploy prod --status; exec 8>&-; rm "$BOX/run/tm8-deploy-prod.log"
 is "... and after the stop it does not" "" "$(grep -F 'kill 4711' <<<"$OUT")"
+
+# The nightly copy of the database (nightly-backup.sh) holds the same lock, and gives way: tm8 may be down.
+box prod 5442; fails up; deploy prod next; rm "$BOX/up-fails"
+(exec 8>>"$BOX/run/tm8-deploy-prod.lock"; flock 8; me=$BASHPID; echo "$me" >"$BOX/run/tm8-deploy-prod.lock"; echo "$me" >"$BOX/run/tm8-nightly-copy"; exec tail -f /dev/null) >/dev/null 2>&1 & copy=$!
+for _ in {1..100}; do [[ -s "$BOX/run/tm8-nightly-copy" ]] && break; sleep 0.05; done
+deploy prod --status
+says "tm8 is down and the nightly copy is being made: --status still says what to type" "goes first" "tm8 is DOWN"
+is "... the one thing" "prod $OLD" "$(typed)"
+deploy prod old
+ran "... and that deploy ends the copy and brings tm8 back" deployed "$RESTARTED"
+is "... the box" "$OLD_RUNS" "$(now)"; kill "$copy" 2>/dev/null
+is "... only root can open the lock, so only root can hold it" 600 "$(stat -c %a "$BOX/run/tm8-deploy-prod.lock")"
+box prod 5442; deploy prod next
+
 rm "$BOX/active"; fails build; deploy prod old; deploy prod --status
 is "tm8 is down and the last deploy did not reach the stop: --status still has the one thing to type" \
   "prod $(git -C "$ORIGIN" rev-parse next | cut -c1-12)" "$(typed)"
