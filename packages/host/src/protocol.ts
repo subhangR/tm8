@@ -54,6 +54,8 @@ export interface Held {
   sizes: Array<{ at: number; cols: number; rows: number }>;
   /** The offset of the newest `mark`. */
   mark: number | null;
+  /** It was told to end. Whoever was to start after it with the same `id` has not begun. */
+  leaving: boolean;
   ended: End | null;
 }
 

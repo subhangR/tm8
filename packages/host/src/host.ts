@@ -227,7 +227,13 @@ export class Host {
   private begin(message: StartMessage): void {
     const { t: _t, rid: _rid, ...start } = message;
     if (this.groups?.isFull()) throw refuse('full', 'There is no room for another program: together they have as many processes as this server allows. End one that nobody needs, and try again.');
-    const group = this.groups?.make(start.id, start) ?? null;
+    let group: Group | null = null;
+    try {
+      group = this.groups?.make(start.id, start) ?? null;
+    } catch (error) {
+      const { code = 'unknown' } = error as NodeJS.ErrnoException;
+      throw refuse('limits', `The host could not give this program limits of its own (${code}). Without them it could take the others down, so it was not started.`);
+    }
     try {
       const program = new Program(start, group, {
         output: (from, stream, offset, data) => this.pass(from, stream, offset, data),
