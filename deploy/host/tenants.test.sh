@@ -127,8 +127,15 @@ b_host=$(systemctl show -p MainPID --value "tm8-tenant@$B.service")
 is "A does not see B's processes or their command lines" "hidden end=0" "$(in_a "test -e /proc/$b_host && echo seen || echo hidden" | xargs)"
 in_a 'echo from A >/tmp/note' >/dev/null
 is "A's /tmp is its own" "none end=0" "$(tm8 run "$SB" "$RB/scratch" 'cat /tmp/note 2>/dev/null || echo none' | xargs)"
-is "the database's socket folder and docker's socket are not there for A" "gone gone end=0" \
-  "$(in_a 'for p in /run/postgresql /var/run/docker.sock; do test -e $p && echo there || echo gone; done' | xargs)"
+# Where they exist they are made inaccessible: the name may stay, nothing can be done with it.
+is "the database's socket folder and docker's socket are of no use to A" "closed closed end=0" \
+  "$(in_a "python3 -c 'import os, socket
+for p in (\"/run/postgresql\", \"/var/run/docker.sock\"):
+  try:
+    if os.path.isdir(p): os.listdir(p)
+    else: socket.socket(socket.AF_UNIX).connect(p)
+    print(\"open\")
+  except Exception: print(\"closed\")'" | xargs)"
 # What others leave open on the machine is not there for a customer: only what it needs is.
 for d in /data /opt /srv /var/tmp; do mkdir -p "$d/left-open"; echo open >"$d/left-open/file"; chmod -R a+rwX "$d/left-open"; done
 is "files that others leave open in /data, /opt, /srv and /var/tmp are not there for A" "gone gone gone gone end=0" \
