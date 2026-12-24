@@ -283,6 +283,23 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     expect((await tm8(host.socket)).unknown()).toEqual([]);
   });
 
+  it('an end that comes between the first word and the takeover is not missed', async () => {
+    const { host, connection } = await setUp();
+    const [program, ear] = run(connection, start(host, 'echo one; read -r go; echo two; exit 4'));
+    await soon(() => expect(ear.text).toBe('one\r\n'));
+    await connection.close();
+    // The next tm8 hears that it lives, and asks its database what to do with it. Meanwhile it ends.
+    const next = await tm8(host.socket), [held] = next.unknown();
+    expect(held!.ended).toBe(null);
+    process.kill(program.pid!, 'SIGKILL');
+    await soon(() => expect(host.log).toContain('ended'));
+    await next.connection.ask({ t: 'ping' });
+    const again = new Ear();
+    next.connection.adopt(held!, { out: 0 }, again);
+    await soon(() => expect(again.over).toMatchObject({ signal: 9 }));
+    expect(again.text).toBe('one\r\n');
+  });
+
   it('a host that dies takes its programs along, and tm8 hears so when the next one answers', async () => {
     const { host, line, connection, said } = await setUp();
     const [program, ear] = run(connection, start(host, 'echo up; exec cat'));

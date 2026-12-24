@@ -1052,12 +1052,17 @@ export class SpawnService {
     }
   }
 
+  /** Why nobody may be started or judged now, or null. See `SessionHostPort.away`. */
+  away(): string | null {
+    return this.hosts?.away() ?? null;
+  }
+
   /**
    * Nobody can say who lives, so nobody is started and nobody is judged: not a resume, which could be the second
    * one of an agent, and not a sweep, which would take the login of every agent that goes on in a host.
    */
   private assertNobodyIsAway(): void {
-    const why = this.hosts?.away() ?? null;
+    const why = this.away();
     if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away' });
   }
 
@@ -1123,7 +1128,7 @@ export class SpawnService {
     opts: { retention: SessionHomeRetention; now?: number },
   ): Promise<{ reclaimed: number; errors: Array<{ message: string }> }> {
     const listFacts = this.graph.listSessionHomeFacts?.bind(this.graph);
-    if (!listFacts || this.hosts?.away()) return { reclaimed: 0, errors: [] };
+    if (!listFacts || this.away() !== null) return { reclaimed: 0, errors: [] };
     const listOwners = this.graph.listSessionHomeOwners?.bind(this.graph);
     try {
       const report = await reclaimSessionArtifacts({
@@ -4587,7 +4592,7 @@ export class SpawnService {
    */
   async reconcileNodeGhosts(auth: GraphAuth): Promise<NodeEndingSweepReport> {
     if (!this.nodeId) return emptySweep();
-    const away = this.hosts?.away() ?? null;
+    const away = this.away();
     if (away !== null) return emptySweep([{ message: away }]);
     const nodeId = this.nodeId;
 
@@ -4752,7 +4757,7 @@ export class SpawnService {
     auth: GraphAuth,
     opts: { staleAfterMs: number; now?: number },
   ): Promise<NodeEndingSweepReport> {
-    if (!this.nodeId || this.hosts?.away()) return emptySweep();
+    if (!this.nodeId || this.away() !== null) return emptySweep();
     const nodeId = this.nodeId;
     const now = opts.now ?? Date.now();
     let candidates: Array<{ sessionId: string; status: WorkSessionStatus }>;

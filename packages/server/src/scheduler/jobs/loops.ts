@@ -186,6 +186,8 @@ export interface LoopExecutorPort {
   claimsForLoop(loop: Pick<DueLoop, 'entityId' | 'spaceId'>, actAsIdentity: string): DbClaims;
   /** Session ids with a genuinely live PTY right now (the liveness probe). */
   liveSessionIds(): readonly string[];
+  /** Why that probe cannot be trusted now, or null: a host does not answer, and a run may live there (490). */
+  away?(): string | null;
   /**
    * Sessions of this node that a restart ended and that the server brings back by itself (480). The run of neither is
    * over. One whose return has begun counts as live. One that only waits does not: it may never come back, and a due
@@ -353,6 +355,9 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
     runOnStart: false,
     timeoutMs: 10 * 60_000,
     async run(ctx: JobContext): Promise<JobOutcome> {
+      // A run whose session seems gone may live there, and would be settled as lost, or started a second time.
+      const away = port.away?.() ?? null;
+      if (away !== null) return { skipped: true, reason: away };
       const worker = await port.dueReadClaims();
       const now = ctx.firedAt;
       const nowIso = now.toISOString();

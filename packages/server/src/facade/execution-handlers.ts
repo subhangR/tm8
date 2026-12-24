@@ -151,6 +151,7 @@ import { sessionCheckoutHandlers } from './services/session-checkouts.js';
 import { refusePublicExecutionPrompt } from './services/w2/execution.js';
 import { isChatRuntimeBearer, resolveSpawnParentId, runtimeChatIdOf } from '../chat/scope.js';
 import { inheritedSpawnProjectId } from './spawn-project-inheritance.js';
+import type { SessionHosts } from '../hosts/index.js';
 import { issuePtyGrantToken } from '../pty/grant-token.js';
 import {
   recordInteractionProfilePin as persistInteractionProfilePin,
@@ -1979,6 +1980,8 @@ export function resolveTerminalCap(env: NodeJS.ProcessEnv = process.env): number
 }
 
 export interface ExecutionRuntimeDeps {
+  /** The programs beside tm8 that hold its agents (490). Left out, they live in this process and end with it. */
+  hosts?: Pick<SessionHosts, 'open' | 'away' | 'endWithHost'> | undefined;
   onBrowserSessionEnd?(sessionId:string):Promise<void>;
   generalBrowserProvider?: GeneralBrowserLaunchProvider;
   db: Db;
@@ -2108,6 +2111,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
   const promptSettlement = new PromptSettlementWaiter();
   const pty = new PtyHostService({
     ...(deps.logger ? { logger: deps.logger } : {}),
+    ...(deps.hosts ? { open: deps.hosts.open } : {}),
     onSessionStatus: async (sessionId: string, status: PtySessionStatus, exitInfo: PtyExitInfo) => {
       try { await spawnService.handlePtyExit(sessionId,status,exitInfo); }
       finally { if(status === 'completed' || status === 'failed') await deps.onBrowserSessionEnd?.(sessionId); }
@@ -2130,6 +2134,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
 
   const mcpBindings = new McpSessionBindings(deps.db);
   spawnService = new SpawnService({
+    ...(deps.hosts ? { hosts: deps.hosts } : {}),
     generalBrowserProvider: deps.generalBrowserProvider,
     mcpBindings: { bind: (auth, input) => mcpBindings.bind(auth as McpBindingClaims, input) },
     graph,
@@ -3265,6 +3270,7 @@ export function createLoopExecutorPort(deps: {
       requestId: `loop-executor:${loop.entityId}`,
     }),
     liveSessionIds: () => pty.liveSessionIds(),
+    away: () => spawnService.away(),
     comingBack: async () => db.rpc(await dueReadClaims(), 'sessions_coming_back', [deps.nodeId ?? null]),
     nodeId: deps.nodeId ?? null,
     async fire(loop, claims, firedAt, runId) {
@@ -3669,17 +3675,20 @@ function registerHandlers(
     // entry whose record says the session ended is NOT a live session (the
     // map can outlive the process it names), so the count needs both truths.
     // `liveEntityIds` stays the PTY map verbatim — the UI's `statusOf` already
-    // intersects it with the recorded status per session.
-    const rows = live.length === 0
+    // intersects it with the recorded status per session. Only while a session
+    // host does not answer (490) nobody knows better than the record, and an
+    // agent that goes on there must not read as gone.
+    const unknown = spawnService.away() === null ? null : options.nodeId ?? null;
+    const rows = live.length === 0 && unknown === null
       ? []
       : await db.query<{ id: string; recorded_live: boolean | null }>(
           claims,
           `select e.id, ws.status in ('spawning', 'running', 'idle') as recorded_live
              from public.entities e
              left join public.work_sessions ws on ws.entity_id = e.id
-            where e.space_id = $1 and e.kind = 'work_session'
-              and e.deleted_at is null and e.id = any($2::uuid[])`,
-          [spaceId, live],
+            where e.space_id = $1 and e.kind = 'work_session' and e.deleted_at is null
+              and (e.id = any($2::uuid[]) or (ws.node_id = $3 and ws.status in ('spawning', 'running', 'idle')))`,
+          [spaceId, live, unknown],
         );
     // 403: `used` and `ghosts` in ONE read of ONE population, node-wide as the
     // spawn gate counts it (`session_capacity` is a definer; the plain-SQL

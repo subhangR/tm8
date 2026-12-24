@@ -126,6 +126,8 @@ export function registerLoopRunHandlers(registry: HandlerRegistry, deps: FacadeD
     'loops.runNow': async (ctx) => {
       const input = { ...LoopRunNowInputSchema.parse(ctx.body), loopId: routeId(ctx, 'loopId') };
       const executor = requireExecutor('Run now');
+      const away = executor.away?.() ?? null;
+      if (away !== null) throw new CollabError('upstream_unavailable', away, { details: { reason: 'host_away' } });
       const claims = claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
       const now = new Date();
       const loop = await db.tx(claims, (q) => loadLoopForFiring(q, input.loopId));
