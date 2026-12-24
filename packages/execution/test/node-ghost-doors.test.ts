@@ -158,6 +158,16 @@ describe('node ghost doors (403)', () => {
     expect(graph.nodeEndings.map((w) => w.endedKind)).toEqual(['unknown', 'unknown']);
   });
 
+  it('nor does it name the last one, when the others could be written down and it has to be repeated for that one', async () => {
+    witness.oomKills = 1;
+    graph.failNodeWriteFor.add('ghost-b');
+    expect((await service.reconcileNodeGhosts(AUTH)).errors).toHaveLength(1);
+    graph.failNodeWriteFor.clear();
+    graph.nodeLiveSessions = [{ sessionId: 'ghost-b', status: 'idle' }];
+    expect(await service.reconcileNodeGhosts(AUTH)).toMatchObject({ retired: 1, errors: [] });
+    expect(graph.nodeEndings.map((w) => [w.sessionId, w.endedKind])).toEqual([['ghost-a', 'unknown'], ['ghost-b', 'unknown']]);
+  });
+
   it('the completed auto-close ends the idle process through the node door, as exited / exited_clean', async () => {
     graph.listCompletedSessionsToClose = async () => [
       { sessionId: 'done-a', minutes: 30 },

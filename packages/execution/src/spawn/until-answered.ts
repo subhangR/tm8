@@ -4,6 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 const NO: ReadonlySet<unknown> = new Set(['forbidden', 'not_found', 'invalid_input', 'invariant_violation']);
 const FIRST_WAIT_MS = 500, LONGEST_WAIT_MS = 30_000;
 
+export const isNo = (error: unknown): boolean => NO.has((error as { code?: unknown } | null)?.code);
+
 /**
  * Asks the database until it answers, for what must not get lost because it was away for a moment. A no is an
  * answer too, and is thrown. It does not keep a process alive that wants to end.
@@ -13,7 +15,7 @@ export async function untilAnswered<T>(ask: () => Promise<T>, trouble: (error: u
     try {
       return await ask();
     } catch (error) {
-      if (NO.has((error as { code?: unknown } | null)?.code)) throw error;
+      if (isNo(error)) throw error;
       trouble(error);
     }
     await delay(wait, undefined, { ref: false });

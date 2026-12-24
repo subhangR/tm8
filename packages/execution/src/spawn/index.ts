@@ -190,6 +190,7 @@ export type {
   CreateWorkSessionResult,
   GraphAuth,
   GraphPort,
+  KeptLaunch,
   GitHubCredential,
   GitHubCredentialPort,
   SpaceCredentialGrant,

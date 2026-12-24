@@ -915,6 +915,18 @@ export interface CreateWorkSessionInput {
    * worker can create anything. A server fact; see {@link SpawnServerFacts}.
    */
   bridgeOrigins?: BridgeOrigin[];
+  /** Keep the request with the session until its agent begins (491), as taken by this server process (`by`). */
+  keep?: { request: SpawnRequest; by: string };
+}
+
+/** A launch that a former server had taken and not begun (491). */
+export interface KeptLaunch {
+  sessionId: string;
+  request: SpawnRequest;
+  /** In whose name it was taken. */
+  auth: GraphAuth;
+  /** The checkout that it had got ready already, or null. */
+  checkout: string | null;
 }
 
 /**
@@ -974,6 +986,8 @@ export interface CreateWorkSessionResult {
   replayed: boolean;
   /** The task `newTaskTitle` created (a replay answers the same one). */
   createdTaskId?: string;
+  /** The request is kept (`CreateWorkSessionInput.keep`). */
+  kept?: boolean;
 }
 
 // --- vanilla terminals (101) -------------------------------------------------
@@ -1211,6 +1225,15 @@ export interface GraphPort {
   ): Promise<{ entityId: string; score: number; critical: boolean }[]>;
   /** `public.execution_spawn` — work_session row + `working_on` edges, one tx. */
   createWorkSession(auth: GraphAuth, input: CreateWorkSessionInput): Promise<CreateWorkSessionResult>;
+  /** `public.kept_launches` (491): what another server process than `by` had taken on this node, and nobody has begun. */
+  listKeptLaunches(nodeId: string, by: string): Promise<KeptLaunch[]>;
+  /** `public.take_up_launch` (491): this one is for `by` now, and at its beginning again. */
+  takeUpLaunch(
+    auth: GraphAuth,
+    input: { sessionId: string; by: string; workdirPath: string; baseRef: string | null },
+  ): Promise<void>;
+  /** `public.launch_begins` (491): nobody starts it any more. False: somebody has stopped it, or it had begun before. */
+  launchBegins(auth: GraphAuth, sessionId: string): Promise<boolean>;
   /** The project read behind a vanilla terminal. See {@link ShellSessionContext}. */
   loadShellContext(
     auth: GraphAuth,

@@ -12,6 +12,7 @@ import type {
   CreateWorkSessionResult,
   GraphAuth,
   GraphPort,
+  KeptLaunch,
   LoadSpawnContextInput,
   RecordCommandInput,
   ResolvedInteractionProfileContext,
@@ -181,12 +182,36 @@ export class FakeGraph implements GraphPort {
     // 267: `newTaskTitle` creates the task inside the spawn, started.
     const createdTaskId = input.newTaskTitle ? randomUUID() : undefined;
     if (createdTaskId) this.taskState.set(createdTaskId, { version: 2, status: 'working' });
+    if (input.keep) this.keptLaunches.push({ sessionId, request: input.keep.request, auth, checkout: null, by: input.keep.by });
     return {
       sessionId,
       commandResult: { entityId: sessionId, patches: [sessionId] },
       replayed: false,
       ...(createdTaskId ? { createdTaskId } : {}),
+      ...(input.keep ? { kept: true } : {}),
     };
+  }
+
+  /** 491: what is kept, and by which server process it was taken. */
+  keptLaunches: Array<KeptLaunch & { by: string }> = [];
+  readonly takenUp: Array<{ sessionId: string; by: string; workdirPath: string; baseRef: string | null }> = [];
+
+  async listKeptLaunches(_nodeId: string, by: string): Promise<KeptLaunch[]> {
+    return this.keptLaunches.filter((kept) => kept.by !== by);
+  }
+
+  async takeUpLaunch(auth: GraphAuth, input: { sessionId: string; by: string; workdirPath: string; baseRef: string | null }): Promise<void> {
+    this.authSeen.push(auth);
+    const kept = this.keptLaunches.find(({ sessionId }) => sessionId === input.sessionId);
+    if (!kept) throw Object.assign(new Error('nothing is kept of this launch'), { code: 'not_found' });
+    kept.by = input.by;
+    this.takenUp.push(input);
+  }
+
+  async launchBegins(_auth: GraphAuth, sessionId: string): Promise<boolean> {
+    const before = this.keptLaunches.length;
+    this.keptLaunches = this.keptLaunches.filter((kept) => kept.sessionId !== sessionId);
+    return this.keptLaunches.length < before;
   }
 
   // --- vanilla terminals (101) ------------------------------------------------

@@ -51,6 +51,7 @@ import {
   type CreateWorkSessionResult,
   type GraphAuth,
   type GraphPort,
+  type KeptLaunch,
   type LoadSpawnContextInput,
   type Logger,
   type PtyActivity,
@@ -90,7 +91,7 @@ import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTI
 import { BudgetExceededError } from '@tm8/prompt';
 import { dispatchRequestInjection } from '@tm8/prompt';
 import { TOOL_LOOP_NOT_RUNNABLE, type LoopExecutorPort } from '../scheduler/jobs/loops.js';
-import { isLasting } from '../come-back/job.js';
+import { isLasting, WORKER } from '../come-back/job.js';
 import { errorText } from '../loops/bookkeeping.js';
 import { firingKeyFor } from '../loops/firing.js';
 import { asBefore, settingsForRun, startSettings } from '../loops/settings.js';
@@ -1076,7 +1077,11 @@ export class DbGraphPort implements GraphPort {
     // launch context and its own provenance edges in this same transaction, so
     // nothing it creates can precede them. A failure fails the spawn.
     const bridgeOrigins = input.bridgeOrigins?.length ? input.bridgeOrigins : null;
-    const result = about !== null || fromChat !== null || bridgeOrigins !== null
+    // 491: what the caller is told yes to is kept with it. Not over a space link: that login may be closed by the time
+    // somebody else starts it.
+    const { authKind, viaLinkId } = this.claims(auth);
+    const keep = authKind === 'link' || viaLinkId ? null : input.keep ?? null;
+    const result = about !== null || fromChat !== null || bridgeOrigins !== null || keep !== null
       ? await this.db.tx(this.claims(auth), async (q) => {
         const spawned = await q.rpc<Record<string, unknown>>('public.execution_spawn', args);
         const spawnedId = (spawned?.entity as { id?: unknown } | undefined)?.id;
@@ -1086,6 +1091,13 @@ export class DbGraphPort implements GraphPort {
           }
           if (bridgeOrigins !== null) {
             await q.rpc('public.bridge_launch_origins', [spawnedId, JSON.stringify(bridgeOrigins)]);
+          }
+          if (keep !== null) {
+            // The session and its task are there now, so neither is asked for again.
+            const { newTask: _made, clientMutationId: _said, ...request } = keep.request, task = spawned.createdTaskId;
+            await q.rpc('public.keep_launch', [spawnedId,
+              JSON.stringify(typeof task === 'string' ? { ...request, taskIds: [...(request.taskIds ?? []), task] } : request),
+              JSON.stringify(auth), keep.by]);
           }
         }
         return spawned;
@@ -1104,7 +1116,24 @@ export class DbGraphPort implements GraphPort {
       commandResult,
       replayed,
       ...(typeof createdTaskId === 'string' ? { createdTaskId } : {}),
+      kept: keep !== null && !replayed,
     };
+  }
+
+  async listKeptLaunches(nodeId: string, by: string): Promise<KeptLaunch[]> {
+    const rows = await this.db.rpc<Array<Omit<KeptLaunch, 'auth'> & { claims: GraphAuth }>>(WORKER, 'public.kept_launches', [nodeId, by]);
+    return rows.map(({ claims, ...kept }) => ({ ...kept, auth: claims }));
+  }
+
+  async takeUpLaunch(
+    auth: GraphAuth,
+    { sessionId, by, workdirPath, baseRef }: { sessionId: string; by: string; workdirPath: string; baseRef: string | null },
+  ): Promise<void> {
+    await this.db.rpc(this.claims(auth), 'public.take_up_launch', [sessionId, by, workdirPath, baseRef]);
+  }
+
+  async launchBegins(auth: GraphAuth, sessionId: string): Promise<boolean> {
+    return this.db.rpc<boolean>(this.claims(auth), 'public.launch_begins', [sessionId]);
   }
 
   /**
@@ -4256,7 +4285,7 @@ function registerHandlers(
       const { admission, boot } = await rethrowing(() => spawnService.admit({ ...claims, mcpSource: {
         authSessionId: ctx.identity.sessionId,
         sessionId: ctx.identity.workSessionId ?? ctx.identity.runtimeChatId,
-      } }, request, undefined, { bootAfter: answered }));
+      } }, request, undefined, { bootAfter: answered, keep: true }));
       for (const [phase, ms] of Object.entries(admission.timings.phases)) timer.record(phase, ms);
       const { sessionId } = admission;
 
