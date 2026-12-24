@@ -9,6 +9,8 @@ import { encodeBytes, encodeMessage, FrameReader, PROTOCOL, type End, type FromH
 /** A host that is there answers within this time. If not, the connection is taken for broken. */
 const ANSWER_MS = 10_000;
 const PING_MS = 15_000;
+/** So long an end may take, for what was still to be said. */
+const END_MS = 1_000;
 /** How soon it tries again, at first and at most. */
 const FIRST_RETRY_MS = 250, LAST_RETRY_MS = 5_000;
 /** Input is kept until this much has gone after it, in case a break has swallowed it. */
@@ -54,6 +56,8 @@ export interface HostConnectionOptions {
   path: string;
   /** This tm8: a new one for each process. The last one to come has the host. */
   boot: string;
+  /** Whose agents these are (`work_sessions.node_id`). A host that holds some refuses every other server. */
+  server: string;
   /** Whether a newer host stands beside this one, which takes everybody new. */
   drain: boolean;
   log(line: string): void;
@@ -68,6 +72,8 @@ export interface HostConnectionOptions {
 export class HostConnection {
   /** The newest word of the host. Null until it has answered for the first time. */
   hello: HelloFromHost | null = null;
+  /** Why the host is not here, as far as anybody has said. */
+  problem: string | null = null;
   private state: 'coming' | 'here' | 'over' = 'coming';
   private socket: Socket | null = null;
   private brokeAt: Date | null = null;
@@ -87,11 +93,14 @@ export class HostConnection {
     if (this.state === 'over') return;
     const socket = this.socket = connect(this.options.path);
     const frames = new FrameReader<FromHost>();
-    const silent = setTimeout(() => socket.destroy(), ANSWER_MS);
-    socket.on('error', () => undefined); // 'close' comes next.
+    const silent = setTimeout(() => {
+      this.trouble(`it did not answer within ${String(ANSWER_MS / 1000)} seconds`);
+      socket.destroy();
+    }, ANSWER_MS);
+    socket.on('error', (error) => { this.trouble(error.message); }); // 'close' comes next.
     socket.on('connect', () => {
-      const { boot, drain } = this.options;
-      socket.write(encodeMessage({ t: 'hello', protocol: PROTOCOL, boot, drain }));
+      const { boot, server, drain } = this.options;
+      socket.write(encodeMessage({ t: 'hello', protocol: PROTOCOL, boot, server, drain }));
     });
     socket.on('data', (chunk) => {
       try {
@@ -103,7 +112,7 @@ export class HostConnection {
           else this.hear(message);
         }
       } catch (error) {
-        this.options.log(`the host sent something that is no frame: ${(error as Error).message}`);
+        this.trouble(`it sent something that is no frame: ${(error as Error).message}`);
         socket.destroy();
       }
     });
@@ -113,12 +122,16 @@ export class HostConnection {
     });
   }
 
-  /** tm8 stops. The programs go on, and the next tm8 finds them. */
-  close(): void {
+  /** tm8 stops. The programs go on, and the next tm8 finds them. It settles when everything has been said. */
+  async close(): Promise<void> {
     this.state = 'over';
     clearTimeout(this.retry);
     clearInterval(this.ping);
-    this.socket?.end();
+    const { socket } = this;
+    if (!socket || socket.closed) return;
+    const late = setTimeout(() => socket.destroy(), END_MS);
+    await new Promise((resolve) => { socket.once('close', resolve).end(); });
+    clearTimeout(late);
   }
 
   /** Starts a program. It is there at once for tm8: what is typed waits until it runs. */
@@ -174,7 +187,7 @@ export class HostConnection {
       if (this.state !== 'here') return void reject(new HostError('away', 'tm8 cannot reach the program that holds its agents.'));
       const rid = this.rids += 1, bytes = { out: [], err: [] };
       const timer = timeoutMs === null ? undefined : setTimeout(() => {
-        this.options.log(`the host did not answer '${question.t}' within ${String(timeoutMs / 1000)} seconds`);
+        this.trouble(`it did not answer '${question.t}' within ${String(timeoutMs / 1000)} seconds`);
         this.socket?.destroy();
       }, timeoutMs);
       this.asked.set(rid, { resolve: (answer) => { resolve({ answer, bytes }); }, reject, timer, bytes });
@@ -200,6 +213,7 @@ export class HostConnection {
     const another = this.hello !== null && this.hello.boot !== hello.boot;
     this.hello = hello;
     this.state = 'here';
+    this.problem = null;
     this.retryMs = FIRST_RETRY_MS;
     this.ping = setInterval(() => { this.ask({ t: 'ping' }).catch(() => undefined); }, PING_MS).unref();
     const known = [...this.programs.values()];
@@ -222,14 +236,14 @@ export class HostConnection {
       case 'taken':
         // A tm8 whose connection broke is told of itself.
         if (message.boot === this.options.boot) return;
-        this.close();
+        void this.close();
         this.options.log('another tm8 has the host now');
         this.options.taken(message.boot);
         return;
       default: {
         const asked = message.rid === null ? undefined : this.asked.get(message.rid);
         if (!asked) {
-          if (message.t === 'error') this.options.log(`the host refuses: ${message.message}`);
+          if (message.t === 'error') this.trouble(message.message);
           return;
         }
         this.asked.delete(message.rid!);
@@ -238,6 +252,13 @@ export class HostConnection {
         else asked.resolve(message);
       }
     }
+  }
+
+  /** Said once, also when each try ends the same way. */
+  private trouble(why: string): void {
+    if (this.state === 'over' || why === this.problem) return;
+    this.problem = why;
+    this.options.log(`trouble with the host at ${this.options.path}: ${why}`);
   }
 
   private broke(): void {
