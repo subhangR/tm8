@@ -13,7 +13,7 @@ import { HandlerRegistry } from '../../src/facade/registry.js';
 import type { RequestContext } from '../../src/http/types.js';
 import { registerTalkHandlers } from '../../src/talk/handlers.js';
 import { helper, record, said, who } from '../db/talk-world.js';
-import { TelemetryWorld } from '../db/telemetry-world.js';
+import { NODE, TelemetryWorld } from '../db/telemetry-world.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
 
@@ -21,13 +21,19 @@ const [ANNA, BEN, CARL] = [helper(1), helper(2), helper(3)];
 /** Minutes before now. */
 const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 
-let world: TelemetryWorld; const registry = new HandlerRegistry(); let recorded = 0;
+// Made up, in the shape of a key.
+const KEY = ['sk', 'ant', 'made0up0key0of0nobody0at0all'].join('-');
+
+let world: TelemetryWorld; const registry = new HandlerRegistry();
+/** What the recorder would find each time it is told to look now. */
+const looks: Promise<{ asked_at: Date | null }[]>[] = [];
 let lead: string; let other: string; let chat: string; let task: string; let old: string;
 const key = { lead: '', anna: '', ben: '', carl: '', other: '', chat: '' };
 
 beforeAll(async () => {
   world = await TelemetryWorld.create('talk_reads');
-  registerTalkHandlers(registry, { db: world.db, owner: async () => ({ identityId: 'nobody', isNodeAdmin: false }) } as never, { recordNow: () => { recorded += 1; } });
+  registerTalkHandlers(registry, { db: world.db, owner: async () => ({ identityId: 'nobody', isNodeAdmin: false }) } as never, {
+    nodeId: NODE, recordNow: () => { looks.push(world.scratch.query('select asked_at from public.session_talk_records where session_id = $1', [old])); } });
   lead = await world.session('A', { title: 'Build the map', model: 'claude-opus-5-6[1m]', startedAt: new Date(ago(600)) });
   other = await world.session('A', { title: 'Read the map', model: null, startedAt: new Date(ago(300)) });
   chat = await world.chat('A', 'Plan the map');
@@ -192,6 +198,32 @@ describe('talk.list', () => {
   });
 });
 
+describe('a token in a message between two sessions, which tm8 keeps as it was written', () => {
+  const messages = async (query: Record<string, string>) => (await ask<TalkList>('talk.list', { from: ago(2.5), ...query })).items;
+  beforeAll(async () => {
+    for (const [body, minutes] of [[`Take ${KEY} for the harbour.`, 2], [`${'long words '.repeat(89)}${KEY}`, 1.9]] as const) {
+      await world.raw(async (c) => {
+        const id = await world.entity(c, 'A', 'message', randomUUID(), { createdAt: new Date(ago(minutes)) });
+        await c.query('insert into public.messages(entity_id, anchor_id, author_id, body, created_at) values ($1, $2, $3, $4, $5)', [id, other, world.teammates.A, body, ago(minutes)]);
+        await world.edge(c, 'A', 'authored_from', id, lead);
+      });
+    }
+  });
+  afterAll(() => world.raw(async (c) => {
+    const { rows } = await c.query<{ id: string }>(`select entity_id as id from public.messages where created_at > now() - interval '3 minutes'`);
+    for (const [table, column] of [['edges', 'src_id'], ['messages', 'entity_id'], ['entities', 'id']]) await c.query(`delete from public.${table} where ${column} = any ($1)`, [rows.map((r) => r.id)]);
+  }));
+
+  it('is taken out on the way to the page, counted, and found by nobody who looks for it', async () => {
+    const list = await messages({});
+    expect(list.map((m) => [m.text, m.hidden, m.cut])).toEqual([[`${'long words '.repeat(89)}[credential-redacted]`, 1, false], ['Take [credential-redacted] for the harbour.', 1, false]]);
+    for (const path of [ask('talk.pairs', { from: ago(2.5) }), ask('talk.thread', { a: key.lead, b: key.other }), ask('talk.map', { from: ago(2.5) })]) expect(JSON.stringify(await path)).not.toContain('made0up');
+    for (const words of [KEY, 'sk-ant', 'made0up']) expect(await messages({ words }), words).toEqual([]);
+    expect(await messages({ words: 'for the harbour' })).toHaveLength(1);
+    expect(await messages({ only: 'hidden' })).toHaveLength(2);
+  });
+});
+
 describe('talk.thread', () => {
   it('gives what two of them wrote, whenever it was, the oldest first, and from one message on', async () => {
     const all = await ask<TalkThread>('talk.thread', { a: key.anna, b: key.lead });
@@ -236,9 +268,19 @@ describe('talk.map', () => {
 
   it('reads a session from before when somebody opens it', async () => {
     expect((await ask<TalkMap>('talk.map')).parties.find((p) => p.key === talkParty.session(old))).toMatchObject({ record: 'waiting', state: 'stopped' });
-    const before = recorded;
+    expect(looks).toEqual([]);
     expect((await ask<TalkMap>('talk.map', { session: old })).parties.find((p) => p.key === talkParty.session(old))).toMatchObject({ record: 'reading' });
-    expect(recorded).toBe(before + 1);
+    // The recorder looks when the request is there for it to see, and not a moment before.
+    expect(looks).toHaveLength(1);
+    expect(await looks[0]).toEqual([{ asked_at: expect.any(Date) }]);
+  });
+
+  it('promises nothing of a session whose record is on another server', async () => {
+    const elsewhere = await world.session('A', { title: 'On another server', node: 'another:1', startedAt: new Date(ago(3000)), exitedAt: new Date(ago(2000)) });
+    const before = looks.length;
+    for (let n = 0; n < 2; n += 1) expect((await ask<TalkMap>('talk.map', { session: elsewhere })).parties.find((p) => p.key === talkParty.session(elsewhere))).toMatchObject({ record: 'none' });
+    expect(looks).toHaveLength(before);
+    expect(await world.scratch.query('select 1 from public.session_talk_records where session_id = $1', [elsewhere])).toEqual([]);
   });
 });
 

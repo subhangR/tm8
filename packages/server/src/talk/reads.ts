@@ -2,12 +2,18 @@
  * What the page of Talk gets, out of what the database answers (492). The database decides who may read what, and hands over facts:
  * keys, times, nulls. Here they become the contract's shapes: names on both sides, a state in one word, groups, and one line for
  * a message. Nothing is asked of the database here.
+ *
+ * NO TOKEN GETS OUT. What is said inside a session is stored without any. What sessions write to each other is a message of tm8 like
+ * any other, stored as it was written, so its tokens are taken out here. Everything goes through it, and so what was stored before a
+ * shape was known does too.
  */
 import {
   TALK_MODEL_NOT_KNOWN, TALK_TEXT_MAX, TALK_WORDS_MAX, parseTalkParty, talkParty,
   type TalkGroup, type TalkLine, type TalkList, type TalkMap, type TalkMessage, type TalkPairs, type TalkParty, type TalkPull, type TalkRecording,
   type TalkRef, type TalkShort, type TalkSide, type TalkSteps, type TalkThread,
 } from '@tm8/contract';
+
+import { cleanTalkText } from '@tm8/execution';
 
 import { groupHelpers } from './groups.js';
 
@@ -17,11 +23,11 @@ import { groupHelpers } from './groups.js';
 export interface RawParty {
   key: string; kind: TalkParty['kind']; open: boolean; name: string | null; title?: string | null; model?: string; models?: string[];
   worksFor?: string | null; teammate?: TalkRef | null; effort?: string | null; live?: boolean | null; startedAt?: string | null; endedAt?: string | null;
-  processSince?: string | null; outcome?: string; endedKind?: string | null; agentTool?: string | null; record?: string | null;
+  processSince?: string | null; outcome?: string; endedKind?: string | null; agentTool?: string | null; node?: string | null; record?: string | null;
   startedBy?: string | null; finished?: boolean | null; number?: number; lastSignAt?: string | null; inStep?: boolean | null; step?: string | null; stepAt?: string | null;
   group?: { kind: 'product' | 'task'; id: string; name: string | null } | null; task?: string | null; placeKind?: string;
 }
-interface RawFrame { me: string | null; recording: TalkRecording; restarts: string[]; parties: RawParty[] }
+export interface RawFrame { me: string | null; recording: TalkRecording; restarts: string[]; parties: RawParty[] }
 interface RawTold { id: string; at: string; from: string; kind: TalkMessage['kind']; purpose: TalkMessage['purpose']; asks: boolean; arrived: TalkMessage['arrived']; summary: string | null; text: string }
 interface RawMessage extends RawTold {
   to: string | null; sentTo: string | null; fromModel: string | null; toModel: string | null; chars: number; hidden: number; files: number; whyNot: string | null; place: TalkMessage['place'];
@@ -38,7 +44,7 @@ export interface RawMap extends RawFrame {
   inside: Record<string, { messages: number; lastAt: string; steps: TalkSteps; helpers: number; atWork: number }>;
 }
 export interface RawScope {
-  session: { open: boolean; live: boolean; kind: string; record: string | null } | null;
+  session: { open: boolean; live: boolean; kind: string; node: string | null; record: string | null } | null;
   helpers: { helper: string; name: string | null }[];
   agents: RawParty[] | null;
   named: string[] | null;
@@ -57,6 +63,11 @@ export function readCursor(cursor: string): { at: string; id: string } | null {
 }
 
 /* ---------------------------------------------------------------- one line */
+
+/** So many characters of a text come for its one line (`talk_told` in 492). */
+const SHORT_TEXT = 1_000;
+
+const plain = (text: string): string => cleanTalkText(text).text;
 
 /** The sender's own line, or the first line of the text that has words in it, without marks of Markdown. */
 export function wordsOf(summary: string | null, text: string): string {
@@ -90,13 +101,18 @@ function stateOf(raw: RawParty): TalkParty['state'] {
   return raw.kind === 'chat' && raw.live ? 'at_work' : null;
 }
 
-function recordOf(raw: RawParty, recording: TalkRecording): TalkParty['record'] {
+/** `nodeId`: this server. The record of a session that ran on another one is on another disk. */
+function recordOf(raw: RawParty, recording: TalkRecording, nodeId: string | undefined): TalkParty['record'] {
   if (raw.kind !== 'session') return null;
   if (raw.agentTool !== 'claude-code' || (raw.record === 'none' && !raw.live)) return 'none';
   if (raw.record === 'read' && !raw.live) return 'read';
+  if (nodeId !== undefined && raw.node !== nodeId) return 'none';
   if (!recording.on) return 'off';
   return raw.live ? 'live' : raw.record === 'reading' ? 'reading' : 'waiting';
 }
+
+/** Inside a session, the helpers by what they are about. */
+export type Names = ReturnType<typeof groupHelpers> | null;
 
 /** Everybody of an answer: who they are, on both sides of each message, and their groups. */
 export class Everybody {
@@ -104,8 +120,8 @@ export class Everybody {
   readonly recording: TalkRecording;
   readonly me: string | null;
 
-  /** `names`: inside a session, the helpers by what they are about. Without it everybody is in the group of its session or chat. */
-  constructor(private readonly frame: RawFrame, private readonly names: ReturnType<typeof groupHelpers> | null = null, private readonly inside: RawMap['inside'] = {}) {
+  /** Without `names` everybody is in the group of its session or chat. */
+  constructor(private readonly frame: RawFrame, private readonly names: Names = null, private readonly inside: RawMap['inside'] = {}, private readonly nodeId?: string) {
     for (const party of frame.parties) this.raw.set(party.key, party);
     const { recording } = frame;
     this.recording = { ...recording, notBefore: isoOrNull(recording.notBefore), changedAt: isoOrNull(recording.changedAt) };
@@ -153,17 +169,20 @@ export class Everybody {
         effort: raw.effort ?? null, startedAt: isoOrNull(raw.startedAt), state,
         endedAt: isoOrNull(raw.endedAt ?? (raw.kind === 'helper' && state !== 'at_work' ? raw.lastSignAt : null)),
         lastSignAt: isoOrNull(raw.lastSignAt), inStep: raw.inStep ?? false, step: raw.step && raw.stepAt ? { words: raw.step, at: iso(raw.stepAt) } : null,
-        record: recordOf(raw, this.recording),
+        record: recordOf(raw, this.recording, this.nodeId),
         inside: inside ? { helpers: inside.helpers, atWork: inside.atWork, messages: inside.messages, lastAt: iso(inside.lastAt), steps: inside.steps } : null,
       };
     });
   }
 
   short(raw: RawTold): TalkShort {
-    return { id: raw.id, at: iso(raw.at), from: raw.from, kind: raw.kind, purpose: raw.purpose, asks: raw.asks, words: wordsOf(raw.summary, raw.text), arrived: raw.arrived };
+    // Only its beginning comes here, and the last word of that can be the half of a token, which looks like nothing.
+    const text = plain(raw.text.length < SHORT_TEXT ? raw.text : raw.text.replace(/\S+$/, ''));
+    return { id: raw.id, at: iso(raw.at), from: raw.from, kind: raw.kind, purpose: raw.purpose, asks: raw.asks, words: wordsOf(raw.summary && plain(raw.summary), text), arrived: raw.arrived };
   }
 
   message(raw: RawMessage, pulls: readonly TalkPull[]): TalkMessage {
+    const { text, hidden } = cleanTalkText(raw.text);
     const named = pullsNamed(`${raw.summary ?? ''}\n${raw.text}`).flatMap(({ number, repository }) => {
       const hits = pulls.filter((pull) => pull.number === number && (repository === null || pull.repository.toLowerCase() === repository.toLowerCase()));
       // The same number in two repositories: nobody can say which one was meant.
@@ -171,8 +190,8 @@ export class Everybody {
     });
     return {
       id: raw.id, at: iso(raw.at), from: this.side(raw.from, raw.fromModel), to: raw.to === null ? null : this.side(raw.to, raw.toModel), sentTo: raw.sentTo,
-      kind: raw.kind, purpose: raw.purpose, asks: raw.asks, summary: raw.summary, text: raw.text, chars: raw.chars, cut: raw.chars > TALK_TEXT_MAX,
-      hidden: raw.hidden, arrived: raw.arrived, whyNot: raw.whyNot, place: raw.place, pulls: [...new Map(named.map((pull) => [pull.id, pull])).values()], files: raw.files,
+      kind: raw.kind, purpose: raw.purpose, asks: raw.asks, summary: raw.summary && plain(raw.summary), text, chars: raw.chars, cut: raw.chars > TALK_TEXT_MAX,
+      hidden: raw.hidden + hidden, arrived: raw.arrived, whyNot: raw.whyNot, place: raw.place, pulls: [...new Map(named.map((pull) => [pull.id, pull])).values()], files: raw.files,
     };
   }
 
@@ -215,7 +234,7 @@ export function mapOf({ spaceId, readAt, from, to }: Asked, session: string | nu
     spaceId, readAt, from, to, session: session === null ? null : talkParty.session(session), me: all.me, recording: all.recording, messages: raw.messages, stepSeconds,
     parties: all.parties(), groups: all.groups(),
     lines: raw.lines.map((line): TalkLine => ({
-      a: all.side(line.a, line.aModel), b: all.side(line.b, line.bModel), fromA: line.fromA, fromB: line.fromB, firstAt: iso(line.firstAt), lastAt: iso(line.lastAt), about: line.about, steps: line.steps,
+      a: all.side(line.a, line.aModel), b: all.side(line.b, line.bModel), fromA: line.fromA, fromB: line.fromB, firstAt: iso(line.firstAt), lastAt: iso(line.lastAt), about: line.about.map(plain), steps: line.steps,
     })),
     restarts: all.restarts(),
   };

@@ -196,7 +196,7 @@ begin
         from internal.talk_between v
        where v.space_id = p_space_id and v.at >= p_from and v.at < p_to
          and (v_session is null or v.from_key = 'session.' || v_session or v.to_key = 'session.' || v_session)
-         and not p_ask ? 'inside' and coalesce(v_kind, 'message') = 'message' and (v_only is null or v_only <> 'hidden')
+         and not p_ask ? 'inside' and coalesce(v_kind, 'message') = 'message'
       union all
       select v.id, v.at, v.from_key, v.to_key, v.said_id, null, null, v.session_id, v.kind, v.summary, v.body, v.hidden, null, v.asks, v.purpose, v.arrived
         from internal.talk_inside v
@@ -208,7 +208,9 @@ begin
        where case when v_who is not null then x.from_key = v_who or x.to_key = v_who else x.from_key not like 'person.%' end
     )
     select w.id, w.at, w.from_key, w.to_key, w.kind, w.said_id, w.message_id, w.target,
-           v_like is null or coalesce(w.body ilike v_like, false) or coalesce(w.summary ilike v_like, false) or w.from_key = any (v_named) or coalesce(w.to_key = any (v_named), false)
+           -- Tokens are taken out of a text before anybody sees it, so nobody finds one by looking for a part of it.
+           v_like is null or coalesce(w.body ilike v_like and (w.said_id is not null or not internal.talk_has_token(w.body)
+             or regexp_replace(w.body, internal.talk_token_shape(), '\1[credential-redacted]', 'g') ilike v_like), false) or coalesce(w.summary ilike v_like, false) or w.from_key = any (v_named) or coalesce(w.to_key = any (v_named), false)
       from wanted w
      where (v_group is null or case when v_with is null
               then w.from_key = any (v_group) or w.from_id = any (v_group) or w.to_key = any (v_group) or w.to_id = any (v_group)
@@ -217,7 +219,7 @@ begin
        and (v_among is null or w.from_id = any (v_among) or w.to_id = any (v_among))
        and (v_only is null or case v_only
               when 'direct' then w.from_key like 'helper.%' and w.to_key like 'helper.%'
-              when 'hidden' then w.hidden > 0
+              when 'hidden' then case when w.said_id is null then internal.talk_has_token(w.body) else w.hidden > 0 end
               when 'asks' then coalesce(w.asks, internal.talk_asks(w.body))
               when 'not_arrived' then case when w.said_id is null then internal.talk_delivery(w.delivery) in ('no', 'unknown')
                 else not w.arrived or w.arrived is null and internal.talk_arrival(w.at, w.session_id, split_part(w.to_key, '.', 3)) = 'unknown' end end)
@@ -283,7 +285,7 @@ language sql stable set search_path = public, internal, pg_temp set jit = off as
     select t.key, t.kind, t.id, t.helper from internal.talk_there(p_space_id, p_keys) t
   ), sessions as materialized (
     select s.id, ws.status in ('spawning', 'running', 'idle') as live, ws.outcome, ws.ended_kind, ws.exited_at, coalesce(ws.started_at, ws.created_at) as started_at,
-           nullif(btrim(ws.title), '') as title, ws.agent_tool, internal.session_runner_member(s.id) as runner, tm.entity_id as teammate_id, nullif(btrim(tm.name), '') as teammate,
+           nullif(btrim(ws.title), '') as title, ws.agent_tool, ws.node_id, internal.session_runner_member(s.id) as runner, tm.entity_id as teammate_id, nullif(btrim(tm.name), '') as teammate,
            r.state, public.session_words_open(s.id) as open,
            greatest(ws.started_at, (select max(a.created_at) from public.activity a where a.entity_id = s.id and a.verb = 'restored')) as process_since
       from (select distinct a.id from asked a where a.kind in ('session', 'helper')) s
@@ -316,7 +318,7 @@ language sql stable set search_path = public, internal, pg_temp set jit = off as
              'effort', h.effort, 'lastSignAt', h.last_sign_at, 'inStep', h.in_step, 'group', g."group", 'task', g.task, 'step', h.step, 'stepAt', h.step_at)
            || case when a.helper = '' then jsonb_build_object(
              'teammate', case when s.teammate_id is not null then jsonb_build_object('id', s.teammate_id, 'title', s.teammate) end,
-             'startedAt', s.started_at, 'endedAt', case when not s.live then s.exited_at end, 'outcome', s.outcome, 'endedKind', s.ended_kind, 'agentTool', s.agent_tool, 'record', s.state)
+             'startedAt', s.started_at, 'endedAt', case when not s.live then s.exited_at end, 'outcome', s.outcome, 'endedKind', s.ended_kind, 'agentTool', s.agent_tool, 'node', s.node_id, 'record', s.state)
            else jsonb_build_object(
              'startedAt', coalesce(h.started_at, h.last_sign_at), 'startedBy', h.started_by, 'finished', h.finished,
              'number', (select count(*) from public.session_helpers n where n.session_id = a.id and n.helper <> ''
@@ -384,7 +386,7 @@ begin
   perform internal.require_talk_reader(p_space_id);
   return jsonb_build_object(
     -- Null: it is no session of this Space that anybody may see. A closed one says so.
-    'session', (select jsonb_build_object('open', public.session_words_open(t.id), 'live', ws.status in ('spawning', 'running', 'idle'), 'kind', ws.session_kind, 'record', r.state)
+    'session', (select jsonb_build_object('open', public.session_words_open(t.id), 'live', ws.status in ('spawning', 'running', 'idle'), 'kind', ws.session_kind, 'node', ws.node_id, 'record', r.state)
                   from internal.talk_there(p_space_id, array['session.' || v_session]) t join public.work_sessions ws on ws.entity_id = t.id left join public.session_talk_records r on r.session_id = t.id),
     'helpers', case when v_session is not null and public.session_words_open(v_session) then (
       select coalesce(jsonb_agg(jsonb_build_object('helper', h.helper, 'name', h.name) order by h.started_at, h.helper), '[]')
