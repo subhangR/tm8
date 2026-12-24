@@ -149,7 +149,7 @@ import type { BridgeCommandHook } from './bridges/runtime/command-hook.js';
 import { bridgeWatchdogJob } from './scheduler/jobs/bridge-watchdog.js';
 import { createTelemetry, type Telemetry } from './telemetry/index.js';
 import { MachineReader } from './telemetry/machine.js';
-import { TalkRecorder, createTalkJob } from './talk/recorder.js';
+import { TALK_JOB_NAME, TalkRecorder, createTalkJob } from './talk/recorder.js';
 import { HostMetricsSampler } from './node-metrics/host-metrics.js';
 import { createComeBackJob } from './come-back/job.js';
 import { LOCAL_KEY_ID, localKeyProvider } from './credentials/key-provider.js';
@@ -680,6 +680,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     registerFacadeHandlers(registry, {
       ...(opts.mcpRegistry ? { mcpRegistry: opts.mcpRegistry } : {}),
       telemetry: { nodeId, jobs: () => scheduler?.status().jobs },
+      talk: { recordNow: () => { if (scheduler?.has(TALK_JOB_NAME)) void scheduler.runNow(TALK_JOB_NAME); } },
       ...(tools ? { tools } : {}),
       // Bridges B1b-5/B1b-7: the QR relay, and the runtime hub (built further down,
       // so reached per call; B1b-7 closed the gap where begin answered 'offline').

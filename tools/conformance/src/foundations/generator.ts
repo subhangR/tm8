@@ -219,6 +219,7 @@ function nounForOperation(operation: OperationName): string {
     case 'projects': return 'project';
     case 'github': return 'project';
     case 'telemetry': return 'telemetry';
+    case 'talk': return 'talk';
     case 'files': return 'file';
     case 'bridge': return 'bridge';
     case 'bridges': return 'bridge';
