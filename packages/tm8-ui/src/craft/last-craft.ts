@@ -6,10 +6,13 @@
  * Kept in localStorage keyed by node AND space, like the open-craft tabs
  * (`craft-open-tabs.ts`). Visiting the bare home clears it: the rail lands
  * where you left Craft, home included.
+ *
+ * v2 (24 December 2026): what was remembered before the home was made anew is
+ * forgotten once. Whoever had a craft open then would not have seen it.
  */
 import type { EntityId } from '@tm8/contract';
 
-const KEY_PREFIX = 'tm8.craft-last.v1';
+const KEY_PREFIX = 'tm8.craft-last.v2';
 
 export interface LastCraft {
   craftId: EntityId;

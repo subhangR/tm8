@@ -35,6 +35,7 @@ import {
   type EntitySummary,
   type Page,
 } from '@tm8/contract';
+import { withCraftWork } from '../../crafts/work.js';
 import type { Querier } from '../../db/types.js';
 import type { OperationHandler } from '../../http/types.js';
 import type { FacadeDeps } from '../deps.js';
@@ -847,7 +848,7 @@ export async function queryCollection(
 
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
-  const items = await withChildCounts(q, await assembleSummaries(q, pageRows, viewerIdentityId));
+  const items = await withCraftWork(q, await withChildCounts(q, await assembleSummaries(q, pageRows, viewerIdentityId)));
 
   const last = pageRows[pageRows.length - 1];
   const page: Page<EntitySummary> = {

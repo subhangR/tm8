@@ -254,7 +254,7 @@ describe('Craft: the crafts list is not the 2nd panel', () => {
 });
 
 describe('Craft in the selector', () => {
-  const CRAFT = '019f98a0-aaaa-bbbb-cccc-000000000041';
+  const CRAFT = 'design-checkout';
   const choose = async (view: ReturnType<typeof mount>, mode: string) => {
     fireEvent.click(await waitFor(() => view.getByTestId('tws-view-select')));
     fireEvent.click(within(view.getByRole('menu', { name: 'Views' })).getByRole('menuitemradio', { name: mode }));

@@ -56,8 +56,8 @@ const SAYS: Record<CraftApprovalNumber, { yes: string; no: string; next: string 
   },
 };
 
-/** A state in a word, with a dot. The word carries it; the colour only repeats it. */
-export function StateWord({ tone, word }: { tone: PathTone; word: string }) {
+/** A state in a word, with a dot. The word carries it; the colour only repeats it. `run`: an agent runs. */
+export function StateWord({ tone, word }: { tone: PathTone | 'run'; word: string }) {
   return (
     <span className="cpo-state" data-tone={tone}>
       <span className="cpo-state__dot" aria-hidden />
