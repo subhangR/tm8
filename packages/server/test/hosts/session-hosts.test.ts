@@ -24,7 +24,9 @@ const NODE = 'prod', MIA = { identityId: 'mia' };
 const soon = <T>(look: () => T) => vi.waitFor(look, { timeout: 20_000, interval: 10 });
 const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const live = (status: string) => ['spawning', 'running', 'idle'].includes(status);
+/** It has ended, whether or not its host has noticed. */
+const isOver = (pid: number) => { try { return readFileSync(`/proc/${String(pid)}/stat`, 'utf8').includes(') Z '); } catch { return true; } };
+const live =(status: string) => ['spawning', 'running', 'idle'].includes(status);
 
 interface Row {
   kind: 'agent' | 'shell' | 'tool' | 'credential'; status: string; exitCode?: number | null; exitedAt?: string; endedKind?: string | null;
@@ -235,7 +237,7 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     await first.hosts.close();
     sign('go');
     program.kill('SIGSTOP');
-    await soon(() => expect(readFileSync(`/proc/${String(ends)}/stat`, 'utf8')).toContain(') Z '));
+    await soon(() => expect(isOver(ends)).toBe(true));
 
     const begun = Date.now(), second = await tm8(500);
     expect(Date.now() - begun).toBeLessThan(5_000);
@@ -366,6 +368,27 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     second.pty.write('old', 'still here\r');
     await soon(() => expect(second.text('old')).toContain('still here\r\nstill here'));
     expect(alive(old)).toBe(true);
+  });
+
+  it('lets an agent finish in the one host before the same one starts in the next', async () => {
+    const { dir, host, ask, tm8, pid } = newWorld();
+    host(1);
+    const first = await tm8();
+    first.start('a', `trap 'sleep 1; echo the former has written its end >> talk; exit 0' HUP; echo up; while :; do sleep 0.05; done`);
+    const former = await pid('a');
+    await soon(() => expect(first.text('a')).toContain('up'));
+    await first.hosts.close();
+    host(2);
+    await soon(() => { ask(2); });
+
+    const second = await tm8();
+    expect(await second.judge()).toMatchObject({ kept: ['a'] });
+    second.pty.kill('a');
+    second.start('a', 'echo the next one begins >> talk; read -r word; echo "heard $word"; exec cat');
+    second.pty.write('a', 'early\r');
+    await soon(() => expect(second.text('a')).toContain('heard early'));
+    expect(readFileSync(join(dir, 'talk'), 'utf8')).toBe('the former has written its end\nthe next one begins\n');
+    expect([alive(former), ask(1), ask(2)]).toEqual([false, expect.stringContaining('agents=0 others=0'), expect.stringContaining('agents=1 others=0')]);
   });
 
   it('touches nobody any more when another tm8 has the hosts', async () => {

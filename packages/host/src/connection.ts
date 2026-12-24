@@ -140,17 +140,25 @@ export class HostConnection {
     clearTimeout(late);
   }
 
-  /** Starts a program. It is there at once for tm8: what is typed waits until it runs. */
-  start(start: Start, hears: ProgramHears): HostProgram {
-    const program = new HostProgram(this, start.epoch, hears, start);
+  /**
+   * Starts a program. It is there at once for tm8: what is typed waits until it runs. `former`: the ends of the same
+   * agent's programs in other hosts. A host lets nobody start beside his former one, but it knows only its own.
+   */
+  start(start: Start, hears: ProgramHears, former: ReadonlyArray<Promise<void>> = []): HostProgram {
+    const program = new HostProgram(this, start.id, start.epoch, hears, start);
     this.programs.set(start.epoch, program);
-    program.begin();
+    program.beginAfter(former);
     return program;
+  }
+
+  /** The end of each program of this id that has not ended yet. */
+  endsOf(id: string): Array<Promise<void>> {
+    return [...this.programs.values()].filter((program) => program.id === id && !program.hasEnded).map(({ gone }) => gone);
   }
 
   /** Takes over a program that the host told of. Its output comes from these offsets on. */
   adopt(held: Held, from: { out: number; err?: number }, hears: ProgramHears): HostProgram {
-    const program = new HostProgram(this, held.epoch, hears, null);
+    const program = new HostProgram(this, held.id, held.epoch, hears, null);
     this.programs.set(held.epoch, program);
     program.next = { out: from.out, err: from.err ?? held.err?.from ?? 0 };
     program.resume(this.early.get(held.epoch) ?? held);
@@ -308,14 +316,21 @@ export class HostProgram {
   private readonly reading = new Set<Output>();
   private readonly again = new Set<Output>();
   private answered: boolean;
+  /** A former program of its agent still ends in another host. Its own host has not heard of it. */
+  private waits = false;
   private limit: NodeJS.Timeout | undefined;
   /** Its start got no answer in time, and tm8 has said that it failed. If it has begun after all, it is ended. */
   givenUp = false;
   private told = false;
+  private settle!: () => void;
+  /** Settles when tm8 has been told how it ended. */
+  readonly gone = new Promise<void>((resolve) => { this.settle = resolve; });
 
-  constructor(private readonly host: HostConnection, readonly epoch: string, readonly hears: ProgramHears, private readonly start: Start | null) {
+  constructor(private readonly host: HostConnection, readonly id: string, readonly epoch: string, readonly hears: ProgramHears, private readonly start: Start | null) {
     this.answered = start === null;
   }
+
+  get hasEnded(): boolean { return this.told; }
 
   type(data: Buffer): void {
     this.kept.push({ at: this.typed, data });
@@ -350,10 +365,19 @@ export class HostProgram {
     this.host.say({ t: 'mark', epoch: this.epoch, at, note });
   }
 
-  begin(): void {
+  beginAfter(former: ReadonlyArray<Promise<void>>): void {
+    // One limit for the whole start: for the former ones to go, and for each time it is asked for, also after a break.
+    this.limit = setTimeout(() => { this.giveUp(); }, START_MS).unref();
+    if (former.length === 0) return this.begin();
+    this.waits = true;
+    void Promise.all(former).then(() => {
+      this.waits = false;
+      this.resume(undefined);
+    });
+  }
+
+  private begin(): void {
     const start = this.start!;
-    // One limit for the whole start, however often it is asked for. A break in between takes from it.
-    this.limit ??= setTimeout(() => { this.giveUp(); }, START_MS).unref();
     this.host.ask<'started'>({ t: 'start', ...start }, null).then(({ epoch, pid }) => {
       clearTimeout(this.limit);
       this.answered = true;
@@ -371,6 +395,7 @@ export class HostProgram {
 
   /** The host is back, or there for the first time. This is what it has of the program. */
   resume(held: Held | undefined): void {
+    if (this.waits) return;
     if (this.givenUp) return this.leave(held);
     if (this.told) return;
     if (!held && this.answered) {
@@ -444,6 +469,7 @@ export class HostProgram {
     if (this.told) return;
     this.told = true;
     end();
+    this.settle();
   }
 
   private never(error: HostError): void {

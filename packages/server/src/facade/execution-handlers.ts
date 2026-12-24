@@ -3671,24 +3671,28 @@ function registerHandlers(
     // under the caller's claims — a live id the caller cannot read stays
     // invisible rather than leaking another space's session id.
     const live = pty.liveSessionIds();
+    if (spawnService.away() !== null && options.nodeId !== undefined) {
+      // A session host does not answer (490). Until it does, nobody knows better than the record, and an agent that
+      // goes on there must not read as gone.
+      const recorded = await db.query<{ id: string }>(claims,
+        `select entity_id as id from public.work_sessions where node_id = $1 and status in ('spawning', 'running', 'idle')`, [options.nodeId]);
+      for (const { id } of recorded) if (!live.includes(id)) live.push(id);
+    }
     // `recorded_live` rides the same read for `liveSessionCount`: a PTY-map
     // entry whose record says the session ended is NOT a live session (the
     // map can outlive the process it names), so the count needs both truths.
     // `liveEntityIds` stays the PTY map verbatim — the UI's `statusOf` already
-    // intersects it with the recorded status per session. Only while a session
-    // host does not answer (490) nobody knows better than the record, and an
-    // agent that goes on there must not read as gone.
-    const unknown = spawnService.away() === null ? null : options.nodeId ?? null;
-    const rows = live.length === 0 && unknown === null
+    // intersects it with the recorded status per session.
+    const rows = live.length === 0
       ? []
       : await db.query<{ id: string; recorded_live: boolean | null }>(
           claims,
           `select e.id, ws.status in ('spawning', 'running', 'idle') as recorded_live
              from public.entities e
              left join public.work_sessions ws on ws.entity_id = e.id
-            where e.space_id = $1 and e.kind = 'work_session' and e.deleted_at is null
-              and (e.id = any($2::uuid[]) or (ws.node_id = $3 and ws.status in ('spawning', 'running', 'idle')))`,
-          [spaceId, live, unknown],
+            where e.space_id = $1 and e.kind = 'work_session'
+              and e.deleted_at is null and e.id = any($2::uuid[])`,
+          [spaceId, live],
         );
     // 403: `used` and `ghosts` in ONE read of ONE population, node-wide as the
     // spawn gate counts it (`session_capacity` is a definer; the plain-SQL

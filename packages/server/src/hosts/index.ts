@@ -87,8 +87,8 @@ export class SessionHosts implements SessionHostPort {
   readonly open = (start: TerminalStart): TerminalHandle => {
     const why = this.away();
     if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away' });
-    const host = this.hosts.at(-1)!;
-    return openInHost(host.connection, start, { memory: MEMORY, ...(start.tag?.kind === 'agent' ? { leftoversMs: LEFTOVERS_MS } : {}) }, this.ties(host));
+    const host = this.hosts.at(-1)!, former = this.hosts.slice(0, -1).flatMap(({ connection }) => connection.endsOf(start.sessionId));
+    return openInHost(host.connection, start, { memory: MEMORY, ...(start.tag?.kind === 'agent' ? { leftoversMs: LEFTOVERS_MS } : {}) }, this.ties(host), former);
   };
 
   /** Why nobody may be started or judged now, in a sentence, or null. */

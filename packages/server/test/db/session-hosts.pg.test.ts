@@ -43,9 +43,11 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
   function startHost(): void {
     host = spawn(process.execPath, [join(REPO_ROOT, 'packages/host/dist/main.js'), '--listen', join(dir, 'prod-1.sock')], { env: { PATH: process.env['PATH'] }, stdio: 'ignore' });
   }
+  const starts = () => database.query<{ kept_sessions: string[] | null }>('select kept_sessions from public.telemetry_starts order by started_at');
   /** As a deploy does it: the same port, the same folder, the same settings. */
   async function startTm8(settings: Record<string, string> = { TM8_SESSION_HOSTS: join(dir, 'prod-*.sock') }): Promise<void> {
     let log = '';
+    const before = (await starts()).length;
     const program = tm8 = spawn(process.execPath, [join(REPO_ROOT, 'packages/server/dist/index.js')], {
       env: {
         PATH: `${join(dir, 'bin')}:${process.env['PATH']!}`, HOME: join(dir, 'home'), SHELL: '/bin/bash', LANG: 'C.UTF-8',
@@ -55,7 +57,8 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     for (const stream of [program.stdout!, program.stderr!]) stream.on('data', (chunk: Buffer) => { log += chunk.toString(); });
-    await soon(() => { if (!log.includes('listening on') || program.exitCode !== null) throw new Error(`tm8 is not there: ${log}`); }, 120_000);
+    // Once its start is on record it is done with whoever was there before.
+    await soon(async () => { if (program.exitCode !== null || (await starts()).length === before) throw new Error(`tm8 is not there: ${log}`); }, 120_000);
   }
   async function stop(program: ChildProcess, signal: NodeJS.Signals): Promise<void> {
     const gone = once(program, 'exit');
@@ -132,14 +135,14 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
 
   it('goes on with everybody when tm8 is killed, and knows how those ended whom nobody saw', async () => {
     works = await agent();
-    const [ends, starts] = [await agent(), await agent()];
+    const [ends, begins] = [await agent(), await agent()];
     const shell = (await request<{ entity: { id: string } }>('POST', '/v2/execution/terminal', { spaceId, projectId: null })).entity.id;
     const tool = await request<ToolView>('POST', `/v2/spaces/${spaceId}/tools`, { definition: {
       name: 'waits', description: 'Waits for a file', help: '', runtime: 'bash', inputs: [], tm8Access: 'none', timeoutSeconds: 600,
       source: `echo $$ > ${dir}/tool.pid; while [ ! -e ${dir}/tool.end ]; do sleep 0.05; done; echo 'the last words'; exit "$(cat ${dir}/tool.end)"`,
     } });
     const { sessionId: run } = await request<{ sessionId: string }>('POST', `/v2/tools/${tool.id}/run`, { expectedVersion: tool.version, inputs: {} });
-    const [atWork, atItsEnd, atItsStart, inTheTool] = [await pidOf(works), await pidOf(ends), await pidOf(starts), await pidOf('tool')];
+    const [atWork, atItsEnd, atItsStart, inTheTool] = [await pidOf(works), await pidOf(ends), await pidOf(begins), await pidOf('tool')];
     const before = await browser(works);
     await soon(() => expect(before.text).toContain('line 3\r\n'));
     const begun = (await row(works)).started_at;
@@ -148,7 +151,7 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     // As if it had been killed a moment before it could write that this one runs.
     await database.transaction(async (q) => {
       await q.query(`set local session_replication_role = 'replica'`);
-      await q.query(`update public.work_sessions set status = 'spawning', started_at = null where entity_id = $1`, [starts]);
+      await q.query(`update public.work_sessions set status = 'spawning', started_at = null where entity_id = $1`, [begins]);
     });
     const from = Date.now();
     end(ends, 7);
@@ -159,7 +162,7 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
 
     expect([atWork, atItsStart].map(alive)).toEqual([true, true]);
     expect(await row(works)).toMatchObject({ status: 'running', started_at: begun, exited_at: null });
-    expect([(await row(starts)).status, (await row(shell)).status]).toEqual(['running', 'running']);
+    expect([(await row(begins)).status, (await row(shell)).status]).toEqual(['running', 'running']);
     const over = await row(ends);
     expect(over).toMatchObject({ status: 'failed', exit_code: 7, ended_kind: 'crashed' });
     expect([over.exited_at!.getTime() >= from, over.exited_at!.getTime() <= to]).toEqual([true, true]);
@@ -170,8 +173,7 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     }))).toMatchObject({ exitCode: 3, outputTail: expect.stringContaining('the last words') });
     // Nobody was interrupted, so nobody has to come back.
     expect(await comebacks()).toEqual([]);
-    const [start] = await database.query<{ kept_sessions: string[] }>('select kept_sessions from public.telemetry_starts order by started_at desc limit 1');
-    expect([...start!.kept_sessions].sort()).toEqual([works, starts].sort());
+    expect([...(await starts()).at(-1)!.kept_sessions!].sort()).toEqual([works, begins].sort());
 
     // The browser goes on from its byte, in the same terminal, and the agent hears it.
     const after = await browser(works, before.next);

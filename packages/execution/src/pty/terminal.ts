@@ -102,12 +102,15 @@ export interface HostTies {
   noted(epoch: string): void;
 }
 
-/** Starts a terminal in a session host. A start that fails there speaks in the terminal, and ends with 127. */
-export function openInHost(host: HostConnection, start: TerminalStart, limits: { memory?: number; leftoversMs?: number }, ties: HostTies): TerminalHandle {
+/**
+ * Starts a terminal in a session host. A start that fails there speaks in the terminal, and ends with 127. `former`: the
+ * ends of the same agent's programs in other hosts, which go first.
+ */
+export function openInHost(host: HostConnection, start: TerminalStart, limits: { memory?: number; leftoversMs?: number }, ties: HostTies, former: ReadonlyArray<Promise<void>> = []): TerminalHandle {
   // Nobody knows whether this agent runs there, so nobody starts it a second time.
   if (!host.isHere) throw new HostError('away', 'tm8 cannot reach the program that holds its agents. Try again in a minute.');
   const { sessionId: id, epoch, file, args, cwd, env, cols, rows, tag } = start;
-  return inHost(id, epoch, ties, (hears) => host.start({ id, epoch, tag, how: 'terminal', file, args, cwd, env, cols, rows, ...limits }, hears));
+  return inHost(id, epoch, ties, (hears) => host.start({ id, epoch, tag, how: 'terminal', file, args, cwd, env, cols, rows, ...limits }, hears, former));
 }
 
 /** Takes over a terminal that a host kept while tm8 was away. Its output comes from the byte `from` on. */
