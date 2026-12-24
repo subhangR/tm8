@@ -21,7 +21,7 @@
 // never gain one; the port is implemented over `Db` in the server package at
 // src/facade/execution-handlers.ts.
 
-export { NEVER_TYPED, NODE_BOOT_ID, PtyHostService, stripScrollbackDeviceQueries } from './pty/PtyHostService.js';
+export { NODE_BOOT_ID, PtyHostService, stripScrollbackDeviceQueries } from './pty/PtyHostService.js';
 export { OutputBuffer, spawnClean, type ReplaySlice } from '@tm8/host';
 export { TerminalStateMirror } from './pty/TerminalStateMirror.js';
 // Two-signal prompt-delivery completion bridge (honest delivery-saga settle —

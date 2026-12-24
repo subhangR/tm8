@@ -149,6 +149,8 @@ interface PendingPromptDelivery {
    * tm8 treats terminal silence as a ready composer. Ordinary prompt delivery
    * preserves support for quiet line-oriented processes. */
   requireReadyOutput?: boolean;
+  /** Writes down that the typing begins, for one that is stored until then. Not a byte is typed before it says yes. */
+  begin?: () => Promise<boolean>;
 }
 
 /** Outcome `writePromptToEntry`'s closed loop concluded with, reported through
@@ -185,8 +187,6 @@ const MAX_PENDING_SNAPSHOT_BYTES = 4 * 1024 * 1024;
 const MAX_PENDING_PROMPT_SESSIONS = 64;
 const MAX_PENDING_PROMPTS_PER_SESSION = 32;
 const MAX_PENDING_PROMPT_BYTES_PER_SESSION = 256 * 1024;
-/** Why a message was not delivered that still waited in line when tm8 stopped. Nothing of it was typed. */
-export const NEVER_TYPED = 'server_stopped_with_prompt_queued';
 /** So much of the time that a stop has is for the messages that are just being typed by then. */
 const LAST_MESSAGE_MS = 3_000;
 /** So long a terminal has another size, so that its program notices and draws the screen again. */
@@ -791,7 +791,7 @@ export class PtyHostService {
   /**
    * tm8 stops, and its agents go on. Types what waits in line for them, `ms` at most, and nothing half typed stays in one
    * of them. Nobody new gets in by then, but some may still be `onTheirWay` to the line, or back with how it went. What is
-   * left after that is not begun any more, and whoever sent it is told.
+   * left after that is not begun any more.
    */
   async finishTyping(ms: number, onTheirWay: () => boolean = () => false): Promise<void> {
     const end = Date.now() + ms;
@@ -799,7 +799,7 @@ export class PtyHostService {
     await whilst(() => this.pendingPrompts.size > 0 || onTheirWay(), end - LAST_MESSAGE_MS);
     this.linesAreClosed = true;
     for (const [sessionId, queue] of this.pendingPrompts) {
-      this.abandonQueuedPrompts(sessionId, queue, NEVER_TYPED);
+      this.abandonQueuedPrompts(sessionId, queue, 'server_stopped_with_prompt_queued');
       queue.deliveries.length = 0;
     }
     await whilst(() => onTheirWay() || [...this.pendingPrompts.values()].some(({ draining }) => draining), end);
@@ -990,7 +990,8 @@ export class PtyHostService {
    *   Omit to admit the delivery exactly as before with no completion signal.
    * @param requireReadyOutput Spawn's first turn sets this true so a child that
    *   never emits a byte cannot be mistaken for a ready interactive agent.
-   * @returns false only when a queue bound rejects the new delivery.
+   * @param begin See {@link PendingPromptDelivery.begin}.
+   * @returns false only when a queue bound rejects the new delivery, or tm8 stops.
    */
   async deliverPrompt(
     sessionId: string,
@@ -998,6 +999,7 @@ export class PtyHostService {
     mode: 'send' | 'paste',
     deliveryId?: string,
     requireReadyOutput = false,
+    begin?: () => Promise<boolean>,
   ): Promise<boolean> {
     if (this.linesAreClosed) return false;
     const bytes = Buffer.byteLength(content, 'utf8');
@@ -1041,7 +1043,7 @@ export class PtyHostService {
       return false;
     }
 
-    queue.deliveries.push({ content, mode, bytes, deliveryId, requireReadyOutput });
+    queue.deliveries.push({ content, mode, bytes, deliveryId, requireReadyOutput, begin });
     queue.bytes += bytes;
     this.drainPendingPrompts(sessionId);
     return true;
@@ -1258,6 +1260,13 @@ export class PtyHostService {
       if (this.sessions.get(sessionId) !== entry || entry.exited) {
         return { outcome: 'unknown', reason: 'session_replaced_or_exited' };
       }
+    }
+
+    if (delivery.begin) {
+      // Its host may be silent. Then it is not begun, and stays stored, until the host answers.
+      const goesOn = () => this.sessions.get(sessionId) === entry && !entry.exited && !this.linesAreClosed;
+      while (goesOn() && !(await entry.proc.isHeard())) await delay(200);
+      if (!goesOn() || !(await delivery.begin())) return { outcome: 'unknown', reason: 'not_begun' };
     }
 
     // An UNFRAMED multi-line body is not a composer entry: every embedded newline

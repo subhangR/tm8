@@ -7,6 +7,10 @@
  * binds to an already-reserved delivery. The durable `claim` handshake then
  * happens before the one actual PTY write attempt, and `settle` records the
  * result afterwards. No database lock is held by this adapter.
+ *
+ * The claim is made in the moment the typing begins, not when a delivery gets in
+ * line. One that is `kept` (491) is as it was until then: when this process ends
+ * first, or its terminal does, it still waits in the database, and is typed later.
  */
 
 export interface W2DeliveryBinding {
@@ -22,12 +26,16 @@ export interface W2DeliveryAttempt extends W2DeliveryBinding {
   readonly principal: unknown;
   readonly content: string;
   readonly mode: 'send' | 'paste';
+  /** The database has its text, too. */
+  readonly kept?: boolean;
 }
 
 export type W2DeliveryOutcome =
   | { readonly outcome: 'delivered'; readonly reason?: string }
   | { readonly outcome: 'refused'; readonly reason: string }
-  | { readonly outcome: 'unknown'; readonly reason: string };
+  | { readonly outcome: 'unknown'; readonly reason: string }
+  /** Only one that is kept: not a byte of it was typed, and it still waits. */
+  | { readonly outcome: 'waiting'; readonly reason: string };
 
 export type W2DeliveryClaim =
   | { readonly state: 'claimed' }
@@ -43,8 +51,12 @@ export interface W2MessageDeliveryAdapterOptions {
   readonly authorize: (principal: unknown, binding: W2DeliveryBinding) => boolean;
   /** Atomically changes the stored attempt from pending to dispatching. */
   readonly claim: (binding: W2DeliveryBinding) => Promise<W2DeliveryClaim>;
-  /** Resolves only after the actual `proc.write` attempt (or an explicit refusal). */
-  readonly writeAttempt: (attempt: W2PtyWriteAttempt) => Promise<W2DeliveryOutcome>;
+  /**
+   * Resolves only after the actual `proc.write` attempt (or an explicit refusal).
+   * It awaits `begin`, which makes the claim, right before the first byte, and
+   * writes none unless that says yes.
+   */
+  readonly writeAttempt: (attempt: W2PtyWriteAttempt, begin: () => Promise<boolean>) => Promise<W2DeliveryOutcome>;
   /** Durably records the write outcome. */
   readonly settle: (binding: W2DeliveryBinding, outcome: W2DeliveryOutcome) => Promise<void>;
 }
@@ -151,8 +163,8 @@ export class W2MessageDeliveryAdapter {
     binding: W2DeliveryBinding,
     attempt: W2DeliveryAttempt,
   ): Promise<W2DeliveryOutcome> {
-    const claim = await this.options.claim(binding);
-    if (claim.state === 'settled') return normalizeOutcome(claim.result);
+    const stored: { claim?: W2DeliveryClaim } = {};
+    const claimed = async () => (stored.claim ??= await this.options.claim(binding));
 
     let outcome: W2DeliveryOutcome;
     try {
@@ -160,12 +172,16 @@ export class W2MessageDeliveryAdapter {
         ...binding,
         content: attempt.content,
         mode: attempt.mode,
-      }));
+      }, async () => (await claimed()).state === 'claimed'));
     } catch {
       // Once a proc.write call may have happened, retrying would risk duplicate
       // input. Record uncertainty and require a new delivery id for reattempt.
       outcome = { outcome: 'unknown', reason: 'write_attempt_failed' };
     }
+    if (attempt.kept && !stored.claim) return { outcome: 'waiting', reason: outcome.reason ?? 'not_begun' };
+    // A refusal is an end like any other: it is claimed, and written down.
+    const claim = await claimed();
+    if (claim.state === 'settled') return normalizeOutcome(claim.result);
     await this.options.settle(binding, outcome);
     return outcome;
   }

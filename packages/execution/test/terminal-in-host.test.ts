@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { HostConnection } from '@tm8/host';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -18,7 +19,7 @@ const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catc
 
 describe.runIf(process.platform === 'linux')('PtyHostService with a session host', () => {
   let dir: string, program: ChildProcess, host: HostConnection, service: PtyHostService;
-  const ended = vi.fn(), problems: string[] = [];
+  const ended = vi.fn(), settled = vi.fn(), problems: string[] = [];
   const env = () => ({ PATH: process.env.PATH!, HOME: dir, SHELL: '/bin/sh' });
   const start = (sessionId: string, command: string) => { service.spawn({ sessionId, command, cwd: dir, env: env(), cols: 101, rows: 33 }); };
   const said = (sessionId: string) => service.getReplay(sessionId, -1)?.data.toString() ?? '';
@@ -31,7 +32,7 @@ describe.runIf(process.platform === 'linux')('PtyHostService with a session host
     host.open();
     await soon(() => expect(host.isHere).toBe(true));
     const ties = { log: (line: string) => { problems.push(line); }, lost: () => undefined, noted: (epoch: string) => { host.noted(epoch); } };
-    service = new PtyHostService({ agentIsolation: null, onSessionStatus: ended, open: (what) => openInHost(host, what, {}, ties) });
+    service = new PtyHostService({ agentIsolation: null, onSessionStatus: ended, onPromptSettled: settled, open: (what) => openInHost(host, what, {}, ties) });
   });
   afterAll(() => {
     host.close();
@@ -70,6 +71,30 @@ describe.runIf(process.platform === 'linux')('PtyHostService with a session host
     expect(alive(left)).toBe(true);
     endGroup();
     await soon(() => expect(alive(left)).toBe(false));
+  });
+
+  it('begins no message while the host is silent, and none at all once tm8 has stopped typing', async () => {
+    const begin = vi.fn(async () => true), send = (what: string) => service.deliverPrompt('hears', what, 'send', what, false, begin);
+    start('hears', 'echo ready; while read -r word; do echo "heard $word"; done');
+    await soon(() => expect(said('hears')).toContain('ready'));
+    program.kill('SIGSTOP');
+    try {
+      expect(await send('soon')).toBe(true);
+      await delay(4_000);
+      expect(begin).not.toHaveBeenCalled();
+    } finally { program.kill('SIGCONT'); }
+    await soon(() => expect(settled).toHaveBeenLastCalledWith('hears', 'soon', 'delivered', undefined));
+    expect([begin.mock.calls.length, said('hears')]).toEqual([1, expect.stringContaining('heard soon')]);
+
+    program.kill('SIGSTOP');
+    try {
+      expect([await send('late'), await send('later')]).toEqual([true, true]);
+      await service.finishTyping(3_100);
+      expect(settled).toHaveBeenLastCalledWith('hears', 'later', 'unknown', 'server_stopped_with_prompt_queued');
+    } finally { program.kill('SIGCONT'); }
+    await soon(() => expect(settled).toHaveBeenLastCalledWith('hears', 'late', 'unknown', 'not_begun'));
+    expect([begin.mock.calls.length, await send('never')]).toEqual([1, false]);
+    expect(said('hears')).not.toContain('late');
   });
 
   it('refuses a start while the host is out of reach, and never opens one here instead', async () => {

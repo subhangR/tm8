@@ -37,7 +37,6 @@ import { randomUUID } from 'node:crypto';
 
 import { CollabError } from '@tm8/contract';
 import {
-  NEVER_TYPED,
   W2MessageDeliveryAdapter,
   type Logger,
   type W2DeliveryBinding,
@@ -108,6 +107,8 @@ export interface InternalPromptPty {
     content: string,
     mode: 'send' | 'paste',
     deliveryId?: string,
+    requireReadyOutput?: boolean,
+    begin?: () => Promise<boolean>,
   ): Promise<boolean>;
 }
 
@@ -132,6 +133,8 @@ export interface InternalPromptDeps {
 export interface InternalPromptDelivery extends SystemDeliveryPrincipalBinding {
   readonly content: string;
   readonly mode: 'send' | 'paste';
+  /** The claim, made right before the first byte (`W2MessageDeliveryAdapter`). */
+  readonly begin?: () => Promise<boolean>;
 }
 
 /**
@@ -238,6 +241,8 @@ export async function promptInternal(
     delivery.content,
     delivery.mode,
     delivery.deliveryId,
+    false,
+    delivery.begin,
   );
   if (!admitted) {
     deps.promptSettlement.cancel(delivery.deliveryId);
@@ -245,8 +250,6 @@ export async function promptInternal(
   }
 
   const result = await outcomePromise;
-  // It never left the line, so whoever sent it can send it again.
-  if (result.reason === NEVER_TYPED) return { outcome: 'refused', reason: NEVER_TYPED };
   return result.outcome === 'delivered'
     ? { outcome: 'delivered' }
     // Plainly, not a code: the closed loop's own exhausted-retries case already
@@ -292,6 +295,10 @@ export interface StoredDelivery {
   readonly status: StoredDeliveryStatus;
   readonly attemptNo: number;
   readonly failureReason: string | null;
+  /** Of a reservation: its text waits in the database. */
+  readonly kept?: boolean;
+  /** Of a claim: this call has begun it, and nobody else may. */
+  readonly begun?: boolean;
 }
 
 /**
@@ -301,7 +308,8 @@ export interface StoredDelivery {
  * that is deliberately NOT on the delivery role's allowlist.
  */
 export interface W2DeliveryRpcPort {
-  reserve(lease: DeliveryPrincipalLease, attemptNo: number): Promise<StoredDelivery>;
+  /** `keep`: its text, for the server that will type it. */
+  reserve(lease: DeliveryPrincipalLease, attemptNo: number, keep?: { text: string; nodeId: string }): Promise<StoredDelivery>;
   claim(lease: DeliveryPrincipalLease): Promise<StoredDelivery>;
   settle(
     lease: DeliveryPrincipalLease,
@@ -318,6 +326,8 @@ interface DeliveryRowJson {
   status: string;
   attempt_no: number;
   failure_reason: string | null;
+  kept?: boolean;
+  begun?: boolean;
 }
 
 function storedDeliveryOf(row: DeliveryRowJson): StoredDelivery {
@@ -328,6 +338,8 @@ function storedDeliveryOf(row: DeliveryRowJson): StoredDelivery {
     status: row.status as StoredDeliveryStatus,
     attemptNo: row.attempt_no,
     failureReason: row.failure_reason,
+    kept: row.kept === true,
+    begun: row.begun === true,
   };
 }
 
@@ -484,11 +496,11 @@ export class PgW2DeliveryRpcPort implements W2DeliveryRpcPort {
     }
   }
 
-  async reserve(lease: DeliveryPrincipalLease, attemptNo: number): Promise<StoredDelivery> {
+  async reserve(lease: DeliveryPrincipalLease, attemptNo: number, keep?: { text: string; nodeId: string }): Promise<StoredDelivery> {
     return this.withPrincipal(lease, async (client) => {
       const result = await client.query<{ row: DeliveryRowJson }>(
-        `select public.reserve_session_message_delivery($1, $2, $3, $4) as row`,
-        [lease.deliveryId, lease.messageId, lease.targetWorkSessionId, attemptNo],
+        `select public.reserve_session_message_delivery($1, $2, $3, $4, $5, $6) as row`,
+        [lease.deliveryId, lease.messageId, lease.targetWorkSessionId, attemptNo, keep?.text ?? null, keep?.nodeId ?? null],
       );
       return storedDeliveryOf(result.rows[0]!.row);
     });
@@ -536,9 +548,27 @@ export class PgW2DeliveryRpcPort implements W2DeliveryRpcPort {
 /** Default principal lifetime for ONE delivery attempt. */
 export const DEFAULT_DELIVERY_LEASE_MS = 5 * 60_000;
 
+export interface WaitingMessage {
+  readonly deliveryId: string;
+  readonly messageId: string;
+  readonly targetWorkSessionId: string;
+  readonly content: string;
+}
+
+/** The messages that wait in the database for the sessions of this server (491). */
+export interface WaitingMessages {
+  readonly nodeId: string;
+  /** What a server that is gone had begun and did not finish. Once, before this one types anything. */
+  settleInterrupted(): Promise<unknown>;
+  /** The oldest for each session, but for the `busy` ones. */
+  next(busy: readonly string[]): Promise<readonly WaitingMessage[]>;
+}
+
 export interface W2ExecutionDeliveryOptions {
   readonly rpc: W2DeliveryRpcPort;
   readonly pty: InternalPromptPty;
+  /** Absent: nothing is kept, and what cannot be typed at once is refused. */
+  readonly waiting?: WaitingMessages;
   /** See `InternalPromptDeliverySettlement` — threaded through to `promptInternal`
    *  so `writeFor` awaits the REAL closed-loop outcome, not admission. */
   readonly promptSettlement: InternalPromptDeliverySettlement;
@@ -627,6 +657,11 @@ function settlementFor(outcome: W2DeliveryOutcome): {
  * `writeAttempt` a binding rather than the principal — so the principal is
  * carried across that call and RE-VALIDATED by `promptInternal` against the
  * same guard `authorize` used. Two checks, one definition.
+ *
+ * THE LINE IS IN THE DATABASE (491). A message for a session of this server is
+ * reserved with its text, and `typeWaiting` takes it from there: the oldest of
+ * each session, and the next when that one is through. So a message that this
+ * process does not get to is where the next one looks, in the same order.
  */
 /**
  * Everything about a failure that is safe to log, and nothing that is not.
@@ -662,10 +697,18 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
   private readonly inFlight = new Map<string, InFlight>();
   private readonly delivery: W2MessageDeliveryAdapter;
   private readonly logger: Logger | undefined;
+  private readonly waiting: WaitingMessages | undefined;
+  /** The sessions that a message from the database is being typed into. */
+  private readonly busy = new Set<string>();
+  private round: Promise<void> | undefined;
+  private oneMoreRound = false;
+  private interruptedSettled = false;
+  private stopped = false;
 
   constructor(options: W2ExecutionDeliveryOptions) {
     this.rpc = options.rpc;
     this.pty = options.pty;
+    this.waiting = options.waiting;
     this.promptSettlement = options.promptSettlement;
     this.leaseMs = options.leaseMs ?? DEFAULT_DELIVERY_LEASE_MS;
     this.now = options.now ?? (() => Date.now());
@@ -674,7 +717,7 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
     this.delivery = new W2MessageDeliveryAdapter({
       authorize: (principal, binding) => authorizeDeliveryPrincipal(principal, binding),
       claim: (binding) => this.claimFor(binding),
-      writeAttempt: (attempt) => this.writeFor(attempt),
+      writeAttempt: (attempt, begin) => this.writeFor(attempt, begin),
       settle: (binding, outcome) => this.settleFor(binding, outcome),
     });
   }
@@ -692,18 +735,23 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
    * branch is NOT dead and must not be narrowed to that single reason — it is
    * the general "the database settled it, do not touch the terminal" guard, and
    * every future reservation-time refusal arrives through it.
+   *
+   * A message that is posted again, because the answer got lost, has its
+   * delivery already, and gets that one. Whatever became of it stands there.
    */
   async reserve(intent: W2DeliveryReservationIntent): Promise<ReservedMessageDelivery | null> {
     const attemptNo = intent.attemptNo ?? 1;
     const lease: DeliveryPrincipalLease = {
-      deliveryId: this.newDeliveryId(),
+      deliveryId: intent.deliveryId ?? this.newDeliveryId(),
       messageId: intent.messageId,
       targetWorkSessionId: intent.targetWorkSessionId,
-      expiresAt: new Date(this.now() + this.leaseMs).toISOString(),
+      expiresAt: this.leaseEnd(),
     };
+    const keep = this.waiting && !intent.refused && intent.mode === 'send'
+      ? { text: intent.content, nodeId: this.waiting.nodeId } : undefined;
     let stored: StoredDelivery;
     try {
-      stored = await this.rpc.reserve(lease, attemptNo);
+      stored = await this.rpc.reserve(lease, attemptNo, keep);
     } catch (error) {
       // Log and RETHROW. Swallowing here would be a second silence on top of
       // the one this exists to lift, and G04's catch is the deliberate owner
@@ -715,16 +763,22 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
       );
       throw error;
     }
-    if (stored.status !== 'pending') return null;
+    const again = stored.deliveryId !== lease.deliveryId;
+    if (stored.status !== 'pending' && !(again && ['dispatching', 'delivered', 'unknown'].includes(stored.status))) return null;
 
     return {
-      deliveryId: lease.deliveryId,
+      deliveryId: stored.deliveryId,
       messageId: lease.messageId,
       targetWorkSessionId: lease.targetWorkSessionId,
       expiresAt: lease.expiresAt,
       content: intent.content,
       mode: intent.mode,
+      kept: stored.kept === true || again,
     };
+  }
+
+  private leaseEnd(): string {
+    return new Date(this.now() + this.leaseMs).toISOString();
   }
 
   /** Mint the one-write authority. Object identity is the authority (B1). */
@@ -737,7 +791,67 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
     });
   }
 
+  /** One that is kept is typed from the database, in its turn: this only says that it is there. */
   async dispatch(attempt: ReservedMessageDeliveryAttempt): Promise<MessageDeliveryDispatchOutcome> {
+    if (!attempt.kept) return this.type(attempt);
+    this.typeSoon();
+    return { outcome: 'waiting', reason: 'in_line' };
+  }
+
+  /**
+   * Reads what waits, and begins with the oldest message of every session that has none in hand. One round at a time:
+   * whoever asks during one gets another after it, because he may have brought something. Rejects when the database does
+   * not answer. Then everything still waits.
+   */
+  typeWaiting(): Promise<void> {
+    if (!this.waiting || this.stopped) return Promise.resolve();
+    this.oneMoreRound = true;
+    return this.round ??= this.rounds(this.waiting);
+  }
+
+  private async rounds(waiting: WaitingMessages): Promise<void> {
+    try {
+      while (this.oneMoreRound && !this.stopped) {
+        this.oneMoreRound = false;
+        if (!this.interruptedSettled) {
+          await waiting.settleInterrupted();
+          this.interruptedSettled = true;
+        }
+        for (const message of await waiting.next([...this.busy])) {
+          if (!this.stopped && this.pty.hasSession(message.targetWorkSessionId)) void this.typeOne(message);
+        }
+      }
+    } finally {
+      this.round = undefined;
+    }
+  }
+
+  private typeSoon(): void {
+    this.typeWaiting().catch((error: unknown) => {
+      this.logger?.error?.('w2 delivery: could not read what waits', error instanceof Error ? error : undefined, {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
+
+  private async typeOne({ deliveryId, messageId, targetWorkSessionId, content }: WaitingMessage): Promise<void> {
+    this.busy.add(targetWorkSessionId);
+    const reserved: ReservedMessageDelivery = {
+      deliveryId, messageId, targetWorkSessionId, content, mode: 'send', expiresAt: this.leaseEnd(), kept: true,
+    };
+    const outcome = await this.type({ ...reserved, requestId: deliveryId, principal: this.principalFor(reserved) })
+      .catch(() => null); // `type` has said why.
+    this.busy.delete(targetWorkSessionId);
+    // One that could not begin tries again in a while. After any other the next has its turn.
+    if (outcome && outcome.outcome !== 'waiting') this.typeSoon();
+  }
+
+  /** tm8 stops. Nothing more is taken from the database: the next tm8 does that. */
+  typeNoMore(): void {
+    this.stopped = true;
+  }
+
+  private async type(attempt: ReservedMessageDeliveryAttempt): Promise<MessageDeliveryDispatchOutcome> {
     const lease: DeliveryPrincipalLease = {
       deliveryId: attempt.deliveryId,
       messageId: attempt.messageId,
@@ -755,6 +869,7 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
         principal: attempt.principal,
         content: attempt.content,
         mode: attempt.mode,
+        kept: attempt.kept,
       });
     } catch (error) {
       this.logger?.error?.(
@@ -816,7 +931,7 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
 
   /** Whether a message is on its way to an agent, or back with how it went. */
   isBusy(): boolean {
-    return this.inFlight.size > 0;
+    return this.inFlight.size > 0 || this.round !== undefined;
   }
 
   /**
@@ -837,16 +952,20 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
   }
 
   private async claimFor(binding: W2DeliveryBinding): Promise<W2DeliveryClaim> {
-    const { lease } = this.requireInFlight(binding.deliveryId);
-    const stored = await this.rpc.claim(lease);
-    if (stored.status === 'dispatching' || stored.status === 'pending') return { state: 'claimed' };
+    const stored = await this.rpc.claim(this.leaseFor(binding.deliveryId));
+    if (stored.begun) return { state: 'claimed' };
     return { state: 'settled', result: outcomeForStored(stored) };
+  }
+
+  /** For one word to the database. A message may stand in line, or be typed, for longer than a lease lasts. */
+  private leaseFor(deliveryId: string): DeliveryPrincipalLease {
+    return { ...this.requireInFlight(deliveryId).lease, expiresAt: this.leaseEnd() };
   }
 
   private async writeFor(attempt: W2DeliveryBinding & {
     content: string;
     mode: 'send' | 'paste';
-  }): Promise<W2DeliveryOutcome> {
+  }, begin: () => Promise<boolean>): Promise<W2DeliveryOutcome> {
     const { principal } = this.requireInFlight(attempt.deliveryId);
     return promptInternal({ pty: this.pty, promptSettlement: this.promptSettlement }, principal, {
       deliveryId: attempt.deliveryId,
@@ -854,13 +973,13 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
       targetWorkSessionId: attempt.targetWorkSessionId,
       content: attempt.content,
       mode: attempt.mode,
+      begin,
     });
   }
 
   private async settleFor(binding: W2DeliveryBinding, outcome: W2DeliveryOutcome): Promise<void> {
-    const { lease } = this.requireInFlight(binding.deliveryId);
     const { status, failureReason } = settlementFor(outcome);
-    await this.rpc.settle(lease, status, failureReason);
+    await this.rpc.settle(this.leaseFor(binding.deliveryId), status, failureReason);
   }
 }
 
@@ -901,6 +1020,10 @@ export interface W2ExecutionDeliveryWiring {
     readonly adapter: PreReservedMessageDeliveryAdapter;
     readonly principalFor: (reservation: ReservedMessageDelivery) => unknown;
   };
+  /** Types what waits in the database for sessions that run here. */
+  typeWaiting(): Promise<void>;
+  /** tm8 stops: nothing more is taken from there. */
+  typeNoMore(): void;
   /** Whether a message is on its way to an agent, or back with how it went. */
   isBusy(): boolean;
   /** Release the delivery pool at shutdown. */
@@ -938,6 +1061,7 @@ export function createW2ExecutionDelivery(options: {
    *  `ExecutionRuntime.promptSettlement` (execution-handlers.ts) and
    *  `InternalPromptDeliverySettlement`'s docs above. */
   readonly promptSettlement: InternalPromptDeliverySettlement;
+  readonly waiting?: WaitingMessages;
   /** Overrides `consoleDeliveryLogger`; absent is NOT silent — see above. */
   readonly logger?: Logger;
 }): W2ExecutionDeliveryWiring {
@@ -945,6 +1069,7 @@ export function createW2ExecutionDelivery(options: {
     rpc: PgW2DeliveryRpcPort.fromConnectionString(options.connectionString),
     pty: options.pty,
     promptSettlement: options.promptSettlement,
+    ...(options.waiting ? { waiting: options.waiting } : {}),
     logger: options.logger ?? consoleDeliveryLogger,
   });
   return {
@@ -953,6 +1078,8 @@ export function createW2ExecutionDelivery(options: {
       adapter: service,
       principalFor: (reservation) => service.principalFor(reservation),
     },
+    typeWaiting: () => service.typeWaiting(),
+    typeNoMore: () => { service.typeNoMore(); },
     isBusy: () => service.isBusy(),
     close: () => service.close(),
   };

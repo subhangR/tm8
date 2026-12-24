@@ -318,17 +318,20 @@ describe('W2.G04 message, delivery, and handoff facade', () => {
       }] as T;
     };
     const registry = new HandlerRegistry();
+    let reserved: string | undefined;
     registerW2MessagesHandoffsHandlers(registry, deps(db), {
       resolveAuthoredFromWorkSessionId: async () => IDS.sourceSession,
       messageDelivery: {
         reserve: async (intent) => {
           order.push(`reserve:${db.inTx}`);
+          reserved = intent.content;
           expect(intent).toMatchObject({
             requestId: 'request-messages.post',
             messageId: IDS.message,
             targetWorkSessionId: IDS.targetSession,
           });
           expect(intent.content).toContain('type="tm8.session-input"');
+          expect(intent.content).toContain(`delivery_attempt_id="${intent.deliveryId!}"`);
           return {
             deliveryId: IDS.delivery,
             messageId: IDS.message,
@@ -348,7 +351,8 @@ describe('W2.G04 message, delivery, and handoff facade', () => {
               messageId: IDS.message,
               principal: { reserved: IDS.delivery },
             });
-            expect(attempt.content).toContain(`delivery_attempt_id="${IDS.delivery}"`);
+            // What the database keeps is what is typed.
+            expect(attempt.content).toBe(reserved);
             expect(attempt.content).toContain('kind="channel_mention"');
             return { outcome: 'delivered' };
           },
