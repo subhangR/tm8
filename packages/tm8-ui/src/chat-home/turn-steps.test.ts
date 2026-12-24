@@ -201,6 +201,10 @@ describe('merges — only reads and shell commands fold (D15)', () => {
     expect(describeToolStep('Read', {}).merges).toBe(true);
     expect(describeToolStep('Bash', {}).merges).toBe(true);
     expect(describeToolStep('Grep', {}).merges).toBe(true);
+    // session_list only reads, and a coordinator asks it in a loop while it waits.
+    expect(describeToolStep('mcp__tm8__session_list', { mine: true })).toMatchObject({
+      active: 'Checking sessions', done: 'Checked sessions', category: 'session-list', merges: true,
+    });
     expect(describeToolStep('mcp__tm8__tm8_read', { operation: 'entities.get' }).merges).toBe(true);
     expect(describeToolStep('Edit', {}).merges).toBe(false);
     expect(describeToolStep('mcp__tm8__tm8_act', { operation: 'entities.create', body: { kind: 'task' } }).merges).toBe(false);

@@ -54,6 +54,7 @@ import {
   type AvailabilityReason,
   type AvailabilitySource,
 } from './availability.js';
+import { COMMAND_EXAMPLES } from './examples.js';
 
 // The availability vocabulary is part of this projection's public surface —
 // every row carries it — so it is re-exported here rather than making each
@@ -235,7 +236,7 @@ const ROWS: Record<OperationName, Row> = {
   'mcp.servers.delete': {cmd: ['mcp','server','delete'], syn: 'tm8 mcp server delete <server-id> --expected-version <version> [--input <@file|->]', sum: 'Delete MCP server', authz: 'entity', input: 'bound', ver: 'expectedVersion'},
   'mcp.servers.import': {cmd: ['mcp','server','import'], syn: 'tm8 mcp server import [<id>] --input <@file|->', sum: 'Import MCP server', authz: 'space', input: 'bound'},
   'mcp.servers.test': {cmd: ['mcp','server','test'], syn: 'tm8 mcp server test [<id>] --input <@file|->', sum: 'Test MCP server', authz: 'entity', input: 'bound'},
-  'mcp.credentials.list': {cmd: ['mcp','credential','list'], syn: 'tm8 mcp credential list [--target <id>] [--limit <count>] [--cursor <cursor>]', sum: 'List MCP credential', authz: 'entity', input: 'none'},
+  'mcp.credentials.list': {cmd: ['mcp','credential','list'], syn: 'tm8 mcp credential list <server-id> [--target <id>] [--limit <count>] [--cursor <cursor>]', sum: 'List MCP credential', authz: 'entity', input: 'none'},
   'mcp.credentials.readiness': {cmd: ['mcp','credential','readiness'], syn: 'tm8 mcp credential readiness [<id>]', sum: 'Readiness MCP credential', authz: 'entity', input: 'none'},
   'mcp.credentials.create': {cmd: ['mcp','credential','create'], syn: 'tm8 mcp credential create [<id>] --input <@file|->', sum: 'Create MCP credential', authz: 'entity', input: 'bound'},
   'mcp.credentials.rotate': {cmd: ['mcp','credential','rotate'], syn: 'tm8 mcp credential rotate [<id>] --input <@file|->', sum: 'Rotate MCP credential', authz: 'entity', input: 'bound'},
@@ -5926,6 +5927,7 @@ function commandFrom(key: string, from?: AvailabilityLedger): CommandDiscovery {
   const head = rows[0] as OperationDiscovery;
   const alias = COMMAND_ALIASES.get(key);
   const path = alias?.path ?? head.command as readonly string[];
+  const ownExamples = alias?.examples ?? head.examples;
   return {
     command: key,
     path,
@@ -5939,7 +5941,8 @@ function commandFrom(key: string, from?: AvailabilityLedger): CommandDiscovery {
     idempotency: head.idempotency,
     versioning: head.versioning,
     notes: alias?.notes ?? [...new Set(rows.flatMap((r) => r.notes))],
-    examples: alias?.examples ?? head.examples,
+    // A row's or an alias's own examples win; `examples.ts` fills in only where there are none.
+    examples: ownExamples.length > 0 ? ownExamples : (COMMAND_EXAMPLES[key] ?? []),
     helpRef: `tm8://help/${path.join('/')}`,
     ...weakest(rows),
   };

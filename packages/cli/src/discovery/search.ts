@@ -61,6 +61,8 @@ const SPACE_PHRASE = /\b(other|another|cross|linked)[\s_]+spaces?\b/g;
 const SET_UP_PHRASE = /\bset[\s_-]+up\b/g;
 /** "get rid of" is one verb, removing: neither "get" nor "of" rides along into what is removed. */
 const GET_RID_PHRASE = /\bget[\s_-]+rid(?:[\s_-]+of)?\b/g;
+/** "sub agents", "sub sessions" → one hyphenated token: split, "sub" means nothing and "agents" alone is the Teammate roster. */
+const SUB_PHRASE = /\bsub[\s_]+(agents?|sessions?)\b/g;
 
 /** The query's words in order, stopwords KEPT: an `only` route reads every word ("remove me FROM the loop" is not "remove the loop"). */
 export function queryWords(query: string): string[] {
@@ -69,6 +71,7 @@ export function queryWords(query: string): string[] {
     .replace(SPACE_PHRASE, (_m, w: string) => `${w}-space`)
     .replace(SET_UP_PHRASE, 'setup')
     .replace(GET_RID_PHRASE, 'rid')
+    .replace(SUB_PHRASE, (_m, w: string) => `sub-${w}`)
     .split(/[^a-z0-9-]+/)
     .filter((t) => t.length > 1);
 }
@@ -430,11 +433,12 @@ const LOOP_STEERING_WORDS = [
 const LINEAGE_WORDS = [
   'tree', 'graph', 'lineage', 'hierarchy', 'ancestor', 'ancestors', 'descendant', 'descendants', 'child', 'children',
   'parent', 'parents', 'launcher', 'launched', 'spawned', 'subagents', 'sub-agents', 'subsessions', 'sub-sessions',
+  'subagent', 'sub-agent', 'subsession', 'sub-session',
 ];
 /** Words that name a session or the agent in one. `spawned`/`launched` alone mean a session ("who spawned me"). */
 const SESSION_WORDS = [
   'session', 'sessions', 'agent', 'agents', 'worker', 'workers', 'coordinator', 'subagents', 'sub-agents',
-  'subsessions', 'sub-sessions', 'launcher', 'launched', 'spawned',
+  'subsessions', 'sub-sessions', 'launcher', 'launched', 'spawned', 'subagent', 'sub-agent', 'subsession', 'sub-session',
 ];
 /** Words that ask to see a set of things. Read from the query's WORDS: several are stopwords. */
 const LISTING_WORDS = ['list', 'lists', 'listing', 'show', 'see', 'view', 'find', 'which', 'what', 'all', 'every', 'enumerate', 'display', 'many', 'my', 'mine', 'open', 'ready', 'assigned', 'pending', 'todo', 'backlog', 'remaining', 'left'];
@@ -451,6 +455,73 @@ const NOT_A_SESSION_READ = [
 ];
 const hasAny = (words: readonly string[], list: readonly string[]): boolean => words.some((w) => list.includes(w));
 
+/*
+ * WORKER QUESTIONS: what a session said, whether it is done, how to wait for it, how to tell it
+ * something. Scored, a QUESTION about a session was answered with a WRITE on something else: "what
+ * did my worker say" answered `bridge work` (its `worker` tag) and "is the worker done" answered
+ * `task complete` (the `done` verb, through the route below). A coordinator that ran the example
+ * would have completed a task to find out whether a worker had finished. Every route here is a
+ * read, a wait or a message, except the last two, which name the close of a worker the caller
+ * asked to close.
+ */
+/** A session, as the agent that launched it names one. */
+const WORKER_NOUNS = [
+  'session', 'sessions', 'worker', 'workers', 'agent', 'agents', 'subagent', 'subagents', 'sub-agent', 'sub-agents',
+];
+/** A worker, never the Teammate roster ("agents") or a login ("session"). */
+const WORKER_ONLY_NOUNS = ['worker', 'workers', 'subagent', 'subagents', 'sub-agent', 'sub-agents'];
+/** What a session said, or is doing: the agent's own turns. */
+const SAID_WORDS = [
+  'say', 'says', 'said', 'saying', 'did', 'doing', 'output', 'outputs', 'transcript', 'transcripts', 'log', 'logs',
+  'wrote', 'written', 'turns', 'reasoning', 'thinking', 'reported', 'replied', 'answered', 'progress',
+];
+/** Where a session stands: the process, or its work. */
+const SESSION_STATE_WORDS = [
+  'done', 'finished', 'finish', 'completed', 'complete', 'exited', 'stopped', 'ended', 'over', 'status', 'state',
+  'alive', 'dead', 'busy', 'stuck', 'working',
+];
+/** Words that make a session query something other than a read of what it said or where it stands. */
+const NOT_A_WORKER_READ = [
+  ...NOT_A_SESSION_READ.filter((w) => !['complete', 'finish', 'end', 'task', 'tasks', 'tell', 'report'].includes(w)),
+  ...CRITERIA_WORDS, 'commands', 'command', 'ran', 'journal', 'cli', 'told', 'manifest', 'cost', 'costs', 'spend', 'spent',
+  'usage', 'found', 'form', 'forms', 'bridge',
+];
+/** Words a question may open with before the word that makes it one: "how do I know…", "can you check…". */
+const QUESTION_PREAMBLE: ReadonlySet<string> = new Set([
+  'how', 'do', 'does', 'can', 'could', 'would', 'will', 'please', 'we', 'you', 'want', 'need', 'to', 'let', 'me', 'just',
+]);
+/**
+ * Does the query ASK where something stands ("is the worker done", "check whether it finished",
+ * "worker status"), rather than tell tm8 to finish it ("complete the session", "mark the session
+ * done", "I am done with the session")? The opening word decides, or a word only a question has.
+ */
+function asksWhereItStands(words: readonly string[]): boolean {
+  const at = words.findIndex((w) => !QUESTION_PREAMBLE.has(w));
+  const lead = words[at] ?? '', next = words[at + 1] ?? '';
+  return (
+    ['is', 'are', 'has', 'have', 'did', 'was', 'were', 'check', 'checking', 'know'].includes(lead) ||
+    // "when is the worker done" asks; "when the session is done, complete the task" instructs.
+    (lead === 'when' && ['is', 'are', 'will', 'does', 'do', 'did'].includes(next)) ||
+    hasAny(words, ['whether', 'if', 'yet', 'still', 'status', 'state'])
+  );
+}
+/** Reading words: with one, "the worker's prompt" is read (`session launch`), not sent. */
+const READING_WORDS = ['read', 'show', 'see', 'view', 'what', 'which', 'was', 'were', 'did'];
+/** Verbs that send a worker something. */
+const TELLING_VERBS = [
+  'tell', 'message', 'messaging', 'prompt', 'steer', 'nudge', 'chase', 'notify', 'follow', 'followup', 'follow-up', 'brief',
+  'ping', 'report',
+];
+/**
+ * Does the query OPEN with telling a worker something ("tell the worker to stop", "send the worker
+ * a follow up")? "tell me what the worker said" and "read the worker's prompt" do not: they read.
+ */
+function leadsWithTelling(words: readonly string[]): boolean {
+  const at = words.findIndex((w) => !QUESTION_PREAMBLE.has(w));
+  const lead = words[at] ?? '', next = words[at + 1] ?? '';
+  return (TELLING_VERBS.includes(lead) || lead === 'send') && !(lead === 'tell' && ['me', 'us'].includes(next));
+}
+
 export const INTENT_ROUTES: readonly IntentRoute[] = [
   {
     intent: 'tick acceptance criteria',
@@ -463,6 +534,129 @@ export const INTENT_ROUTES: readonly IntentRoute[] = [
           'tm8 entity update <task-id> --expect-version <n> --content \'{"acceptanceCriteria":[{"id":"c1","text":"<same text>","done":true}]}\'  (the array is REPLACED: resend every criterion with its text; ids and texts are in `tm8 entity context <task-id>`)',
       },
     ],
+  },
+  {
+    // First of the worker routes: "tell the worker what the coordinator said" sends, it does not read.
+    // "agent" is left out: "message an agent" may be a new chat with a Teammate.
+    intent: 'tell a worker something (follow up)',
+    all: [TELLING_VERBS, WORKER_ONLY_NOUNS],
+    none: [...CRITERIA_WORDS, 'spawn', 'launch', 'start', 'new', 'create', 'bridge', 'mode', 'modes'],
+    when: leadsWithTelling,
+    candidates: [
+      {
+        path: ['message', 'send'],
+        example: 'tm8 message send --to <work-session-id> "<body>"  (delivered to the worker as its next prompt)',
+      },
+    ],
+  },
+  {
+    intent: 'read what a session said (its transcript)',
+    all: [WORKER_NOUNS, [...SAID_WORDS, 'done']],
+    none: [...NOT_A_WORKER_READ, 'finish', 'finished', 'complete', 'completed', 'exited', 'failed'],
+    // "what has my worker done so far" reads what it did; "is the worker done" asks where it stands (below).
+    when: (words) => hasAny(words, SAID_WORDS) || words.includes('what'),
+    candidates: [
+      {
+        path: ['session', 'transcript'],
+        example:
+          'tm8 session transcript <work-session-id> --last <count>  (the agent\'s own newest turns; `tm8 session list --mine` lists the ids of the sessions you launched)',
+      },
+      {
+        path: ['session', 'journal'],
+        example: 'tm8 session journal <work-session-id>  (the tm8 commands it ran, and what each printed)',
+      },
+    ],
+  },
+  {
+    intent: 'wait for a session',
+    all: [['wait', 'waiting', 'await', 'awaiting'], WORKER_NOUNS],
+    none: [...CRITERIA_WORDS, 'form', 'forms', 'approval', 'approve', 'login', 'auth', 'loop', 'loops', 'chat', 'chats', 'bridge'],
+    candidates: [
+      {
+        path: ['event', 'watch'],
+        example:
+          'tm8 event watch --entity <work-session-id> --until-match --timeout <seconds>  (blocks until that session\'s next event, 300 seconds at most; then `tm8 session list --mine` shows whether its work is completed)',
+      },
+      {
+        path: ['session', 'list'],
+        example: 'tm8 session list --mine  (the sessions you launched: status is the process, outcome is the work)',
+      },
+    ],
+  },
+  {
+    // Names a task too: the task is what is asked about, and it is READ.
+    intent: "is a worker's task done (read the task)",
+    all: [WORKER_NOUNS, ['task', 'tasks'], SESSION_STATE_WORDS],
+    none: NOT_A_WORKER_READ,
+    when: asksWhereItStands,
+    candidates: [
+      {
+        path: ['task', 'show'],
+        example: 'tm8 task show <task-id>  (its status, its criteria and the sessions on it; reading it changes nothing)',
+      },
+      {
+        path: ['session', 'list'],
+        example: 'tm8 session list --mine  (the sessions you launched: status is the process, outcome is the work)',
+      },
+    ],
+  },
+  {
+    // Before the two completing routes: a question is never answered with `session complete` or `task complete`.
+    intent: 'is a session done or still running',
+    all: [WORKER_NOUNS, SESSION_STATE_WORDS],
+    none: NOT_A_WORKER_READ,
+    when: asksWhereItStands,
+    candidates: [
+      {
+        path: ['session', 'list'],
+        example:
+          'tm8 session list --mine  (the sessions you launched: status is the process, spawning|running|idle|exited|failed; outcome is the work, open|completed|stopped. A worker is done when its outcome is completed)',
+      },
+      {
+        path: ['session', 'transcript'],
+        example: 'tm8 session transcript <work-session-id>  (what it said last)',
+      },
+    ],
+  },
+  {
+    intent: 'read what a session was told at spawn',
+    all: [WORKER_NOUNS, ['told', 'prompt', 'prompts', 'brief', 'instructions', 'manifest']],
+    none: ['spawn', 'launch', 'start', 'new', 'create', 'send', 'post', 'loop', 'loops', 'chat', 'chats', 'bridge', 'mcp'],
+    when: (words) => hasAny(words, READING_WORDS),
+    candidates: [
+      {
+        path: ['session', 'launch'],
+        example: 'tm8 session launch <work-session-id>  (a read: its system prompt, its first task prompt and its launch manifest)',
+      },
+    ],
+  },
+  {
+    // The caller names a WORKER to complete: that worker's session, by id. Never `task complete`.
+    intent: "complete a worker's session",
+    all: [['complete', 'completed', 'completing', 'finish', 'finished', 'done', 'closeout'], WORKER_ONLY_NOUNS],
+    none: [
+      ...CRITERIA_WORDS, 'story', 'stories', 'chapter', 'task', 'tasks', 'loop', 'loops', 'post', 'report', 'send', 'share',
+      'tell', 'notify', 'message', 'reply', 'respond', 'answer', 'list', 'show', 'which', 'spawn', 'launch', 'start', 'bridge',
+    ],
+    candidates: [
+      {
+        path: ['session', 'complete'],
+        example:
+          'tm8 session complete <work-session-id> --receipt <message-id>  (settles that worker\'s work as completed, then closes its process)',
+      },
+      {
+        path: ['session', 'terminate'],
+        example: 'tm8 session terminate <work-session-id> --stop --yes  (closes it with its work recorded as stopped, not completed)',
+      },
+    ],
+  },
+  {
+    // The same guard as `stop a session` below: nothing but the stop, the worker and plain words.
+    intent: 'stop a worker',
+    all: [LOOP_STOP_WORDS, WORKER_ONLY_NOUNS],
+    none: ['loop', 'loops', 'bridge'],
+    only: STOP_ONLY,
+    candidates: [{ path: ['session', 'terminate'], example: 'tm8 session terminate <work-session-id> --stop --yes' }],
   },
   {
     // A SESSION is completed by its own command; scored, "complete the session" answered
