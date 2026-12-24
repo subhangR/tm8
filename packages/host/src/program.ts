@@ -164,12 +164,10 @@ export class Program {
   private finish(code: number | null, signal: number | null): void {
     if (this.ended || this.pid === undefined) return;
     // The kernel ends a program with SIGKILL when memory runs out. So does whoever says `kill -9`.
-    const killed = signal === constants.signals.SIGKILL && !this.killedHere;
-    this.ended = {
-      code, signal, at: new Date().toISOString(),
-      outOfMemory: killed ? this.group && this.group.memoryKills() > 0 : false,
-    };
+    const killed = signal === constants.signals.SIGKILL && !this.killedHere, kills = this.group?.memoryKills() ?? null;
+    this.ended = { code, signal, at: new Date().toISOString(), outOfMemory: !killed ? false : kills === null ? null : kills > 0 };
     this.hears.ended(this);
     this.go();
+    if (this.start.endsGroup) this.signal('SIGKILL', true);
   }
 }

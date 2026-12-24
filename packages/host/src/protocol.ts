@@ -71,8 +71,12 @@ export interface Start {
   rows?: number;
   /** Bytes of memory for it and everything it starts. */
   memory?: number;
+  /** How many processes and threads it and everything it starts may be. */
+  processes?: number;
   /** What it leaves running is ended this long after the last end of its `id`. Without it, that is left alone. */
   leftoversMs?: number;
+  /** What it leaves in its own process group ends with it. */
+  endsGroup?: boolean;
   /** It ends with the tm8 that started it. */
   bound?: boolean;
 }
@@ -80,10 +84,10 @@ export interface Start {
 /** `rid` marks a question: the answer carries the same number. */
 export type ToHost =
   /**
-   * The first word. Without `boot` it is a guest, who only looks. The last tm8 to say it has the host,
-   * and says with it whether the host takes anybody new: no, when a newer one stands beside it. `server` is
-   * whose agents these are (`work_sessions.node_id`). While a host holds any, it refuses every other server:
-   * to that one they would all be unknown, and it would end them.
+   * The first word. Without `boot` it is a guest, who only looks. The last tm8 to come has the host, and one that has
+   * lost it to another does not get it back: it is told `taken`. `drain`: a newer host stands beside this one, which
+   * takes everybody new. `server` is whose agents these are (`work_sessions.node_id`). While a host holds any, it
+   * refuses every other server: to that one they would all be unknown, and it would end them.
    */
   | { t: 'hello'; protocol: number; boot?: string; server?: string; drain?: boolean }
   | ({ t: 'start'; rid: number } & Start)
@@ -210,7 +214,9 @@ export class FrameReader<Message> {
     this.parts.push(Buffer.from(body));
     if (this.parts.length * MAX_FRAME > MAX_MESSAGE + MAX_FRAME) throw new Error('A message without an end');
     if (kind === PART) return null;
-    const message = JSON.parse(Buffer.concat(this.parts).toString('utf8')) as Message;
+    let message: Message;
+    // The words of JSON.parse show a piece of what it was given, and somebody logs them.
+    try { message = JSON.parse(Buffer.concat(this.parts).toString('utf8')) as Message; } catch { throw new Error('A message that is no JSON'); }
     this.parts = [];
     if (typeof (message as { t?: unknown } | null)?.t !== 'string') throw new Error('A message that does not say what it is');
     return { message };

@@ -8,6 +8,7 @@ import type { Socket } from 'node:net';
 import { homedir, userInfo } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { isKnown, wrongWith } from './check.js';
 import type { Group, Groups } from './groups.js';
 import { ASKED_FOR_MS, Program } from './program.js';
 import { encodeBytes, encodeMessage, FrameReader, PROTOCOL, type Bytes, type FromHost, type ToHost } from './protocol.js';
@@ -19,7 +20,6 @@ const HELLO_MS = 5_000;
 const MOST_UNREAD = 4 * MB;
 /** One answer to `output`. Whoever wants more asks again, so nothing piles up. */
 const ANSWER = 1 * MB;
-const MOST_TAG = 4 * 1024;
 /** So long a tm8 may be away before the programs that end with it do so: a break is not an end. */
 const BOUND_MS = 10_000;
 /** A program that is told to end is gone by then, and one that is not will not go. */
@@ -38,6 +38,9 @@ export class Host {
   /** By id: what its ended programs have left running, and since when none of them lives. */
   private readonly left = new Map<string, { groups: Group[]; since: number; forMs: number; look?: NodeJS.Timeout }>();
   private tm8: Socket | null = null;
+  /** The last tm8 to come, and those that have lost the host to another. None of these gets it back, however it lost its line. */
+  private last: string | null = null;
+  private readonly former = new Set<string>();
   /** Whose agents these are. */
   private server = '';
   /** Runs while no tm8 is here, and ends the programs that end with it. */
@@ -88,15 +91,21 @@ export class Host {
     await Promise.race([Promise.all(living.map((program) => program.gone)), delay(GONE_MS)]);
   }
 
-  private greet(socket: Socket, { protocol, boot, server = '', drain = false }: Extract<ToHost, { t: 'hello' }>): void {
+  private greet(socket: Socket, hello: Extract<ToHost, { t: 'hello' }>): void {
+    const { protocol, boot, server = '', drain = false } = hello;
     const no = (code: string, message: string) => { socket.end(encodeMessage({ t: 'error', rid: null, code, message })); };
     if (protocol !== PROTOCOL) return no('protocol', `This host speaks protocol ${String(PROTOCOL)}.`);
+    const wrong = wrongWith(hello);
+    if (wrong !== null) return no('wrong', wrong);
     if (boot !== undefined && !this.stopping) {
+      if (this.former.has(boot)) return void socket.end(encodeMessage({ t: 'taken', boot: this.last! }));
       if (server !== this.server && this.programs.size + this.left.size > 0) {
         this.log(`another tm8 (${server}) was refused`);
         return no('server', `This host holds agents of another tm8 (${this.server}).`);
       }
       this.server = server;
+      if (this.last !== null && this.last !== boot) this.former.add(this.last);
+      this.last = boot;
       if (this.tm8) {
         this.say({ t: 'taken', boot });
         this.tm8.end();
@@ -143,39 +152,42 @@ export class Host {
     this.tm8?.write(encodeMessage(message));
   }
 
-  private sayError(message: ToHost, { code = 'failed', message: text }: NodeJS.ErrnoException): void {
-    this.log(`${message.t} was refused: ${text}`);
-    if ('rid' in message) this.say({ t: 'error', rid: message.rid, code, message: text });
+  /** To tm8 in words. They can show what was asked for, a prompt or a value of an environment, so the journal gets the code only. */
+  private sayError(message: { t: string; rid?: unknown }, { code = 'failed', message: text }: NodeJS.ErrnoException): void {
+    this.log(`${isKnown(message) ? message.t : 'something it does not know'} was refused: ${code}`);
+    this.say({ t: 'error', rid: typeof message.rid === 'number' ? message.rid : null, code, message: text });
   }
 
   private hear(message: ToHost): void {
-    const waiting = 'epoch' in message ? this.waiting.get(message.epoch) : undefined;
-    if (waiting) return void waiting.push(() => this.hear(message));
     try {
-      this.obey(message);
+      if (!isKnown(message)) throw refuse('unknown', `This host does not know '${(message as { t: string }).t}'.`);
+      const wrong = wrongWith(message);
+      if (wrong !== null) throw refuse('wrong', wrong);
+      const waiting = 'epoch' in message ? this.waiting.get(message.epoch) : undefined;
+      if (waiting) waiting.push(() => this.hear(message));
+      else this.obey(message);
     } catch (error) {
       this.sayError(message, error as NodeJS.ErrnoException);
     }
   }
 
-  private obey(message: ToHost): void {
+  private obey(message: Exclude<ToHost, { t: 'hello' }>): void {
+    // It can go at any moment. So whoever only tells it something need not know that it has.
+    const program = 'epoch' in message ? this.programs.get(message.epoch) : undefined;
     switch (message.t) {
       case 'start': return this.start(message);
-      case 'resize': return this.program(message.epoch).resize(message.cols, message.rows);
-      case 'signal': return this.program(message.epoch).signal(message.signal, message.group);
-      case 'end': return this.program(message.epoch).end();
-      case 'close': return this.program(message.epoch).close();
+      case 'resize': return program?.resize(message.cols, message.rows);
+      case 'signal': return program?.signal(message.signal, message.group);
+      case 'end': return program?.end();
+      case 'close': return program?.close();
       case 'output': return this.output(message);
-      case 'mark': return this.program(message.epoch).setMark(message.at, message.note);
+      case 'mark': return program?.setMark(message.at, message.note);
       case 'note': {
         const { mark } = this.program(message.epoch);
         return this.say({ t: 'note', rid: message.rid, at: mark?.at ?? null, note: mark?.note ?? '' });
       }
-      case 'noted':
-        if (this.programs.get(message.epoch)?.ended) this.programs.delete(message.epoch);
-        return;
+      case 'noted': return void (program?.ended && this.programs.delete(message.epoch));
       case 'ping': return this.say({ t: 'pong', rid: message.rid });
-      default: throw refuse('unknown', `This host does not know '${message.t}'.`);
     }
   }
 
@@ -187,12 +199,11 @@ export class Host {
 
   /** Never two of one agent: whoever is here already is the answer, and one that is leaving goes first. */
   private start(message: StartMessage): void {
-    const { id, epoch, tag } = message;
+    const { id, epoch } = message;
     const same = this.living(id);
     const here = this.programs.get(epoch) ?? same.find((program) => !program.leaving);
     if (here) return this.answer(message, here, true);
     if (this.draining || this.stopping) throw refuse('draining', 'This host takes nobody new.');
-    if ((JSON.stringify(tag) ?? '').length > MOST_TAG) throw refuse('tag', 'The tag is too long.');
     if (same.length === 0) return this.begin(message);
 
     const said: Array<() => void> = [];
@@ -214,13 +225,8 @@ export class Host {
 
   private begin(message: StartMessage): void {
     const { t: _t, rid: _rid, ...start } = message;
-    let group: Group | null = null;
-    try {
-      group = this.groups?.make(start.id, start.memory) ?? null;
-    } catch (error) {
-      // The limit protects the others. Without it an agent still works.
-      this.log(`${start.id} runs without a memory limit of its own: ${(error as Error).message}`);
-    }
+    if (this.groups?.isFull()) throw refuse('full', 'There is no room for another program: together they have as many processes as this server allows. End one that nobody needs, and try again.');
+    const group = this.groups?.make(start.id, start) ?? null;
     try {
       const program = new Program(start, group, {
         output: (from, stream, offset, data) => this.pass(from, stream, offset, data),

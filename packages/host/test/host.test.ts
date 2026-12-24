@@ -91,6 +91,19 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     expect(tm8.text(epoch).length).toBe(8_000);
   });
 
+  it('ends what a program has left in its group, where tm8 has asked for that', async () => {
+    await arrive();
+    const [stays, goes] = await Promise.all([{}, { endsGroup: true }].map(async (more) => {
+      // It does not mind that the terminal closes.
+      const { epoch } = await tm8.start(host, `trap '' HUP; sleep 300 & echo $!`, more);
+      await tm8.end(epoch);
+      return Number(tm8.text(epoch));
+    }));
+    await soon(() => expect(alive(goes!)).toBe(false));
+    expect(alive(stays!)).toBe(true);
+    process.kill(stays!, 'SIGKILL');
+  });
+
   it('never holds two of one agent', async () => {
     await arrive();
     const ask = { t: 'start' as const, tag: null, how: 'terminal' as const, file: '/bin/sh', args: ['-c', 'exec cat'], cwd: host.dir, env: host.env };
@@ -252,7 +265,6 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     const start = { t: 'start' as const, id: 'x', tag: null, how: 'pipes' as const, args: [], cwd: host.dir, env: host.env };
     expect(await tm8.ask({ ...start, epoch: 'e1', file: 'nowhere' })).toMatchObject({ t: 'error', code: 'ENOENT' });
     expect(await tm8.ask({ ...start, epoch: 'e2', file: 'cat', cwd: '/nowhere' })).toMatchObject({ t: 'error', code: 'ENOENT' });
-    expect(await tm8.ask({ ...start, epoch: 'e3', file: 'cat', tag: 'x'.repeat(5_000) })).toMatchObject({ t: 'error', code: 'tag' });
     expect(await tm8.ask({ t: 'output', epoch: 'e1', stream: 'out', from: 0 })).toMatchObject({ t: 'error', code: 'gone' });
     expect(await tm8.ask({ t: 'ping' })).toMatchObject({ t: 'pong' });
     tm8.socket.write('this is no frame');
@@ -277,12 +289,22 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     next.type(epoch, 'still mine\r', 0);
     await soon(() => expect(next.text(epoch)).toBe('still mine\r\nstill mine\r\n'));
     guest.socket.destroy();
+
+    // The former one never heard that, because its line was broken just then. It comes again, and is told.
+    for (const nextIsHere of [true, false]) {
+      const again = await host.tm8('former');
+      expect(again.heard).toEqual([{ t: 'taken', boot: 'next' }]);
+      await soon(() => expect(again.socket.closed).toBe(true));
+      expect(next.socket.closed).toBe(!nextIsHere);
+      next.socket.destroy();
+    }
+    expect((await host.tm8('next')).hello.programs.some((program) => program.epoch === epoch)).toBe(true);
   });
 
   it('lets no other server near the agents of one', async () => {
     await arrive();
     const { epoch } = await tm8.start(host, 'exec cat');
-    const other = await Tm8.connect(host.socket, 'other', 1, false, 'staging');
+    const other = await Tm8.connect(host.socket, 'other', { server: 'staging' });
     expect(other.heard).toEqual([{ t: 'error', rid: null, code: 'server', message: 'This host holds agents of another tm8 (prod).' }]);
     await soon(() => expect(other.socket.closed).toBe(true));
     tm8.type(epoch, 'still mine\r', 0);
@@ -294,7 +316,7 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     try {
       (await empty.tm8()).socket.destroy();
       await soon(() => { if (!empty.log.includes('tm8 is gone')) throw new Error(empty.log); });
-      expect((await Tm8.connect(empty.socket, 'other', 1, false, 'staging')).hello.t).toBe('hello');
+      expect((await Tm8.connect(empty.socket, 'other', { server: 'staging' })).hello.t).toBe('hello');
     } finally {
       empty.end();
     }
@@ -306,7 +328,7 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     const start = { t: 'start' as const, id: 'late', tag: null, how: 'terminal' as const, file: 'cat', args: [], cwd: host.dir, env: host.env };
     await arrive();
     tm8.socket.destroy();
-    tm8 = await Tm8.connect(host.socket, 'newer', 1, true);
+    tm8 = await Tm8.connect(host.socket, 'newer', { drain: true });
     expect(await tm8.ask({ ...start, epoch: 'late-1' })).toMatchObject({ t: 'error', code: 'draining' });
     expect((await run('--ask', host.socket)).out).toContain('draining=yes');
     await arrive();
@@ -314,7 +336,7 @@ describe.runIf(process.platform === 'linux')('the host', () => {
   });
 
   it('refuses a tm8 of another protocol by name', async () => {
-    const other = await Tm8.connect(host.socket, 'other', 99);
+    const other = await Tm8.connect(host.socket, 'other', { protocol: 99 });
     expect(other.heard).toEqual([{ t: 'error', rid: null, code: 'protocol', message: 'This host speaks protocol 1.' }]);
   });
 
