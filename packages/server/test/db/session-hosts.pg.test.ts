@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { PTY_GRANT_PROTOCOL_PREFIX, PTY_WS_PROTOCOL, type StreamAttachGrant, type ToolRun, type ToolView } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -22,18 +23,22 @@ const soon = <T>(look: () => T | Promise<T>, timeout = 60_000) => vi.waitFor(loo
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const parentOf = (pid: number) => Number(/\) \S (\d+)/.exec(readFileSync(`/proc/${String(pid)}/stat`, 'utf8'))![1]);
 
-/** An agent: it counts, repeats what it is told, and ends when a file says with what. In a chat it thinks without end. */
+/** An agent: it counts until it is to be quiet, repeats what it is told, and ends when a file says with what. In a chat it thinks without end. */
 const CLAUDE = (dir: string) => `#!${process.execPath}
-const { existsSync, readFileSync, writeFileSync } = require('node:fs');
+const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
 if (process.argv.includes('--input-format')) return void setInterval(() => {}, 1000);
 if (!process.env.TM8_SESSION_ID) { console.log('2.1.0 (Claude Code)'); process.exit(0); }
 const me = ${JSON.stringify(dir)} + '/' + process.env.TM8_SESSION_ID;
 let i = 0;
 setInterval(() => {
   if (existsSync(me + '.end')) process.exit(Number(readFileSync(me + '.end', 'utf8')));
-  console.log('line ' + (i += 1));
+  if (!existsSync(me + '.quiet')) console.log('line ' + (i += 1));
 }, 50);
-require('node:readline').createInterface({ input: process.stdin }).on('line', (word) => { console.log('heard ' + word); });
+require('node:readline').createInterface({ input: process.stdin }).on('line', (word) => {
+  console.log('heard ' + word);
+  appendFileSync(me + '.heard', word + '\\n');
+});
+appendFileSync(me + '.starts', process.pid + '\\n');
 writeFileSync(me + '.pid', process.pid + '\\n');
 `;
 
@@ -55,7 +60,8 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
       env: {
         PATH: `${join(dir, 'bin')}:${process.env['PATH']!}`, HOME: join(dir, 'home'), SHELL: '/bin/bash', LANG: 'C.UTF-8',
         TM8_ENV: 'dev', TM8_BIND: '127.0.0.1', TM8_PORT: String(port), TM8_PREVIEW_PORT: '0', TM8_DATA_DIR: join(dir, 'data'),
-        TM8_DATABASE_URL: database.url, TM8_NODE_AGENT_LOGIN_CHECK: '0', ...settings,
+        TM8_DATABASE_URL: database.url, TM8_DELIVERY_DATABASE_URL: database.url.replace(/\/\/[^@/]+@/, '//tm8_delivery_worker@'),
+        TM8_NODE_AGENT_LOGIN_CHECK: '0', ...settings,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -63,9 +69,10 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     programs.push(program);
     return { program, said };
   }
-  async function startTm8(settings: Record<string, string> = inHosts()): Promise<void> {
+  async function startTm8(settings: Record<string, string> = inHosts(), meanwhile?: (said: { log: string }) => Promise<void>): Promise<void> {
     const before = (await starts()).length, { program, said } = runTm8(settings);
     tm8 = program;
+    await meanwhile?.(said);
     // Once its start is on record it is done with whoever was there before. After that line it hears when it is to stop.
     await soon(async () => {
       if (program.exitCode !== null || !said.log.includes('tm8-server listening on') || (await starts()).length === before) throw new Error(`tm8 is not there: ${said.log}`);
@@ -118,6 +125,16 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
       }
     }
   }
+  /** The same, for something that must be done once: with one name for it, also when the connection was cut before the answer. */
+  async function untilTaken<T>(path: string, body: object): Promise<T> {
+    const once = { clientMutationId: randomUUID(), ...body };
+    for (;;) {
+      try { return await request<T>('POST', path, once); } catch (error) {
+        if ((error as Error).cause === undefined) throw error;
+        await delay(20);
+      }
+    }
+  }
   /** A browser at a terminal: what it has read, and up to which byte. */
   async function browser(id: string, offset = 0) {
     const grant = await request<StreamAttachGrant>('POST', `/v2/entities/${id}/commands/streams-attach`, { mode: 'drive' });
@@ -144,6 +161,9 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     dir = mkdtempSync(join(tmpdir(), 'tm8-session-hosts-pg-'));
     for (const name of ['bin', 'home', 'data']) mkdirSync(join(dir, name));
     writeFileSync(join(dir, 'bin', 'claude'), CLAUDE(dir), { mode: 0o755 });
+    // A chat does not begin without a login.
+    mkdirSync(join(dir, 'home', '.claude'));
+    writeFileSync(join(dir, 'home', '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'none', refreshToken: 'none', expiresAt: Date.now() + 86_400_000 } }));
     // Which server it is stands in every row, and the port is part of that. So it stays the same.
     const probe = createServer().listen(0, '127.0.0.1');
     await once(probe, 'listening');
@@ -230,22 +250,99 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     expect(await comebacks()).toEqual([]);
   });
 
+  it('types every message that tm8 has taken, once and in order, whether tm8 is stopped or killed meanwhile', async () => {
+    const hears = [await agent(), await agent()];
+    for (const id of hears) {
+      await pidOf(id);
+      writeFileSync(join(dir, `${id}.quiet`), '');
+    }
+    let goesOn = true;
+    const writers = hears.map(async (id) => {
+      const said: string[] = [];
+      while (goesOn) {
+        const word = `[[${String(said.length)}]]`;
+        await untilTaken('/v2/messages', { anchorIds: [id], body: word });
+        said.push(word);
+        await delay(400);
+      }
+      return said;
+    });
+    for (const signal of ['SIGTERM', 'SIGKILL', 'SIGTERM'] as const) {
+      await delay(3_000);
+      await stop(tm8, signal);
+      await startTm8();
+    }
+    goesOn = false;
+    const said = await Promise.all(writers);
+
+    const deliveries = () => database.query<{ target: string; word: string; status: string }>(
+      `select d.target_work_session_id as target, m.body as word, d.status from public.session_message_deliveries d join public.messages m on m.entity_id = d.message_id`);
+    await soon(async () => expect((await deliveries()).filter(({ status }) => ['pending', 'dispatching'].includes(status))).toEqual([]), 150_000);
+    for (const [i, id] of hears.entries()) {
+      const mine = (await deliveries()).filter(({ target }) => target === id), doubtful = mine.filter(({ status }) => status !== 'delivered');
+      const heard = readFileSync(join(dir, `${id}.heard`), 'utf8').match(/\[\[\d+\]\]/g)!;
+      expect(mine.map(({ word }) => word).sort()).toEqual([...said[i]!].sort());
+      // The one that was half typed when tm8 was killed.
+      expect([doubtful.length <= 1, doubtful.every(({ status }) => status === 'unknown')]).toEqual([true, true]);
+      expect(heard).toEqual(said[i]!.filter((word) => heard.includes(word)));
+      expect(said[i]!.filter((word) => !heard.includes(word) && !doubtful.some((one) => one.word === word))).toEqual([]);
+    }
+  });
+
+  it('starts every agent that it was asked for, once, whether tm8 is stopped or killed meanwhile', async () => {
+    const asked: string[] = [], waits = 90; // One after another, so that each is at another step of its start.
+    for (const signal of ['SIGTERM', 'SIGKILL', 'SIGKILL'] as const) {
+      const five = Promise.all(Array.from({ length: 5 }, async (_, i) => {
+        await delay(i * waits);
+        return (await untilTaken<{ entity: { id: string } }>('/v2/execution/spawn', { spaceId, teamMemberId: teammate, agentTool: 'claude-code', model: 'claude-opus-5', mode: 'worker' })).entity.id;
+      }));
+      await delay(5 * waits);
+      await stop(tm8, signal);
+      const [ids] = await Promise.all([five, startTm8()]);
+      asked.push(...ids);
+    }
+    await soon(async () => expect([...new Set(await Promise.all(asked.map(async (id) => (await row(id)).status)))]).toEqual(['running']));
+    const begun = asked.map((id) => readFileSync(join(dir, `${id}.starts`), 'utf8').split('\n').slice(0, -1).map(Number));
+    expect(begun.map((pids) => pids.map(alive))).toEqual(asked.map(() => [true]));
+    expect(await comebacks()).toEqual([]);
+    for (const id of asked) await request('POST', `/v2/entities/${id}/commands/terminate`, { outcome: 'stop' });
+  });
+
   it('says no to a stop while the host is silent, and nothing reads as if it had been done', async () => {
     const stays = await agent(), pid = await pidOf(stays);
     const reads = async () => (await database.query<{ lives: boolean; outcome: string }>(
       `select status in ('spawning', 'running', 'idle') as lives, outcome from public.work_sessions where entity_id = $1`, [stays]))[0];
     const stopIt = () => request('POST', `/v2/entities/${stays}/commands/terminate`, { outcome: 'stop' });
+    const { messages: [receipt] } = await request<{ messages: { id: string }[] }>('POST', '/v2/messages', { anchorIds: [stays], body: 'It is done.' });
     host.kill('SIGSTOP');
     try {
       await expect(stopIt()).rejects.toThrow('cannot reach the program that holds its agents');
       expect([await reads(), alive(pid)]).toEqual([{ lives: true, outcome: 'open' }, true]);
       // That its work is done is true all the same. Its process is closed later.
-      await request('POST', `/v2/entities/${stays}/commands/complete-session`, {});
+      await request('POST', `/v2/entities/${stays}/commands/complete-session`, { receiptMessageId: receipt!.id });
       expect([await reads(), alive(pid)]).toEqual([{ lives: true, outcome: 'completed' }, true]);
     } finally { host.kill('SIGCONT'); }
     await soon(stopIt);
     expect(await reads()).toEqual({ lives: false, outcome: 'completed' });
     await soon(() => expect(alive(pid)).toBe(false));
+  });
+
+  it('starts while the host is silent, and what is sent to an agent meanwhile is typed when the host answers', async () => {
+    const hears = await agent();
+    await pidOf(hears);
+    await stop(tm8, 'SIGTERM');
+    host.kill('SIGSTOP');
+    try {
+      await startTm8(inHosts(), async (said) => {
+        await soon(() => expect(said.log).toContain('tm8-server listening on'));
+        const { messages: [message] } = await request<{ messages: { id: string }[] }>('POST', '/v2/messages', { anchorIds: [hears], body: 'in the silence' });
+        await delay(1_000);
+        expect(await database.query('select status from public.session_message_deliveries where message_id = $1', [message!.id])).toEqual([{ status: 'pending' }]);
+        host.kill('SIGCONT');
+      });
+    } finally { host.kill('SIGCONT'); }
+    await soon(() => expect(readFileSync(join(dir, `${hears}.heard`), 'utf8')).toContain('in the silence'));
+    await request('POST', `/v2/entities/${hears}/commands/terminate`, { outcome: 'stop' });
   });
 
   it('ends whoever was in a host that fell over, puts the agents on the list, and goes on in the next one', async () => {
@@ -258,6 +355,46 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     // One that is asked for in the same second is told to wait. A moment later it starts.
     const next = await soon(agent);
     expect(parentOf(await pidOf(next))).toBe(host.pid);
+  });
+
+  it('ends everybody who went down with the machine, also when the database fails in that moment', async () => {
+    const lost = [await agent(), await agent()], pids = await Promise.all(lost.map(pidOf));
+    await Promise.all([stop(tm8, 'SIGKILL'), stop(host, 'SIGKILL')]);
+    await soon(() => expect(pids.map(alive)).toEqual([false, false]));
+    // It cannot say who was there, and then it cannot write how they ended.
+    const [who, how] = (await database.query<{ door: string }>(
+      `select oid::regprocedure::text as door from pg_proc where proname in ('node_live_work_sessions', 'node_record_work_session_ending') order by proname`)).map(({ door }) => door);
+    for (const door of [who, how]) await database.query(`revoke execute on function ${door!} from tm8_app`);
+    startHost();
+    await startTm8(inHosts(), async (said) => {
+      await soon(() => expect(said.log).toContain("could not list this node's sessions"));
+      await database.query(`grant execute on function ${who!} to tm8_app`);
+      await soon(() => expect(said.log).toContain(`session ${lost[0]!}: `));
+      await database.query(`grant execute on function ${how!} to tm8_app`);
+    });
+    const { started_at } = (await database.query<{ started_at: Date }>('select started_at from public.telemetry_starts order by started_at desc limit 1'))[0]!;
+    for (const id of lost) {
+      const { status, ended_kind, exited_at } = await row(id);
+      expect([status, ended_kind, exited_at! >= started_at]).toEqual(['failed', 'server_restart', true]);
+      expect(await comebacks()).toContainEqual({ session_id: id, state: 'waiting', listed_by: 'restart' });
+    }
+  });
+
+  it.each([['with hosts', true], ['without', false]])('hears that it is to stop while it still tidies up, %s', async (_how, hosted) => {
+    await stop(tm8, 'SIGTERM');
+    const other = await database.pool.connect();
+    try {
+      await other.query('begin');
+      await other.query('lock table public.worktree_allocations in access exclusive mode');
+      tm8 = runTm8(hosted ? inHosts() : {}).program;
+      await soon(() => request('GET', '/v2/spaces'));
+      const gone = once(tm8, 'exit');
+      tm8.kill('SIGTERM');
+      await soon(() => expect(request('GET', '/v2/spaces')).rejects.toMatchObject({ cause: { code: 'ECONNREFUSED' } }));
+      await other.query('rollback');
+      expect(await gone).toEqual([0, null]);
+    } finally { other.release(true); }
+    await startTm8();
   });
 
   it('takes it back: without the setting tm8 holds its agents itself, and those of the host are on the list', async () => {
@@ -299,7 +436,7 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     await pidOf(name);
     await request('POST', '/v2/chats', { spaceId, teammateId: teammate, model: 'claude-opus-5', mode: 'ask', workdirMode: 'scratch', body: 'What do you think?' });
     const turns = () => database.query<{ state: string }>(
-      'select t.state, t.attempt_no, c.runtime_owner_boot_id from public.chat_turns t join public.chats c on c.entity_id = t.chat_id order by t.queued_at');
+      'select t.state, t.failure, t.attempt_no, c.runtime_owner_boot_id from public.chat_turns t join public.chats c on c.entity_id = t.chat_id order by t.queued_at');
     await soon(async () => expect((await turns()).at(-1)).toMatchObject({ state: 'running' }));
     const before = await turns();
 

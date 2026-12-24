@@ -92,6 +92,7 @@ class Record {
       this.end(input.sessionId, { status: input.status, endedKind: input.endedKind });
       return { recorded: true, usageFacts: null };
     }),
+    listKeptLaunches: () => Promise.resolve([]),
     listNodeWorktreeAllocations: () => Promise.resolve([]),
     loadWorkSessionForResume: () => Promise.reject(new Error('this record keeps no launches')),
   } as unknown as GraphPort;
@@ -591,5 +592,21 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     expect(screen.at(-1)).toBe('second part');
     expect(screen.at(-2)).toMatch(/^line 23999 /);
     expect(second.said.some((line) => line.includes('missing'))).toBe(false);
+  });
+
+  it('has a program draw its screen again when a part of what it printed is missing', async () => {
+    const { host, tm8, sign, pid } = newWorld();
+    host();
+    const first = await tm8();
+    first.start('a', `trap 'stty size' WINCH; echo ready; ${until('go')}; yes 0123456789 | head -c 3000000; echo $$ > printed.pid; while :; do sleep 0.05; done`);
+    await soon(() => expect(first.text('a')).toContain('ready'));
+    await first.hosts.close();
+    sign('go');
+    await pid('printed');
+    const second = await tm8();
+    await second.judge();
+    expect(second.said).toContainEqual(expect.stringMatching(/bytes of a are missing/));
+    // It sees another size, and then its own.
+    await soon(() => expect(second.text('a')).toMatch(/34 101\r\n33 101\r\n$/));
   });
 });
