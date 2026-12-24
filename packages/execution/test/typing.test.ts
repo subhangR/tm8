@@ -27,7 +27,7 @@ describe.runIf(process.platform !== 'win32')('typing into a terminal', () => {
   const screen = (sessionId: string) => service.getReplay(sessionId, -1)?.data.toString() ?? '';
   const file = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '');
 
-  it('ends with the terminal: one that opens in the same moment starts empty', async () => {
+  it('ends with the terminal', async () => {
     for (let round = 0; round < 5; round += 1) {
       const next = `next ${String(round)}`;
       start('silent', 'stty raw -echo; echo "$$ is up"; exec sleep 60');
@@ -36,7 +36,6 @@ describe.runIf(process.platform !== 'win32')('typing into a terminal', () => {
       service.write('silent', 'x'.repeat(40_000));
       await wait(20);
       const opened = new Promise<void>((resolve) => {
-        // It echoes whatever is typed into it.
         ended = (id) => { if (id === 'silent') { start(next, 'echo up; exec sleep 60'); resolve(); } };
       });
       // The threads have other work, as they do in tm8.
