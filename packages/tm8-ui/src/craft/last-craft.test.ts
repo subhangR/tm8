@@ -33,6 +33,11 @@ describe('the last craft', () => {
     expect(readLastCraft(key)).toBeNull();
   });
 
+  it('what was kept before the home was made anew is forgotten once, so that everybody lands on it', () => {
+    localStorage.setItem('tm8.craft-last.v1.node.space', JSON.stringify({ craftId: CRAFT }));
+    expect(readLastCraft(lastCraftKey('node', 'space'))).toBeNull();
+  });
+
   it('a damaged entry reads as nothing kept', () => {
     const key = lastCraftKey('node', 'space');
     localStorage.setItem(key, '{not json');

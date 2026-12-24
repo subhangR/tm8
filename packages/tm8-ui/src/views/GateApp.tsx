@@ -2340,17 +2340,18 @@ export function GateApp(props: GateAppProps = {}) {
   );
   /* THE LAST CRAFT (Subhang 2026-10-18): Craft on the rail reopens the craft
      and page you were last in, in this space, on this device. Nothing
-     remembered, or the craft is gone, lands on the full-screen Crafts home. */
+     remembered, or the craft is gone, lands on the full-screen Crafts home.
+     Pressed inside a craft it leads out of it, to all of them. */
   const lastCraftStoreKey = lastCraftKey(nodeKey, data.spaceId);
   useEffect(() => {
     if (navView.view !== 'craft') return;
     writeLastCraft(lastCraftStoreKey, navView.craftId ? { craftId: navView.craftId, pageId: navView.pageId } : null);
   }, [navView, lastCraftStoreKey]);
   const openCraftMode = useCallback(() => {
-    const last = readLastCraft(lastCraftStoreKey);
+    const from = navStore.getState().view;
+    const last = from.view === 'craft' ? null : readLastCraft(lastCraftStoreKey);
     const home = () => navigateTo({ type: 'view', ref: 'craft' as never });
     if (!last) return home();
-    const from = navStore.getState().view;
     data.seam.entity(last.craftId).then(
       () => {
         /* A click elsewhere while the read was out wins. */
@@ -2506,11 +2507,8 @@ export function GateApp(props: GateAppProps = {}) {
       ? { openVault: () => navigateRouteView({ view: 'settings', section: 'vault' }) }
       : {}),
   }), [notices.push, navigateRouteView, data.spaceId, activeServer.id]);
-  /* Craft → Designs: the home's source, and its door into one design. A phone does not read every chat to count them. */
-  const craftsSource = useMemo(
-    () => craftsSourceFromSeam(data.seam, data.spaceId as SpaceId, { chats: shell !== 'mobile' }),
-    [data.seam, data.spaceId, shell],
-  );
+  /* The crafts of the Space, for their home and for the switcher in the bar, and the door into one of them. */
+  const craftsSource = useMemo(() => craftsSourceFromSeam(data.seam, data.spaceId as SpaceId), [data.seam, data.spaceId]);
   const openCraft = useCallback(
     (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId }),
     [],
@@ -2813,7 +2811,7 @@ export function GateApp(props: GateAppProps = {}) {
     if (navView.view !== 'craft') return null;
     const { craftId, pageId } = navView;
     if (!craftId) {
-      const home = <CraftsHome source={craftsSource} onOpenCraft={openCraft} onNotice={craftNotice} />;
+      const home = <CraftsHome source={craftsSource} onOpenCraft={openCraft} doors={needsYouDoors} onNotice={craftNotice} />;
       return { route: navView, title: VIEW_PRESENTATION.craft.label, screen: home, up: null };
     }
     return {
@@ -3234,7 +3232,7 @@ export function GateApp(props: GateAppProps = {}) {
     viewTabs,
     shellTabs,
     agentsBoard,
-    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents')),
+    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents' || (navView.view === 'craft' && navView.craftId !== undefined))),
     activeViewTabId: activeGroupId,
     activeScreenRef: activeTarget?.type === 'view' ? activeTarget.ref : null,
     atNeedsYou: navView.view === 'needsYou',
@@ -3578,22 +3576,10 @@ export function GateApp(props: GateAppProps = {}) {
             activeTarget?.type === 'view' &&
             activeTarget.ref === 'craft' &&
             !(navView.view === 'craft' && navView.craftId) ? (
-            /* ✎ Craft → Designs: bare `/craft` is the Designs home. Every
-               door into Craft (the view selector, the Workspace rail's craft
-               tool) lands here, and a card opens `/craft/{id}`. */
-            <CraftsHome
-              source={craftsSource}
-              onOpenCraft={openCraft}
-              onNotice={(text) =>
-                notices.push({
-                  id: `crf:${Date.now()}`,
-                  tone: 'info',
-                  title: 'Craft',
-                  body: text,
-                  ttlMs: 6000,
-                })
-              }
-            />
+            /* ✎ Craft: bare `/craft` is its home. Every door into Craft (the
+               view selector, the Workspace rail's craft tool) lands here, and
+               a row opens `/craft/{id}`. */
+            <CraftsHome source={craftsSource} onOpenCraft={openCraft} doors={needsYouDoors} onNotice={craftNotice} />
           ) : data.ready &&
             activeTarget?.type === 'view' &&
             activeTarget.ref === 'craft' &&

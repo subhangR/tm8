@@ -89,7 +89,7 @@
   background: none;
   box-shadow: inset 0 0 0 1.5px currentcolor;
 }
-.cpo-state[data-tone='done'] { --cpo-ink: color-mix(in srgb, var(--pn-run) 74%, var(--pn-ink)); }
+.cpo-state:is([data-tone='done'], [data-tone='run']) { --cpo-ink: color-mix(in srgb, var(--pn-run) 74%, var(--pn-ink)); }
 .cpo-state[data-tone='wait'] { --cpo-ink: color-mix(in srgb, var(--pn-wait) 88%, var(--pn-ink)); }
 .cpo-state[data-tone='info'] { --cpo-ink: color-mix(in srgb, var(--pn-info) 88%, var(--pn-ink)); }
 

@@ -253,6 +253,25 @@ describe('Craft: the crafts list is not the 2nd panel', () => {
   });
 });
 
+describe('Craft in the selector', () => {
+  const CRAFT = 'design-checkout';
+  const choose = async (view: ReturnType<typeof mount>, mode: string) => {
+    fireEvent.click(await waitFor(() => view.getByTestId('tws-view-select')));
+    fireEvent.click(within(view.getByRole('menu', { name: 'Views' })).getByRole('menuitemradio', { name: mode }));
+  };
+
+  it('opens the craft you were in last; inside a craft it leads out of it, to all of them', async () => {
+    const view = mount(at(`/craft/${CRAFT}`));
+    await waitFor(() => view.getByTestId('craft-screen'));
+    await choose(view, 'Work');
+    await waitFor(() => view.getByTestId('tab-workspace'));
+    await choose(view, 'Craft');
+    await waitFor(() => view.getByTestId('craft-screen'));
+    await choose(view, 'Craft');
+    await waitFor(() => view.getByTestId('crafts-home'));
+  });
+});
+
 describe('the palette', () => {
   const openPalette = async (view: ReturnType<typeof mount>) => {
     fireEvent.keyDown(window, { key: '/' });

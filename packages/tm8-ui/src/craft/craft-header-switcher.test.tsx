@@ -31,9 +31,9 @@ const KEY = craftTabsKey('node', 'space', 'viewer');
 
 function seeded() {
   return fixtureCraftsSource([
-    { id: id(1), title: 'Pricing launch', pages: [{ kind: 'doc' }] },
-    { id: id(2), title: 'Onboarding', pages: [] },
-    { id: id(3), title: 'Roadmap', pages: [{ kind: 'graph' }, { kind: 'doc' }] },
+    { id: id(1), title: 'Pricing launch', pageCount: 1 },
+    { id: id(2), title: 'Onboarding' },
+    { id: id(3), title: 'Roadmap', pageCount: 2 },
   ]);
 }
 

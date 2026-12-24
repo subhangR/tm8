@@ -117,6 +117,8 @@ const back = () => fireEvent.click(screen.getByTestId('mobile-header-back'));
 const box = () => within(screen.getByTestId('cpo-approval-1'));
 const button = (name: string | RegExp) => box().getByRole('button', { name });
 const waiting = () => waitFor(() => expect(button('Approve')).toBeTruthy());
+/** From the home into the product. */
+const enter = async () => fireEvent.click(within(await screen.findByTestId('dsh-product')).getByRole('button'));
 /** A page is on the screen, and the overview is not. */
 const reading = async (name: string) => {
   await waitFor(() => expect(title()).toBe(name));
@@ -124,21 +126,19 @@ const reading = async (name: string) => {
 };
 
 describe('the way in', () => {
-  it('is in the drawer: the home lists the crafts, what waits for a person first, and offers nothing a phone cannot do', async () => {
+  it('is in the drawer: the home begins with what waits for the person, and that line leads to the approval', async () => {
     const w = await world();
     const target = open(w, '/home');
     fireEvent.click(await screen.findByTestId('mobile-drawer-menu'));
     fireEvent.click(await screen.findByTestId('mobile-drawer-craft'));
     await at(target, '/craft');
-    const cards = await screen.findAllByTestId('dsh-card');
-    /* The other craft was made later: what waits still comes first. */
-    expect(cards.map((card) => card.querySelector('.dsh-card__name')!.textContent)).toEqual(expect.arrayContaining(['Pricing launch']));
-    expect(cards[0]!.textContent).toContain('Observability dashboard');
-    expect(cards[0]!.textContent).toContain('Step 2 of 10, Design');
-    expect(cards[0]!.textContent).toContain('Waiting for you: Approve the prototype');
-    expect(screen.queryByRole('button', { name: /New craft/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
-    fireEvent.click(cards[0]!);
+    const waits = await screen.findByTestId('dsh-wait');
+    expect(waits.textContent).toContain('Approve the prototypeObservability dashboard');
+    expect(screen.getByTestId('dsh-product').textContent).toContain('Waiting for youStep 2 of 10, Design');
+    expect(screen.getAllByTestId('dsh-craft').map((row) => row.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Pricing launch')]));
+    /* It offers nothing a phone cannot do. */
+    expect(screen.queryByRole('button', { name: /New craft|^More for/ })).toBeNull();
+    fireEvent.click(waits);
     await at(target, `/craft/${w.product}`);
     await waiting();
     expect(title()).toBe('Observability dashboard');
@@ -146,6 +146,8 @@ describe('the way in', () => {
     back();
     await at(target, '/craft');
     expect(title()).toBe('Craft');
+    await enter();
+    await at(target, `/craft/${w.product}`);
   });
 
   it('is in the bell: the request opens its craft, where it is answered', async () => {
@@ -408,7 +410,7 @@ describe('a page of a craft', () => {
     const listen = w.seam.onEvent.bind(w.seam);
     w.seam.onEvent = (tell) => listen((event) => { if (!silent) tell(event); });
     const target = open(w, '/craft');
-    fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
+    await enter();
     await waiting();
     fireEvent.click(button('Prototype'));
     expect(await screen.findByText('First text.')).toBeTruthy();
@@ -418,7 +420,7 @@ describe('a page of a craft', () => {
     await at(target, '/craft');
     silent = true;
     await w.save(w.screens, { body: 'Second text.' });
-    fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
+    await enter();
     fireEvent.click(await waitFor(() => button('Prototype')));
     expect(await screen.findByText('Second text.', undefined, { timeout: 4000 })).toBeTruthy();
   });
@@ -537,14 +539,14 @@ describe('an approval on a phone', () => {
   it('keeps them also when the person leaves the craft and comes back: here every link leaves it', async () => {
     const w = await world();
     const target = open(w, '/craft');
-    fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
+    await enter();
     await waiting();
     fireEvent.click(button('Ask for changes'));
     fireEvent.change(box().getByRole('textbox'), { target: { value: 'Bigger numbers' } });
     back();
     await at(target, '/craft');
     await w.save(w.brief, { body: 'See it on a phone.' });
-    fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
+    await enter();
     await waitFor(() => expect(box().getByRole('textbox')).toHaveProperty('value', 'Bigger numbers'));
     expect(box().getByRole('alert').textContent).toContain('Brief is now version 2.');
   });
@@ -555,7 +557,6 @@ describe('an approval on a phone', () => {
     let arrive: () => void = () => undefined;
     w.record.mockImplementation((...given) => new Promise((done) => { arrive = () => done(recorded(...given)); }));
     const target = open(w, '/craft');
-    const enter = async () => fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
     await enter();
     await waiting();
     fireEvent.click(button('Ask for changes'));

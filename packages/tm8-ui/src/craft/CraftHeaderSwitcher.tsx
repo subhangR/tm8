@@ -20,6 +20,7 @@ import type { EntityId } from '@tm8/contract';
 import { CraftNameField } from './CraftNameField';
 import type { CraftCard, CraftsSource } from './crafts-source';
 import { neighbourAfterClose, useOpenCraftTabs, type OpenCraftsPort } from './craft-open-tabs';
+import { useCrafts } from './use-crafts';
 import './craft-header-switcher.css';
 
 export interface CraftHeaderSwitcherProps {
@@ -44,7 +45,9 @@ const UNTITLED = 'Untitled craft';
 
 export function CraftHeaderSwitcher({ source, openCrafts, currentCraftId, onOpenHome, onOpenCraft, openTabs = true, onNotice }: CraftHeaderSwitcherProps) {
   const tabs = useOpenCraftTabs(openCrafts);
-  const [cards, setCards] = useCraftCards(source);
+  const crafts = useCrafts(source);
+  /* A list that could not be read has no crafts to offer, and does not load for ever. */
+  const cards = crafts.cards ?? (crafts.failed ? [] : null);
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -119,12 +122,12 @@ export function CraftHeaderSwitcher({ source, openCrafts, currentCraftId, onOpen
 
   const rename = async (card: CraftCard, name: string) => {
     if (name === card.title) return;
-    setCards((all) => all?.map((c) => (c.id === card.id ? { ...c, title: name } : c)) ?? all);
+    crafts.change((all) => all.map((c) => (c.id === card.id ? { ...c, title: name } : c)));
     try {
       await source.rename(card.id, name, card.version);
     } catch (error) {
       onNotice?.(error instanceof Error ? `Could not rename the craft: ${error.message}` : 'Could not rename the craft.');
-      source.list().then((list) => setCards(list), () => undefined);
+      void crafts.refresh();
     }
   };
 
@@ -262,24 +265,4 @@ export function CraftHeaderSwitcher({ source, openCrafts, currentCraftId, onOpen
       </div> : null}
     </div>
   );
-}
-
-/** The space's crafts, kept current; `null` until the first read answers. */
-function useCraftCards(source: CraftsSource) {
-  const [cards, setCards] = useState<readonly CraftCard[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    const load = () =>
-      source.list().then(
-        (list) => live && setCards(list),
-        () => live && setCards((was) => was ?? []),
-      );
-    void load();
-    const off = source.subscribe(() => void load());
-    return () => {
-      live = false;
-      off();
-    };
-  }, [source]);
-  return [cards, setCards] as const;
 }

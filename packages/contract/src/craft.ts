@@ -45,7 +45,27 @@ export interface CraftState {
   pageKinds: string[];
   /** Only on a product craft (470): its pages by role and the answers to its approvals. A craft without it is blank. */
   product?: CraftProductState;
+  /** Only on the rows of a list (`collections.query`), where one query answers it for all of them. Absent is not "nobody". */
+  work?: CraftWork;
 }
+
+/** What goes on around a craft at this moment. */
+const CraftWorkSchema = z.object({
+  /**
+   * Who works on it now, the last to start first: the sessions whose process runs and the chats that are answering. They are
+   * about the craft, were started on it or on a page of it, or were sent by one that was. `teammate` is null when nobody is
+   * recorded, and its title when it has none.
+   */
+  agents: z.array(z.object({
+    id: z.string().min(1),
+    teammate: z.object({ id: z.string().min(1), title: z.string().nullable() }).strict().nullable(),
+  }).strict()),
+  /** The open requests for attention on it, on a page of it, or of somebody who works on it: their ids. */
+  requests: z.array(z.string().min(1)),
+  /** It is a page of another craft, and is reached there. */
+  nested: z.boolean(),
+}).strict();
+export type CraftWork = z.infer<typeof CraftWorkSchema>;
 
 /**
  * One page of a craft: the page entity's ordinary summary, plus its place in
@@ -84,6 +104,7 @@ export const CraftStateSchema = z.object({
   pageCount: z.number().int().nonnegative(),
   pageKinds: z.array(z.string()),
   product: CraftProductStateSchema.optional(),
+  work: CraftWorkSchema.optional(),
 }).strict();
 
 export const CraftContentSchema = z.object({
