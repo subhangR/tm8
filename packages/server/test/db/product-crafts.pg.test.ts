@@ -5,7 +5,7 @@
 import { CRAFT_ROLE_KINDS } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { CraftSpace, ROLES, cmid, refusal } from './craft-space.js';
+import { CraftSpace, ROLES, cmid, refusal, type Sql } from './craft-space.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
@@ -83,11 +83,14 @@ describe('470: a craft is blank or a product', () => {
     await database.query(
       `insert into public.workspace_events(space_id, seq, event_type, payload) select $1, -g, 'entity.upsert', jsonb_build_object('id', g) from generate_series(1, 20000) g`, [space.spaceId]);
     await database.query('analyze public.workspace_events');
-    const read = await space.as(space.owner, async (q) => {
+    // How often this connection has read the whole table. It counts since before this transaction, so the difference says it.
+    const whole = async (q: Sql) => (await q(`select seq_scan::integer as times from pg_stat_xact_user_tables where relname = 'workspace_events'`))[0]!.times as number;
+    const [before, after] = await space.as(space.owner, async (q) => {
+      const had = await whole(q);
       await q(`select public.create_product_craft($1, 'In a long life', null, '', $2, null, null, $3)`, [space.spaceId, JSON.stringify(PAGES), cmid('long-life')]);
-      return q(`select seq_scan::integer as times from pg_stat_xact_user_tables where relname = 'workspace_events'`);
+      return [had, await whole(q)];
     });
-    expect(read).toEqual([{ times: 0 }]);
+    expect(after - before).toBe(0);
     await database.query('delete from public.workspace_events where seq < 0');
   });
 
