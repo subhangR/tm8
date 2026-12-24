@@ -18,6 +18,7 @@
   <a href="docs/README.md">Docs</a> &nbsp;·&nbsp;
   <a href="#questions">Questions</a> &nbsp;·&nbsp;
   <a href="https://tm8-hub.com">Website</a> &nbsp;·&nbsp;
+  <a href="https://tm8-hub.com/blog/">Blog</a> &nbsp;·&nbsp;
   <a href="https://tm8.sh">Sign in</a>
 </p>
 
@@ -294,6 +295,11 @@ You see this name on some folders here. It is what tm8's [plugins](plugins/sadha
 | [Install](docs/ops/INSTALL.md) and [operate](docs/ops/OPERATOR-GUIDE.md) | run a server, also for other people |
 | [Develop](docs/DEVELOPMENT.md) | build, test and find your way around the code |
 | [All documents](docs/README.md) | find the design documents behind each part |
+
+On our website:
+
+- **Guides:** [run several Claude Code agents in parallel](https://tm8-hub.com/workflows/parallel-ai-development/), [control Claude Code from your phone](https://tm8-hub.com/workflows/claude-code-from-phone/), [Codex and Claude Code compared](https://tm8-hub.com/workflows/codex-and-claude-code/)
+- **Blog:** what we learned from our own agents about [finding out where a document came from](https://tm8-hub.com/blog/graph/), [35 kinds of entries](https://tm8-hub.com/blog/ontology/) and [links that say why](https://tm8-hub.com/blog/relations/)
 
 ## Contributing
 

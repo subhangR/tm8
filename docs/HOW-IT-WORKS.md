@@ -101,7 +101,7 @@ connections (4):
   working_on ← <id> work_session Write a price list for three
 ```
 
-The meaning of each link and who may write it is in [`edges.ts`](../packages/contract/src/edges.ts).
+The meaning of each link and who may write it is in [`edges.ts`](../packages/contract/src/edges.ts). Our blog tells how the [kinds](https://tm8-hub.com/blog/ontology/) and the [links](https://tm8-hub.com/blog/relations/) came about, and what we got wrong on the way.
 
 ## Two writers, one entry
 

@@ -22,6 +22,13 @@ tm8 is also written TM8. The name is short for "teammate". It has nothing to do 
 - [Features and limits](https://github.com/subhangR/tm8/blob/main/docs/FEATURES.md): what works, what needs setup and what tm8 does not do
 - [How tm8 works](https://github.com/subhangR/tm8/blob/main/docs/HOW-IT-WORKS.md): the parts, the work graph with its 35 kinds and named links, versions, rights and restarts
 
+## Guides and blog
+
+- [Run several agents in parallel with Claude Code](https://tm8-hub.com/workflows/parallel-ai-development/)
+- [Control Claude Code from your phone](https://tm8-hub.com/workflows/claude-code-from-phone/)
+- [Codex and Claude Code compared](https://tm8-hub.com/workflows/codex-and-claude-code/)
+- [Blog](https://tm8-hub.com/blog/): how tm8 keeps track of where things come from, its kinds of entries, its links and its versions
+
 ## Run a server
 
 - [Install](https://github.com/subhangR/tm8/blob/main/docs/ops/INSTALL.md)
