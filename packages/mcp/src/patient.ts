@@ -39,7 +39,6 @@ export interface Patience {
 export async function postToTm8(url: string | URL, init: RequestInit, { waitMs, timeoutMs, twice, signal }: Patience): Promise<{ ok: boolean; text: string }> {
   const gap = new GapPauses(waitMs, ms => sleep(ms, undefined, signal ? { signal } : {}));
   for (;;) {
-    signal?.throwIfAborted();
     const timeout = AbortSignal.timeout(timeoutMs);
     try {
       const response = await fetch(url, { method: 'POST', ...init, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });

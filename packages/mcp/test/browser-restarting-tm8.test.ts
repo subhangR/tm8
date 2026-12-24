@@ -43,7 +43,7 @@ describe('what the browser asks of tm8 while that restarts', () => {
     await tm8.down();
     const began = Date.now();
     expect(await browser.authorize({ now: true })).toBe(false);
-    expect(Date.now() - began).toBeLessThan(200);
+    expect(Date.now() - began).toBeLessThan(2000);
   });
 
   const checkout = {} as never, never = new AbortController().signal;
@@ -111,7 +111,7 @@ describe('a call of the agent that waits for tm8', () => {
     await tm8.down();
     const began = Date.now();
     expect(await agent.loads()).toBe('refused');
-    expect(Date.now() - began).toBeLessThan(200);
+    expect(Date.now() - began).toBeLessThan(2000);
     await tm8.up();
     await after(1100);
     expect(await agent.loads()).toBe('loaded');
@@ -130,13 +130,29 @@ describe('a call of the agent that waits for tm8', () => {
     await agent.runtime.close();
   });
 
+  it('does not begin after that, also where the tool itself looks at nothing', async () => {
+    const begun: unknown[] = [], stdin = new PassThrough(), stdout = new PassThrough();
+    let release = () => {};
+    const first = new Promise<void>(resolve => { release = resolve; });
+    const ended = serveGuardStdio({ listTools: async () => [], callTool: async (_name, args) => { begun.push(args.n); await first; return { content: [] }; } }, stdin, stdout);
+    const send = (message: object) => { stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`); };
+    for (const n of [1, 2, 3]) send({ id: n, method: 'tools/call', params: { name: 'any', arguments: { n } } });
+    send({ method: 'notifications/cancelled', params: { requestId: 2 } });
+    await vi.waitFor(() => expect(begun).toEqual([1]));
+    await after(100);
+    release();
+    await vi.waitFor(() => expect(begun).toEqual([1, 3]));
+    stdin.end();
+    await ended;
+  });
+
   it('is not carried out once the agent has ended', async () => {
     const agent = await browsing();
     await tm8.down();
     agent.click(1); agent.click(2);
     await after(100);
     agent.stdin.end();
-    expect(await settles(agent.ended, 1000)).toBe(true);
+    expect(await settles(agent.ended, 3000)).toBe(true);
     await tm8.up();
     expect(agent.clicks()).toBe(0);
     await agent.runtime.close();

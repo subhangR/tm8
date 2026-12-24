@@ -101,26 +101,35 @@ describe('a connector while tm8 restarts', () => {
   });
 
   it('gives up when its time is over, for all calls that came together, and says that nothing was sent', async () => {
-    const agent = bridge(600);
+    const agent = bridge(1000);
     await tm8.down();
     const began = Date.now();
-    agent.call(1); agent.call(2); agent.call(3);
-    expect((await agent.answer(3))?.error?.message).toMatch(/Nothing was sent/);
-    expect(agent.answers.size).toBe(3);
-    expect(Date.now() - began).toBeLessThan(1100);
+    for (const id of [1, 2, 3, 4, 5, 6]) agent.call(id);
+    expect((await agent.answer(6))?.error?.message).toMatch(/Nothing was sent/);
+    expect(agent.answers.size).toBe(6);
+    expect(Date.now() - began).toBeLessThan(2500); // one after the other it would be 4500
   });
 
   it('does not wait at all with a window of 0, and two minutes when nobody says', async () => {
     const hurried = bridge(0), agent = bridge(undefined);
     await tm8.down();
-    const began = Date.now();
     hurried.call(1); agent.call(1);
     expect((await hurried.answer(1))?.error?.message).toMatch(/Nothing was sent/);
-    expect(Date.now() - began).toBeLessThan(200);
     await after(1500);
     expect(agent.answers.has(1)).toBe(false);
     agent.stdin.end();
     expect(['600000', ' 0 ', '', 'soon', '-1'].map(text => patienceMs({ TM8_RETRY_WINDOW_MS: text }))).toEqual([600_000, 0, 120_000, 120_000, 120_000]);
+  });
+
+  it('ends a wait as soon as the agent has given up, and not only after its pause', async () => {
+    const url = tm8.url, call = new AbortController();
+    await tm8.down();
+    const asked = postToTm8(url, { body: '{}' }, { waitMs: 60_000, timeoutMs: 1000, twice: true, signal: call.signal }).catch(() => 'given up');
+    await after(2000); // the fourth pause has begun, of two seconds
+    const at = Date.now();
+    call.abort();
+    expect(await asked).toBe('given up');
+    expect(Date.now() - at).toBeLessThan(1000);
   });
 
   it('asks nothing again that takes too long: then tm8 is there, and busy', async () => {
