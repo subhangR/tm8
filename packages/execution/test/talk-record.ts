@@ -138,7 +138,7 @@ export class TalkRecord {
   /** The receiver takes the message. */
   lands(from: Who, to: Who, text: string, how: 'attachment' | 'user' = 'attachment'): void {
     const origin = from === null ? { kind: 'coordinator' } : { kind: 'peer', from, senderTaskId: from, name: 'general-purpose', body: text };
-    if (to === null) this.raw(null, { type: 'queue-operation', operation: 'enqueue', timestamp: this.stamp(), sessionId: this.session, content: `<agent-message from="${from}">\n${text}\n</agent-message>` });
+    if (to === null) this.queue('enqueue', `<agent-message from="${from}">\n${text}\n</agent-message>`);
     if (how === 'user') {
       this.user(to, from === null ? COORDINATOR_FRAME(text) : PEER_FRAME(from, text), { isMeta: true, origin });
       return;
@@ -160,14 +160,30 @@ export class TalkRecord {
     return call;
   }
 
-  /** A helper has finished and its report comes back: in the queue first, then as a line of its own, or taken in the middle of a turn. */
-  report(helper: string, to: Who, call: string, text: string | null, { taken = 'user' as 'user' | 'mid_turn', status = 'completed' } = {}): void {
+  /**
+   * A helper has finished and its report comes back. Whoever it is for, it waits in the queue of the session, which stands in the
+   * record of its agent. Then it lands in the record of the one who gets it: as a line of its own, or in the middle of a turn.
+   */
+  report(helper: string, to: Who, call: string, text: string | null, { taken = 'user' as 'user' | 'mid_turn', status = 'completed', before = '' } = {}): void {
     if (text !== null) this.says(helper, text);
     this.setMeta(helper, { finished: true });
     const note = this.note(helper, call, text, status);
-    this.raw(to, { type: 'queue-operation', operation: 'enqueue', timestamp: this.stamp(), sessionId: this.session, content: note });
-    if (taken === 'user') this.user(to, note, { origin: { kind: 'task-notification', producer: 'agent', runId: '0sample-run' }, promptSource: 'system' });
-    else this.raw(to, { type: 'queue-operation', operation: 'remove', timestamp: this.stamp(), sessionId: this.session, content: note, reason: 'absorbed_mid_turn' });
+    this.queue('enqueue', note);
+    if (taken === 'mid_turn') this.queue('remove', note, { reason: 'absorbed_mid_turn' });
+    this.landsNote(to, before + note, taken);
+  }
+  private queue(operation: 'enqueue' | 'remove', content: string, more: Record<string, unknown> = {}): void {
+    this.raw(null, { type: 'queue-operation', operation, timestamp: this.stamp(), sessionId: this.session, content, ...more });
+  }
+  private landsNote(to: Who, note: string, taken: 'user' | 'mid_turn'): void {
+    const origin = { kind: 'task-notification', producer: 'session-task' };
+    if (taken === 'user') { this.user(to, note, { origin, promptSource: 'system' }); return; }
+    const at = this.stamp();
+    this.raw(to, {
+      ...this.head(to),
+      attachment: { type: 'queued_command', prompt: note, source_uuid: randomUUID(), delivery_id: randomUUID(), commandMode: 'task-notification', origin, runId: '0sample-run', timestamp: at },
+      type: 'attachment', uuid: randomUUID(), timestamp: at, rendered: [{ content: note }], renderedRole: 'system', ...this.foot(),
+    });
   }
   note(helper: string, call: string, text: string | null, status = 'completed'): string {
     return [
@@ -178,10 +194,9 @@ export class TalkRecord {
   }
   /** A command that ran in the background has ended. It is not an agent, and it said nothing. */
   commandEnded(to: Who): void {
-    this.raw(to, {
-      type: 'queue-operation', operation: 'enqueue', timestamp: this.stamp(), sessionId: this.session,
-      content: '<task-notification>\n<task-id>b0sample1</task-id>\n<status>completed</status>\n<summary>Background command "tests" completed</summary>\n</task-notification>',
-    });
+    const note = '<task-notification>\n<task-id>b0sample1</task-id>\n<status>completed</status>\n<summary>Background command "tests" completed</summary>\n</task-notification>';
+    this.queue('enqueue', note);
+    this.landsNote(to, note, 'mid_turn');
   }
   /** The conversation is summed up, and what was said before stands in it again. */
   compacts(who: Who, summary: string): void { this.user(who, summary, { isVisibleInTranscriptOnly: true, isCompactSummary: true }); }

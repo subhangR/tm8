@@ -2,7 +2,8 @@
  * Who said what to whom, out of the record that an agent's tool keeps. The records are made up (talk-record.ts); their
  * shapes are those of Claude Code 2.1.322.
  */
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -31,7 +32,7 @@ const lines = (all: readonly TalkFact[]): string[] => all.map((f) => {
 });
 
 describe('a helper in the background', () => {
-  it('is started with a brief, and its report is counted once although it stands there twice', async () => {
+  it('is started with a brief, and its report is taken from where it lands and not from the queue before it', async () => {
     const call = record.brief(null, ANNA, 'Builder: the table', 'Build the table.');
     record.report(ANNA, null, call, 'The table stands.');
     const other = record.brief(null, BEN, 'Reader', 'Read what Anna built.');
@@ -39,8 +40,8 @@ describe('a helper in the background', () => {
 
     const found = await facts();
     expect(lines(found)).toEqual([
-      'brief from null: Builder: the table | Build the table.', `answer: ${ANNA}`, `report ${ANNA} to null: The table stands.`, `report ${ANNA} to null: The table stands.`,
-      'brief from null: Reader | Read what Anna built.', `answer: ${BEN}`, `report ${BEN} to null: Verdict: good.`, `report ${BEN} to null: Verdict: good.`,
+      'brief from null: Builder: the table | Build the table.', `answer: ${ANNA}`, `report ${ANNA} to null: The table stands.`,
+      'brief from null: Reader | Read what Anna built.', `answer: ${BEN}`, `report ${BEN} to null: Verdict: good.`,
     ]);
     const keys = found.flatMap((f) => (f.fact === 'report' ? [f.key] : []));
     expect(new Set(keys).size).toBe(2);
@@ -55,6 +56,16 @@ describe('a helper in the background', () => {
     record.report(ANNA, null, again, 'Done.');
     const reports = (await facts()).filter((f) => f.fact === 'report');
     expect(new Set(reports.map((f) => f.key)).size).toBe(2);
+  });
+
+  it('reports to the helper that started it, although the queue it waits in is that of the session', async () => {
+    record.brief(null, ANNA, 'Builder', 'Build it.');
+    const [first, second] = [record.brief(ANNA, BEN, 'Look something up', 'What is it called?'), record.brief(ANNA, CARL, 'Look for the door', 'Where is it?')];
+    record.report(BEN, ANNA, first, 'It is called talk.', { taken: 'mid_turn' });
+    // One that had ended its turn gets it with words of the harness before it.
+    record.report(CARL, ANNA, second, 'In doors.ts.', { before: '[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated event.\n\n' });
+    expect((await facts()).filter((f) => f.fact === 'report')).toEqual([]);
+    expect(lines((await facts(ANNA)).filter((f) => f.fact === 'report'))).toEqual([`report ${BEN} to ${ANNA}: It is called talk.`, `report ${CARL} to ${ANNA}: In doors.ts.`]);
   });
 
   it('says nothing when it was stopped without a word, and neither does a command that ended', async () => {
@@ -88,7 +99,7 @@ it('finds what a helper writes in the record of that helper: to its agent, to an
   const found = await facts(ANNA);
   expect(lines(found)).toEqual([
     `message ${ANNA} to main: A question | Which name?`, `message ${ANNA} to Reader: - | The branch is ready.`, `answer: ${BEN}`,
-    `brief from ${ANNA}: Look something up | What is it called?`, `answer: ${CARL}`, `report ${CARL} to ${ANNA}: It is called talk.`, `report ${CARL} to ${ANNA}: It is called talk.`,
+    `brief from ${ANNA}: Look something up | What is it called?`, `answer: ${CARL}`, `report ${CARL} to ${ANNA}: It is called talk.`,
   ]);
   // The tool answers to a name with the id of who has it.
   expect(found[2]).toMatchObject({ call: (found[1] as { key: string }).key });
@@ -229,6 +240,23 @@ describe('what is written down of a text', () => {
     expect(REDACTION_MARKER).toBe(TALK_HIDDEN_MARK);
   });
 
+  it('has nothing left of a token of tm8 itself, whichever kind it is, nor of what another tool left of one', async () => {
+    const [id, secret] = ['0f8fad5b-d9cb-469f-a165-70867728950e', 'Made0up1secret2of3nobody4at5all6xyz7ABCDEFG']; // Made up, in the shape of ours.
+    const all = [`tm8s_${id}.${secret}`, `tm8m_${id}.${secret}`, `tm8c_${secret}`, `tm8g_${secret}`, `tm8o_${secret}`, `tm8pair_${secret}`, `${REDACTION_MARKER}.${secret}`];
+    for (const token of all) record.send(null, ANNA, `Take (${token}) or ${token}. Then go on.`, { lands: false });
+    const texts = (await facts()).flatMap((f) => (f.fact === 'message' ? [f.text] : []));
+    expect(texts.map((t) => t.text)).toEqual(all.map(() => `Take (${REDACTION_MARKER}) or ${REDACTION_MARKER}. Then go on.`));
+    expect(texts.map((t) => t.hidden)).toEqual([2, 2, 2, 2, 2, 2, 0]);
+  });
+
+  it('has no token either behind a character that is written as two or more, as in a quoted answer or in an address', async () => {
+    for (const before of ['\\n', '\\t', '\\"', '\\u000a', '%3D', 'key=']) record.send(null, ANNA, `{"stdout":"x${before}${KEY}"}`, { lands: false });
+    for (const f of await facts()) if (f.fact === 'message') expect(f.text.text).not.toContain('made0up0key');
+    // A word that only looks a little like one stays, and so does a name of tm8 that is no token.
+    record.send(null, ANNA, 'The branch is task-0123456789abcdef0123456789, the base tm8_talk_dev, the kind tm8s_.', { lands: false });
+    expect((await facts()).at(-2)).toMatchObject({ text: { text: 'The branch is task-0123456789abcdef0123456789, the base tm8_talk_dev, the kind tm8s_.', hidden: 0 } });
+  });
+
   it('is its beginning when it is long, and says how long it was', async () => {
     record.brief(null, ANNA, 'Builder', `${'a'.repeat(TALK_TEXT_MAX - 5)} ${KEY} and the rest`);
     const [brief] = await facts();
@@ -240,6 +268,37 @@ describe('what is written down of a text', () => {
   it('can be stored: no zero character and no half of one', async () => {
     record.brief(null, ANNA, 'Builder', 'One\u0000two \ud83d three');
     expect((await facts())[0]).toMatchObject({ text: { text: 'Onetwo � three' } });
+  });
+});
+
+describe('one odd line', () => {
+  const answer = (more: Record<string, unknown>, message: Record<string, unknown> = {}): void => record.raw(null, {
+    type: 'assistant', message: { model: 'claude-opus-5-6', role: 'assistant', content: [{ type: 'text', text: 'x' }], stop_reason: 'end_turn', ...message }, timestamp: '2026-12-22T11:00:00.000Z', effort: 'max', ...more });
+
+  it.each(['+012026-12-24T08:00:00.000Z', 'Dec 24 12026 08:00:00 GMT', '0001-01-01T00:00:00.000Z', '2999-01-01T00:00:00.000Z', 'soon', 7])('is passed over when its time is %j, and does not move anything', async (timestamp) => {
+    record.brief(null, ANNA, 'Builder', 'Build it.');
+    const before = await readTalk(record.path, null);
+    answer({ timestamp }, { content: [{ type: 'tool_use', id: 'toolu_odd', name: 'SendMessage', input: { to: ANNA, message: 'Hello' } }] });
+    const after = await readTalk(record.path, null);
+    expect({ ...after, end: 0 }).toEqual({ ...before, end: 0 });
+  });
+
+  it('gives no model and no effort that cannot be stored', async () => {
+    answer({ effort: 'ma\u0000x' }, { model: 'claude\ud83d' });
+    expect(await readTalk(record.path, null)).toMatchObject({ models: [], sign: { effort: null } });
+    answer({ effort: 'x'.repeat(41) }, { model: 'claude-fable-5-2[1m]' });
+    expect(await readTalk(record.path, null)).toMatchObject({ models: [{ model: 'claude-fable-5-2[1m]' }], sign: { effort: null } });
+  });
+
+  it('has a call with an odd name of its own, and its answer still finds it', async () => {
+    for (const id of ['call/with a slash', 'ü'.repeat(300)]) {
+      answer({}, { content: [{ type: 'tool_use', id, name: 'SendMessage', input: { to: 'Anna', message: 'Hello' } }] });
+      record.result(null, id, { success: true, message: 'Queued', pin: { id: ANNA, name: 'Anna', ref: '3fa9c1' } });
+    }
+    const found = await facts(); const keys = found.flatMap((f) => (f.fact === 'message' ? [f.key] : []));
+    expect(found.flatMap((f) => (f.fact === 'answer' ? [f.call] : []))).toEqual(keys);
+    expect(new Set(keys).size).toBe(2);
+    for (const key of keys) expect(key).toMatch(/^[A-Za-z0-9_.:-]{1,200}$/);
   });
 });
 
@@ -336,6 +395,20 @@ describe('the files of a session', () => {
     expect(await listTalkFiles(join(folder, 'link.jsonl'))).toEqual([]);
     await expect(readTalk(record.file(CARL), CARL)).rejects.toThrow();
   });
+
+  it('are plain files: a pipe or a giant beside them is not opened, or left at once', async () => {
+    record.brief(null, ANNA, 'Builder', 'Build it.');
+    const [, anna] = await listTalkFiles(record.path);
+    unlinkSync(record.meta(ANNA)); execFileSync('mkfifo', [record.meta(ANNA)]);
+    // Nobody ever writes to it. Whoever waits for it waits for ever.
+    expect(await readTalkMeta(anna!)).toBeNull();
+    unlinkSync(record.file(ANNA)); execFileSync('mkfifo', [record.file(ANNA)]);
+    expect((await listTalkFiles(record.path)).map((f) => f.who)).toEqual([null]);
+    // It can be laid there between the list and the reading.
+    await expect(readTalk(anna!.path, ANNA)).rejects.toMatchObject({ code: 'ENOENT' });
+    unlinkSync(record.meta(ANNA)); writeFileSync(record.meta(ANNA), JSON.stringify({ description: 'Builder', more: 'x'.repeat(100_000) }));
+    expect(await readTalkMeta(anna!)).toBeNull();
+  }, 5_000);
 
   it('keep their helpers when a meta file is half written', async () => {
     record.brief(null, ANNA, 'Builder', 'Build it.');
