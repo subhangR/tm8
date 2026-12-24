@@ -227,4 +227,21 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     expect(await comebacks()).toContainEqual({ session_id: last, state: 'waiting', listed_by: 'restart' });
     expect(parentOf(await pidOf(await agent()))).toBe(tm8.pid);
   });
+
+  it('on the first evening: whoever tm8 holds itself ends once more and is on the list, and from then on nobody does', async () => {
+    const inside = await agent(), pid = await pidOf(inside);
+    await stop(tm8, 'SIGTERM');
+    await soon(() => expect(alive(pid)).toBe(false));
+    startHost();
+    await startTm8();
+    expect(await row(inside)).toMatchObject({ status: 'failed', ended_kind: 'server_restart' });
+    expect(await comebacks()).toContainEqual({ session_id: inside, state: 'waiting', listed_by: 'restart' });
+
+    const next = await agent(), nextPid = await pidOf(next), listed = await comebacks();
+    await stop(tm8, 'SIGTERM');
+    await startTm8();
+    expect([await row(next), alive(nextPid), parentOf(nextPid)]).toMatchObject([{ status: 'running' }, true, host.pid]);
+    expect((await starts()).at(-1)!.kept_sessions).toEqual([next]);
+    expect(await comebacks()).toEqual(listed);
+  });
 });
