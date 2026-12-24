@@ -87,10 +87,11 @@ export function placeAgents(keys: readonly string[], ties: readonly Tie[], width
   const spots = new Map<string, Spot>();
   const mid = width / 2;
   let top = PAD;
-  for (const set of sets(keys, ties)) {
-    if (set.length < 3) {
-      // Two who only talk to each other, or somebody alone.
-      set.forEach((k, i) => spots.set(k, { x: set.length === 1 ? mid : i === 0 ? width * 0.24 : width * 0.76, y: top + SQUARE, hub: false, up: false }));
+  const all = sets(keys, ties);
+  for (const set of all.filter((s) => s.length > 1)) {
+    if (set.length === 2) {
+      // Two who only talk to each other.
+      set.forEach((k, i) => spots.set(k, { x: width * (i === 0 ? 0.24 : 0.76), y: top + SQUARE, hub: false, up: false }));
       top = Math.max(...set.map((k) => boxOf({ x: 0, y: top + SQUARE, up: false }, lines(k)).bottom)) + PAD * 2;
       continue;
     }
@@ -106,6 +107,14 @@ export function placeAgents(keys: readonly string[], ties: readonly Tie[], width
     for (const { side, at } of sides) for (const { key, y, up } of at) spots.set(key, { x: mid + side * (near + (far - near) * Math.sqrt(1 - (y / tall) ** 2)), y: centre + y, hub: false, up });
     spots.set(hub, { x: mid, y: centre, hub: true, up: false });
     top = centre + Math.max(...boxes.map((b) => b.bottom)) + PAD * 2;
+  }
+  // Without a line to anybody, as a group that talks only inside itself: as many beside each other as there is room for.
+  const alone = all.filter((s) => s.length === 1).flat();
+  const across = Math.min(alone.length, Math.floor(width / (NAME_W + PAD)) || 1);
+  for (let i = 0; i < alone.length; i += across) {
+    const row = alone.slice(i, i + across);
+    row.forEach((k, j) => spots.set(k, { x: (width * (j + 0.5)) / across, y: top + SQUARE, hub: false, up: false }));
+    top = Math.max(...row.map((k) => boxOf({ x: 0, y: top + SQUARE, up: false }, lines(k)).bottom)) + PAD * 2;
   }
   return { height: spots.size === 0 ? 0 : Math.ceil(top - PAD), spots };
 }
