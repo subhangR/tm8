@@ -100,6 +100,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ -n "$TARGET" ]] || usage 2
+cd "$HERE"   # git is asked about this checkout, from wherever this is typed
 
 case "$TARGET" in
   # UNITS is COMMA-joined, never space-joined: it crosses ssh as one argument.
@@ -127,8 +128,8 @@ remote() { ssh -o ConnectTimeout=15 "$SSH_HOST" "$@"; }
 # every argument after it shifts down by one. That silently turned $ENVFILE into a
 # unit name here. Multi-word values are passed comma-joined and split remotely;
 # multi-line values (the migration diff) are not passed as arguments at all.
-HOSTS_OF=""   # the commits that a session host may come from
-remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE" $HOSTS_OF; cat)"; }
+AT=""   # the commit that a session host comes from: what is deployed
+remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE" $AT; cat)"; }
 # The deploy on the box ends with 0 or 1. Anything else is ssh: 255 for Ctrl-C and the network.
 connection_ended() {
   [[ "$1" != 1 ]] || exit 1
@@ -160,7 +161,7 @@ host_status
 # "is not this node" and neither means the deploy is broken.
 echo "      health   $(curl -s --max-time 5 "http://127.0.0.1:$PORT/health" || echo UNREACHABLE)"
 # How the last deploy ended, for whoever was cut off before reading it: see "however this ends".
-RUN="/run/tm8-deploy-${DIR##*/}"; ran="$(cat "/var/backups/tm8/RAN_BEFORE_${DIR##*/}" 2>/dev/null)"
+RUN="/run/tm8-deploy-$SLOT"; ran=""; [[ ! -s "/var/backups/tm8/RAN_BEFORE_$SLOT" ]] || ran="$(ran_last)"
 busy=0; [[ ! -e "$RUN.lock" ]] || { flock -n "$RUN.lock" true; busy=$?; }   # 1: a deploy holds it
 copy="$(cat /run/tm8-nightly-copy 2>/dev/null)"
 if [[ "$busy" == 1 && -n "$copy" && "$copy" == "$(cat "$RUN.lock")" ]]; then
@@ -178,9 +179,10 @@ elif [[ -n "$ran" ]]; then
   # Its last lines name what to type. One that was killed on the box has not got that far.
   if [[ -e "$RUN.log" && "$(<"$RUN.log")" == *", type:"* ]]; then :
   elif [[ "$down" == 1 ]]; then
-    printf '      To have it back, type:\n          ./deploy/utho/deploy.sh %s %s\n' "${DIR##*/}" "${ran:0:12}"
+    printf '      To have it back, type:\n          ./deploy/utho/deploy.sh %s %s\n' "$SLOT" "${ran:0:12}"
   elif [[ -e "$RUN.log" ]]; then
-    printf '      It was ended in the middle, and %s runs. To finish it, type:\n          ./deploy/utho/deploy.sh %s %s\n' "$sha" "${DIR##*/}" "$sha"
+    wanted="$(sed -n '1s/.* → //p' "$RUN.log")"   # its first line names the commit
+    printf '      It was ended in the middle, and tm8 runs. To finish it, type:\n          ./deploy/utho/deploy.sh %s %s\n' "$SLOT" "${wanted:-${ran:0:12}}"
   else
     echo "      Do not restart it before a deploy got through: the files it starts from are the new ones already."
   fi
@@ -220,15 +222,18 @@ ok "$REF → $SHA"
 # 2. plan: what changes, and above all WHICH MIGRATIONS
 # =============================================================================
 step "plan against the deployed checkout"
-# What RAN last. A failed deploy has moved the checkout, and noted the commit from before.
+# What RAN last, by root's note (`ran_last`). And what is in the checkout, where no failed deploy has moved it.
 CURRENT="$(remote_script "$DIR" <<'REMOTE'
 set -u
-cat "/var/backups/tm8/RAN_BEFORE_${1##*/}" 2>/dev/null \
-  || git -c safe.directory="$1" -C "$1" rev-parse HEAD 2>/dev/null || echo unknown
+SLOT="${1##*/}"; ran="$(ran_last)"
+head="$(git -c safe.directory="$1" -C "$1" rev-parse HEAD 2>/dev/null || echo unknown)"
+echo "${ran:-$head} $([[ -s "/var/backups/tm8/RAN_BEFORE_$SLOT" ]] || echo "$head")"
 REMOTE
 )"
-CURRENT="${CURRENT//[$'\r\n ']/}"
+read -r CURRENT CHECKOUT <<<"${CURRENT//$'\r'/}"
 info "deployed: ${CURRENT:0:12}"
+[[ -z "$CHECKOUT" || "$CHECKOUT" == "$CURRENT" ]] || warn "the checkout on the box is at ${CHECKOUT:0:12}, and this script has not put that there.
+        If tm8 has to go back, it goes back to ${CURRENT:0:12}."
 info "target:   ${SHA:0:12}"
 
 if [[ "$CURRENT" == "$SHA" ]]; then
@@ -300,12 +305,12 @@ fi
 # 4. do it, on the box
 # =============================================================================
 step "deploy $TARGET → ${SHA:0:12}"
-HOSTS_OF="$SHA $CURRENT"   # the new one, and what ran before if that has to start again
+AT="$SHA"
 remote_script "$DIR" "$SHA" "$PORT" "$ENVFILE" "$UNITS" "$BUILD_UI" "$DO_BACKUP" "$FROM_SCRATCH" "$ENDS" \
   <<'REMOTE' || connection_ended "$?"
 set -euo pipefail
 DIR="$1"; SHA="$2"; PORT="$3"; ENVFILE="$4"; UNITS="$(echo "$5" | tr ',' ' ')"; BUILD_UI="$6"
-DO_BACKUP="$7"; FROM_SCRATCH="$8"; ENDS="$9"; SLOT="${DIR##*/}"
+DO_BACKUP="$7"; FROM_SCRATCH="$8"; ENDS="$9"; SLOT="${DIR##*/}"; AT="$SHA"
 
 rok()  { printf '      \033[32m✓\033[0m %s\n' "$*"; }
 rdie() { printf '\n\033[31mremote error:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -332,11 +337,11 @@ echo "$$" >"$RUN.lock"
 
 # --- however this ends -------------------------------------------------------
 # A person reads whether tm8 is up and, if it is not, the ONE thing to type: the commit
-# that ran before. A deploy that fails has moved the checkout, so that commit is noted
-# before the move, and the note goes when a deploy got through.
-NOTE="/var/backups/tm8/RAN_BEFORE_${DIR##*/}"; LOG="$RUN.log"
+# that ran before (`ran_last`). A deploy that fails has moved the checkout: the note RAN_BEFORE
+# says so, and goes when a deploy got through. Then DEPLOYED has the new commit.
+NOTE="/var/backups/tm8/RAN_BEFORE_$SLOT"; DEPLOYED="/etc/tm8/$SLOT.deployed"; LOG="$RUN.log"
 rm -f "$LOG"   # from here on a log means that this deploy got as far as the stop
-RAN="$(cat "$NOTE" 2>/dev/null || true)"; [[ -n "$RAN" ]] || RAN="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" \
+RAN="$(ran_last)"; [[ -n "$RAN" ]] || RAN="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" \
   || rdie "$DIR is not a checkout"
 ASIDE=""; STOPPING=0; THROUGH=0
 # For the session hosts: the one this run has added, those it has ended, the commit that tm8 was
@@ -347,7 +352,7 @@ brings_back() { # <commit>: can its tm8 bring sessions back (480)
 }
 at_exit() {
   local rc=$? u s units="" up=1
-  rm -rf "$ASIDE"
+  rm -rf "$ASIDE" "$DEPLOYED.new"
   [[ $STOPPING == 1 || -z "$ADDED" ]] || host_end "$ADDED" || true   # no tm8 has used it yet
   # Not by the exit status alone: it is 0 when this shell is killed, and when a step ate
   # the rest of the script, which comes in on stdin.
@@ -560,7 +565,8 @@ lay_out() { # <commit>: its files and its build, in the place tm8 starts from
   fi
   [[ -f "$DIR/packages/server/dist/index.js" ]] || rdie "packages/server/dist/index.js missing after build"
 }
-mkdir -p /var/backups/tm8; echo "$RAN" > "$NOTE"
+# Both notes before anything moves: on a full disk a rename still works, and nothing else does.
+mkdir -p /var/backups/tm8; echo "$SHA" > "$DEPLOYED.new"; echo "$RAN" > "$NOTE"
 lay_out "$SHA"
 
 # --- the session host that this tm8 brings along -----------------------------
@@ -618,7 +624,7 @@ for n in $GOING; do
     INSTEAD="something in host $SLOT-$n cannot be ended, so ${SHA:0:12} may not start: what lives there would be there twice.
       If it says this again another time, the machine needs a restart."
     say "something in host $SLOT-$n cannot be ended, so what ran before starts again, ${RAN:0:12}. Building it takes some minutes"
-    SHA="$RAN"; lay_out "$SHA"; own_host
+    SHA="$RAN"; AT=""; lay_out "$SHA"; own_host   # its host is there, with its files for systemd
     break
   fi
 done
@@ -655,7 +661,8 @@ DB_STATE="$(migrate "$DIR" status || true)"; DB_STATE="${DB_STATE##*$'\n'}"
   || rdie "deploy FAILED — the new server runs on a database it does not fit.
       $DB_NAME: ${DB_STATE:-no answer}"
 rok "database verified: $DB_STATE"
-rm -f "$NOTE"              # from now on this is the commit to go back to
+[[ -n "$INSTEAD" ]] || mv -f "$DEPLOYED.new" "$DEPLOYED"   # from now on this is the commit to go back to
+rm -f "$NOTE"
 if [[ -n "$INSTEAD" ]]; then
   WHY_NEXT="That is what ran before. To try this deploy again later, type:"; NEXT="./deploy/utho/deploy.sh $SLOT ${WANTED:0:12}"
   rdie "$INSTEAD"

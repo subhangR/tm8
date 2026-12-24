@@ -81,6 +81,7 @@ that is being written there ends when tm8 restarts.
 | program | `/opt/tm8-host/prod-1`, written by root. The number is the host's own, `protocol` in `packages/host/package.json` |
 | service | `tm8-host@prod-1.service`, started by its socket `/run/tm8-host/prod-1.sock`. Each host has a copy of the files in [`deploy/host/`](../../deploy/host/) |
 | setting | `TM8_SESSION_HOSTS=/run/tm8-host/prod-*.sock` in `/etc/tm8/prod.env` |
+| version | `/etc/tm8/prod.deployed`, written by root: the commit that `deploy.sh` got through with last. That is what tm8 goes back to when something fails, and where a host gets its service files from |
 | guard | `/opt/tm8-host/prod-before-tm8`. tm8's service runs it before each start (`/etc/systemd/system/tm8-prod.service.d/session-host.conf`) |
 | log | `ssh utho journalctl -u tm8-host@prod-1 -n 50` |
 | limits | 20 GB for all agents together. When memory runs out, one of them ends and the others go on, and so does tm8 |
@@ -100,7 +101,7 @@ is what to type.
 | "tm8 does not answer" | tm8 is down. Agents in a host go on | `--on`: it starts tm8 and ends nobody in the host. Where no host is on, `--undo` starts it |
 | "! tm8 has no line to it" | tm8 did not find its host. No agent can start | `--on` too. Only if that does not help: `--undo`, which ends the agents in the host. It says so first |
 | "host prod-1: it does not answer" | It hangs, or the server is very busy | The same again after some minutes. If it stays so: `--undo`, and `--on` later |
-| "tm8 does not start: 7 agents live in session host prod-1", in `systemctl status tm8-prod` | An older tm8 was started, or one without its setting, and would start each of them a second time | The line that stands under it |
+| "tm8 does not start: 7 agents live in session host prod-1", in `systemctl status tm8-prod` | An older tm8 was started, or one without its setting, and would start each of them a second time | The line that stands under it: it brings back what ran before. If you want the older version, deploy it from an updated checkout. The plan says who ends |
 | "cannot be ended" | A program hangs in the kernel | The same again later. If it says this again, the machine needs a restart |
 | "the last deploy did not get through" | The files that tm8 starts from are not those that run | The `deploy.sh` line that stands under it, and then the same again |
 

@@ -15,9 +15,13 @@
 # whoever is there is asked with bash alone: a program that does not start, without memory
 # say, prints nothing, and nothing would read as nobody.
 #
+# WHAT ROOT PUTS THERE COMES FROM A COMMIT THAT A PERSON HAS NAMED. The checkout belongs to tm8,
+# its .git too, so neither says which commit root takes files for systemd from (AT), or which one
+# to go back to. That is the one that was typed, or the one in root's own note (DEPLOYED).
+#
 # Both scripts send this file ahead of their own. `host_ahead` and `host_facts` run on the
 # person's computer (bash 3.2 on a Mac), all of it on the box, as root. There the script that
-# follows has set SLOT (prod), DIR (its checkout) and ENVFILE (its settings), and it comes in
+# follows has set SLOT (prod), DIR (its checkout), ENVFILE (its settings) and AT, and it comes in
 # on stdin, so nothing here may read that (</dev/null).
 # =============================================================================
 HOSTS=/opt/tm8-host                        # a folder for each host. root writes it, so no agent changes one
@@ -25,23 +29,27 @@ HOST_GROUPS=/sys/fs/cgroup/system.slice    # where Slice= in the unit puts them
 
 say() { printf '      %s\n' "$*"; }
 
-# The files for systemd go along, out of the commits that a host may come from (`of_commit` finds them there). As the
-# person's computer has these commits: the person's own copy may be older, and in the checkout on the box an agent
-# could write `User=root` into them.
-host_ahead() { # <the folder of this file> [commit]...
-  local at
+# The files for systemd go along, out of the commit that the host comes from, as the person's computer has it. What lies
+# in their own folder may be older.
+host_ahead() { # <the folder of this file> [commit]
   printf 'SSH_HOST=%q\n' "$SSH_HOST"
-  for at in "${@:2}"; do
-    printf "UNIT_%s_${at:0:12}=%q\n" SERVICE "$(git show "$at:deploy/host/tm8-host@.service" 2>/dev/null)" \
-      SOCKET "$(git show "$at:deploy/host/tm8-host@.socket" 2>/dev/null)" GUARD "$(git show "$at:deploy/host/before-tm8.sh" 2>/dev/null)"
-  done
+  if [[ -n "${2:-}" ]]; then
+    printf "UNIT_%s_${2:0:12}=%q\n" SERVICE "$(git show "$2:deploy/host/tm8-host@.service" 2>/dev/null)" \
+      SOCKET "$(git show "$2:deploy/host/tm8-host@.socket" 2>/dev/null)" GUARD "$(git show "$2:deploy/host/before-tm8.sh" 2>/dev/null)"
+  fi
   cat "$1/host-box.sh"
 }
 
-of_commit() { # <SERVICE|SOCKET|GUARD>: of the commit that lies in the checkout on the box. Nothing when it did not come along
-  local at name
-  at="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" || return 0
-  name="UNIT_$1_${at:0:12}"; echo "${!name:-}"
+of_commit() { local name="UNIT_$1_${AT:0:12}"; [[ -z "$AT" ]] || echo "${!name:-}"; }   # <SERVICE|SOCKET|GUARD>. Nothing when it did not come along
+
+# The commit that tm8 goes back to: the last one that deploy.sh got through with (`DEPLOYED`, written by root, and all may
+# read it). Before there is that note, the one that a deploy has noted before it failed.
+ran_last() {
+  local file commit=""
+  for file in "/etc/tm8/$SLOT.deployed" "/var/backups/tm8/RAN_BEFORE_$SLOT"; do
+    [[ ! -s "$file" ]] || { read -r commit <"$file"; break; }
+  done
+  echo "$commit"
 }
 
 # The host that a commit brings, and the ones that its tm8 can speak to: NUMBER=2 SPEAKS=1,2.
@@ -235,6 +243,7 @@ host_status() {
 host_put() { # <number>
   local name="tm8-host@$SLOT-$1" home="$HOSTS/$SLOT-$1" new="$HOSTS/.new-$SLOT" pty odd service socket
   service="$(of_commit SERVICE)" socket="$(of_commit SOCKET)"
+  if [[ -z "$service" && -e "$home/service" ]]; then service="$(<"$home/service")" socket="$(<"$home/socket")"; fi   # the ones it has
   [[ -n "$service" && -n "$socket" ]] || { say "! the unit files of host $SLOT-$1 are not there: your computer does not have that commit. Type first: git fetch origin"; return 1; }
   rm -rf "$new"; mkdir -p "$HOSTS" && chmod 755 "$HOSTS" && mkdir -m 700 "$new" || return 1
   # bun puts node-pty beside the package or at the root of the checkout. Node knows.
@@ -275,7 +284,7 @@ guard_put() {
   if [[ -n "$text" && "$(cat "$guard" 2>/dev/null)" != "$text" ]]; then
     printf '%s\n' "$text" >"$guard.new" && chmod 755 "$guard.new" && mv -f "$guard.new" "$guard" || return 1
   fi
-  text="[Service]"$'\n'"ExecStartPre=/bin/sh -c 'timeout 30 $guard $SLOT; [ \$\$? != 3 ]'"
+  text="[Service]"$'\n'"ExecStartPre=/bin/sh -c 'timeout 60 $guard $SLOT; [ \$\$? != 3 ]'"   # three questions of 5 seconds, for each host
   [[ -e "$guard" && "$(cat "$conf" 2>/dev/null)" != "$text" ]] || return 0
   mkdir -p "${conf%/*}" && printf '%s\n' "$text" >"$conf" && systemctl daemon-reload
 }

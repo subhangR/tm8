@@ -39,12 +39,13 @@ for arg; do
   esac
 done
 [[ -n "$TARGET" && -n "$WORD" ]] || usage 2
+cd "$HERE"   # git is asked about this checkout, from wherever this is typed
 case "$TARGET" in
   staging) PORT=8887 ;;
   prod)    PORT=17777 ;;
 esac
 
-AT=""   # the commit that lies on the box: the host comes from there
+AT=""   # the commit that deploy.sh has put on the box: the host comes from there
 remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE" $AT; cat)"; }
 
 on_the_box() { # <commit|install|look-on|on|look-undo|undo|status>. It ends with 0 or 1, or 3 when there is nothing to do. All else is ssh
@@ -233,7 +234,7 @@ only_its_own() {
     [[ ",$SPEAKS," != *",$n,"* ]] || continue
     said="$(host_ask "$n")"
     if ! host_empty "$said"; then
-      type_it "To end that host first (the plan says who ends)" "./deploy/utho/deploy.sh $SLOT $(commit)"
+      type_it "To have back what ran before (the plan says who ends)" "$(deploy_it)"
       rdie "host $SLOT-$n: $(host_who "$said"). The tm8 that is there cannot look into it, and would start each of them once more.
       tm8 was not touched."
     fi
@@ -242,7 +243,9 @@ only_its_own() {
   done
 }
 
-commit() { git -c safe.directory="$DIR" -C "$DIR" rev-parse --short=12 HEAD 2>/dev/null; }
+deploy_it() { # the command that builds and starts what deploy.sh got through with last. The newest, where it has noted nothing
+  local ran; ran="$(ran_last)"; ran="${ran:-main}"; echo "./deploy/utho/deploy.sh $SLOT ${ran:0:12}"
+}
 
 switch_on() {
   local before=no   # yes: the line was there before this run, or somebody lived in a host. Then nothing is taken away
@@ -265,13 +268,13 @@ switch_on() {
     rok "tm8 is up, and its agents live in host $SLOT-$NUMBER from now on"
     [[ $ENDED == 0 ]] || say "$(come_back "$BACK")"
     say "check:      $ME --status     in some minutes: how many are back"
-    say "then:       ./deploy/utho/deploy.sh $SLOT $(commit)     the same version once more: nobody ends"
+    say "then:       $(deploy_it)     the same version once more: nobody ends"
     say "take back:  $ME --undo"
     return
   fi
   if [[ $before == yes ]]; then
     if inhabited; then
-      type_it "To build and start the same version once more, which ends nobody (--undo would end who lives in the host)" "./deploy/utho/deploy.sh $SLOT $(commit)"
+      type_it "To build and start it once more, which ends nobody (--undo would end who lives in the host)" "$(deploy_it)"
     else type_it "To let tm8 hold its agents itself again, without the host" "$ME --undo"; fi
     rdie "tm8 was restarted, and that was not enough. Nothing was taken away, and nobody in a host has ended."
   fi
@@ -304,7 +307,7 @@ undo() {
     say "tm8 does not answer, so it is started"
     STOPPED=1 UP=""
     start_tm8 start || true
-    up || { type_it "To build and start the version that is there once more" "./deploy/utho/deploy.sh $SLOT $(commit)"
+    up || { type_it "To build and start it once more" "$(deploy_it)"
             rdie "nothing of the session host is left, and tm8 was started."; }
     STOPPED=0; rok "tm8 is up"
   fi
@@ -312,7 +315,7 @@ undo() {
 }
 
 status() { # changes nothing. Its last line is what to type, when something is wrong
-  local by ran
+  local by
   say "tm8      $(systemctl is-active "$UNIT" || true)"
   host_status
   if [[ -e "$LOCK" ]] && ! flock -n "$LOCK" true; then
@@ -323,19 +326,17 @@ status() { # changes nothing. Its last line is what to type, when something is w
   fi
   if ! answers; then say "! tm8 does not answer."
   elif ! host_on || [[ "$NUMBER" == none || " $FOUND " == *" $NUMBER "* && "$(host_ask "$NUMBER")" != *"tm8=no" ]]; then return; fi
-  if [[ -s "$NOTE" ]]; then
-    read -r ran <"$NOTE"; say "The last deploy did not get through. To have back what ran before it, type:"; say "    ./deploy/utho/deploy.sh $SLOT ${ran:0:12}"
-  elif [[ "$NUMBER" == none ]] || overlooks; then say "To start the version that is there (the plan says first who ends), type:"; say "    ./deploy/utho/deploy.sh $SLOT $(commit)"
+  if [[ -s "$NOTE" ]]; then say "The last deploy did not get through. To have back what ran before it, type:"; say "    $(deploy_it)"
+  elif [[ "$NUMBER" == none ]] || overlooks; then say "To have back what ran before (the plan says who ends), type:"; say "    $(deploy_it)"
   elif host_on || inhabited; then say "To put that right, type:"; say "    $ME --on"
   else say "To start it, type:"; say "    $ME --undo"; fi
 }
 
 main() {
-  local ran
   [[ $(id -u) -eq 0 ]] || rdie "must run as root on the box."
   [[ -r "$ENVFILE" ]] || rdie "$ENVFILE cannot be read. Nothing was changed."
   if [[ "$DO" == status ]]; then status; return; fi
-  if [[ "$DO" == commit ]]; then git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD; return; fi
+  if [[ "$DO" == commit ]]; then ran_last; return; fi
   host_facts_here || rdie "the numbers in $DIR/packages/host/package.json cannot be read. Nothing was changed."
 
   ( umask 077; : >>"$LOCK" ) && chmod 600 "$LOCK"   # root's alone: whoever can open it can hold it
@@ -346,14 +347,17 @@ main() {
   HOLDING=1; rm -f "$WITH" "$WITHOUT"
   echo "host-setup.sh --${DO#look-}" >"$LOCK" || true   # for whoever asks who is at work
   if [[ -s "$NOTE" ]]; then
-    read -r ran <"$NOTE"
-    type_it "First, to put back what runs now" "./deploy/utho/deploy.sh $SLOT ${ran:0:12}"
+    type_it "First, to put back what runs now" "$(deploy_it)"
     rdie "the last deploy did not get through, so a restart would not start what runs now. Nothing was changed.
       When what follows is done, type the same again."
   fi
+  AT="$(ran_last)"
   if [[ "$DO" != *undo && "$NUMBER" == none ]]; then
     type_it "To deploy one that does" "./deploy/utho/deploy.sh $SLOT main"
     rdie "the tm8 that runs here does not use session hosts yet. Nothing was changed."
+  elif [[ "$DO" != *undo && -z "$AT" ]]; then
+    type_it "To deploy it with this one" "./deploy/utho/deploy.sh $SLOT main"
+    rdie "an older deploy.sh has put this tm8 there, and has not noted which commit it is. Nothing was changed."
   fi
   BACK=no; [[ ! -e "$DIR/db/migrations/480_sessions_come_back.sql" ]] || BACK=yes
 
@@ -382,7 +386,7 @@ before_anything() { # <how it ended>
 }
 if [[ "$WORD" != status ]]; then
   AT="$(on_the_box commit)" || { ended=$?; printf '%s\n' "$AT"; before_anything "$ended"; }
-  git cat-file -e "$AT^{commit}" 2>/dev/null || git fetch -q origin 2>/dev/null || true
+  [[ -z "$AT" ]] || git cat-file -e "$AT^{commit}" 2>/dev/null || git fetch -q origin 2>/dev/null || true
 fi
 if [[ "$WORD" == on || "$WORD" == undo ]]; then
   on_the_box "look-$WORD" || before_anything $?

@@ -74,7 +74,8 @@ EOF
 commits() { git -C "$PERSON" add -A && git -C "$PERSON" commit -qm "$1"; }   # <name>
 on_box() { git -c safe.directory="$DIR" -C "$DIR" "$@"; }
 gets() { on_box fetch -q origin && on_box checkout -qf --detach "origin/$1"; }   # <branch>: its files lie on the box
-commits first; git clone -q "$PERSON" "$DIR"; mkdir "$DIR/packages/host/node_modules"
+noted() { on_box rev-parse HEAD >/etc/tm8/prod.deployed; }   # as deploy.sh does, when it got through
+commits first; git clone -q "$PERSON" "$DIR"; noted; mkdir "$DIR/packages/host/node_modules"
 cp -rL "$(dirname "$(cd "$REPO/packages/execution" && node -p "require.resolve('node-pty/package.json')")")" "$DIR/packages/host/node_modules/"
 printf '%s\n' '[Service]' 'User=tm8' 'EnvironmentFile=/etc/tm8/prod.env' "ExecStart=/usr/bin/node $DIR/server.mjs" 'Restart=on-failure' 'RestartSec=3' >/etc/systemd/system/tm8-prod.service
 chown -R tm8:tm8 /opt/tm8
@@ -113,7 +114,7 @@ setup --status
 
 # systemd gives new limits to a service that runs as soon as it reads its files again. So a release with
 # other limits under the same number may not get that far.
-sed -i 's/^MemoryMax=.*/MemoryMax=10G/' "$PERSON/deploy/host/tm8-host@.service"; commits tighter; gets main
+sed -i 's/^MemoryMax=.*/MemoryMax=10G/' "$PERSON/deploy/host/tm8-host@.service"; commits tighter; gets main; noted
 setup --install; through=$?; systemctl daemon-reload; sleep 1
 is "a later release has tighter limits: they do not reach a host that runs" "0 21474836480 lives" "$through $(cat "$GROUP/memory.max") $(lives "$agent")"
 
@@ -130,7 +131,7 @@ systemctl restart tm8-prod; soon answers tm8=yes; agent=$(host --agent)
 git -C "$PERSON" checkout -qb older; git -C "$PERSON" rm -q packages/host/package.json; commits older; git -C "$PERSON" checkout -q main; gets older
 since=$(date +%s); systemctl restart tm8-prod 2>/dev/null
 is "an older tm8 does not start beside an agent that it would not see, and that one goes on" "1 lives" "$? $(lives "$agent")"
-is "... and the journal says what to type" "./deploy/utho/deploy.sh prod $(on_box rev-parse --short=12 HEAD)" "$(journalctl -u tm8-prod --since "@$since" -o cat | sed -n 's/^ *\(.*deploy\/utho.*\)$/\1/p' | sort -u)"
+is "... and the journal says what to type" "./deploy/utho/deploy.sh prod $(cut -c1-12 /etc/tm8/prod.deployed)" "$(journalctl -u tm8-prod --since "@$since" -o cat | sed -n 's/^ *\(.*deploy\/utho.*\)$/\1/p' | sort -u)"
 kill -9 "$agent"; soon systemctl is-active --quiet tm8-prod
 is "... once nobody lives there any more it starts by itself" 0 $?
 gets main; systemctl restart tm8-prod; soon answers tm8=yes; is "... and the newer one starts, with its line to the host" 0 $?

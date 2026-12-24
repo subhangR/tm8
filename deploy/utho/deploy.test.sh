@@ -20,6 +20,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 DEPLOY="$(realpath "${DEPLOY:-$HERE/deploy.sh}")"
 SETUP="$(dirname "$DEPLOY")/host-setup.sh"
+FILES="$(dirname "$DEPLOY")/../host"   # for systemd
 GUIDE="${GUIDE:-$REPO/docs/ops/OPERATOR-GUIDE.md}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -39,9 +40,11 @@ stub step <<'EOF'
 # reads as what was done, in order. Files in $BOX say what goes wrong meanwhile (`goes_wrong` below): the
 # connection ends (cut-at-<word>), somebody kills the script on the box (dies-at-<word>), the disk is full from
 # then on (full-at-<word>), or the step fails that many times (<word>-fails). $BOX/at-<word> is a sed script:
-# what the session hosts say from then on, because agents come and go.
+# what the session hosts say from then on, because agents come and go. $BOX/git-at-<word>: the commit that .git
+# names from then on.
 echo "$1" >>"$BOX/log"
 [[ ! -e $BOX/at-$1 ]] || sed -i "$(<"$BOX/at-$1")" "$BOX"/host/*
+[[ ! -e $BOX/git-at-$1 ]] || cat "$BOX/git-at-$1" >"$BOX/opt/tm8/prod/.git/HEAD"
 goes-wrong "$1"
 left=$(cat "$BOX/$1-fails" 2>/dev/null || echo 0)
 [[ $left == 0 ]] || { echo $((left - 1)) >"$BOX/$1-fails"; exit 1; }
@@ -275,7 +278,7 @@ release() { # <name> <file=sql>...: a commit that adds or edits these migrations
   git -C "$ORIGIN" add -A && git -C "$ORIGIN" commit -qm "$name" && git -C "$ORIGIN" branch "$name"
 }
 host() { # <number> <the numbers its tm8 speaks> <code>: the next release brings this session host, with the files for systemd of this checkout
-  mkdir -p "$ORIGIN/packages/host" "$ORIGIN/deploy"; rm -rf "$ORIGIN/deploy/host"; cp -r "$(dirname "$DEPLOY")/../host" "$ORIGIN/deploy/host"; echo "$3" >"$ORIGIN/packages/host/main.ts"
+  mkdir -p "$ORIGIN/packages/host" "$ORIGIN/deploy"; rm -rf "$ORIGIN/deploy/host"; cp -r "$FILES" "$ORIGIN/deploy/host"; echo "$3" >"$ORIGIN/packages/host/main.ts"
   printf '{\n  "name": "@tm8/host",\n  "tm8Host": { "protocol": %s, "tm8Speaks": [%s] }\n}\n' "$1" "$2" >"$ORIGIN/packages/host/package.json"
 }
 release old 001_one='create table one();'
@@ -291,7 +294,12 @@ host 3 2,3 d;   release host3
 sed -i 's/"tm8Speaks"/"speaks"/' "$ORIGIN/packages/host/package.json"; release garbled
 commit() { git -C "$ORIGIN" rev-parse "$1" | cut -c1-12; }   # <release>
 OLD=$(commit old)
+git -C "$ORIGIN" checkout -q -b somebodys host2   # a branch that nobody has merged, with a host for another user
+sed -i 's/^User=.*/User=somebody/' "$ORIGIN/deploy/host/tm8-host@.service"; git -C "$ORIGIN" commit -qam somebodys; git -C "$ORIGIN" checkout -q main
 git clone -q "$ORIGIN" "$DEV"
+# The person's checkout, with the scripts under test in it.
+scripts_in() { mkdir -p "$1/deploy/utho"; cp -r "$SCRIPTS/." "$1/deploy/utho"; }   # <checkout>
+SCRIPTS="$(dirname "$DEPLOY")"; scripts_in "$DEV"; DEPLOY="$DEV/deploy/utho/${DEPLOY##*/}" SETUP="$DEV/deploy/utho/host-setup.sh"
 
 sandbox() { env -i PATH="$BIN" HOME="$TMP" TMPDIR="$TMP/tmp" BOX="$BOX" "$@"; }
 box() { # <prod|staging> <port> [release]: it runs that release (`old`), its database has what it needs, and one older dump is there
@@ -299,14 +307,16 @@ box() { # <prod|staging> <port> [release]: it runs that release (`old`), its dat
   git clone -q --branch "${3:-old}" "$ORIGIN" "$BOX/opt/tm8/$1"; git -C "$BOX/opt/tm8/$1" checkout -q --detach
   printf 'TM8_DATABASE_URL=postgres://tm8_app@127.0.0.1:%s/tm8_%s\nTM8_PG_PORT=%s\nTM8_DATA_DIR=%s/data\n' "$2" "$1" "$2" "$BOX" >"$BOX/etc/tm8/$1.env"
   echo "200000000000 50000000000" >"$BOX/data-disk"; : >"$BOX/ledger"; echo "${3:-old}" >"$BOX/active"; echo 1000 >"$BOX/db-bytes"; echo older >"$BOX/var/backups/tm8/older.dump"; echo 5 >"$BOX/at-work"
+  git -C "$ORIGIN" rev-parse "${3:-old}" >"$BOX/etc/tm8/$1.deployed"   # deploy.sh has put that release there
   (cd "$BOX/opt/tm8/$1" && sandbox TM8_DATABASE_URL=sandbox node db/migrate.mjs up >/dev/null && sandbox bun run build)
 }
+git_says() { git -C "$ORIGIN" rev-parse "$1" >"$BOX/opt/tm8/prod/.git/HEAD"; }   # <release>: which commit lies on the box, says that file. It belongs to tm8
 fails() { echo "${2:-99}" >"$BOX/$1-fails"; }   # <step> [times]
 cut_at() { : >"$BOX/cut-at-$1"; }               # <step>: Ctrl-C, or the network, during it
 goes_wrong() { echo "${3:-0}" >"$BOX/$1-at-$2"; }   # <cut|dies|full> <step> [how many times nothing happens there first]
 types() { # <what the person types when asked> <script> <its args>: from a clone, as a person runs it
   : >"$BOX/log"
-  OUT=$(cd "$DEV" && sandbox bash "${@:2}" 2>&1 <<<"$1" | sed 's/\x1b\[[0-9;]*m//g'); RC=$?
+  OUT=$(cd "${FROM:-$DEV}" && sandbox bash "${@:2}" 2>&1 <<<"$1" | sed 's/\x1b\[[0-9;]*m//g'); RC=$?
   for _ in {1..200}; do [[ ! -s $BOX/ended ]] || break; sleep 0.05; done   # after a cut, the box goes on
   DID=$(tr '\n' ' ' <"$BOX/log"); DID=${DID% }
   [[ ! -s $BOX/wrong ]] || { report "NO tm8 STARTS BESIDE AGENTS THAT IT DOES NOT SEE ($*)" 1 "$(<"$BOX/wrong")"; rm "$BOX/wrong"; }
@@ -336,6 +346,7 @@ says() { # <name> <text>...: the person reads each of these
 applied() { sed 's/_.*//' "$BOX/ledger" | tr '\n' ' '; }
 dumps() { sed 's/_.*//' "$BOX"/var/backups/tm8/*.dump | tr '\n' ' '; }   # what each one holds
 now() { echo "$(cat "$BOX/active" 2>/dev/null || echo nothing) runs, on $(applied)"; }   # the box, as a person finds it
+noted() { git -C "$ORIGIN" log -1 --format=%s "$(<"$BOX/etc/tm8/prod.deployed")"; ls "$BOX/etc/tm8" | grep -v -e '^prod.env$' -e '^prod.deployed$'; }   # what deploy.sh got through with last, and what else lies there
 typed() { sed -nE 's#^ *\./deploy/utho/(deploy\.sh )?##p' <<<"$OUT"; }   # the commands the person is told to type
 stopped() { # <name> <what was done> <the box, as a person finds it> <what to type> <text>...: a deploy that failed
   local did="it did" said="it did" new=""
@@ -439,10 +450,24 @@ is "... and the one thing to type" "prod $OLD" "$(typed)"
 # Somebody kills the script on the box, or the server goes down. Then nobody has written how to go on, and --status says it.
 for step in stop up start; do
   box prod 5442; goes_wrong dies $step; deploy prod next; deploy prod --status
-  if [[ -e $BOX/active ]]; then is "killed at '$step', and tm8 runs: --status says how to finish it" "prod $(git -C "$ORIGIN" rev-parse --short next)" "$(typed)"
+  if [[ -e $BOX/active ]]; then is "killed at '$step', and tm8 runs: --status says how to finish it" "prod $(commit next)" "$(typed)"
   else is "killed at '$step', and tm8 is down: --status says how to have it back" "prod $OLD" "$(typed)"; fi
   read -r -a command < <(typed); deploy "${command[@]:-none}"; is "... which gets through" "0 yes" "$RC $([[ -e $BOX/active ]] && echo yes)"
+  rm -rf "$TMP"/tmp/*   # its temp dir: a script that is killed takes nothing away
 done
+
+# What a deploy goes back to, it reads in a note that only root writes. .git on the box belongs to tm8.
+box prod 5442; deploy prod next; is "a deploy that got through is noted" next "$(noted)"
+fails build; deploy prod back; is "... one that failed is not" next "$(noted)"
+deploy prod back --plan; is "... and the plan does not wonder at what that one has left in the checkout" "" "$(grep 'has not put that there' <<<"$OUT")"
+git -C "$ORIGIN" rev-parse somebodys >"$BOX/var/backups/tm8/RAN_BEFORE_prod"; deploy prod --status
+says "an older deploy.sh has failed, and has noted what .git named: this note counts more" "Before it, $(commit next) ran"
+box prod 5442; git_says somebodys; deploy prod next --plan
+says "the plan goes by that note, and says when .git names something else" "deployed: $OLD" "the checkout on the box is at $(commit somebodys)" "it goes back to $OLD"
+fails up 3; deploy prod next; is "... and so does the way back" "prod $OLD" "$(typed)"
+deploy prod --status; is "... also in --status" "prod $OLD" "$(typed)"
+box prod 5442; rm "$BOX/etc/tm8/prod.deployed"; fails up 3; deploy prod next; is "no deploy has noted anything yet: the way back is what lay there" "prod $OLD" "$(typed)"
+rm "$BOX/up-fails"; deploy prod next; ran "... and it gets through" deployed "$MIGRATED"; is "... and is noted" next "$(noted)"
 
 # The box may still be finishing when the person types the same command again.
 box prod 5442; exec 8>"$BOX/run/tm8-deploy-prod.lock"; flock 8
@@ -535,7 +560,7 @@ hosts() { # those that tm8 finds, and the settings line that makes it look
 }
 lives() { sed -i "s/agents=[0-9]* others=[0-9]* ended=[0-9]*/agents=$2 others=$3 ended=${4:-0}/" "$BOX/host/$1"; }   # <prod-1> <agents> <others> [ended]
 who() { sed 's/ ended.*//' "$BOX/host/$1" 2>/dev/null || echo gone; }   # <prod-1>
-all_files() { (cd "$BOX" && find etc run opt/tm8-host sys host ! -name '*.lock' -type f -exec sha256sum {} + 2>/dev/null | sort); }
+all_files() { (cd "$BOX" && find etc run opt/tm8-host sys host ! -name '*.lock' ! -name '*.deployed' -type f -exec sha256sum {} + 2>/dev/null | sort); }
 hosted() { # <release> <host>: a box that runs it, with 7 agents and 2 other programs in its host
   [[ -e $TMP/$1 ]] || { box prod 5442 "$1"; setup prod --on; cp -a "$BOX" "$TMP/$1"; }
   rm -rf "$BOX"; cp -a "$TMP/$1" "$BOX"; rm "$BOX/units-read"; lives "$2" 7 2
@@ -558,9 +583,11 @@ is "... of what was built, only what a host needs is there" \
   "dist/main.js node_modules/node-pty/build/Release/pty.node node_modules/node-pty/lib/index.js node_modules/node-pty/package.json package.json service socket" \
   "$(cd "$BOX/opt/tm8-host/prod-1" && find . -type f | sed 's#^\./##' | sort | xargs)"
 for f in service socket; do
-  is "... its unit file, the $f, is the one of this checkout" "$(<"$(dirname "$DEPLOY")/../host/tm8-host@.$f")" "$(sed "s#$BOX##g" "$BOX/etc/systemd/system/tm8-host@prod-1.$f")"
+  is "... its unit file, the $f, is the one of this checkout" "$(<"$FILES/tm8-host@.$f")" "$(sed "s#$BOX##g" "$BOX/etc/systemd/system/tm8-host@prod-1.$f")"
 done
 setup prod --install; did "... typed twice: nothing is done" 0 ""
+box prod 5442 host1; mkdir "$TMP/elsewhere"; FROM="$TMP/elsewhere"; setup prod --install; did "... typed in another folder" 0 "+prod-1"
+deploy prod host1; ran "... and so is a deploy" deployed "$RESTARTED"; FROM=""
 setup prod --status; says "... --status" "prod-1: nobody lives in it" "live inside tm8, and end when it restarts. The host is not switched on"
 deploy prod host1b; ran "a deploy while it is not switched on leaves it alone" deployed "$RESTARTED"
 says "... and the plan says who ends" "5 agents are at work inside tm8. They END" "come back by themselves"
@@ -815,15 +842,26 @@ lives prod-1 1 0; lives prod-2 3 0; deploy prod host3
 ran "a host two numbers back, and the new tm8 does not speak to it any more" deployed "status checkout build ui +prod-3 stop -prod-1 start status"
 says "... the plan had said who ends and who does not" "! host prod-1: 1 agent. The tm8 that starts will not look into this host" "host prod-2: 3 agents. Nobody there ends."
 # The files for systemd belong to the host that they start: they come out of its commit, whatever lies on the person's computer.
-mkdir "$TMP/older"; cp -r "$(dirname "$DEPLOY")" "$(dirname "$DEPLOY")/../host" "$TMP/older"; sed -i 's/^KillMode=.*/KillMode=control-group/' "$TMP/older/host/tm8-host@.service"
-hosted host1 prod-1; types "deploy prod" "$TMP/older/utho/deploy.sh" prod host2
-ran "a new host comes with an older copy of these scripts" deployed "status checkout build ui +prod-2 restart status"
-is "... and with the files that belong to it" "$(<"$(dirname "$DEPLOY")/../host/tm8-host@.service")" "$(sed "s#$BOX##g" "$BOX/etc/systemd/system/tm8-host@prod-2.service")"
-git clone -q --no-local --single-branch --branch old "$ORIGIN" "$TMP/stranger"; git -C "$TMP/stranger" remote set-url origin "$TMP/nowhere"
+cp -r "$DEV" "$TMP/older"; sed -i 's/^KillMode=.*/KillMode=control-group/' "$TMP/older/deploy/host/tm8-host@.service"
+hosted host1 prod-1; types "deploy prod" "$TMP/older/deploy/utho/deploy.sh" prod host2
+ran "a new host comes with an older copy of these files" deployed "status checkout build ui +prod-2 restart status"
+is "... and with the files that belong to it" "$(<"$FILES/tm8-host@.service")" "$(sed "s#$BOX##g" "$BOX/etc/systemd/system/tm8-host@prod-2.service")"
+git clone -q --no-local --single-branch --branch old "$ORIGIN" "$TMP/stranger"; git -C "$TMP/stranger" remote set-url origin "$TMP/nowhere"; scripts_in "$TMP/stranger"
 hosted host1 prod-1; mv "$DEV" "$TMP/dev-aside"; mv "$TMP/stranger" "$DEV"; setup prod --undo
 did "the person's computer does not know the commit that runs, and cannot fetch it: --undo needs none of its files" 0 "stop -prod-1 start"
 box prod 5442 host1; setup prod --install; did "... and --install does: it says so" 1 ""; says "... and what to type" "git fetch origin"
 rm -rf "$DEV"; mv "$TMP/dev-aside" "$DEV"
+# Which commit that is, the person has typed, or deploy.sh has noted it for root. What .git on the box says does not count.
+users() { sed -n 's/^User=//p' "$BOX"/etc/systemd/system/tm8-host@*.service | sort -u | xargs; }
+box prod 5442 host1; git_says somebodys; setup prod --install
+did "--install, and .git on the box names a branch of somebody's" 0 "+prod-1"; is "... the files for systemd are those of what deploy.sh has deployed" tm8 "$(users)"
+setup prod --on; says "... whose commit also stands where one is to be typed" "deploy.sh prod $(commit host1) "
+hosted host1 prod-1; git_says somebodys; git -C "$ORIGIN" rev-parse somebodys >"$BOX/git-at-ui"; deploy prod host2
+stopped "a new host, and .git names that branch before the plan, and after the build" "status checkout build ui +prod-2 restart" "somebodys runs, $ALL" "prod $(commit host1)" "expected $(commit host2)"
+is "... the files for systemd are those of the commit that was typed" tm8 "$(users)"
+box prod 5442 host1; rm "$BOX/etc/tm8/prod.deployed"; setup prod --install
+did "nothing is noted, because an older deploy.sh has put this tm8 there: --install does nothing" 1 ""; says "... and why" "an older deploy.sh"
+is "... and what comes first" "prod main" "$(typed)"; setup prod --undo; did "... --undo needs no note" 0 ""
 
 # ---- going back ----
 hosted host2 prod-2; deploy prod host1 --plan
@@ -847,7 +885,7 @@ is "... with its host" "host1 runs, $ALL on: prod-1" "$(now) $(hosts)"; is "... 
 says "... and why" "cannot be ended" "there twice"
 ends_with "... what runs, who is missing, what to type" "tm8-prod is active." "What runs now is $(commit host1)." "$MISSING" "$THEY_COME" \
   "That is what ran before. To try this deploy again later, type:" "./deploy/utho/deploy.sh prod $(commit back)"
-is "... and a restart is safe" "" "$(cat "$BOX/var/backups/tm8/RAN_BEFORE_prod" 2>/dev/null)"
+is "... and a restart is safe" "" "$(cat "$BOX/var/backups/tm8/RAN_BEFORE_prod" 2>/dev/null)"; is "... and that is what is noted" host1 "$(noted)"
 hosted host1 prod-1; sed -i '/^TM8_SESSION_HOSTS=/d' "$BOX/etc/tm8/prod.env"; deploy prod host1
 ran "somebody took the line out by hand, and agents live in the host: it ends first" deployed "$BACKWARD"
 hosted host1 prod-1; lives prod-1 0 0; echo 's/agents=0/agents=4/' >"$BOX/at-status"; deploy prod back
@@ -922,17 +960,21 @@ held() { # <name> <release> <what to type> <text>...: tm8 does not start
 starts() { # <name> <release>: nobody can say that agents live there, so tm8 starts. The stub of tm8 is stricter, and is not asked
   by_hand "$2"; rm -f "$BOX/wrong"; is "$1: it starts" "exit 0, $2 runs" "exit $RC, $(cat "$BOX/active" 2>/dev/null || echo nothing) runs"
 }
-hosted host1 prod-1; held "a tm8 that knows no hosts, and agents live in the host" back "prod $(commit back)" "The tm8 in $BOX/opt/tm8/prod does not look there" "its plan says who ends"
-setup prod --status; is "... and --status names the same" "prod $(commit back)" "$(typed)"
+RAN_BEFORE="prod $(commit host1)"
+hosted host1 prod-1; held "a tm8 that knows no hosts, and agents live in the host" back "$RAN_BEFORE" "The tm8 in $BOX/opt/tm8/prod does not look there" "To have back what ran before"
+setup prod --status; is "... and --status names the same" "$RAN_BEFORE" "$(typed)"
 by_hand host1; is "... the one that ran before starts, and they went on" "host1 agents=7 others=2" "$(<"$BOX/active") $(who prod-1)"
 by_hand back; read -r -a command < <(typed); deploy "${command[@]:-none}"
-ran "... what it says to type ends the host first" deployed "$BACKWARD"; is "... the box" "back runs, $ALL on: none" "$(now) $(hosts)"
-hosted host1 prod-1; held "one that brings a host and does not use it yet" unused "prod $(commit unused)"
-hosted host1 prod-1; held "one that speaks to other hosts only" host3 "prod $(commit host3)"
-setup prod --status; is "... and --status names the same" "prod $(commit host3)" "$(typed)"
-hosted host1 prod-1; fails build; deploy prod back; held "a deploy back has failed, and systemd starts what it left there" back "prod $(commit back)"
+ran "... as it does with what there is to type" deployed "$RESTARTED"; is "... and they went on" "host1 runs, $ALL on: prod-1 agents=7 others=2" "$(now) $(hosts) $(who prod-1)"
+by_hand back; deploy prod back; ran "... who wants the older one, deploys it, and the host ends first" deployed "$BACKWARD"; is "... the box" "back runs, $ALL on: none" "$(now) $(hosts)"
+hosted host1 prod-1; held "one that brings a host and does not use it yet" unused "$RAN_BEFORE"
+hosted host1 prod-1; held "one that speaks to other hosts only" host3 "$RAN_BEFORE"
+setup prod --status; is "... and --status names the same" "$RAN_BEFORE" "$(typed)"
+hosted host1 prod-1; fails build; deploy prod back; held "a deploy back has failed, and systemd starts what it left there" back "$RAN_BEFORE"
+hosted host1 prod-1; echo 2 >"$BOX/prod-1-late"; held "a busy machine, and the host answers only the third question" back "$RAN_BEFORE"
+hosted host1 prod-1; rm "$BOX/etc/tm8/prod.deployed"; held "no deploy has noted anything" back "prod main"
 hosted host1 prod-1; sed -i '/^TM8_SESSION_HOSTS=/d' "$BOX/etc/tm8/prod.env"
-held "somebody took the line out of the settings" host1 "host-setup.sh prod --on" "The settings of tm8 do not name it" "nobody ends by it"
+held "somebody took the line out of the settings" host1 "host-setup.sh prod --on" "The settings of tm8 do not name it" "which ends nobody"
 setup prod --on; did "... what it says to type puts it back" 0 restart; is "... and nobody has ended" "host1 runs, $ALL on: prod-1 agents=7 others=2" "$(now) $(hosts) $(who prod-1)"
 
 hosted host1 prod-1; lives prod-1 1 0; by_hand back; says "one agent is enough" "1 agent lives in session host prod-1"

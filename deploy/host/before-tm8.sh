@@ -22,20 +22,23 @@ for socket in "/run/tm8-host/$slot"-*.sock; do
   host="${socket##*/}"; host="${host%.sock}"
   if [[ ",$speaks," != *",${host##*-},"* ]]; then
     why="The tm8 in $folder does not look there, and would start each of them a second time."
-    how="its plan says who ends, before it ends them"
-    what="deploy.sh $slot $(git -C "$folder" rev-parse --short=12 HEAD 2>/dev/null || echo main)"
+    ran="$(cat "/etc/tm8/$slot.deployed" 2>/dev/null)"; ran="${ran:-main}"   # what deploy.sh got through with last
+    how="To have back what ran before"; what="deploy.sh $slot ${ran:0:12}"
   elif [[ -z "${TM8_SESSION_HOSTS:-}" ]]; then
     why="The settings of tm8 do not name it, so tm8 would start each of them a second time."
-    how="nobody ends by it"
-    what="host-setup.sh $slot --on"
+    how="To put that right, which ends nobody"; what="host-setup.sh $slot --on"
   else continue; fi   # tm8 looks there itself
   # Nobody lives in a host that sleeps, and a question would wake it.
   grep -qs '^populated 1' "/sys/fs/cgroup/system.slice/tm8-host@$host.service/cgroup.events" || continue
-  [[ "$(node "/opt/tm8-host/$host/dist/main.js" --ask "$socket" 2>/dev/null)" =~ " agents="([1-9][0-9]*)" " ]] || continue
+  for try in 1 2 3; do   # a busy machine answers late
+    [[ $try == 1 ]] || sleep 1
+    said="$(node "/opt/tm8-host/$host/dist/main.js" --ask "$socket" 2>/dev/null)" && break
+  done
+  [[ "$said" =~ " agents="([1-9][0-9]*)" " ]] || continue
   who="${BASH_REMATCH[1]} agents live"; [[ "$who" != "1 agents live" ]] || who="1 agent lives"
   echo "tm8 does not start: $who in session host $host."
   echo "$why"
-  echo "On your own computer, in an updated checkout, type ($how):"
+  echo "$how, type on your own computer, in an updated checkout:"
   echo "    ./deploy/utho/$what"
   exit 3
 done
