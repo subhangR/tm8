@@ -30,7 +30,8 @@ describe.runIf(process.platform === 'linux')('PtyHostService with a session host
     host = new HostConnection({ path, boot: 'test', server: 'prod', drain: false, log: (line) => { problems.push(line); }, here: () => undefined, away: () => undefined, taken: () => undefined });
     host.open();
     await soon(() => expect(host.isHere).toBe(true));
-    service = new PtyHostService({ agentIsolation: null, onSessionStatus: ended, open: (what) => openInHost(host, what, (line) => { problems.push(line); }) });
+    const ties = { log: (line: string) => { problems.push(line); }, lost: () => undefined, noted: (epoch: string) => { host.noted(epoch); } };
+    service = new PtyHostService({ agentIsolation: null, onSessionStatus: ended, open: (what) => openInHost(host, what, {}, ties) });
   });
   afterAll(() => {
     host.close();
@@ -52,11 +53,13 @@ describe.runIf(process.platform === 'linux')('PtyHostService with a session host
     expect(ended).not.toHaveBeenCalled();
   });
 
-  it.each([['exit 0', 0, null, 'completed'], ['exit 7', 7, null, 'failed'], ['kill -KILL $$', 0, 9, 'failed']])('an early death is seen as here: %s', async (command, exitCode, signal, status) => {
+  it.each([['exit 0', 0, null, 'completed'], ['exit 7', 7, null, 'failed'], ['kill -KILL $$', 0, 9, 'failed']])('an early death is seen as here, with its time: %s', async (command, exitCode, signal, status) => {
     ended.mockClear();
+    const begun = new Date().toISOString();
     start('early', command);
-    expect(await service.waitForBootSettlement('early', 5_000)).toEqual({ exitCode, signal });
-    expect(ended).toHaveBeenCalledExactlyOnceWith('early', status, { exitCode, signal });
+    const how = { exitCode, signal, host: expect.objectContaining({ at: expect.toSatisfy((at: string) => at >= begun), lost: false }) };
+    expect(await service.waitForBootSettlement('early', 5_000)).toEqual(how);
+    expect(ended).toHaveBeenCalledExactlyOnceWith('early', status, how);
     expect(service.hasSession('early')).toBe(false);
   });
 
