@@ -875,7 +875,7 @@ box prod 5442 somebodys; setup prod --install; did "... the same with --install"
 box prod 5442 host1; setup prod --install; is "... and not of what is in main" "" "$(grep 'not in main' <<<"$OUT")"
 box prod 5442 host1; git_says somebodys; setup prod --install
 did "--install, and .git on the box names a branch of somebody's" 0 "+prod-1"; is "... the files for systemd are those of what deploy.sh has deployed" tm8 "$(users)"
-setup prod --on; says "... whose commit also stands where one is to be typed" "deploy.sh prod $(commit host1) "
+setup prod --on; is "... and nothing names that branch as what to type" "" "$(grep "$(commit somebodys)" <<<"$OUT")"
 hosted host1 prod-1; git_says somebodys; git -C "$ORIGIN" rev-parse somebodys >"$BOX/git-at-ui"; deploy prod host2
 stopped "a new host, and .git names that branch before the plan, and after the build" "status checkout build ui +prod-2 restart" "somebodys runs, $ALL" "prod $(commit host1)" "expected $(commit host2)"
 is "... the files for systemd are those of the commit that was typed" tm8 "$(users)"
