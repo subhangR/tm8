@@ -213,6 +213,29 @@ describe('what a restart ended is on the list', () => {
       .toEqual({ atWork: true, atRest: false, woken: false, unknown: false });
   });
 
+  it('and reads for that what the event log has of these sessions, not what happened to everybody since', async () => {
+    // Long enough for Postgres to think that going back through all of it is the shorter way.
+    const [node, stoppedAt, others] = ['long-log', at(-120), 60_000];
+    await stop(await start(at(-4000), node), stoppedAt);
+    const [waited, never] = [await cutOff(node, stoppedAt), await cutOff(node, stoppedAt)];
+    // It waited for somebody for two days, while others were at work.
+    await did(waited, 'A', 'idle', at(-2 * DAY));
+    await world.raw((c) => c.query(
+      `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
+       select $1, 3e9::bigint + n, 'session.process_changed', '{"to":"running"}', now() - make_interval(secs => 200 + n), array[md5('other ' || n % 40)::uuid] from generate_series(1, ${others}) n`,
+      [world.spaces.A]));
+    await world.scratch.query('analyze public.workspace_events');
+    const rowsRead = await world.worker(async (q) => {
+      const soFar = async () => Number((await q.query<{ n: string }>(
+        `select coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0) as n from pg_stat_xact_user_tables where relname = 'workspace_events'`))[0]?.n ?? 0);
+      const before = await soFar();
+      await q.rpc('record_telemetry_start', [node, at(-100).toISOString(), 'aaaaaaa', '2026-01-01T00:00:00Z', 0]);
+      return await soFar() - before;
+    });
+    expect([(await entry(waited))!.was_working, (await entry(never))!.was_working]).toEqual([false, false]);
+    expect(rowsRead).toBeLessThan(100);
+  });
+
   it('lists one ending once, however many starts see it', async () => {
     const node = 'once';
     const session = await cutOff(node, at(-119));

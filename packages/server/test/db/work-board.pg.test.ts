@@ -102,35 +102,24 @@ const handOver = (space: SpaceName, taskId: string, sessionId: string, from: Spa
   [randomUUID(), taskId, sessionId, world.identity(space === 'A' ? 'mia' : 'bo'), world.members[space === 'A' ? 'miaA' : 'boB'], world.spaces[from]]));
 interface PullFacts { number?: number; state?: string; title?: string; head?: string | null; ci?: string | null; mergeable?: string | null; updated?: Date; polled?: Date | null; fetched?: null; pollError?: string; branch?: string; by?: string }
 let numbers = 0;
-const pull = async (space: SpaceName, facts: PullFacts = {}) => {
-  const id = await world.raw(async (c) => {
-    const one = await world.entity(c, space, 'pull_request');
-    const number = facts.number ?? (numbers += 1);
-    const polled = facts.polled === undefined ? ago(0.1) : facts.polled;
-    await c.query(
-      `insert into public.pull_requests(entity_id, space_id, url, repo, number, title, state, head_sha, head_ref, base_ref, ci_status, mergeable_state, fetched_at, last_polled_at, last_poll_error, created_at, updated_at)
-       values ($1, $2, $3, 'octo/widgets', $4, $5, $6, $7, $8, 'main', $9, $10, $11, $12, $13, $14, $14)`,
-      [one, world.spaces[space], `https://github.com/octo/widgets/pull/${number}`, number, facts.title ?? `Change ${number}`, facts.state ?? 'open',
-        facts.head === undefined ? HEAD : facts.head, facts.branch ?? null, facts.ci ?? null, facts.mergeable ?? null, facts.fetched === null ? null : polled, polled,
-        facts.pollError ?? null, facts.updated ?? ago(1)]);
-    if (facts.by) await world.edge(c, space, 'authored_from', one, facts.by);
-    return one;
-  });
-  if (facts.state === 'merged' || facts.state === 'closed') await logged(space, id, facts.state, facts.updated ?? ago(1));
+/** A merged or closed one is so since `updated`. */
+const pull = (space: SpaceName, facts: PullFacts = {}) => world.raw(async (c) => {
+  const id = await world.entity(c, space, 'pull_request');
+  const number = facts.number ?? (numbers += 1);
+  const [polled, updated] = [facts.polled === undefined ? ago(0.1) : facts.polled, facts.updated ?? ago(1)];
+  await c.query(
+    `insert into public.pull_requests(entity_id, space_id, url, repo, number, title, state, head_sha, head_ref, base_ref, ci_status, mergeable_state, fetched_at, last_polled_at, last_poll_error, created_at, updated_at, state_changed_at)
+     values ($1, $2, $3, 'octo/widgets', $4, $5, $6, $7, $8, 'main', $9, $10, $11, $12, $13, $14, $14, $15)`,
+    [id, world.spaces[space], `https://github.com/octo/widgets/pull/${number}`, number, facts.title ?? `Change ${number}`, facts.state ?? 'open',
+      facts.head === undefined ? HEAD : facts.head, facts.branch ?? null, facts.ci ?? null, facts.mergeable ?? null, facts.fetched === null ? null : polled, polled,
+      facts.pollError ?? null, updated, facts.state === 'merged' || facts.state === 'closed' ? updated : null]);
+  if (facts.by) await world.edge(c, space, 'authored_from', id, facts.by);
   return id;
-};
+});
 /** Linked by its address, and GitHub never showed it to tm8. */
 const NEVER_READ = { head: null, fetched: null, pollError: 'not_found: 404' } as const;
-let events = 0;
-/** What the log keeps when a pull request changes its state (082). */
-const logged = (space: SpaceName, pullId: string, state: string, at: Date) => world.raw((c) => c.query(
-  `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids) values ($1, $2, 'git.pr_state_changed', $3, $4, array[$5::uuid])`,
-  [world.spaces[space], (events += 1), JSON.stringify({ state }), at, pullId]));
-/** GitHub merges or closes it, now. */
-const settle = async (space: SpaceName, pullId: string, state: 'merged' | 'closed') => {
-  await world.raw((c) => c.query('update public.pull_requests set state = $2, updated_at = now() where entity_id = $1', [pullId, state]));
-  await logged(space, pullId, state, new Date());
-};
+/** GitHub opens, merges or closes it, and the watcher reads that now. */
+const becomes = (pullId: string, state: string) => world.as('mia', 'A', (q) => q.rpc('public.apply_pull_request_facts', [pullId, null, state]));
 /** A folder with a branch in it, where a session works. */
 const worksOn = (space: SpaceName, sessionId: string, branch: string) => world.raw(async (c) => {
   const [lane, folder] = [await world.entity(c, space, 'worktree'), randomUUID()];
@@ -344,7 +333,7 @@ describe('the agents board', () => {
     const all = [await pull('A', { branch: 'the-branch', ci: 'pending' }), await pull('A', { head: OLD_HEAD, ci: 'pending' })];
     const lanes = async () => (await board()).sessions.map((s) => [s.title, s.pulls, standing(s).lane]).sort();
     expect(await lanes()).toEqual([['By its branch', 1, 'review'], ['By its commit', 1, 'review']]);
-    for (const id of all) await settle('A', id, 'merged');
+    for (const id of all) await becomes(id, 'merged');
     // Their work was cut off and is merged. It needs nobody.
     expect(await lanes()).toEqual([['By its branch', 1, 'ended'], ['By its commit', 1, 'ended']]);
   });
@@ -450,15 +439,15 @@ describe('the list of pull requests', () => {
     expect(Date.parse(answer.settled[1]!.settledAt!)).toBeCloseTo(ago(30).getTime(), -4);
   });
 
-  it('what closed lately is so by the event log: a new look at an old one does not bring it back', async () => {
+  it('what closed lately is what changed its state lately: a new look at an old one does not bring it back', async () => {
     const old = await pull('A', { state: 'merged', updated: ago(24 * 300) });
     const again = await pull('A', { state: 'closed', updated: ago(24 * 20) });
     // As when somebody lets tm8 read the whole Space again (081): each row is written, and nothing has changed.
     await world.as('mia', 'A', (q) => q.rpc('public.apply_pull_request_facts', [old, 'Same title', 'merged', HEAD, null, 'a-branch', 'main', 'clean']));
     expect(await pulls()).toMatchObject({ settled: [], settledTotal: 0 });
     // Closed long ago, opened again, and merged now.
-    await logged('A', again, 'open', ago(2));
-    await settle('A', again, 'merged');
+    await becomes(again, 'open');
+    await becomes(again, 'merged');
     expect((await pulls()).settled.map((p) => p.id)).toEqual([again]);
   });
 
