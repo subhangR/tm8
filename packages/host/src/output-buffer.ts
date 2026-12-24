@@ -60,9 +60,9 @@ const DEFAULT_CAP_BYTES = 1024 * 1024; // 1 MiB — 4× the old 256KB to shrink 
 export class OutputBuffer {
   private readonly chunks: Buffer[] = [];
   private bufferedBytes = 0;
-  private produced = 0;
 
-  constructor(private readonly capBytes: number = DEFAULT_CAP_BYTES) {}
+  /** `produced`: how much of the stream lies before this buffer, for one that begins in the middle. */
+  constructor(private readonly capBytes: number = DEFAULT_CAP_BYTES, private produced = 0) {}
 
   /** Absolute offset just past the last byte produced (total bytes ever seen). */
   get totalBytes(): number {
@@ -80,6 +80,14 @@ export class OutputBuffer {
     while (this.chunks.length > 0 && this.startOffset + this.chunks[0]!.length <= offset) {
       this.bufferedBytes -= this.chunks.shift()!.length;
     }
+  }
+
+  /** Passes over bytes that nobody has any more. What came before them does not
+   *  belong to what comes after, so it goes too. */
+  skip(bytes: number): void {
+    this.chunks.length = 0;
+    this.bufferedBytes = 0;
+    this.produced += bytes;
   }
 
   /** Append newly produced output. Takes ownership of `chunk` and retains the

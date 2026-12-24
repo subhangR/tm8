@@ -6,7 +6,7 @@
 // + the server's WS layer wire the real implementations in through params.
 
 import type { AgentIsolation } from '../spawn/agent-isolation.js';
-import type { TerminalHandle, TerminalStart } from './terminal.js';
+import type { TerminalHandle, TerminalStart, TerminalTag } from './terminal.js';
 
 /**
  * Outcome of {@link PtyHostService.kill}, so an EXPLICIT caller (the terminate
@@ -49,6 +49,17 @@ export type PtyActivity = 'busy' | 'idle';
 export interface PtyExitInfo {
   exitCode: number | null;
   signal: number | null;
+  /** What only a session host can say. Left out for a terminal in this process. */
+  host?: {
+    /** When it ended: tm8 may have been away. */
+    at: string;
+    /** Whether the kernel ended it for memory. Null: this host cannot tell. */
+    outOfMemory: boolean | null;
+    /** The host is gone and everybody in it. Nobody saw this one end. */
+    lost: boolean;
+    /** Why it never ran. */
+    problem?: string;
+  };
 }
 
 /**
@@ -83,6 +94,25 @@ export interface PtySpawnParams {
   env: Record<string, string>;
   cols?: number;
   rows?: number;
+  /** What this is. A session host needs it for the tm8 after this one. */
+  tag?: TerminalTag;
+}
+
+/** A terminal that a session host kept while tm8 was away. */
+export interface PtyAdoptParams {
+  sessionId: string;
+  /** The one it had: a browser that knows it goes on from its byte. */
+  epoch: string;
+  terminal: TerminalHandle;
+  /** The byte its output comes from, and how the screen looked there. Without a picture it was still empty. */
+  from: number;
+  picture: string | null;
+  /** How much it had printed when tm8 came. That says nothing about what it does now. */
+  before: number;
+  /** The sizes it had since `from`, each from a byte of its output on. */
+  sizes: ReadonlyArray<{ at: number; cols: number; rows: number }>;
+  /** What the record says it was doing. */
+  activity: PtyActivity;
 }
 
 /**

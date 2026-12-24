@@ -56,6 +56,7 @@ export type {
   PtySessionStatus,
   PtySpawnParams,
 } from './pty/types.js';
+export { openInHost, takeFromHost, type HostTies, type TerminalHandle, type TerminalStart, type TerminalTag } from './pty/terminal.js';
 
 export * from './spawn/index.js';
 // Structured, non-PTY chat runtime. Deliberately a sibling of SpawnService:

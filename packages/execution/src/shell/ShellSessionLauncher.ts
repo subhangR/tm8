@@ -223,6 +223,7 @@ export class ShellSessionLauncher {
       env,
       ...(request.cols ? { cols: request.cols } : {}),
       ...(request.rows ? { rows: request.rows } : {}),
+      tag: { kind: 'shell' },
     });
 
     // The shell and the cwd are logged; the environment is not. It carries no

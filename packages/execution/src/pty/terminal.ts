@@ -3,7 +3,18 @@
  * A session host gives one that outlives it. Whoever holds the handle sees no difference.
  */
 import * as nodePty from 'node-pty';
-import { execClean, hear, HostError, isStarting, type HostConnection } from '@tm8/host';
+import { execClean, hear, HostError, isStarting, type Held, type HostConnection, type HostProgram, type ProgramHears } from '@tm8/host';
+
+import type { PtyExitInfo } from './types.js';
+
+/** What this is. A host keeps it beside the terminal and gives it to the next tm8, so it is short and holds no secret. */
+export type TerminalTag =
+  /** `typed`: its first task does not go in with the command. tm8 still has to type it. */
+  | { kind: 'agent'; typed?: boolean }
+  | { kind: 'shell' }
+  | { kind: 'login' }
+  /** What it takes to go on watching a run: how its lines name it, and whether it was given secrets. */
+  | { kind: 'tool'; label: string; keepOpen: boolean; secrets: boolean };
 
 export interface TerminalStart {
   /** The session: a host never holds two programs of one. */
@@ -16,19 +27,7 @@ export interface TerminalStart {
   env: Record<string, string>;
   cols: number;
   rows: number;
-  /** For a host: what this is and whose, and how much memory and time it gets there. */
-  tag?: unknown;
-  memory?: number;
-  leftoversMs?: number;
-}
-
-export interface TerminalExit {
-  exitCode: number | null;
-  signal: number | null;
-  /** Whether the kernel ended it for memory. Null: whoever held it cannot tell. */
-  outOfMemory: boolean | null;
-  /** When it ended. Null: just now. */
-  at: string | null;
+  tag: TerminalTag | null;
 }
 
 export interface TerminalHandle {
@@ -36,9 +35,13 @@ export interface TerminalHandle {
   readonly pid: number | null;
   /** The program does not run yet. The time in which it may die early begins after that. */
   readonly starting: boolean;
+  /** It goes on when tm8 ends. */
+  readonly outlives: boolean;
   onData(listener: (chunk: Buffer) => void): void;
+  /** Output that was gone before tm8 could read it. What comes now does not follow what came before. */
+  onMissing(listener: (bytes: number) => void): void;
   /** After the last of its output. */
-  onExit(listener: (exit: TerminalExit) => void): void;
+  onExit(listener: (exit: PtyExitInfo) => void): void;
   /** Input that the program did not read, and that it will not get. */
   onRefused(listener: (bytes: number) => void): void;
   write(data: string | Buffer): void;
@@ -46,6 +49,10 @@ export interface TerminalHandle {
   kill(signal?: string): void;
   /** Ends every process of its group, also after the program itself has ended. */
   killGroup(): void;
+  /** How the screen looked at this byte of the output, for the tm8 after this one. */
+  mark(at: number, picture: string): void;
+  /** How it ended is written down. Whoever holds it may forget it. */
+  noted(): void;
 }
 
 /** A terminal in this process. */
@@ -63,15 +70,16 @@ export function openHere({ file, args, cwd, env, cols, rows }: TerminalStart): T
     env: clean.env,
     encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
   });
+  const nothing = () => undefined;
   return {
     get pid() { return term.pid; },
     get starting() { return isStarting(term.pid); },
+    outlives: false,
     onData: (listener) => { hear(term, listener); },
     // node-pty spells "no signal" as `0` on Linux and leaves it out elsewhere. MEASURED 2026-08-02
     // against 1.1.0: `exit 0` is { exitCode: 0, signal: 0 }, `exit 7` is { exitCode: 7, signal: 0 },
     // and SIGKILL is { exitCode: 0, signal: 9 }. A `0` would read as a signal to every test for one.
-    onExit: (listener) => { term.onExit(({ exitCode, signal }) => { listener({ exitCode: exitCode ?? null, signal: signal || null, outOfMemory: null, at: null }); }); },
-    onRefused: () => undefined, // node-pty keeps what is typed until it is read, however much that is.
+    onExit: (listener) => { term.onExit(({ exitCode, signal }) => { listener({ exitCode: exitCode ?? null, signal: signal || null }); }); },
     write: (data) => { term.write(data as string); },
     resize: (columns, lines) => { term.resize(columns, lines); },
     kill: (signal) => { term.kill(signal); },
@@ -79,38 +87,69 @@ export function openHere({ file, args, cwd, env, cols, rows }: TerminalStart): T
       if (process.platform === 'win32') term.kill();
       else if (term.pid > 0) process.kill(-term.pid, 'SIGKILL');
     },
+    // node-pty keeps what is typed until it is read, however much that is. And here nobody is ever away.
+    onRefused: nothing, onMissing: nothing, mark: nothing, noted: nothing,
   };
 }
 
-/** A terminal in a session host. What the host says is logged there. A start that fails there speaks in the terminal. */
-export function openInHost(host: HostConnection, start: TerminalStart, log: (line: string) => void): TerminalHandle {
+/** Who hears of a terminal in a host, beside the one who holds its handle. */
+export interface HostTies {
+  log(line: string): void;
+  /** The host that held it is gone. */
+  lost(epoch: string): void;
+  /** How it ended is written down. */
+  noted(epoch: string): void;
+}
+
+/** Starts a terminal in a session host. A start that fails there speaks in the terminal, and ends with 127. */
+export function openInHost(host: HostConnection, start: TerminalStart, limits: { memory?: number; leftoversMs?: number }, ties: HostTies): TerminalHandle {
   // Nobody knows whether this agent runs there, so nobody starts it a second time.
   if (!host.isHere) throw new HostError('away', 'tm8 cannot reach the program that holds its agents. Try again in a minute.');
-  const listeners = { data: [] as Array<(chunk: Buffer) => void>, exit: [] as Array<(exit: TerminalExit) => void>, refused: [] as Array<(bytes: number) => void> };
-  const exit = (code: number | null, signal: number | null, outOfMemory: boolean | null, at: string | null) => {
-    for (const listener of listeners.exit) listener({ exitCode: code, signal, outOfMemory, at });
+  const { sessionId: id, epoch, file, args, cwd, env, cols, rows, tag } = start;
+  return inHost(id, epoch, ties, (hears) => host.start({ id, epoch, tag, how: 'terminal', file, args, cwd, env, cols, rows, ...limits }, hears));
+}
+
+/** Takes over a terminal that a host kept while tm8 was away. Its output comes from the byte `from` on. */
+export function takeFromHost(host: HostConnection, held: Held, from: number, ties: HostTies): TerminalHandle {
+  return inHost(held.id, held.epoch, ties, (hears) => host.adopt(held, { out: from }, hears));
+}
+
+function inHost(id: string, epoch: string, ties: HostTies, begin: (hears: ProgramHears) => HostProgram): TerminalHandle {
+  const listeners = {
+    data: [] as Array<(chunk: Buffer) => void>, exit: [] as Array<(exit: PtyExitInfo) => void>,
+    missing: [] as Array<(bytes: number) => void>, refused: [] as Array<(bytes: number) => void>,
   };
-  const { sessionId: id, epoch, file, args, cwd, env, cols, rows, tag = null, memory, leftoversMs } = start;
-  const program = host.start({ id, epoch, tag, how: 'terminal', file, args, cwd, env, cols, rows, ...(memory ? { memory } : {}), ...(leftoversMs ? { leftoversMs } : {}) }, {
-    output: (_stream, data) => { for (const listener of listeners.data) listener(data); },
-    missing: (_stream, bytes) => { log(`${String(bytes)} bytes of ${id} are missing: tm8 was too slow for its host`); },
-    refused: (bytes) => { for (const listener of listeners.refused) listener(bytes); },
-    ended: ({ code, signal, outOfMemory, at }) => { exit(code, signal, outOfMemory, at); },
-    failed: ({ message }) => {
-      for (const listener of listeners.data) listener(Buffer.from(`${message}\r\n`));
-      exit(127, null, false, null);
+  const tell = <T>(all: Array<(what: T) => void>, what: T) => { for (const listener of all) listener(what); };
+  const program = begin({
+    output: (_stream, data) => { tell(listeners.data, data); },
+    missing: (_stream, bytes) => {
+      ties.log(`${String(bytes)} bytes of ${id} are missing: tm8 was away or too slow for longer than its host keeps`);
+      tell(listeners.missing, bytes);
     },
-    lost: (at) => { exit(null, null, null, at.toISOString()); },
+    refused: (bytes) => { tell(listeners.refused, bytes); },
+    ended: ({ code, signal, outOfMemory, at }) => { tell(listeners.exit, { exitCode: code, signal, host: { at, outOfMemory, lost: false } }); },
+    failed: ({ message }) => {
+      tell(listeners.data, Buffer.from(`${message}\r\n`));
+      tell(listeners.exit, { exitCode: 127, signal: null, host: { at: new Date().toISOString(), outOfMemory: false, lost: false, problem: message } });
+    },
+    lost: (at) => {
+      ties.lost(epoch);
+      tell(listeners.exit, { exitCode: null, signal: null, host: { at: at.toISOString(), outOfMemory: null, lost: true } });
+    },
   });
   return {
     get pid() { return program.pid; },
     get starting() { return program.pid === null; },
+    outlives: true,
     onData: (listener) => { listeners.data.push(listener); },
+    onMissing: (listener) => { listeners.missing.push(listener); },
     onExit: (listener) => { listeners.exit.push(listener); },
     onRefused: (listener) => { listeners.refused.push(listener); },
     write: (data) => { program.type(Buffer.from(data as string)); },
     resize: (columns, lines) => { program.resize(columns, lines); },
     kill: (signal = 'SIGHUP') => { if (signal === 'SIGHUP') program.hangUp(); else program.signal(signal); },
     killGroup: () => { program.signal('SIGKILL', true); },
+    mark: (at, picture) => { program.mark(at, picture); },
+    noted: () => { ties.noted(epoch); },
   };
 }

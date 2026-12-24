@@ -1345,6 +1345,7 @@ export class DbGraphPort implements GraphPort {
       input.endedKind ?? null, // p_ended_kind (171)
       input.endedReason ?? null, // p_ended_reason (171) — plain English
       input.bootPhase ?? null, // p_boot_phase (404) — a booting launch's progress
+      input.exitedAt ?? null, // p_exited_at (490) — a host saw it end, perhaps while tm8 was away
     ]);
   }
 

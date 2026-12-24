@@ -18,10 +18,12 @@ export {
   type CredentialContainmentCause,
   type CredentialContainmentResult,
   type SessionLiveCause,
+  type SessionHostPort,
   type SessionLiveListener,
   type SpawnServiceOptions,
   type TerminalWait,
 } from './SpawnService.js';
+export { untilAnswered } from './until-answered.js';
 export {
   DEFAULT_AGENT_TOOL,
   DEFAULT_MODEL,

@@ -1067,6 +1067,8 @@ export interface TransitionInput {
    */
   endedKind?: WorkSessionEndedKind | null;
   endedReason?: string | null;
+  /** When it ended (490), for an ending that this server hears of later. Left out: now. */
+  exitedAt?: string;
   /**
    * A boot's progress report (404), with `status` the row's current one
    * (`spawning`). The terminal phases are not reported: `live` and `failed`
