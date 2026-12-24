@@ -15,9 +15,15 @@ const boxes = ({ spots }: Placed, lines = mixed) => [...spots].map(([key, spot])
 const touch = (a: ReturnType<typeof boxes>[number], b: ReturnType<typeof boxes>[number]) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 describe.each([358, 460, 640])('at %i pixels', (width) => {
-  it.each([1, 2, 3, 4, 5, 8, 11, 14])('a lead and %i helpers fit, and no name touches another', (n) => {
+  it.each([
+    ...[1, 2, 3, 4, 5, 8, 11, 14].map((n) => [n, 0] as const),
+    // Without a line to anybody: by themselves, and after a drawing.
+    ...[1, 2, 4, 14, 15].map((n) => [0, n] as const), [3, 1], [5, 9], [11, 3], [1, 13],
+  ])('a lead and %i helpers, and %i without a line, fit, and no name touches another', (n, alone) => {
     for (const lines of [mixed, () => 4]) {
       const { keys, ties } = star(n, n > 3 ? [[1, 2]] : []);
+      if (n === 0) keys.pop();
+      keys.push(...Array.from({ length: alone }, (_, i) => `h${100 + i}`));
       const placed = placeAgents(keys, ties, width, lines);
       const all = boxes(placed, lines);
       expect(all).toHaveLength(keys.length);
@@ -39,6 +45,13 @@ describe('who stands where', () => {
     const bottom = Math.max(...['lead', 'h0', 'h1', 'h2'].map((k) => boxOf(spots.get(k)!, mixed(k)).bottom));
     expect(spots.get('h7')!.y).toBe(spots.get('h8')!.y);
     expect(boxOf(spots.get('h7')!, 4).top).toBeGreaterThan(bottom);
+  });
+  it('puts those without a line beside each other in the order they were started, so that fifteen are not three screens of a phone', () => {
+    const keys = Array.from({ length: 15 }, (_, i) => `h${i}`);
+    // Five rows of three: with a name of one line, and with the longest, each with the line under it. In one column it would be three times that.
+    expect([2, 4].map((n) => placeAgents(keys, [], 358, () => n).height)).toEqual([335, 465]);
+    const { spots } = placeAgents(keys, [], 358, mixed);
+    expect([...spots].sort(([, p], [, q]) => p.y - q.y || p.x - q.x).map(([key]) => key)).toEqual(keys);
   });
   it('puts two helpers who write to each other side by side', () => {
     const { keys, ties } = star(8, [[1, 6]]);

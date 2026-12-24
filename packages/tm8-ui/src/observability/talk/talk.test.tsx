@@ -65,7 +65,7 @@ describe('the first screen', () => {
   it('is one sentence, one graph and the newest conversation, drawn: what was sent, what came back, how it ended', async () => {
     show();
     await settle();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('3 agents talked in the last hour. 1 question from it waits for an answer.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('3 agents talked in the last hour. 1 question of that hour waits for an answer.');
     expect([...document.querySelectorAll('.tk-node title')].map((t) => t.textContent)).toEqual(['Studio · Lead Planner', 'Builder: pump control', 'Reviewer: pump control']);
     expect([...document.querySelectorAll('.tk-node__under')].map((t) => t.textContent)).toEqual(['Opus 5.6', 'Opus 5.5', 'Fable 5.2']);
     const one = drawn('Builder: pump control and Reviewer: pump control');
@@ -129,14 +129,14 @@ describe('the first screen', () => {
     const many = Array.from({ length: 130 }, (_, i) => helper(`Helper ${i}`, started(59)));
     show({ parties: [LEAD, ...many], messages: many.flatMap((h, i) => [message(LEAD, h, ago(58) + i * 1_000, i === 0 ? { asks: true } : {}), ...(i === 0 ? [] : [message(h, LEAD, ago(50) + i * 1_000, {})])]) });
     await settle();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('131 agents talked in the last hour. 1 question from it waits for an answer.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('131 agents talked in the last hour. 1 question of that hour waits for an answer.');
   });
   it('leaves a note on a task to the list of every message: a task answers nobody', async () => {
     const task = party({ key: talkParty.place('01a00000-0000-7000-8000-000000000077'), kind: 'place', name: 'Read the pull request', model: null });
     const note = message(LEAD, task, ago(2), { summary: 'Shall I begin?', asks: true });
     show({ parties: [MIRA, LEAD, PUMP, READER, BEDS, task], messages: [...talk(), note] });
     await settle();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('3 agents talked in the last hour. 1 question from it waits for an answer.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('3 agents talked in the last hour. 1 question of that hour waits for an answer.');
     expect(document.body.textContent).not.toContain('Read the pull request');
     fireEvent.click(screen.getByRole('button', { name: 'All messages' }));
     await settle();
@@ -174,7 +174,7 @@ describe('while somebody reads', () => {
     await settle();
     act(() => live.say(message(LEAD, BEDS, Date.now(), { summary: 'One more bed, please?', asks: true })));
     await settle(7_000);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('4 agents talked in the last hour. 2 questions from it wait for an answer.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('4 agents talked in the last hour. 2 questions of that hour wait for an answer.');
     expect(drawn('Builder: pump control and Reviewer: pump control')).toBeTruthy();
   });
   it('its own next message appears at its end, and an open text stays open', async () => {
@@ -306,7 +306,7 @@ describe('more agents than names have room for', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Beds, 6 agents. Show them' }));
     expect(address).toEqual({ session: SESSION, group: 'beds' });
     await settle();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Beds: 7 agents talked in the last hour. No question from it waits for an answer.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Beds: 7 agents talked in the last hour. No question of that hour waits for an answer.');
     expect([...document.querySelectorAll('.tk-node title')].map((t) => t.textContent)).toContain('Beds: part 4');
     fireEvent.click(screen.getByRole('button', { name: 'Everybody' }));
     expect(address).toEqual({});
@@ -331,7 +331,7 @@ describe('more agents than names have room for', () => {
   it('say on a group that somebody in it waits for an answer', async () => {
     show({ parties: [LEAD, ...crowd], groups, messages: [...crowd.map((h, i) => message(LEAD, h, ago(20 - i), {})), message(crowd[1]!, crowd[4]!, ago(1), { asks: true })] });
     await settle();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('1 question from it waits for an answer.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('1 question of that hour waits for an answer.');
     expect(screen.getByRole('button', { name: 'Beds, 6 agents. Somebody in it waits for an answer. Show them' }).getAttribute('data-tone')).toBe('wait');
   });
 });
