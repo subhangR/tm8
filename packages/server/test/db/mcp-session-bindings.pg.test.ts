@@ -444,8 +444,8 @@ it('a chat goes without a Space default that just failed, and a work session, a 
   expect(mine((await db.tx(auth,q=>resolveMcpSelections(q,{spaceId:space,teamMemberId:teammate},{leaveOutFailed:true}))).selections.map(s=>({serverId:s.server.id})))).toBe(true);
  } finally {
   // It is on for the whole Space: gone again before the next test counts the defaults.
-  await scratch.transaction(async c=>{await c.query('set local role tm8_graph_owner');await c.query('update public.entities set deleted_at=now() where id=$1',[id]);});
   await new Promise<void>(resolve=>upstream.close(()=>resolve()));
+  await db.rpc(auth,'delete_entity',[id,null,randomUUID()]);
  }
 });
 
