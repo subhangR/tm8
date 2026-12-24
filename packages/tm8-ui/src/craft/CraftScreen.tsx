@@ -238,12 +238,15 @@ export function CraftScreen(props: CraftScreenProps) {
   /* Open (or focus) a page's tab; the route follows. */
   const selectPage = useCallback(
     (id: EntityId) => {
+      /* Pressed before the tabs were read, the page is what this person came for, as if the address had named it.
+         Without that, the address still said "the overview" once they were, and took them back there. */
+      if (routedRef.current === null) onNavigate({ craftId, pageId: id });
       /* A page added a moment ago may not be on screen yet: read its kind. */
       const known = pagesRef.current.find((row) => row.id === id);
       const page = known ? Promise.resolve(known) : source.read(craftId).then((read) => read.pages.find((row) => row.id === id));
       void page.then((row) => row && openTab(row.kind, row.id), () => undefined);
     },
-    [openTab, craftId, source],
+    [openTab, craftId, source, onNavigate],
   );
 
   /* THE FULL DESIGN OF A PRODUCT is nobody's tab: it stands in the overview's place while the address asks for it. */

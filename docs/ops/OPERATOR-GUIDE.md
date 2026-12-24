@@ -287,13 +287,31 @@ first writes `pg_dump -Fc` to `/var/lib/tm8/prod/backups/`
 (`tm8_prod-<UTC time>-m<applied count>.dump`, mode 0600) and keeps the newest
 five. `--no-backup` skips it. `TM8_BACKUP_DIR` moves it.
 
-**Nightly**, for example in `/etc/cron.d/tm8-backup`:
+**Nightly**, with `deploy/utho/nightly-backup.sh`. Once, from an updated checkout on
+your own computer (`utho` is the server, as in `deploy.sh`):
 
-```cron
-15 3 * * * root umask 077 && pg_dump -Fc -f /var/backups/tm8/tm8_prod-$(date +\%F).dump postgres://tm8@127.0.0.1:5442/tm8_prod && tar -C /var/lib/tm8/prod -czf /var/backups/tm8/data-$(date +\%F).tgz data && find /var/backups/tm8 -mtime +14 -delete
+```bash
+scp deploy/utho/nightly-backup.sh utho:/usr/local/sbin/tm8-nightly-backup &&
+ssh utho 'chmod 700 /usr/local/sbin/tm8-nightly-backup && /usr/local/sbin/tm8-nightly-backup --install'
 ```
 
-Copy `/var/backups/tm8` off the machine; a backup on the same disk is not one.
+It makes the first copy at once and another one every night at 22:15 UTC, in
+`/data/backups/tm8-nightly`: a disk the database is not on. A copy counts only after
+`pg_restore` has read it from end to end; the newest two stay. With less than 3 GB
+left on that disk it makes none. A deploy that meets it ends it and goes first.
+`ssh utho tm8-nightly-backup --status` says when the last good one was made. Another
+place or number: `TM8_BACKUP_DIR`, `TM8_BACKUP_KEEP` in its cron line.
+
+It writes only where root alone decides what a folder is. If `--install` says that
+`/data` belongs to tm8, type this once and install again; tm8 can still make folders
+of its own there: `ssh utho 'chown root:tm8 /data && chmod 1775 /data'`.
+
+tm8 brings no agent back after a restart while less than 5 % of its data disk is free,
+and the copies lie on that disk: look at `--status`, which says how much is left.
+
+It does **not** copy the uploaded files (`blobs/` in the data directory), and it is
+the same machine: copy both to another one. It keeps the key in `/root/tm8-keys`,
+apart from the copies, for the reason below.
 
 **Keep the key apart from the dumps.** The data directory holds
 `.git-credential.key`, the one key that opens every stored credential on the

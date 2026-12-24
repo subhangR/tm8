@@ -9,6 +9,7 @@ import {
   type AgentIsolation,
 } from '../spawn/agent-isolation.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
+import { typeInto } from './typing.js';
 import type {
   AttachResult,
   FrameSink,
@@ -575,6 +576,7 @@ export class PtyHostService {
       env: clean.env,
       encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
     });
+    typeInto(proc);
 
     const entry: PtyEntry = {
       proc,

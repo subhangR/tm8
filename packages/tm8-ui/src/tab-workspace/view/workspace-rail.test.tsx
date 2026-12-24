@@ -255,7 +255,7 @@ describe('the bottom three and the account card', () => {
     expect(names).toEqual(['Settings', 'Account: You', 'Expand sidebar']);
   });
 
-  it('a request opens the thing it is about: a craft in Craft, where an approval is answered, the rest in Work', async () => {
+  it('a request opens where it is answered: an approval in its craft, a merge on its pull request, a question on Needs you', async () => {
     const navigateView = vi.fn();
     const fake = fakeSeam([
       req({ entityId: 'craft-1', assigneeId: ME as EntityId, origin: 'system', signal: 'craft_approval', actionType: 'approve', reason: 'Approve the prototype' }),
@@ -265,7 +265,7 @@ describe('the bottom three and the account card', () => {
     fake.seam.entity = vi.fn(async (id) => ({ title: `Title ${id}`, state: { kind: ({ 'craft-1': DESIGN_KIND, 'pr-1': 'pull_request' } as Record<string, string>)[id] ?? 'task' } })) as never;
     mount({ navigateView }, (rail) => <AttentionProvider seam={fake.seam} spaceId={SPACE as SpaceId} viewerId={ME} delayMs={0}>{rail}</AttentionProvider>);
     for (const [root, opens] of [
-      ['craft-1', { view: 'craft', craftId: 'craft-1' }], ['pr-1', { view: 'tabs', tab: 'pr-1' }], ['task-1', { view: 'tabs', tab: 'task-1' }],
+      ['craft-1', { view: 'craft', craftId: 'craft-1' }], ['pr-1', { view: 'tabs', tab: 'pr-1' }], ['task-1', { view: 'needsYou', rootId: 'task-1' }],
     ] as const) {
       fireEvent.click(screen.getByTestId('tws-rail-attention'));
       fireEvent.click(await screen.findByText(`Title ${root}`));
