@@ -289,7 +289,10 @@ export const TalkMapSchema = z.object({
   /** Whoever wrote or got a message in the period, the people they work for, and every agent that is at work. */
   parties: z.array(TalkPartySchema),
   groups: z.array(TalkGroupSchema),
-  /** One for each pair. A line from a person is how often they wrote to that agent, in its chat or its session, and never what. */
+  /**
+   * One for each pair. A line from a person is how often they wrote to that agent, in its chat or its session, and never what.
+   * Inside a session it leads from the person to that session's agent.
+   */
   lines: z.array(TalkLineSchema),
   /** When tm8 was restarted. */
   restarts: z.array(IsoTimestamp),
@@ -310,8 +313,11 @@ export const TalkListQuerySchema = z.object({
   who: TalkPartyKeySchema.optional(),
   /** Everything of one session: what its agent and its helpers wrote and got. */
   session: Id.optional(),
-  /** A group of the map: `key`, and `session` with it when it is one of helpers. */
-  group: z.string().min(1).max(200).optional(),
+  /**
+   * A group of the map: `key`, and `session` with it when it is one of helpers. With `withGroup`, only what one of the first
+   * wrote to one of the second, or the other way round: the messages behind a line of the map between two groups.
+   */
+  group: z.string().min(1).max(200).optional(), withGroup: z.string().min(1).max(200).optional(),
   /** The agents that run as this teammate, work for this person, on this task, or on this product. */
   teammate: Id.optional(), person: Id.optional(), task: Id.optional(), product: Id.optional(),
   /** Written or got by an agent that ran on this model at that moment. `not_known` finds those of which nothing says. */
@@ -321,7 +327,8 @@ export const TalkListQuerySchema = z.object({
   words: z.string().trim().min(1).max(200).optional(),
   before: Cursor.optional(),
   limit: z.coerce.number().int().min(1).max(TALK_LIST_LIMIT_MAX).optional(),
-}).strict();
+}).strict()
+  .refine((q) => q.withGroup === undefined || (q.group !== undefined && q.group !== q.withGroup), '`withGroup` goes with another `group`');
 export type TalkListQuery = z.infer<typeof TalkListQuerySchema>;
 
 export const TalkListSchema = z.object({

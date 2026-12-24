@@ -131,6 +131,12 @@ describe('the questions', () => {
     expect(TalkListQuerySchema.safeParse({ colour: 'blue' }).success).toBe(false);
   });
 
+  it('can ask for what went between two groups, and not for the second one alone', () => {
+    expect(TalkListQuerySchema.parse({ session: SESSION, group: 'builders', withGroup: 'readers' })).toEqual({ session: SESSION, group: 'builders', withGroup: 'readers' });
+    expect(TalkListQuerySchema.safeParse({ session: SESSION, withGroup: 'readers' }).success).toBe(false);
+    expect(TalkListQuerySchema.safeParse({ session: SESSION, group: 'readers', withGroup: 'readers' }).success).toBe(false);
+  });
+
   it('opens a conversation at its end, at a message, or goes on from a key, and never two of these', () => {
     expect(TalkThreadQuerySchema.parse({ a: lead, b: builder })).toEqual({ a: lead, b: builder });
     expect(TalkThreadQuerySchema.parse({ a: lead, b: builder, at: 'b.7' })).toEqual({ a: lead, b: builder, at: 'b.7' });

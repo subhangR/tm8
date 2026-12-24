@@ -302,13 +302,15 @@ function timeOf(line: Line): string | null {
 
 const count = (text: string, part: string): number => text.split(part).length - 1;
 
+/** One half of a character that takes two. The database does not store it, and no zero character either. */
+const HALF = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
 /** Tokens go first, so that none is cut in half and passes for something else. */
 function clean(raw: string, most = TALK_TEXT_MAX): TalkText {
-  // The database takes neither a zero character nor one half of a character.
-  const whole = redactSecretTokens(raw.replaceAll('\u0000', '').toWellFormed());
+  const whole = redactSecretTokens(raw.replaceAll('\u0000', '').replace(HALF, '\ufffd'));
   const hidden = count(whole, REDACTION_MARKER) - count(raw, REDACTION_MARKER);
   if (whole.length <= most) return { text: whole, chars: raw.length, cut: false, hidden };
-  let text = whole.slice(0, most).toWellFormed();
+  let text = whole.slice(0, most).replace(HALF, '');
   // Not the beginning of the words that stand for a token either.
   for (let n = REDACTION_MARKER.length - 1; n > 0; n -= 1) {
     if (text.endsWith(REDACTION_MARKER.slice(0, n))) { text = text.slice(0, -n); break; }
@@ -354,7 +356,7 @@ function signIn(lines: Buffer, whole: boolean): TalkSign | null {
     const message = lineOf(line.message);
     inStep ??= message?.stop_reason !== 'end_turn';
     effort ??= textOf(line.effort);
-    const call = listOf(message?.content).findLast((block) => block.type === 'tool_use' && typeof block.name === 'string');
+    const call = listOf(message?.content).filter((block) => block.type === 'tool_use' && typeof block.name === 'string').at(-1);
     if (step === null && call) step = { words: clean(stepWords(call.name as string, lineOf(call.input) ?? {}), 200).text, at: time };
   }
   return at === null ? null : { at, inStep, effort, step };
