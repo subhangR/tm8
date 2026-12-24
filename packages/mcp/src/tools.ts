@@ -86,7 +86,11 @@ const READ_GUIDES = [
   guide('entities.hierarchy', 'Read ancestors/descendants around an entity.', { params: { id: '<entity-id>' } }),
   guide('entities.connections', 'Read typed graph connections.', { params: { id: '<entity-id>' }, query: { limit: '50' } }),
   guide('entities.versions', 'Read version history.', { params: { id: '<entity-id>' }, query: { limit: '50' } }),
-  guide('collections.query', 'Find entities by space, kind, status, assignee, hierarchy or edge.', {
+  guide('collections.query', 'Find entities by space, kind, status, assignee, hierarchy or edge. '
+    + "Work sessions are a kind too: kinds ['work_session'] with filters.sessionStatus (the process: spawning, "
+    + 'running, idle, exited, failed), filters.sessionOutcome (the work: open, completed, stopped) and '
+    + 'filters.launchedBy [<chat-or-session-id>] (who launched them). session_list is that query, typed. '
+    + 'status and priority are task filters: pairing either with sessionStatus is refused.', {
     body: { spaceId: '<space-id>', kinds: ['task'], filters: { status: ['working'] }, limit: 50 },
   }),
   guide('graph.query', 'Traverse the entity graph from a focus.', {
@@ -401,7 +405,14 @@ const CONTAINER_GUIDES = [
    report into a turn in this chat instead of an inert stored message.
 
    A guide that showed `mode: 'worker'` therefore advertised the one value that
-   silently discards the result. */
+   silently discards the result.
+
+   THE WORDS THE MODEL READS SAY "COORDINATOR" AND "LAUNCHER", NEVER "PARENT".
+   `parentSessionId` is the field's name and stays, but the worker is not a
+   child of the chat in the graph: the lineage is a `launched_by` edge and the
+   worker's `parentId` is untouched. A summary that said "parented on the chat"
+   sent the reader to `entities.children`, which shows nothing, where the CLI
+   (`tm8 help session`) already says launcher. `session_list` is the read. */
 const DELEGATE_GUIDES = [
   guide('execution.dispatch', 'Route an entity to the resident dispatcher; it chooses the teammate.', {
     body: { spaceId: '<space-id>', subjectId: '<entity-id>', note: '<optional-steer>' },
@@ -410,8 +421,10 @@ const DELEGATE_GUIDES = [
     'execution.spawn',
     'Start a durable worker session with an explicitly chosen teammate. '
       + "Use mode 'coordinated-worker' so the worker is told a coordinator is waiting and reports back "
-      + 'when it finishes or blocks. Leave parentSessionId out: it defaults to THIS chat, so the worker '
-      + "is parented on the chat and its report arrives here as a turn. Any other mode ('worker') gives "
+      + 'when it finishes or blocks. Leave parentSessionId out: it defaults to THIS chat, so this chat is '
+      + "the worker's coordinator and its report arrives here as a turn. This chat is also recorded as its "
+      + 'launcher, which is an edge and not a parent: session_list {"mine":true} lists the workers this '
+      + "chat launched, entities.children does not. Any other mode ('worker') gives "
       + 'the worker no return address and its result is lost when it exits.',
     {
       body: {
@@ -425,7 +438,9 @@ const DELEGATE_GUIDES = [
   guide('execution.terminate', 'Close a worker session. While its work is open say outcome stop (abandon) or complete. Chats are not terminated this way.', {
     params: { id: '<work-session-id>' }, body: { force: false, outcome: 'stop' },
   }),
-  guide('execution.complete', 'Mark a session\'s work completed: its claims must be done, in review, blocked or released, and its latest message on the anchor is the receipt.', {
+  guide('execution.complete', 'Mark a session\'s work completed: its claims must be done, in review, blocked or released, and its latest message on the anchor is the receipt. '
+    + 'Completing also closes the session\'s process (exited), so post anything still unsaid first. It stays open '
+    + 'when body closeProcess is false, or while sessions it launched are still live. execution.resume reopens it.', {
     params: { id: '<work-session-id>' }, body: {},
   }),
   guide('execution.resume', 'Resume an exited worker with its provider-native conversation.', {
@@ -688,6 +703,7 @@ export class Tm8ToolRouter {
       transport,
       ...(options.projectRoot ? { projectRoot: options.projectRoot } : {}),
       ...(options.spaceId ? { spaceId: options.spaceId } : {}),
+      ...(this.chatId ? { chatId: this.chatId } : {}),
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
     };
   }
@@ -798,7 +814,7 @@ function overview(
     {
       tool: 'tm8_delegate',
       purpose: "dispatching and lifecycle of durable worker sessions; spawn mode 'coordinated-worker'"
-        + ' parents the worker on this chat and gives it this chat as its return address',
+        + ' makes this chat the worker\'s coordinator and return address; session_list shows who launched what',
     },
     {
       tool: 'tm8_messages',
@@ -827,7 +843,7 @@ function overview(
     mode,
     /* The chat's own id and what it means, so `messages.post` needs no
        inference: this is the address other sessions and chats post on to reach
-       this chat, and the parent a coordinated worker reports back to. Absent
+       this chat, and the coordinator a coordinated worker reports back to. Absent
        only when the runtime did not set TM8_CHAT_ID — an older config file. */
     ...(chatId
       ? {
@@ -835,8 +851,8 @@ function overview(
           id: chatId,
           address: 'other sessions and chats reach this chat by anchoring a message on this id;'
             + ' reach one of them with messages.post anchored on ITS id',
-          delegation: "a worker spawned mode:'coordinated-worker' is parented on this id and reports"
-            + ' back to it',
+          delegation: "a worker spawned mode:'coordinated-worker' has this id as its coordinator and"
+            + ' launcher and reports back to it; session_list {"mine":true} lists the workers this chat launched',
         },
       }
       : {}),
