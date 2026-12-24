@@ -19,48 +19,51 @@ with recursive place as materialized (
   select c.id as node, c.id as craft from unnest($1::uuid[]) c(id)
   union all
   select p.dst_id, p.src_id from public.edges p where p.src_id = any($1::uuid[]) and p.type = 'contains'
-), start as materialized (
-  select ws.entity_id as id, ws.entity_id as node, true as runs
+), start(id, node, at, mate) as materialized (
+  select ws.entity_id, ws.entity_id, coalesce(ws.started_at, ws.created_at),
+         (select x.src_id from public.edges x where x.dst_id = ws.entity_id and x.type = 'participates_in' order by x.created_at desc limit 1)
     from public.work_sessions ws join public.entities e on e.id = ws.entity_id
    where ws.status in ('spawning', 'running', 'idle') and ws.outcome = 'open' and ws.session_kind = 'agent'
      and e.space_id = $2::uuid and e.deleted_at is null
   union all
-  -- A form asks without naming who made it.
-  select ar.id, n.node, false
+  -- A request: it has no time. A form asks without naming who made it.
+  select ar.id, n.node, null, null
     from public.attention_requests ar
     cross join lateral (
       select ar.entity_id as node union all select ar.source_session_id
       union all select f.dst_id from public.edges f where f.src_id = ar.entity_id and f.type = 'authored_from' and ar.source_session_id is null) n
    where ar.space_id = $2::uuid and ar.status in ('open', 'acknowledged') and n.node is not null
-), up(id, node, runs, steps) as (
-  select id, node, runs, 0 from start
+), up(id, node, at, mate, steps) as (
+  select s.*, 0 from start s
   union
-  select u.id, e.dst_id, u.runs, u.steps + 1
+  select u.id, e.dst_id, u.at, u.mate, u.steps + 1
     from up u join public.edges e on e.src_id = u.node
      and (e.type in ('about', 'derived_from', 'launched_by') or (e.type = 'working_on' and e.props ->> 'endedAt' is null))
    where u.steps < ${STEPS}
-), found as materialized (
-  select distinct p.craft, u.id, u.runs from up u join place p on p.node = u.node
-), agents as (
-  select f.craft, ws.entity_id as id, coalesce(ws.started_at, ws.created_at) as at,
-         (select x.src_id from public.edges x where x.dst_id = ws.entity_id and x.type = 'participates_in' order by x.created_at desc limit 1) as mate
-    from found f join public.work_sessions ws on ws.entity_id = f.id where f.runs
-  union
-  select p.craft, ch.entity_id, t.at, ch.teammate_id
+), answering as materialized (
+  select p.craft, a.src_id as id, max(coalesce(r.started_at, r.queued_at)) as at
     from place p
     join public.edges a on a.dst_id = p.node and a.type = 'about'
-    join public.chats ch on ch.entity_id = a.src_id and ch.space_id = $2::uuid
-    join lateral (select max(coalesce(r.started_at, r.queued_at)) as at from public.chat_turns r where r.chat_id = ch.entity_id and r.state = 'running') t on t.at is not null
+    join public.chat_turns r on r.chat_id = a.src_id and r.state = 'running'
+   group by p.craft, a.src_id
+), found as (
+  select p.craft, u.id, u.at, u.mate from up u join place p on p.node = u.node
+  union
+  select w.craft, w.id, w.at, ch.teammate_id from answering w join public.chats ch on ch.entity_id = w.id and ch.space_id = $2::uuid
+), work as materialized (
+  -- Once for all crafts, and not once for each.
+  select f.craft,
+         jsonb_agg(jsonb_build_object('id', f.id,
+                     'teammate', case when tm.entity_id is not null then jsonb_build_object('id', tm.entity_id, 'title', nullif(btrim(tm.name), '')) end)
+                   order by f.at desc, f.id) filter (where f.at is not null) as agents,
+         jsonb_agg(f.id) filter (where f.at is null) as requests
+    from found f left join public.team_members tm on tm.entity_id = f.mate group by f.craft
 )
 select c.id,
        exists (select 1 from public.edges p join public.entities h on h.id = p.src_id and h.kind = 'craft' and h.deleted_at is null
                 where p.dst_id = c.id and p.type = 'contains') as nested,
-       coalesce((select jsonb_agg(jsonb_build_object('id', a.id,
-                          'teammate', case when tm.entity_id is not null then jsonb_build_object('id', tm.entity_id, 'title', nullif(btrim(tm.name), '')) end)
-                        order by a.at desc, a.id)
-                   from agents a left join public.team_members tm on tm.entity_id = a.mate where a.craft = c.id), '[]') as agents,
-       coalesce((select jsonb_agg(f.id) from found f where f.craft = c.id and not f.runs), '[]') as requests
-  from unnest($1::uuid[]) c(id)`;
+       coalesce(w.agents, '[]') as agents, coalesce(w.requests, '[]') as requests
+  from unnest($1::uuid[]) c(id) left join work w on w.craft = c.id`;
 
 /** The rows of a list with `state.work` on every craft. A list without crafts asks nothing. */
 export async function withCraftWork(q: Querier, items: readonly EntitySummary[]): Promise<EntitySummary[]> {

@@ -140,7 +140,8 @@ button.dsh-press:hover {
   gap: 2px var(--pn-space-8);
   padding-block: var(--pn-space-3);
 }
-.dsh-product > .dsh-name {
+.dsh-product > .dsh-name,
+.dsh-page .dsh-product > .dsh-rename {
   font-size: var(--pn-fs-title);
   font-weight: 600;
 }
@@ -301,12 +302,11 @@ button.dsh-press:hover {
 .dsh-menu__item:is(:hover, :focus-visible) {
   background: var(--pn-hover);
 }
-/* The field keeps the height of the line that the name had. */
+/* The field takes no more room than the name had, so nothing under it moves. */
 .dsh-page .dsh-rename {
-  height: 24px;
-  margin: 0 -8px;
+  height: 26px;
+  margin: -4px -8px;
   font-size: inherit;
-  font-weight: inherit;
 }
 
 /* -- nothing there yet, or not known ---------------------------------------- */
