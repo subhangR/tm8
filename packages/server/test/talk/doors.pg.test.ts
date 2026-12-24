@@ -27,7 +27,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
 
 const ANNA = helper(1);
 let world: TelemetryWorld; let server: FacadeServer; let url: string;
-let open: string; let closed: string;
+let open: string; let closed: string; let chat: string; let task: string;
 
 /** `who[/space[/kind]]`: a person, the Space their session is in, and its kind. */
 function identityOf(headers: IncomingHttpHeaders): RequestIdentity {
@@ -57,11 +57,22 @@ beforeAll(async () => {
   const at = new Date(Date.now() - 60_000).toISOString();
   for (const [id, is] of [[open, 'Open'], [closed, 'Private']] as const) {
     await record(world, id, {
-      who: [who('', { step: `${is} step`, stepAt: at, lastSignAt: at }), who(ANNA, { name: `${is} helper`, step: `${is} step of a helper`, stepAt: at, lastSignAt: at })], models: [{ helper: ANNA, at, model: 'claude-opus-5-5' }],
+      who: [who('', { step: `${is} step`, stepAt: at, lastSignAt: at, inStep: true, effort: 'max' }), who(ANNA, { name: `${is} helper`, step: `${is} step of a helper`, stepAt: at, lastSignAt: at })],
+      models: [{ helper: ANNA, at, model: 'claude-opus-5-5' }, { helper: '', at, model: `claude-${is.toLowerCase()}-9` }],
       said: [said('b1', { kind: 'brief', to: null, at, summary: `${is} helper`, body: `${is} words of the lead.` }), said('m1', { from: ANNA, to: '', at, body: `${is} words of the helper.`, summary: `${is} summary` })],
       answers: [{ call: 'b1', helper: ANNA, refused: false }],
     });
   }
+  chat = await world.chat('A', 'A chat of this Space');
+  await world.raw(async (c) => {
+    task = await world.entity(c, 'A', 'task');
+    await c.query(`insert into public.tasks(entity_id, title) values ($1, 'A task of this Space')`, [task]);
+    // The closed one writes to the open one. That stands in the open one, for everybody.
+    const id = await world.entity(c, 'A', 'message', randomUUID(), { createdAt: new Date(at) });
+    await c.query('insert into public.messages(entity_id, anchor_id, author_id, body, created_at) values ($1, $2, $3, $4, $5)', [id, open, world.teammates.A, 'Look at this, please.', at]);
+    await world.edge(c, 'A', 'authored_from', id, closed);
+    await c.query(`insert into public.session_message_deliveries(delivery_id, message_id, source_work_session_id, target_work_session_id, status, claimed_at, settled_at) values ($1, $2, $3, $4, 'delivered', now(), now())`, [randomUUID(), id, closed, open]);
+  });
   const config = { host: '127.0.0.1', port: 0, databaseUrl: undefined, uiDir: undefined, maxBodyBytes: 1024, spaceSessions: 'agents' as const };
   const owner = async () => ({ identityId: 'nobody', accountId: 'nobody', isNodeAdmin: false }) as never;
   const registry = new HandlerRegistry();
@@ -99,11 +110,24 @@ describe('the words of a session', () => {
   it('are closed to the others, and the map still says that it talks, and how much', async () => {
     for (const path of [talk(), talk('', { session: closed })]) {
       const map = (await call('olu/A', path)).data as TalkMap;
-      expect(map.parties.find((p) => p.key === talkParty.session(closed)), path).toMatchObject({ open: false, title: 'Closed', step: null, inside: { messages: 2, helpers: 1 } });
-      expect(map.messages, path).toBe(path === talk() ? 4 : 2);
+      // Nor when it last did something, how hard it thinks, or which model really answered: all of that is out of its record. The
+      // model here is the one in its row.
+      expect(map.parties.find((p) => p.key === talkParty.session(closed)), path).toMatchObject({
+        open: false, title: 'Closed', step: null, effort: null, lastSignAt: null, inStep: false, model: 'claude-opus-5-5', models: ['claude-opus-5-5'], inside: { messages: 2, helpers: 1 } });
+      expect(map.messages, path).toBe(path === talk() ? 5 : 2);
     }
     // How often somebody asks with other words tells nothing: what is closed is not counted.
     expect((await call('olu/A', talk('/messages', { words: 'Private' }))).data as TalkList).toMatchObject({ items: [], total: 0 });
+  });
+
+  it('do not say on which model it really runs, where it writes to somebody else', async () => {
+    const paths = [talk('/messages', { who: talkParty.session(closed), session: open }), talk('/thread', { a: talkParty.session(open), b: talkParty.session(closed) }), talk('/pairs'), talk(), talk('/messages', { model: 'claude-private-9' })];
+    for (const path of paths) {
+      expect((await call('olu/A', path)).text, path).not.toContain('claude-private-9');
+      if (path !== talk()) expect((await call('mia/A', path)).text, path).toContain('claude-private-9');
+    }
+    expect((await call('olu/A', paths[0]!)).data as TalkList).toMatchObject({ total: 1, items: [{ from: { model: 'claude-opus-5-5' }, to: { model: 'claude-open-9' } }] });
+    expect((await call('olu/A', paths[4]!)).data as TalkList).toMatchObject({ total: 0 });
   });
 
   it.each(['bo/B', 'bo', 'sam', 'mia/B', 'bo/B/agent'])('go to nobody from outside: %s', async (as) => {
@@ -115,10 +139,58 @@ describe('the words of a session', () => {
     const own = await world.session('B');
     expect(await call('bo/B', talk('/pairs', { session: open }, 'B'))).toMatchObject({ status: 404 });
     expect(await call('bo/B', talk('', { session: open }, 'B'))).toMatchObject({ status: 404 });
-    const thread = await call('bo/B', talk('/thread', { a: talkParty.session(open), b: talkParty.helper(open, ANNA) }, 'B'));
-    expect(thread.text).not.toContain('Open words');
-    expect((await call('bo/B', talk('/messages', { who: talkParty.session(open) }, 'B'))).data).toMatchObject({ items: [], parties: [] });
     expect((await call('bo/B', talk('', { session: own }, 'B'))).status).toBe(200);
+  });
+});
+
+describe('a key somebody knows', () => {
+  /** What none of these answers may hold: not a title, a name, a model, a time or another key. */
+  const NOTHING = () => ['Open', 'Closed', 'A chat of this Space', 'A task of this Space', world.identity('mia'), 'claude', 'Helper', world.teammates.A, world.members.miaA!, 'startedAt'];
+  const keysOfA = () => [talkParty.session(open), talkParty.session(closed), talkParty.helper(open, ANNA), talkParty.chat(chat), talkParty.person(world.members.miaA!), talkParty.teammate(world.teammates.A), talkParty.place(task)];
+
+  it('of another Space tells nothing, not even that it is there', async () => {
+    const bo = talkParty.person(world.members.boB!); const nobody = talkParty.session(randomUUID());
+    for (const key of keysOfA()) for (const query of [{ a: key, b: bo }, { a: bo, b: key }, { a: key, b: nobody }, { a: key, b: talkParty.session(open) === key ? talkParty.helper(open, ANNA) : talkParty.session(open) }]) {
+      const answer = await call('bo/B', talk('/thread', query, 'B')); const what = JSON.stringify(query);
+      expect(answer, what).toMatchObject({ status: 404, data: undefined });
+      for (const word of NOTHING()) expect(answer.text, `${what}: ${word}`).not.toContain(word);
+    }
+    for (const who of keysOfA()) expect((await call('bo/B', talk('/messages', { who }, 'B'))).data, who).toMatchObject({ items: [], parties: [], total: 0 });
+    // The database refuses by itself, whoever calls it.
+    const scope = await world.db.rpc<{ session: unknown; helpers: unknown[] }>(world.claims('ada'), 'read_talk_scope', [world.spaces.B, new Date(0).toISOString(), new Date().toISOString(), JSON.stringify({ session: open })])
+      .catch((error: { code?: string }) => error.code);
+    expect(scope).toBe('forbidden');
+  });
+
+  it('of something deleted or hidden tells nothing either, in one\'s own Space', async () => {
+    const me = talkParty.person(world.members.miaA!); const gone: string[] = [];
+    for (const how of [`deleted_at = now()`, `visibility = 'restricted'`]) {
+      const session = await world.session('A', { title: 'A title nobody may see' }); const talked = await world.chat('A', 'A title nobody may see');
+      await record(world, session, { who: [who(''), who(ANNA, { name: 'A title nobody may see' })], said: [said('b1', { at: new Date(Date.now() - 60_000).toISOString(), body: 'A title nobody may see' })] });
+      await world.raw(async (c) => {
+        const place = await world.entity(c, 'A', 'task');
+        await c.query(`insert into public.tasks(entity_id, title) values ($1, 'A title nobody may see')`, [place]);
+        await c.query(`update public.entities set ${how} where id = any ($1)`, [[session, talked, place]]);
+        // One of them wrote to a session that is there.
+        const id = await world.entity(c, 'A', 'message', randomUUID(), { createdAt: new Date(Date.now() - 50_000) });
+        await c.query('insert into public.messages(entity_id, anchor_id, author_id, body, created_at) values ($1, $2, $3, $4, $5)', [id, open, world.teammates.A, 'From somebody who is gone.', new Date(Date.now() - 50_000)]);
+        await world.edge(c, 'A', 'authored_from', id, session);
+        gone.push(talkParty.session(session), talkParty.helper(session, ANNA), talkParty.chat(talked), talkParty.place(place));
+      });
+    }
+    for (const key of gone) {
+      const answer = await call('mia/A', talk('/thread', { a: key, b: me }));
+      expect(answer, key).toMatchObject({ status: 404 });
+      expect(answer.text, key).not.toContain('A title nobody may see');
+    }
+    // Not on the map either, as if they were somebody's private ones, and not in its numbers.
+    const map = await call('mia/A', talk()); const map2 = map.data as TalkMap;
+    expect(map.text).not.toContain('A title nobody may see');
+    for (const key of gone) expect(map.text, key).not.toContain(key);
+    // The five from before, and two from a teammate of whom nobody can say any more where it wrote them.
+    expect(map2.messages).toBe(7);
+    for (const path of [talk('/pairs'), talk('/messages'), talk('/messages', { words: 'nobody may' })]) expect((await call('mia/A', path)).text, path).not.toContain('A title nobody may see');
+    for (const key of gone.filter((k) => k.startsWith('session.'))) for (const path of ['', '/pairs', '/messages']) expect((await call('mia/A', talk(path, { session: key.slice(8) }))).status, `${path} ${key}`).toBe(404);
   });
 });
 

@@ -6,7 +6,12 @@
 -- WHO. The members of the Space, and the agents that act for them. No link and no
 -- bridge. Whose words of a session they get is `session_words_open` (489), the rule
 -- of `execution.transcript`. Of a session that is closed to them the map says that it
--- talks, and how much. No other read says anything of it.
+-- talks, and how much. No other read says anything of it, and nothing out of its
+-- record gets out: not its step, not when it last did something, not its real model.
+--
+-- A KEY IS NO PASS. Whoever asks can write any id into a key. `talk_there` (section 2)
+-- says which keys stand for something this Space has, that is not deleted and not
+-- hidden, and nobody gets a name, a title or a model of anything else.
 --
 -- TWO SOURCES, ONE SHAPE. What sessions, chats and people write to each other is in
 -- `messages`: section 2 finds who wrote, and for whom it was. What is said inside a
@@ -46,9 +51,31 @@ $$;
 -- -----------------------------------------------------------------------------
 
 /*
+ * Which of these keys stand for something of this Space that its members may see: the rule of `entity_readable` for what can be a
+ * key here. A name, a title, a model or a time is only ever given of what is in this answer.
+ */
+create function internal.talk_there(p_space_id uuid, p_keys text[]) returns table (key text, kind text, id uuid, helper text)
+language sql stable set search_path = public, internal, pg_temp as $$
+  select x.key, x.kind, x.id, x.helper
+    from (select k as key, split_part(k, '.', 1) as kind, split_part(k, '.', 2)::uuid as id, split_part(k, '.', 3) as helper from (select distinct unnest(p_keys) as k) d where k is not null) x
+    join public.entities e on e.id = x.id and e.space_id = p_space_id and e.deleted_at is null and e.visibility = 'space'
+   where case x.kind when 'session' then e.kind = 'work_session' when 'helper' then e.kind = 'work_session' when 'chat' then e.kind = 'chat'
+                     when 'person' then e.kind = 'member' when 'teammate' then e.kind = 'team_member'
+                     when 'place' then e.kind not in ('work_session', 'chat', 'member', 'team_member', 'message') else false end
+$$;
+
+-- Of these keys the sessions whose words the caller may not read. What is out of their record is not for him.
+create function internal.talk_closed(p_keys text[]) returns uuid[]
+language sql stable set search_path = public, internal, pg_temp as $$
+  select coalesce(array_agg(s.id), '{}')
+    from (select distinct split_part(k, '.', 2)::uuid as id from unnest(p_keys) k where k like 'session.%' or k like 'helper.%' offset 0) s
+   where not public.session_words_open(s.id)
+$$;
+
+/*
  * Between sessions, chats and people. Who wrote it is the session or the chat it was made in (`authored_from`), or else its
  * author. For whom it was are the sessions it was delivered to, one row for each, or else what it stands on. What stands in a
- * chat is delivered to nobody else.
+ * chat is delivered to nobody else. A session or a chat that was deleted since, or is hidden, is not named: then it is its author's.
  *
  * Left out: an agent's answer in its own chat or session and a person's words in a chat or on a task (that is the talk with the
  * person), and what tm8 itself tells an agent about its pull request (103).
@@ -66,11 +93,13 @@ create view internal.talk_between as
     join public.entities au on au.id = m.author_id
     join public.entities an on an.id = m.anchor_id and an.deleted_at is null and an.visibility = 'space'
     left join lateral (
-      select oe.id, oe.kind from public.edges g join public.entities oe on oe.id = g.dst_id and oe.kind in ('work_session', 'chat')
+      select oe.id, oe.kind from public.edges g
+        join public.entities oe on oe.id = g.dst_id and oe.kind in ('work_session', 'chat') and oe.deleted_at is null and oe.visibility = 'space'
        where g.src_id = e.id and g.type = 'authored_from' and not (g.props ? 'bridgeId') limit 1) o on true
     left join lateral (
       select distinct on (x.target_work_session_id) x.target_work_session_id as target, x.status, x.failure_reason
-        from public.session_message_deliveries x where an.kind <> 'chat' and x.message_id = e.id order by x.target_work_session_id, x.attempt_no desc) d on true
+        from public.session_message_deliveries x join public.entities te on te.id = x.target_work_session_id and te.deleted_at is null and te.visibility = 'space'
+       where an.kind <> 'chat' and x.message_id = e.id order by x.target_work_session_id, x.attempt_no desc) d on true
    where e.kind = 'message' and e.deleted_at is null and e.visibility = 'space'
      and o.id is distinct from coalesce(d.target, an.id)
      and (o.id is not null or d.target is not null or an.kind = 'work_session')
@@ -104,10 +133,10 @@ $$;
 
 /*
  * The model of an agent at a moment. Inside a session and of its own agent: the one that gave the answers then (489); before the
- * first answer, the one that gave it. Otherwise what the turn of the chat, the session or the chat says. `[1m]` names the size
- * of a window, not another model.
+ * first answer, the one that gave it. Otherwise what the turn of the chat, the session or the chat says, and of a session that is
+ * closed to the reader only that (`p_closed`, from `talk_closed`). `[1m]` names the size of a window, not another model.
  */
-create function internal.talk_model(p_key text, p_at timestamptz) returns text
+create function internal.talk_model(p_key text, p_at timestamptz, p_closed uuid[]) returns text
 language sql stable set search_path = public, internal, pg_temp as $$
   select case split_part(p_key, '.', 1)
     when 'person' then null when 'place' then null
@@ -118,9 +147,9 @@ language sql stable set search_path = public, internal, pg_temp as $$
     when 'teammate' then 'not_known'
     else coalesce(
       (select m.model from public.session_models m where m.session_id = split_part(p_key, '.', 2)::uuid and m.helper = split_part(p_key, '.', 3) and m.since <= p_at
-        order by m.since desc limit 1),
+          and m.session_id <> all (p_closed) order by m.since desc limit 1),
       (select m.model from public.session_models m where m.session_id = split_part(p_key, '.', 2)::uuid and m.helper = split_part(p_key, '.', 3)
-        order by m.since limit 1),
+          and m.session_id <> all (p_closed) order by m.since limit 1),
       (select nullif(replace(ws.model, '[1m]', ''), '') from public.work_sessions ws where ws.entity_id = split_part(p_key, '.', 2)::uuid and split_part(p_key, '.', 3) = ''),
       'not_known') end
 $$;
@@ -157,6 +186,8 @@ declare
   v_named text[] := case when p_ask ? 'named' then array(select jsonb_array_elements_text(p_ask->'named')) else '{}' end;
   v_kind text := p_ask->>'kind'; v_purpose text := p_ask->>'purpose'; v_only text := p_ask->>'only'; v_model text := p_ask->>'model';
   v_like text := case when p_ask ? 'words' then '%' || replace(replace(replace(p_ask->>'words', '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
+  v_closed uuid[] := case when p_ask ? 'model' then internal.talk_closed(array(
+    select k from internal.talk_between v cross join lateral (values (v.from_key), (v.to_key)) x(k) where v.space_id = p_space_id and v.at >= p_from and v.at < p_to)) end;
 begin
   return query
     with everything as (
@@ -191,7 +222,7 @@ begin
               when 'not_arrived' then case when w.said_id is null then internal.talk_delivery(w.delivery) in ('no', 'unknown')
                 else not w.arrived or w.arrived is null and internal.talk_arrival(w.at, w.session_id, split_part(w.to_key, '.', 3)) = 'unknown' end end)
        and (v_purpose is null or case when w.said_id is null then v_purpose = 'question' and internal.talk_asks(w.body) else w.purpose = v_purpose end)
-       and (v_model is null or internal.talk_model(w.from_key, w.at) = v_model or internal.talk_model(w.to_key, w.at) = v_model);
+       and (v_model is null or internal.talk_model(w.from_key, w.at, v_closed) = v_model or internal.talk_model(w.to_key, w.at, v_closed) = v_model);
 end
 $$;
 
@@ -217,9 +248,10 @@ $$;
 -- `p_full`: with the whole text and everything around it. Otherwise what the server makes the one line of (reads.ts).
 create function internal.talk_told(p_hits internal.talk_hit[], p_full boolean) returns table (id text, told jsonb)
 language sql stable set search_path = public, internal, pg_temp set jit = off as $$
+  with closed as materialized (select internal.talk_closed(case when p_full then array(select k from unnest(p_hits) h cross join lateral (values (h.from_key), (h.to_key)) x(k) where h.said_id is null) else '{}' end) as ids)
   select x.id, jsonb_build_object('id', x.id, 'at', x.at, 'from', x.from_key, 'kind', x.kind, 'purpose', x.purpose, 'asks', x.asks, 'arrived', x.arrived)
       || case when not p_full then jsonb_build_object('summary', x.summary, 'text', left(x.body, 1000)) else jsonb_build_object(
-           'to', x.to_key, 'sentTo', x.sent_to, 'fromModel', internal.talk_model(x.from_key, x.at), 'toModel', internal.talk_model(x.to_key, x.at),
+           'to', x.to_key, 'sentTo', x.sent_to, 'fromModel', internal.talk_model(x.from_key, x.at, (select c.ids from closed c)), 'toModel', internal.talk_model(x.to_key, x.at, (select c.ids from closed c)),
            'summary', x.summary, 'text', x.body, 'chars', x.chars, 'hidden', x.hidden, 'files', x.files, 'whyNot', case when x.arrived in ('no', 'unknown') then x.why end,
            'place', (select jsonb_build_object('id', e.id, 'kind', e.kind, 'title', internal.entity_display_title(internal.entity_content(e.id)), 'status', t.work_status)
                        from public.entities e left join public.tasks t on t.entity_id = e.id where e.id = x.place_id)) end
@@ -243,11 +275,12 @@ $$;
  * `processSince`: when the process of a session began, the last time it was started or resumed. A helper lives in it: one whose
  * last sign is older went with the process before.
  * `group`: what a session or a chat works on, a product or else a task. Null: it stands by itself.
+ * Of a session that is closed to the caller nothing out of its record: no step, no effort, no time, and the model of its row.
  */
 create function internal.talk_parties(p_space_id uuid, p_keys text[], p_from timestamptz, p_to timestamptz) returns jsonb
 language sql stable set search_path = public, internal, pg_temp set jit = off as $$
-  with asked as (
-    select k as key, split_part(k, '.', 1) as kind, split_part(k, '.', 2)::uuid as id, split_part(k, '.', 3) as helper from (select distinct unnest(p_keys) as k) x where k is not null
+  with asked as materialized (
+    select t.key, t.kind, t.id, t.helper from internal.talk_there(p_space_id, p_keys) t
   ), sessions as materialized (
     select s.id, ws.status in ('spawning', 'running', 'idle') as live, ws.outcome, ws.ended_kind, ws.exited_at, coalesce(ws.started_at, ws.created_at) as started_at,
            nullif(btrim(ws.title), '') as title, ws.agent_tool, internal.session_runner_member(s.id) as runner, tm.entity_id as teammate_id, nullif(btrim(tm.name), '') as teammate,
@@ -276,13 +309,11 @@ language sql stable set search_path = public, internal, pg_temp set jit = off as
     select jsonb_build_object(
              'key', a.key, 'kind', a.kind, 'open', s.open, 'title', s.title, 'worksFor', s.runner, 'live', s.live, 'processSince', s.process_since,
              'name', case when a.helper = '' then s.teammate else h.name end,
-             'model', internal.talk_model(a.key, p_to),
+             'model', internal.talk_model(a.key, p_to, case when s.open then '{}' else array[s.id] end),
              'models', (select coalesce(jsonb_agg(m.model order by m.since desc), '[]') from public.session_models m
-                         where m.session_id = a.id and m.helper = a.helper and m.since < p_to
+                         where s.open and m.session_id = a.id and m.helper = a.helper and m.since < p_to
                            and coalesce((select n.since from public.session_models n where n.session_id = m.session_id and n.helper = m.helper and n.since > m.since order by n.since limit 1), 'infinity') > p_from),
-             'effort', h.effort, 'lastSignAt', h.last_sign_at, 'inStep', h.in_step, 'group', g."group", 'task', g.task,
-             -- Its last step is out of its record, and so among its words.
-             'step', case when s.open then h.step end, 'stepAt', case when s.open then h.step_at end)
+             'effort', h.effort, 'lastSignAt', h.last_sign_at, 'inStep', h.in_step, 'group', g."group", 'task', g.task, 'step', h.step, 'stepAt', h.step_at)
            || case when a.helper = '' then jsonb_build_object(
              'teammate', case when s.teammate_id is not null then jsonb_build_object('id', s.teammate_id, 'title', s.teammate) end,
              'startedAt', s.started_at, 'endedAt', case when not s.live then s.exited_at end, 'outcome', s.outcome, 'endedKind', s.ended_kind, 'agentTool', s.agent_tool, 'record', s.state)
@@ -292,12 +323,12 @@ language sql stable set search_path = public, internal, pg_temp set jit = off as
                          and (coalesce(n.started_at, 'infinity'), n.helper) <= (coalesce(h.started_at, 'infinity'), h.helper)))
            end as party
       from asked a join sessions s on s.id = a.id join grouped g on g.id = a.id
-      left join public.session_helpers h on h.session_id = a.id and h.helper = a.helper
+      left join public.session_helpers h on h.session_id = a.id and h.helper = a.helper and s.open
      where a.kind = 'session' or (a.kind = 'helper' and s.open)
     union all
     select jsonb_build_object(
              'key', a.key, 'kind', 'chat', 'open', true, 'name', nullif(btrim(tm.name), ''), 'title', nullif(btrim(c.title), ''), 'worksFor', c.configured_by_member_id,
-             'model', internal.talk_model(a.key, p_to),
+             'model', internal.talk_model(a.key, p_to, '{}'),
              'models', (select coalesce(jsonb_agg(t.model order by t.at desc), '[]') from (
                          select replace(t.model, '[1m]', '') as model, max(coalesce(t.started_at, t.queued_at)) as at from public.chat_turns t
                           where t.chat_id = a.id and t.model is not null and coalesce(t.started_at, t.queued_at) >= p_from and coalesce(t.started_at, t.queued_at) < p_to group by 1) t),
@@ -352,13 +383,12 @@ declare
 begin
   perform internal.require_talk_reader(p_space_id);
   return jsonb_build_object(
-    -- Null: it is no session of this Space. A closed one says so.
-    'session', (select jsonb_build_object('open', public.session_words_open(e.id), 'live', ws.status in ('spawning', 'running', 'idle'), 'kind', ws.session_kind, 'record', r.state)
-                  from public.entities e join public.work_sessions ws on ws.entity_id = e.id left join public.session_talk_records r on r.session_id = e.id
-                 where e.id = v_session and e.space_id = p_space_id and e.deleted_at is null),
+    -- Null: it is no session of this Space that anybody may see. A closed one says so.
+    'session', (select jsonb_build_object('open', public.session_words_open(t.id), 'live', ws.status in ('spawning', 'running', 'idle'), 'kind', ws.session_kind, 'record', r.state)
+                  from internal.talk_there(p_space_id, array['session.' || v_session]) t join public.work_sessions ws on ws.entity_id = t.id left join public.session_talk_records r on r.session_id = t.id),
     'helpers', case when v_session is not null and public.session_words_open(v_session) then (
       select coalesce(jsonb_agg(jsonb_build_object('helper', h.helper, 'name', h.name) order by h.started_at, h.helper), '[]')
-        from public.session_helpers h where h.session_id = v_session and h.helper <> '') else '[]' end,
+        from public.session_helpers h join public.entities e on e.id = h.session_id and e.space_id = p_space_id where h.session_id = v_session and h.helper <> '') else '[]' end,
     'agents', case when v_all then internal.talk_parties(p_space_id, array(
       select 'session.' || t.session_id from public.session_talk t where t.space_id = p_space_id and t.at >= p_from and t.at < p_to
       union select k from internal.talk_between v cross join lateral (values (v.from_key), (v.to_key)) x(k)
@@ -366,13 +396,14 @@ begin
     'named', case when v_like is not null then (
       select coalesce(jsonb_agg(n.key), '[]') from (
         select 'helper.' || h.session_id || '.' || h.helper as key from public.session_helpers h join public.entities e on e.id = h.session_id
-         where e.space_id = p_space_id and h.helper <> '' and h.name ilike v_like
+         where e.space_id = p_space_id and e.deleted_at is null and e.visibility = 'space' and h.helper <> '' and h.name ilike v_like
         union all
         select 'session.' || ws.entity_id from public.entities e join public.work_sessions ws on ws.entity_id = e.id
           left join public.team_members tm on tm.entity_id = internal.telemetry_teammate(e.id)
-         where e.space_id = p_space_id and e.kind = 'work_session' and e.deleted_at is null and e.activity_at >= p_from and (ws.title ilike v_like or tm.name ilike v_like)
+         where e.space_id = p_space_id and e.kind = 'work_session' and e.deleted_at is null and e.visibility = 'space' and e.activity_at >= p_from and (ws.title ilike v_like or tm.name ilike v_like)
         union all
-        select 'chat.' || c.entity_id from public.chats c left join public.team_members tm on tm.entity_id = c.teammate_id
+        select 'chat.' || c.entity_id from public.chats c join public.entities e on e.id = c.entity_id and e.deleted_at is null and e.visibility = 'space'
+          left join public.team_members tm on tm.entity_id = c.teammate_id
          where c.space_id = p_space_id and c.updated_at >= p_from and (c.title ilike v_like or tm.name ilike v_like)) n) end);
 end
 $$;
@@ -428,11 +459,14 @@ begin
     select p.n, m.h, m.at, m.id from page p join (
       select s.*, row_number() over (partition by s.pair, s.talk order by s.at, s.id) as place from numbered s) m on m.pair = p.pair and m.talk = p.talk
      where p.n <= p_limit and (m.place <= 3 or m.place > p.messages - 5)
+  ), closed as materialized (
+    select internal.talk_closed(array(select k from page p cross join lateral (values (p.a), (p.b)) v(k) where p.n <= p_limit)) as ids
   ), shown as (
     select l.n, jsonb_agg(t.told order by l.at, l.id) as messages from lines l join internal.talk_told(array(select x.h from lines x), false) t on t.id = l.id group by l.n
   )
   select jsonb_build_object(
-           'items', coalesce((select jsonb_agg(jsonb_build_object('a', p.a, 'b', p.b, 'aModel', internal.talk_model(p.a, p.last_at), 'bModel', internal.talk_model(p.b, p.last_at),
+           'items', coalesce((select jsonb_agg(jsonb_build_object('a', p.a, 'b', p.b, 'aModel', internal.talk_model(p.a, p.last_at, (select c.ids from closed c)),
+             'bModel', internal.talk_model(p.b, p.last_at, (select c.ids from closed c)),
              'count', p.messages, 'lastAt', p.last_at, 'lastId', p.last_id, 'messages', s.messages) order by p.n) from page p join shown s on s.n = p.n), '[]'),
            'more', exists (select 1 from page p where p.n > p_limit), 'total', (select count(*) from talks)),
          array(select distinct k from page p cross join lateral (values (p.a), (p.b)) v(k) where p.n <= p_limit)
@@ -485,6 +519,10 @@ declare
   v_answer jsonb; v_first timestamptz; v_last timestamptz;
 begin
   perform internal.require_talk_reader(p_space_id);
+  -- The same answer for what is somewhere else, what is deleted or hidden, and what never was.
+  if (select count(*) from internal.talk_there(p_space_id, array[p_a, p_b])) < 2 then
+    raise exception 'one of the two is not in this Space' using errcode = 'P0002';
+  end if;
   if v_inside and not public.session_words_open(v_a) then
     raise exception 'this session runs on a private login; only its owner may read what is said in it' using errcode = '42501',
       detail = jsonb_build_object('reason', 'session_closed')::text;
@@ -533,7 +571,7 @@ declare
   v_answer jsonb; v_keys text[];
 begin
   perform internal.require_talk_reader(p_space_id);
-  if p_session_id is not null and not exists (select 1 from public.entities e where e.id = p_session_id and e.space_id = p_space_id and e.kind = 'work_session' and e.deleted_at is null) then
+  if p_session_id is not null and not exists (select 1 from internal.talk_there(p_space_id, array['session.' || p_session_id])) then
     raise exception 'no such session in this Space' using errcode = 'P0002';
   end if;
   v_open := internal.talk_open_sessions(p_space_id, p_from, p_to, p_session_id);
@@ -543,6 +581,7 @@ begin
   ), inside as materialized (
     select t.session_id, t.at, t.id::text as id, v.from_key, v.to_key, t.summary, t.from_helper, t.to_helper
       from public.session_talk t join internal.talk_inside v on v.said_id = t.id
+      join public.entities e on e.id = t.session_id and e.deleted_at is null and e.visibility = 'space'
      where t.space_id = p_space_id and t.at >= p_from and t.at < p_to and (p_session_id is null or t.session_id = p_session_id)
   ), folded as materialized (
     select f.session_id, sum(f.n) as messages, max(f.last_at) as last_at, jsonb_agg(jsonb_build_array(f.step, f.n) order by f.step) as steps from (
@@ -569,15 +608,17 @@ begin
   ), steps as materialized (
     select x.a, x.b, jsonb_agg(jsonb_build_array(x.step, x.n) order by x.step) as steps from (
       select e.a, case when e.a = e.from_key then e.to_key else e.from_key end as b, e.step, count(*) as n from ends e group by 1, 2, 3) x group by 1, 2
-  ), lines as (
+  ), lines as materialized (
     select e.a, case when e.a = e.from_key then e.to_key else e.from_key end as b, count(*) filter (where e.from_key = e.a) as from_a, count(*) filter (where e.from_key <> e.a) as from_b,
            min(e.at) as first_at, max(e.at) as last_at, (array_agg(e.summary order by e.at desc, e.id desc) filter (where e.summary is not null))[1:3] as about
       from ends e group by 1, 2
+  ), closed as materialized (
+    select internal.talk_closed(array(select k from lines l cross join lateral (values (l.a), (l.b)) v(k))) as ids
   )
   select jsonb_build_object(
            'messages', (select count(*) from said) + coalesce((select sum(f.messages) from folded f), 0),
            'lines', coalesce((select jsonb_agg(jsonb_build_object('a', l.a, 'b', l.b, 'fromA', l.from_a, 'fromB', l.from_b, 'firstAt', l.first_at, 'lastAt', l.last_at,
-               'about', coalesce(to_jsonb(l.about), '[]'), 'aModel', internal.talk_model(l.a, l.last_at), 'bModel', internal.talk_model(l.b, l.last_at),
+               'about', coalesce(to_jsonb(l.about), '[]'), 'aModel', internal.talk_model(l.a, l.last_at, (select c.ids from closed c)), 'bModel', internal.talk_model(l.b, l.last_at, (select c.ids from closed c)),
                'steps', s.steps) order by l.last_at desc, l.a, l.b) from lines l join steps s on s.a = l.a and s.b = l.b), '[]'),
            'inside', coalesce((select jsonb_object_agg(f.session_id, jsonb_build_object('messages', f.messages, 'lastAt', f.last_at, 'steps', f.steps,
                'helpers', h.helpers, 'atWork', h.at_work)) from folded f cross join lateral (
@@ -610,7 +651,7 @@ end
 $$;
 
 revoke all on function internal.require_talk_reader(uuid), internal.talk_arrival(timestamptz, uuid, text), internal.talk_delivery(text),
-  internal.talk_model(text, timestamptz), internal.talk_hits(uuid, timestamptz, timestamptz, uuid[], jsonb),
+  internal.talk_there(uuid, text[]), internal.talk_closed(text[]), internal.talk_model(text, timestamptz, uuid[]), internal.talk_hits(uuid, timestamptz, timestamptz, uuid[], jsonb),
   internal.talk_pair(text, text), internal.talk_open_sessions(uuid, timestamptz, timestamptz, uuid), internal.talk_rank(text),
   internal.talk_told(internal.talk_hit[], boolean), internal.talk_parties(uuid, text[], timestamptz, timestamptz),
   internal.talk_frame(uuid, timestamptz, timestamptz), internal.talk_last_at(uuid, timestamptz) from public;
