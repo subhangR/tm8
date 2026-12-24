@@ -31,7 +31,7 @@ export function AlertsPage({ reads, trouble }: { reads: ObserveReads; trouble?: 
             source="The same numbers as the other pages, checked against the limit in the first column." note="Whoever runs the server finds the two about disks and the nightly copy in Needs you too. The others are only shown here."
           >
             <DataTable
-              label="Alerts" columns={[{ label: 'Alert', strong: true }, { label: 'Area' }, { label: 'How often' }, { label: 'State' }]}
+              label="Alerts" first={data.items.length} columns={[{ label: 'Alert', strong: true }, { label: 'Area' }, { label: 'How often' }, { label: 'State' }]}
               rows={data.items.map((a) => ({ key: a.id, cells: [ALERTS[a.id].name, ALERTS[a.id].area, often(a), stateOf(a)] }))}
             />
           </Panel>
