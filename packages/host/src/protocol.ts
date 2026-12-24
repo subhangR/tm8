@@ -56,6 +56,8 @@ export interface Held {
   mark: number | null;
   /** How often the kernel has ended something of it for memory, itself or what it started. Null: this host cannot tell. */
   memoryKills: number | null;
+  /** It was told to end. Whoever was to start after it with the same `id` has not begun. */
+  leaving: boolean;
   ended: End | null;
 }
 

@@ -124,7 +124,7 @@ export class Program {
   signal(name: string, group = false): void {
     // What is left of its group can be ended after it. Its own number may be another program's by then.
     if (this.pid === undefined || (this.ended && !group)) return;
-    if (name === 'SIGKILL') this.leaving = this.killedHere = true;
+    if (name === 'SIGKILL' && !this.ended) this.leaving = this.killedHere = true;
     try {
       process.kill(group ? -this.pid : this.pid, name as NodeJS.Signals);
     } catch (error) {
@@ -153,7 +153,7 @@ export class Program {
     return {
       id, epoch, tag, how, pid: this.pid ?? 0, startedAt: this.startedAt, typed: this.typed,
       out: kept(this.out), err: this.err && kept(this.err), sizes: this.sizes, mark: this.mark?.at ?? null,
-      memoryKills: this.countKills(), ended: this.ended,
+      memoryKills: this.countKills(), leaving: this.leaving, ended: this.ended,
     };
   }
 

@@ -104,6 +104,9 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     await soon(() => expect(alive(goes!)).toBe(false));
     expect(alive(stays!)).toBe(true);
     process.kill(stays!, 'SIGKILL');
+    // Nobody told the programs themselves to end.
+    const last = (await arrive()).hello.programs.slice(-2);
+    expect(last.map(({ leaving, ended }) => [leaving, ended?.signal])).toEqual([[false, null], [false, null]]);
   });
 
   it('never holds two of one agent', async () => {
@@ -121,12 +124,21 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     const talk = join(host.dir, 'talk');
     const former = await tm8.start(host, `trap 'sleep 0.5; echo former has written its end >> ${talk}; exit 0' HUP; echo up; while :; do sleep 0.05; done`, { id: 'again' });
     await soon(() => expect(tm8.text(former.epoch)).toContain('up'));
+    /** What the next tm8 would hear: one that is told to end is not the one that was started after it. */
+    const isLeaving = async (of: string) => {
+      const guest = await Tm8.connect(host.socket);
+      guest.socket.destroy();
+      return guest.hello.programs.find((program) => program.epoch === of)?.leaving;
+    };
+    expect(await isLeaving(former.epoch)).toBe(false);
     tm8.say({ t: 'end', epoch: former.epoch });
     const epoch = randomUUID();
     const next = tm8.start(host, `echo next begins >> ${talk}; read -r word; echo "heard $word"; exec cat`, { id: 'again', epoch });
     tm8.type(epoch, 'early\r', 0);
+    expect([await isLeaving(former.epoch), await isLeaving(epoch)]).toEqual([true, undefined]);
     await next;
     await soon(() => expect(tm8.text(epoch)).toContain('heard early'));
+    expect(await isLeaving(epoch)).toBe(false);
     expect(file(host, 'talk')).toBe('former has written its end\nnext begins\n');
     // Both stand in the list, and noting the former one leaves the other alone.
     expect((await tm8.end(former.epoch)).ended).toMatchObject({ code: 0, signal: null });
