@@ -27,16 +27,16 @@ or_stop() { # after a check without which the rest says nothing
   echo "systemd.test.sh: stopped here"; exit 1
 }
 
-# ---- a box: tm8 and its checkout, as stand-ins -----------------------------------------------
+# ---- a person's checkout, and a box that runs what is in it: tm8 and its host, as stand-ins ----
 useradd --create-home tm8
 [[ -x /usr/bin/node ]] || ln -s "$(command -v node)" /usr/bin/node   # where the unit looks
 DIR=/opt/tm8/prod SOCK=/run/tm8-host/prod-1.sock GROUP=/sys/fs/cgroup/system.slice/tm8-host@prod-1.service
-mkdir -p "$DIR/packages/host/dist" "$DIR/packages/host/node_modules" "$DIR/db/migrations" /etc/tm8
-cp -rL "$(dirname "$(cd "$REPO/packages/execution" && node -p "require.resolve('node-pty/package.json')")")" "$DIR/packages/host/node_modules/"
-echo '{ "type": "module", "tm8Host": { "protocol": 1, "tm8Speaks": [1] } }' >"$DIR/packages/host/package.json"
-: >"$DIR/db/migrations/480_sessions_come_back.sql"
+PERSON="$(mktemp -d)"; git init -q -b main "$PERSON"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+mkdir -p "$PERSON/packages/host/dist" "$PERSON/db/migrations" /opt/tm8 /etc/tm8; cp -r "$REPO/deploy" "$PERSON/"
+echo '{ "type": "module", "tm8Host": { "protocol": 1, "tm8Speaks": [1] } }' >"$PERSON/packages/host/package.json"
+: >"$PERSON/db/migrations/480_sessions_come_back.sql"
 printf 'TM8_DATABASE_URL=postgres://nobody@127.0.0.1/none\nTM8_PG_PORT=1\n' >/etc/tm8/prod.env; chmod 600 /etc/tm8/prod.env
-cat >"$DIR/packages/host/dist/main.js" <<'EOF'
+cat >"$PERSON/packages/host/dist/main.js" <<'EOF'
 import 'node-pty';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -64,19 +64,24 @@ else if (word) { // --ask, or --agent: start one. Prints the answer
   })).listen({ fd: 3 });
 }
 EOF
-cat >"$DIR/server.mjs" <<'EOF'
+cat >"$PERSON/server.mjs" <<'EOF'
 import { readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 if (process.env.TM8_SESSION_HOSTS) for (const f of readdirSync('/run/tm8-host')) connect(`/run/tm8-host/${f}`, function () { this.write('I am tm8'); });
 createServer((_, res) => res.end('{"db":"ok"}')).listen(17777, '127.0.0.1');
 EOF
-printf '%s\n' '[Service]' 'User=tm8' 'EnvironmentFile=/etc/tm8/prod.env' "ExecStart=/usr/bin/node $DIR/server.mjs" >/etc/systemd/system/tm8-prod.service
+commits() { git -C "$PERSON" add -A && git -C "$PERSON" commit -qm "$1"; }   # <name>
+on_box() { git -c safe.directory="$DIR" -C "$DIR" "$@"; }
+gets() { on_box fetch -q origin && on_box checkout -qf --detach "origin/$1"; }   # <branch>: its files lie on the box
+commits first; git clone -q "$PERSON" "$DIR"; mkdir "$DIR/packages/host/node_modules"
+cp -rL "$(dirname "$(cd "$REPO/packages/execution" && node -p "require.resolve('node-pty/package.json')")")" "$DIR/packages/host/node_modules/"
+printf '%s\n' '[Service]' 'User=tm8' 'EnvironmentFile=/etc/tm8/prod.env' "ExecStart=/usr/bin/node $DIR/server.mjs" 'Restart=on-failure' 'RestartSec=3' >/etc/systemd/system/tm8-prod.service
 chown -R tm8:tm8 /opt/tm8
 systemctl daemon-reload; systemctl start tm8-prod
 
 BIN="$(mktemp -d)"; printf '#!/bin/sh\nshift 3; exec "$@"\n' >"$BIN/ssh"; chmod +x "$BIN/ssh"   # the box is this machine
-setup() { PATH="$BIN:$PATH" bash "${FROM:-$REPO}/deploy/utho/host-setup.sh" prod "$@" --yes; }
+setup() { (cd "$PERSON" && PATH="$BIN:$PATH" bash deploy/utho/host-setup.sh prod "$@" --yes); }
 PROGRAM=/opt/tm8-host/prod-1/dist/main.js
 host() { runuser -u "${AS:-tm8}" -- node "$PROGRAM" "$1" "$SOCK" 2>&1; }
 answers() { [[ $(host --ask) == *"$1"* ]]; }
@@ -108,8 +113,8 @@ setup --status
 
 # systemd gives new limits to a service that runs as soon as it reads its files again. So a release with
 # other limits under the same number may not get that far.
-later="$(mktemp -d)"; cp -r "$REPO/deploy" "$later"; sed -i 's/^MemoryMax=.*/MemoryMax=10G/' "$later/deploy/host/tm8-host@.service"
-FROM="$later" setup --install; through=$?; systemctl daemon-reload; sleep 1
+sed -i 's/^MemoryMax=.*/MemoryMax=10G/' "$PERSON/deploy/host/tm8-host@.service"; commits tighter; gets main
+setup --install; through=$?; systemctl daemon-reload; sleep 1
 is "a later release has tighter limits: they do not reach a host that runs" "0 21474836480 lives" "$through $(cat "$GROUP/memory.max") $(lives "$agent")"
 
 inode=$(stat -c %i "$SOCK"); host_dies; soon answers agents=0
@@ -119,12 +124,23 @@ for _ in {1..50}; do python3 -c 'import socket, sys; socket.socket(socket.AF_UNI
 cp /tmp/main.js "$PROGRAM"
 soon answers agents=0; is "a host that fails at its start again and again keeps its socket" "0 active" "$? $(systemctl is-active tm8-host@prod-1.socket)"
 
+# ---- tm8's own service looks first --------------------------------------------------------------
+# An older tm8, which knows no hosts, is put there by hand and started. Nothing of ours is asked but its service.
+systemctl restart tm8-prod; soon answers tm8=yes; agent=$(host --agent)
+git -C "$PERSON" checkout -qb older; git -C "$PERSON" rm -q packages/host/package.json; commits older; git -C "$PERSON" checkout -q main; gets older
+since=$(date +%s); systemctl restart tm8-prod 2>/dev/null
+is "an older tm8 does not start beside an agent that it would not see, and that one goes on" "1 lives" "$? $(lives "$agent")"
+is "... and the journal says what to type" "./deploy/utho/deploy.sh prod $(on_box rev-parse --short=12 HEAD)" "$(journalctl -u tm8-prod --since "@$since" -o cat | sed -n 's/^ *\(.*deploy\/utho.*\)$/\1/p' | sort -u)"
+kill -9 "$agent"; soon systemctl is-active --quiet tm8-prod
+is "... once nobody lives there any more it starts by itself" 0 $?
+gets main; systemctl restart tm8-prod; soon answers tm8=yes; is "... and the newer one starts, with its line to the host" 0 $?
+
 # ---- the end of a host -----------------------------------------------------------------------
-systemctl restart tm8-prod; soon answers tm8=yes; agent=$(host --agent); began=$SECONDS
+agent=$(host --agent); began=$SECONDS
 setup --undo; is "--undo gets through, with an agent that does not listen" 0 $?
 is "within half a minute" yes "$( ((SECONDS - began < 30)) && echo yes || echo "$((SECONDS - began)) seconds")"
 is "the agent is gone, and tm8 runs" "gone active" "$(lives "$agent") $(systemctl is-active tm8-prod)"
-is "nothing of the host is left" "" "$(ls -d /run/tm8-host/* /opt/tm8-host /etc/systemd/system/tm8-host@* /etc/systemd/system/sockets.target.wants/tm8-host@* "$GROUP" 2>/dev/null; grep SESSION_HOSTS /etc/tm8/prod.env)"
+is "nothing of the host is left" "" "$(ls -d /run/tm8-host/* /opt/tm8-host /etc/systemd/system/tm8-host@* /etc/systemd/system/tm8-prod.service.d /etc/systemd/system/sockets.target.wants/tm8-host@* "$GROUP" 2>/dev/null; grep SESSION_HOSTS /etc/tm8/prod.env)"
 setup --undo; is "--undo, typed twice" 0 $?
 
 # What systemd has lost sight of, the kernel ends: a group without a unit, and somebody in it.

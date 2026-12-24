@@ -169,8 +169,19 @@ case $1 in
            step "-$name" && rm -f "$sock" "$BOX/host/$name" || exit 1
            [[ -e $BOX/ignores-the-end ]] || rm -rf "$group" ;;
   stop) step stop && rm -f "$BOX/active" && hangs_up ;;
-  *) step "$1" && hangs_up && tm8-starts ;;
+  *) step "$1" && hangs_up && rm -f "$BOX/active" && before-tm8 && tm8-starts ;;
 esac
+EOF
+stub before-tm8 <<'EOF'
+# What tm8's own service runs before tm8, where a drop-in names something: with tm8's settings, as tm8's user, and
+# with $$ for a $. What it says is in the journal, and when it fails tm8 does not start.
+for conf in "$BOX"/etc/systemd/system/tm8-*.service.d/*.conf; do
+  [[ -e $conf ]] || continue
+  command=$(sed -n 's/^ExecStartPre=//p' "$conf")
+  ( while IFS= read -r line || [[ -n $line ]]; do export "$line"; done < <(cat "$BOX"/etc/tm8/*.env)
+    export AS=tm8; eval "${command//'$$'/'$'}" ) >>"$BOX/journal" 2>&1 \
+    || { echo "Job for tm8 failed because the control process exited with error code." >&2; exit 1; }
+done
 EOF
 stub tar <<EOF
 # The real one. What lies in the checkout, agents can change: root may not read it for them.
@@ -238,6 +249,11 @@ for kill in "$BOX"/sys/fs/cgroup/system.slice/*/cgroup.kill; do
 done
 EOF
 
+stub timeout <<'EOF'
+# <seconds> <command>: nobody waits for one that hangs either.
+[[ ! -e $BOX/hangs ]] || exit 124
+exec "${@:2}"
+EOF
 # Every program that the script on the box calls, but the one with the number $BOX/nth does not start.
 mkdir "$TMP/flaky"; cat >"$TMP/flaky/any" <<EOF
 #!$(type -P bash)
@@ -258,8 +274,8 @@ release() { # <name> <file=sql>...: a commit that adds or edits these migrations
   for m; do echo "${m#*=}" >"$ORIGIN/db/migrations/${m%%=*}.sql"; done
   git -C "$ORIGIN" add -A && git -C "$ORIGIN" commit -qm "$name" && git -C "$ORIGIN" branch "$name"
 }
-host() { # <number> <the numbers its tm8 speaks> <code>: the next release brings this session host
-  mkdir -p "$ORIGIN/packages/host"; echo "$3" >"$ORIGIN/packages/host/main.ts"
+host() { # <number> <the numbers its tm8 speaks> <code>: the next release brings this session host, with the files for systemd of this checkout
+  mkdir -p "$ORIGIN/packages/host" "$ORIGIN/deploy"; rm -rf "$ORIGIN/deploy/host"; cp -r "$(dirname "$DEPLOY")/../host" "$ORIGIN/deploy/host"; echo "$3" >"$ORIGIN/packages/host/main.ts"
   printf '{\n  "name": "@tm8/host",\n  "tm8Host": { "protocol": %s, "tm8Speaks": [%s] }\n}\n' "$1" "$2" >"$ORIGIN/packages/host/package.json"
 }
 release old 001_one='create table one();'
@@ -269,6 +285,7 @@ release back 480_sessions_come_back='create table session_comebacks();'   # brin
 host 1 "" a;    release unused   # brings a host that its tm8 does not use yet
 host 1 1 a;     release host1
 host 1 1 b;     release host1b   # another program under the same number
+host 1 1 a; sed -i 's/^MemoryMax=.*/MemoryMax=1G/' "$ORIGIN/deploy/host/tm8-host@.service"; release tighter   # ... and other limits under it
 host 2 1,2 c;   release host2
 host 3 2,3 d;   release host3
 sed -i 's/"tm8Speaks"/"speaks"/' "$ORIGIN/packages/host/package.json"; release garbled
@@ -419,6 +436,14 @@ box prod 5442; cut_at start; fails health; deploy prod next; deploy prod --statu
 says "cut at 'start', and the new server does not answer: --status says so" "unhealthy after 60s" "tm8-prod is active"
 is "... and the one thing to type" "prod $OLD" "$(typed)"
 
+# Somebody kills the script on the box, or the server goes down. Then nobody has written how to go on, and --status says it.
+for step in stop up start; do
+  box prod 5442; goes_wrong dies $step; deploy prod next; deploy prod --status
+  if [[ -e $BOX/active ]]; then is "killed at '$step', and tm8 runs: --status says how to finish it" "prod $(git -C "$ORIGIN" rev-parse --short next)" "$(typed)"
+  else is "killed at '$step', and tm8 is down: --status says how to have it back" "prod $OLD" "$(typed)"; fi
+  read -r -a command < <(typed); deploy "${command[@]:-none}"; is "... which gets through" "0 yes" "$RC $([[ -e $BOX/active ]] && echo yes)"
+done
+
 # The box may still be finishing when the person types the same command again.
 box prod 5442; exec 8>"$BOX/run/tm8-deploy-prod.lock"; flock 8
 deploy prod next
@@ -489,7 +514,7 @@ OUT=$(grep -nE 'pg_restore.*(--clean| -c )' "$GUIDE"; grep -n 'pg_restore --crea
 # ==== 5. agents live in a session host ========================================================
 did() { [[ "$RC [$DID]" == "$2 [$3]" ]]; report "$1" $? "want exit $2 [$3], got exit $RC [$DID]"; }   # <name> <exit> <what was done>
 hosts() { # those that tm8 finds, and the settings line that makes it look
-  local s p u; s=$(ls "$BOX/run/tm8-host" 2>/dev/null | sed 's/\.sock$//' | xargs) p=$(ls "$BOX/opt/tm8-host" 2>/dev/null | xargs)
+  local s p u; s=$(ls "$BOX/run/tm8-host" 2>/dev/null | sed 's/\.sock$//' | xargs) p=$(ls "$BOX/opt/tm8-host" 2>/dev/null | grep -v before-tm8 | xargs)
   u=$(ls "$BOX/etc/systemd/system" | sed -n 's/^tm8-host@\(.*\)\.service$/\1/p' | xargs)
   [[ "$s, $s" == "$p, $u" ]] || s="sockets of [$s], programs of [$p], units of [$u]"
   if grep -q '^TM8_SESSION_HOSTS=' "$BOX"/etc/tm8/*.env; then echo "on: ${s:-none}"; else echo "off: ${s:-none}"; fi
@@ -650,8 +675,11 @@ did "--undo on a full disk: nothing is stopped" 1 ""; live_on; says "... and why
 hosted host1 prod-1; ready; goes_wrong full stop; setup prod --undo
 did "... full from the stop on: it gets through" 0 "stop -prod-1 start"; is "... the box" "host1 runs, $ALL off: none" "$(now) $(hosts)"
 is "... its settings are whole, closed, and alone there" "$(grep -v '^TM8_SESSION_HOSTS=' <<<"$was")" "$(settings)"
+box prod 5442 host1; ready; : >"$BOX/disk-full"; setup prod --install; did "--install on a full disk" 1 ""; says "... and why" "Is the disk full?"
 box prod 5442 host1; ready; setup prod --install; : >"$BOX/disk-full"; setup prod --on
 did "--on on a full disk: tm8 is not touched" 1 ""; is "... no copy of the settings is left" "$was" "$(settings)"
+hosted host1 prod-1; down; : >"$BOX/disk-full"; setup prod --on
+did "tm8 is down, its agents live on in the host, and the disk is full: --on starts tm8 all the same" 0 restart; live_on
 box prod 5442 host1; ready; : >"$BOX/sick-with-hosts"; goes_wrong full restart; setup prod --on
 did "... full from the restart on, and tm8 does not come up with the host: the line goes all the same" 1 "+prod-1 restart stop -prod-1 start"
 is "... the box" "host1 runs, $ALL off: none $was" "$(now) $(hosts) $(settings)"
@@ -663,13 +691,15 @@ says "... and it says so" "systemctl start failed" "tm8 runs, and holds its agen
 hosted host1 prod-1; fails start; setup prod --undo
 did "it does not start at all" 1 "stop -prod-1 start start"; says "... and it says so" "tm8 does NOT answer" "journalctl -u tm8-prod"; is "... and what to type" "host-setup.sh prod --undo" "$(typed)"
 setup prod --undo; did "... typed again, and it still does not: no success" 1 "start start"; says "... and it says so" "tm8 does NOT answer"
+is "... and what else to type" "prod $(commit host1)" "$(typed)"
 rm "$BOX/start-fails"; setup prod --undo; did "... typed again later: it starts tm8" 0 start; is "... the box" "host1 runs, $ALL off: none" "$(now) $(hosts)"
-hosted host1 prod-1; fails health; setup prod --undo; setup prod --undo; is "it runs and does not answer, also when --undo is typed twice: no success" "1 host-setup.sh prod --undo" "$RC $(typed)"
+hosted host1 prod-1; fails health; setup prod --undo; setup prod --undo; is "it runs and does not answer, also when --undo is typed twice: no success" "1 prod $(commit host1)" "$RC $(typed)"
 hosted host1 prod-1; : >"$BOX/no-database"; setup prod --undo; did "it answers, and has no database: no success" 1 "stop -prod-1 start"
 box prod 5442 host1; rm "$BOX/active"; setup prod --undo; did "nothing is to be taken back, but tm8 is down: --undo starts it" 0 start
 # Somebody has taken the line out while 7 agents live in the host. Then the host does not end, and tm8 has to look into it again.
 hosted host1 prod-1; sed -i '/^TM8_SESSION_HOSTS=/d' "$BOX/etc/tm8/prod.env"; fails -prod-1 1; setup prod --undo
 did "the line is out already, and systemd does not end the host: tm8 starts WITH it" 1 "stop -prod-1 start"; live_on
+is "... nobody has ended, and nobody reads that they come back" "" "$(sed '1,/proceed:/d' <<<"$OUT" | grep 'come back')"
 hosted host1 prod-1; git -C "$BOX/opt/tm8/prod" checkout -q --detach "$(commit back)"; fails -prod-1; setup prod --undo
 is "... and a tm8 that knows no hosts does not start at all, beside them" "1 nothing agents=7 others=2" "$RC $(cat "$BOX/active" 2>/dev/null || echo nothing) $(who prod-1)"
 says "... and it says so" "tm8 is NOT started" "who lives in host prod-1"; is "... and what to type" "host-setup.sh prod --undo" "$(typed)"
@@ -682,8 +712,11 @@ at_every_step() { # <the box: hosted, inside or sick> <--word> <how it is in the
   for step in "${@:4}"; do for how in cut dies; do
     name="$2 ($1), the $([[ $how == cut ]] && echo connection || echo script) ends at '$step'"
     if [[ $1 == hosted ]]; then hosted host1 prod-1; else box prod 5442 host1; [[ $1 != sick ]] || : >"$BOX/sick-with-hosts"; fi
-    goes_wrong $how "${step%-2}" "$([[ $step == *-2 ]] && echo 1)"; setup prod "$2"
-    told="$SETUP prod --status"; [[ $2 != --status && ( $step != begin || $2 == --install ) ]] || told="Type the same again"
+    case $step in begin-*) goes_wrong $how begin $((${step#begin-} - 1)) ;; *) goes_wrong $how "$step" ;; esac; setup prod "$2"
+    case "$2 $step" in
+      --status*|*" begin"|"--on begin-2"|"--undo begin-2") told="Type the same again" ;;   # it has only asked so far
+      *) told="$SETUP prod --status" ;;
+    esac
     left=$RC; says "$name: he reads what to do" "the connection to" "$told"
     setup prod --status; next=$(typed)
     [[ $left != 0 && ( -e $BOX/active || -n $next ) ]]; report "... tm8 runs, or he reads that it does not and what to type" $? "exit $left, [$(now)], what to type: [$next]"
@@ -696,10 +729,10 @@ at_every_step() { # <the box: hosted, inside or sick> <--word> <how it is in the
     setup prod "$2"; is "... and the same typed again gets through" "$3" "$(cat "$BOX/active" 2>/dev/null || echo nothing) runs, $(hosts)"
   done; done
 }
-at_every_step inside --install "host1 runs, off: prod-1" begin +prod-1
-at_every_step inside --on      "host1 runs, on: prod-1"  begin begin-2 +prod-1 restart
+at_every_step inside --install "host1 runs, off: prod-1" begin begin-2 +prod-1
+at_every_step inside --on      "host1 runs, on: prod-1"  begin begin-2 begin-3 +prod-1 restart
 at_every_step sick   --on      "host1 runs, off: none"   restart stop -prod-1 start
-at_every_step hosted --undo    "host1 runs, off: none"   begin begin-2 stop -prod-1 start
+at_every_step hosted --undo    "host1 runs, off: none"   begin begin-2 begin-3 stop -prod-1 start
 at_every_step hosted --status  "host1 runs, on: prod-1"  begin
 
 # ---- one program on the box does not start ----
@@ -747,10 +780,10 @@ deploy prod host1b; ran "another program under the same number" deployed "$RESTA
 is "... the host that runs is not touched" "a, agents=7 others=2" "$(<"$BOX/opt/tm8-host/prod-1/dist/main.js"), $(who prod-1)"
 says "... and it says so" "only a new number goes live"
 # systemd gives new limits to a service that runs as soon as it reads its files (deploy/host/systemd.test.sh).
-mkdir "$TMP/tighter"; cp -r "$(dirname "$DEPLOY")" "$(dirname "$DEPLOY")/../host" "$TMP/tighter"; sed -i 's/^MemoryMax=.*/MemoryMax=1G/' "$TMP/tighter/host/tm8-host@.service"
-units=$(cat "$BOX"/etc/systemd/system/*); rm -f "$BOX/units-read"; types "deploy prod" "$TMP/tighter/utho/deploy.sh" prod host1
-ran "the person's checkout has tighter limits for the same number" deployed "$RESTARTED"; says "... and it says that they do not go live" "or its limits under the same number"
-is "... they do not reach the agents that live there" "$units" "$(cat "$BOX"/etc/systemd/system/*)$(cat "$BOX/units-read" 2>/dev/null)"
+units() { cat "$BOX"/etc/systemd/system/tm8-host@*; }
+as_before=$(units); rm -f "$BOX/units-read"; deploy prod tighter
+ran "a release has tighter limits for the same number" deployed "$RESTARTED"; says "... and it says that they do not go live" "or its limits under the same number"
+is "... they do not reach the agents that live there" "$as_before" "$(units)$(cat "$BOX/units-read" 2>/dev/null)"
 deploy prod host2; ran "a new host starts beside the old one" deployed "status checkout build ui +prod-2 restart status"
 is "... nobody in the old one ends" "agents=7 others=2 on: prod-1 prod-2" "$(who prod-1) $(hosts)"; says "... the plan had said so" "host prod-2 is new. New agents start there"
 deploy prod --status; says "... --status says that nobody new comes to the old one" "prod-1: 7 agents and 2 other programs. Nobody new comes"
@@ -767,6 +800,16 @@ rm "$BOX"/-prod-1-fails
 lives prod-1 1 0; lives prod-2 3 0; deploy prod host3
 ran "a host two numbers back, and the new tm8 does not speak to it any more" deployed "status checkout build ui +prod-3 stop -prod-1 start status"
 says "... the plan had said who ends and who does not" "! host prod-1: 1 agent. The tm8 that starts will not look into this host" "host prod-2: 3 agents. Nobody there ends."
+# The files for systemd belong to the host that they start: they come out of its commit, whatever lies on the person's computer.
+mkdir "$TMP/older"; cp -r "$(dirname "$DEPLOY")" "$(dirname "$DEPLOY")/../host" "$TMP/older"; sed -i 's/^KillMode=.*/KillMode=control-group/' "$TMP/older/host/tm8-host@.service"
+hosted host1 prod-1; types "deploy prod" "$TMP/older/utho/deploy.sh" prod host2
+ran "a new host comes with an older copy of these scripts" deployed "status checkout build ui +prod-2 restart status"
+is "... and with the files that belong to it" "$(<"$(dirname "$DEPLOY")/../host/tm8-host@.service")" "$(sed "s#$BOX##g" "$BOX/etc/systemd/system/tm8-host@prod-2.service")"
+git clone -q --no-local --single-branch --branch old "$ORIGIN" "$TMP/stranger"; git -C "$TMP/stranger" remote set-url origin "$TMP/nowhere"
+hosted host1 prod-1; mv "$DEV" "$TMP/dev-aside"; mv "$TMP/stranger" "$DEV"; setup prod --undo
+did "the person's computer does not know the commit that runs, and cannot fetch it: --undo needs none of its files" 0 "stop -prod-1 start"
+box prod 5442 host1; setup prod --install; did "... and --install does: it says so" 1 ""; says "... and what to type" "git fetch origin"
+rm -rf "$DEV"; mv "$TMP/dev-aside" "$DEV"
 
 # ---- going back ----
 hosted host2 prod-2; deploy prod host1 --plan
@@ -851,6 +894,54 @@ hosted host1 prod-1; cut_at -prod-1; deploy prod back
 is "cut while the host ends: the box finishes the deploy" "[$BACKWARD] back runs, $ALL on: none" "[$DID] $(now) $(hosts)"
 hosted host1 prod-1; deploy prod garbled
 did "a commit whose numbers cannot be read: refused before anything" 1 ""; says "... and which file" "packages/host/package.json"
+
+# ---- tm8 is started without these scripts ----
+# With an old copy of deploy.sh, by hand, or by systemd itself after a crash. tm8's own service looks first.
+by_hand() { # <release>: its files are in the folder, and tm8 is started
+  git -C "$BOX/opt/tm8/prod" checkout -q --detach "$(commit "$1")"; : >"$BOX/journal"
+  sandbox systemctl restart tm8-prod 2>/dev/null; RC=$?; OUT=$(<"$BOX/journal")
+}
+held() { # <name> <release> <what to type> <text>...: tm8 does not start
+  by_hand "$2"; is "$1: it does not start" "exit 1, nothing runs, agents=7 others=2" "exit $RC, $(cat "$BOX/active" 2>/dev/null || echo nothing) runs, $(who prod-1)"
+  is "... what to type" "$3" "$(typed)"; says "... and why" "tm8 does not start: 7 agents live in session host prod-1." "each of them a second time" "${@:4}"
+}
+starts() { # <name> <release>: nobody can say that agents live there, so tm8 starts. The stub of tm8 is stricter, and is not asked
+  by_hand "$2"; rm -f "$BOX/wrong"; is "$1: it starts" "exit 0, $2 runs" "exit $RC, $(cat "$BOX/active" 2>/dev/null || echo nothing) runs"
+}
+hosted host1 prod-1; held "a tm8 that knows no hosts, and agents live in the host" back "prod $(commit back)" "The tm8 in $BOX/opt/tm8/prod does not look there" "its plan says who ends"
+setup prod --status; is "... and --status names the same" "prod $(commit back)" "$(typed)"
+by_hand host1; is "... the one that ran before starts, and they went on" "host1 agents=7 others=2" "$(<"$BOX/active") $(who prod-1)"
+by_hand back; read -r -a command < <(typed); deploy "${command[@]:-none}"
+ran "... what it says to type ends the host first" deployed "$BACKWARD"; is "... the box" "back runs, $ALL on: none" "$(now) $(hosts)"
+hosted host1 prod-1; held "one that brings a host and does not use it yet" unused "prod $(commit unused)"
+hosted host1 prod-1; held "one that speaks to other hosts only" host3 "prod $(commit host3)"
+setup prod --status; is "... and --status names the same" "prod $(commit host3)" "$(typed)"
+hosted host1 prod-1; fails build; deploy prod back; held "a deploy back has failed, and systemd starts what it left there" back "prod $(commit back)"
+hosted host1 prod-1; sed -i '/^TM8_SESSION_HOSTS=/d' "$BOX/etc/tm8/prod.env"
+held "somebody took the line out of the settings" host1 "host-setup.sh prod --on" "The settings of tm8 do not name it" "nobody ends by it"
+setup prod --on; did "... what it says to type puts it back" 0 restart; is "... and nobody has ended" "host1 runs, $ALL on: prod-1 agents=7 others=2" "$(now) $(hosts) $(who prod-1)"
+
+hosted host1 prod-1; lives prod-1 1 0; by_hand back; says "one agent is enough" "1 agent lives in session host prod-1"
+hosted host1 prod-1; lives prod-1 0 0;               starts "nobody lives in the host" back
+hosted host1 prod-1; lives prod-1 0 2 1;             starts "terminals live there, and an agent that has ended: tm8 brings none of them back twice" back
+hosted host1 prod-1; : >"$BOX/prod-1-silent";        starts "the host does not answer" back
+hosted host1 prod-1; sed -i 's/agents=7/agents=seven/' "$BOX/host/prod-1"; starts "its answer makes no sense" back
+hosted host1 prod-1; rm -r "$BOX/sys" "$BOX/host";   starts "the host sleeps" back; is "... and nobody wakes it" "gone" "$(who prod-1)"
+hosted host1 prod-1; rm "$BOX/run/tm8-host/prod-1.sock"; starts "there is no host any more" back
+hosted host1 prod-1; : >"$BOX/prod-1-silent";        starts "tm8 looks into the host itself, which is not even asked" host1
+hosted host1 prod-1; starts "nobody can read which hosts the tm8 in the folder speaks to" garbled
+hosted host1 prod-1; : >"$BOX/opt/tm8/prod/packages/host/package.json"; starts "... or that file is empty" host1
+for guard in gone broken failing hanging; do
+  hosted host1 prod-1; file="$BOX/opt/tm8-host/prod-before-tm8"
+  case $guard in gone) rm "$file" ;; broken) echo 'if' >"$file" ;; failing) printf '#!/usr/bin/env bash\nexit 1\n' >"$file" ;; hanging) : >"$BOX/hangs" ;; esac
+  starts "the guard itself is $guard" back
+done
+
+# A box that has its host from before the guard: the next deploy brings it, and later ones leave it alone.
+hosted host1 prod-1; whole=$(all_files); rm -r "$BOX/opt/tm8-host/prod-before-tm8" "$BOX/etc/systemd/system/tm8-prod.service.d"; deploy prod host1
+is "a deploy puts the guard there, and tells systemd once" "$whole again" "$(all_files) $(cat "$BOX/units-read")"
+rm "$BOX/units-read"; echo older >"$BOX/opt/tm8-host/prod-before-tm8"; deploy prod host1
+is "... and a newer one in its place, which systemd need not hear of" "$whole " "$(all_files) $(cat "$BOX/units-read" 2>/dev/null)"
 
 # ==== the sandbox itself ======================================================================
 is "no run leaves its temp dir behind" "" "$(ls "$TMP/tmp")"

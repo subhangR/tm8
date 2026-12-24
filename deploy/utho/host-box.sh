@@ -9,6 +9,7 @@
 # THE ONE RULE: NO tm8 STARTS BESIDE AGENTS THAT IT WILL NOT SEE. It takes them for lost and
 # brings them back, and then each of them is there twice. So a host that the next tm8 does
 # not look into ends first, and it has ended when the kernel finds nothing alive in its group.
+# Whoever starts tm8 without these scripts is kept to it by tm8's own service (guard_put).
 #
 # WHAT CANNOT BE ASKED IS NEVER A "NO". "Nobody is there" ends in a tm8 that does not look. So
 # whoever is there is asked with bash alone: a program that does not start, without memory
@@ -24,12 +25,23 @@ HOST_GROUPS=/sys/fs/cgroup/system.slice    # where Slice= in the unit puts them
 
 say() { printf '      %s\n' "$*"; }
 
-# The unit files go along from the person's checkout. In the one on the box an agent could write
-# `User=root` into them.
-host_ahead() { # <the folder of this file>
+# The files for systemd go along, out of the commits that a host may come from (`of_commit` finds them there). As the
+# person's computer has these commits: the person's own copy may be older, and in the checkout on the box an agent
+# could write `User=root` into them.
+host_ahead() { # <the folder of this file> [commit]...
+  local at
   printf 'SSH_HOST=%q\n' "$SSH_HOST"
-  printf 'UNIT_SERVICE=%q\nUNIT_SOCKET=%q\n' "$(cat "$1/../host/tm8-host@.service")" "$(cat "$1/../host/tm8-host@.socket")"
+  for at in "${@:2}"; do
+    printf "UNIT_%s_${at:0:12}=%q\n" SERVICE "$(git show "$at:deploy/host/tm8-host@.service" 2>/dev/null)" \
+      SOCKET "$(git show "$at:deploy/host/tm8-host@.socket" 2>/dev/null)" GUARD "$(git show "$at:deploy/host/before-tm8.sh" 2>/dev/null)"
+  done
   cat "$1/host-box.sh"
+}
+
+of_commit() { # <SERVICE|SOCKET|GUARD>: of the commit that lies in the checkout on the box. Nothing when it did not come along
+  local at name
+  at="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" || return 0
+  name="UNIT_$1_${at:0:12}"; echo "${!name:-}"
 }
 
 # The host that a commit brings, and the ones that its tm8 can speak to: NUMBER=2 SPEAKS=1,2.
@@ -221,8 +233,9 @@ host_status() {
 # Its two unit files are part of it, written once. systemd gives new limits to a running service as soon
 # as it reads its files again, so a file for all hosts would let a release, or a try on staging, end agents.
 host_put() { # <number>
-  local name="tm8-host@$SLOT-$1" home="$HOSTS/$SLOT-$1" new="$HOSTS/.new-$SLOT" pty odd
-  [[ -n "$UNIT_SERVICE" && -n "$UNIT_SOCKET" ]] || return 1
+  local name="tm8-host@$SLOT-$1" home="$HOSTS/$SLOT-$1" new="$HOSTS/.new-$SLOT" pty odd service socket
+  service="$(of_commit SERVICE)" socket="$(of_commit SOCKET)"
+  [[ -n "$service" && -n "$socket" ]] || { say "! the unit files of host $SLOT-$1 are not there: your computer does not have that commit. Type first: git fetch origin"; return 1; }
   rm -rf "$new"; mkdir -p "$HOSTS" && chmod 755 "$HOSTS" && mkdir -m 700 "$new" || return 1
   # bun puts node-pty beside the package or at the root of the checkout. Node knows.
   pty="$(cd "$DIR/packages/host" && as_tm8 node -p "require.resolve('node-pty/package.json')")" \
@@ -233,8 +246,8 @@ host_put() { # <number>
       -C "${pty%/node-pty/package.json}" node-pty/{package.json,lib,build/Release} \
     | tar -x --no-same-owner --no-same-permissions -C "$new" \
     && odd="$(find "$new" ! -type f ! -type d)" && [[ -z "$odd" ]] \
-    && printf '%s\n' "$UNIT_SERVICE" >"$new/service" && printf '%s\n' "$UNIT_SOCKET" >"$new/socket" && chmod -R u=rwX,go=rX "$new" \
-    || { rm -rf "$new"; say "! cannot copy $DIR/packages/host"; return 1; }
+    && printf '%s\n' "$service" >"$new/service" && printf '%s\n' "$socket" >"$new/socket" && chmod -R u=rwX,go=rX "$new" \
+    || { rm -rf "$new"; say "! cannot copy $DIR/packages/host to $HOSTS. Is the disk full?"; return 1; }
   [[ "$(as_tm8 node "$new/dist/main.js" --version)" == "tm8-host, protocol $1" ]] \
     || { rm -rf "$new"; say "! what was built in $DIR/packages/host is not a working host $1"; return 1; }
   if [[ -e "$home" ]] && ! diff -rq "$new" "$home" >/dev/null; then
@@ -243,12 +256,28 @@ host_put() { # <number>
     else host_end "$1" || return 1; fi
   fi
   if [[ -e "$home" ]]; then rm -rf "$new"; else mv "$new" "$home" || return 1; fi
+  guard_put || say "! tm8's service could not be told to look for agents in a host before it starts"
 
   # Its socket waits, and will after a reboot: nothing to do, as in most deploys.
   if [[ -e "/run/tm8-host/$SLOT-$1.sock" ]] && systemctl is-enabled --quiet "$name.socket"; then return 0; fi
   cp "$home/service" "/etc/systemd/system/$name.service" && cp "$home/socket" "/etc/systemd/system/$name.socket" \
     && systemctl daemon-reload && systemctl enable --now --quiet "$name.socket" </dev/null \
     || { say "! systemd does not take $name.socket"; return 1; }
+}
+
+# The one rule, for a start of tm8 that none of these scripts sees: tm8's own service runs the guard first
+# (deploy/host/before-tm8.sh). It stands beside the unit of tm8 and not in it, and outside the checkout, so
+# it also holds for a tm8 from before the hosts. Only a 3 keeps tm8 from starting: not when the guard is
+# missing, breaks or hangs.
+guard_put() {
+  local guard="$HOSTS/$SLOT-before-tm8" conf="/etc/systemd/system/tm8-$SLOT.service.d/session-host.conf" text
+  text="$(of_commit GUARD)"
+  if [[ -n "$text" && "$(cat "$guard" 2>/dev/null)" != "$text" ]]; then
+    printf '%s\n' "$text" >"$guard.new" && chmod 755 "$guard.new" && mv -f "$guard.new" "$guard" || return 1
+  fi
+  text="[Service]"$'\n'"ExecStartPre=/bin/sh -c 'timeout 30 $guard $SLOT; [ \$\$? != 3 ]'"
+  [[ -e "$guard" && "$(cat "$conf" 2>/dev/null)" != "$text" ]] || return 0
+  mkdir -p "${conf%/*}" && printf '%s\n' "$text" >"$conf" && systemctl daemon-reload
 }
 
 host_answers() { # <number>: or says where to look

@@ -32,10 +32,10 @@ CPUWeight=50
 # The host makes a group with a limit for each agent, beside the one it runs in itself.
 Delegate=yes
 DelegateSubgroup=host
-# When memory runs out, one agent ends and the others go on. The host is the last to go.
+# When memory runs out, one agent ends and the others go on. The host is the last to go. There is no softer limit
+# before that (MemoryHigh): it would slow all of them down, and the host too, just when it has to answer.
 OOMPolicy=continue
 OOMScoreAdjust=-500
-MemoryHigh=18G
 MemoryMax=20G
 MemorySwapMax=2G
 TasksMax=12000

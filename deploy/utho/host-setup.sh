@@ -44,9 +44,10 @@ case "$TARGET" in
   prod)    PORT=17777 ;;
 esac
 
-remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE"; cat)"; }
+AT=""   # the commit that lies on the box: the host comes from there
+remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE" $AT; cat)"; }
 
-on_the_box() { # <install|look-on|on|look-undo|undo|status>. It ends with 0 or 1, or 3 when there is nothing to do. All else is ssh
+on_the_box() { # <commit|install|look-on|on|look-undo|undo|status>. It ends with 0 or 1, or 3 when there is nothing to do. All else is ssh
   remote_script "$1" "$TARGET" "$PORT" <<'REMOTE'
 set -euo pipefail
 DO="$1"; SLOT="$2"; PORT="$3"
@@ -140,6 +141,12 @@ inhabited() { # somebody lives in a host, or nobody can say
   return 1
 }
 
+overlooks() { # somebody lives in a host that the tm8 that is there does not speak to
+  local n
+  host_found; for n in $FOUND; do [[ ",$SPEAKS," == *",$n,"* ]] || host_empty "$(host_ask "$n")" || return 0; done
+  return 1
+}
+
 restarts() { inhabited || { host_on && [[ "$NUMBER" != none ]]; }; }   # does --undo need to?
 
 traces() { # is there anything for --undo to take away
@@ -162,15 +169,16 @@ settings_ready() {
 # tm8 holds its agents itself again. They come back INTO the host whenever tm8 starts with it, so somebody can be
 # in there at any time. So the host ends, is seen to be gone, and only then does tm8 start without it.
 without_host() {
-  local n
+  local n said
   [[ -e "$WITHOUT" ]] || settings_ready
   STOPPED=1 UP=""
   systemctl stop "$UNIT" || rdie "systemctl stop failed."
   host_found
   for n in $FOUND; do
-    host_empty "$(host_ask "$n")" || ENDED=1
+    said="$(host_ask "$n")"
     host_end "$n" || rdie "something in host $SLOT-$n cannot be ended, so tm8 may not start without that host: what lives there
       would be there twice. If it says this again another time, the machine needs a restart."
+    host_empty "$said" || ENDED=1
     rok "host $SLOT-$n has ended, and nothing of it lives"
   done
   host_found; [[ -z "$FOUND" ]] || rdie "host $SLOT-${FOUND%% *} is there again."
@@ -206,6 +214,8 @@ look() { # <on|undo>: before anything changes, for a person. Ends with 3 when th
 }
 
 install() {
+  # Where it is on and its host answers, nothing has to be put there: a full disk may not keep tm8 from starting.
+  if host_on && host_says "$NUMBER" >/dev/null 2>&1; then rok "host $SLOT-$NUMBER answers"; return; fi
   if host_put "$NUMBER" && host_answers "$NUMBER"; then rok "host $SLOT-$NUMBER is there and answers"; return; fi
   if host_on || inhabited; then
     type_it "On a busy server it answers late. After some minutes" "$ME --$DO"
@@ -287,13 +297,15 @@ undo() {
   # What a try that failed has left behind. The folder stays while the other slot has a host in it.
   rm -rf "$HOSTS/$SLOT"-* "$HOSTS/.new-$SLOT" "/etc/systemd/system/tm8-host@$SLOT"-*.{service,socket} \
     || { type_it "To try that again" "$ME --undo"; rdie "some files of the session host cannot be removed."; }
-  systemctl daemon-reload || true; rmdir "$HOSTS" 2>/dev/null || true
+  rm -f "/etc/systemd/system/$UNIT.service.d/session-host.conf"   # what guard_put has added to tm8's own service
+  systemctl daemon-reload || true; rmdir "/etc/systemd/system/$UNIT.service.d" "$HOSTS" 2>/dev/null || true
   # Also where this run did not stop it: one before it may have.
   if ! answers; then
     say "tm8 does not answer, so it is started"
     STOPPED=1 UP=""
     start_tm8 start || true
-    up || rdie "nothing of the session host is left, and tm8 was started."
+    up || { type_it "To build and start the version that is there once more" "./deploy/utho/deploy.sh $SLOT $(commit)"
+            rdie "nothing of the session host is left, and tm8 was started."; }
     STOPPED=0; rok "tm8 is up"
   fi
   rok "nothing of the session host is left"
@@ -313,6 +325,7 @@ status() { # changes nothing. Its last line is what to type, when something is w
   elif ! host_on || [[ "$NUMBER" == none || " $FOUND " == *" $NUMBER "* && "$(host_ask "$NUMBER")" != *"tm8=no" ]]; then return; fi
   if [[ -s "$NOTE" ]]; then
     read -r ran <"$NOTE"; say "The last deploy did not get through. To have back what ran before it, type:"; say "    ./deploy/utho/deploy.sh $SLOT ${ran:0:12}"
+  elif [[ "$NUMBER" == none ]] || overlooks; then say "To start the version that is there (the plan says first who ends), type:"; say "    ./deploy/utho/deploy.sh $SLOT $(commit)"
   elif host_on || inhabited; then say "To put that right, type:"; say "    $ME --on"
   else say "To start it, type:"; say "    $ME --undo"; fi
 }
@@ -322,6 +335,7 @@ main() {
   [[ $(id -u) -eq 0 ]] || rdie "must run as root on the box."
   [[ -r "$ENVFILE" ]] || rdie "$ENVFILE cannot be read. Nothing was changed."
   if [[ "$DO" == status ]]; then status; return; fi
+  if [[ "$DO" == commit ]]; then git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD; return; fi
   host_facts_here || rdie "the numbers in $DIR/packages/host/package.json cannot be read. Nothing was changed."
 
   ( umask 077; : >>"$LOCK" ) && chmod 600 "$LOCK"   # root's alone: whoever can open it can hold it
@@ -359,12 +373,19 @@ REMOTE
 }
 
 printf '\n%ssession host of tm8 %s on %s: --%s%s\n' "$BOLD" "$TARGET" "$SSH_HOST" "$WORD" "$OFF"
-if [[ "$WORD" == on || "$WORD" == undo ]]; then
-  on_the_box "look-$WORD" || case $? in
+before_anything() { # <how it ended>
+  case $1 in
     3) exit 0 ;;
-    1) exit 1 ;;
+    1) exit 1 ;;   # the box has said why
     *) die "the connection to $SSH_HOST ended. Nothing was changed. Type the same again." ;;
   esac
+}
+if [[ "$WORD" != status ]]; then
+  AT="$(on_the_box commit)" || { ended=$?; printf '%s\n' "$AT"; before_anything "$ended"; }
+  git cat-file -e "$AT^{commit}" 2>/dev/null || git fetch -q origin 2>/dev/null || true
+fi
+if [[ "$WORD" == on || "$WORD" == undo ]]; then
+  on_the_box "look-$WORD" || before_anything $?
   if [[ "$TARGET" == prod && "$ASSUME_YES" == 0 ]]; then
     printf '\n      type %s%s %s%s to proceed: ' "$BOLD" "$WORD" "$TARGET" "$OFF"
     read -r reply || true

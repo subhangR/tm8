@@ -127,7 +127,8 @@ remote() { ssh -o ConnectTimeout=15 "$SSH_HOST" "$@"; }
 # every argument after it shifts down by one. That silently turned $ENVFILE into a
 # unit name here. Multi-word values are passed comma-joined and split remotely;
 # multi-line values (the migration diff) are not passed as arguments at all.
-remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE"; cat)"; }
+HOSTS_OF=""   # the commits that a session host may come from
+remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE" $HOSTS_OF; cat)"; }
 # The deploy on the box ends with 0 or 1. Anything else is ssh: 255 for Ctrl-C and the network.
 connection_ended() {
   [[ "$1" != 1 ]] || exit 1
@@ -169,9 +170,13 @@ elif [[ "$busy" == 1 ]]; then
   else echo "      It has not stopped tm8. If it hangs, end it on the box: kill $(cat "$RUN.lock")"; fi
 elif [[ -n "$ran" ]]; then
   echo "      ! the last deploy did not get through. Before it, ${ran:0:12} ran."
-  if [[ -e "$RUN.log" ]]; then cat "$RUN.log"   # it got as far as the stop, and this is how it went on
+  [[ ! -e "$RUN.log" ]] || cat "$RUN.log"   # it got as far as the stop, and this is how it went on
+  # Its last lines name what to type. One that was killed on the box has not got that far.
+  if [[ -e "$RUN.log" && "$(<"$RUN.log")" == *", type:"* ]]; then :
   elif [[ "$down" == 1 ]]; then
     printf '      To have it back, type:\n          ./deploy/utho/deploy.sh %s %s\n' "${DIR##*/}" "${ran:0:12}"
+  elif [[ -e "$RUN.log" ]]; then
+    printf '      It was ended in the middle, and %s runs. To finish it, type:\n          ./deploy/utho/deploy.sh %s %s\n' "$sha" "${DIR##*/}" "$sha"
   else
     echo "      Do not restart it before a deploy got through: the files it starts from are the new ones already."
   fi
@@ -291,6 +296,7 @@ fi
 # 4. do it, on the box
 # =============================================================================
 step "deploy $TARGET → ${SHA:0:12}"
+HOSTS_OF="$SHA $CURRENT"   # the new one, and what ran before if that has to start again
 remote_script "$DIR" "$SHA" "$PORT" "$ENVFILE" "$UNITS" "$BUILD_UI" "$DO_BACKUP" "$FROM_SCRATCH" "$ENDS" \
   <<'REMOTE' || connection_ended "$?"
 set -euo pipefail
