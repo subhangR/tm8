@@ -78,6 +78,19 @@ describe('470: a craft is blank or a product', () => {
     expect(new Set(events.map((event) => event.id))).toEqual(new Set([id]));
   });
 
+  it('reads the events of its own making, and not the whole log of the server', async () => {
+    // A space with a long life. On a real one this took more than the 12 seconds a statement may, and no product could be made (493).
+    await database.query(
+      `insert into public.workspace_events(space_id, seq, event_type, payload) select $1, -g, 'entity.upsert', jsonb_build_object('id', g) from generate_series(1, 20000) g`, [space.spaceId]);
+    await database.query('analyze public.workspace_events');
+    const read = await space.as(space.owner, async (q) => {
+      await q(`select public.create_product_craft($1, 'In a long life', null, '', $2, null, null, $3)`, [space.spaceId, JSON.stringify(PAGES), cmid('long-life')]);
+      return q(`select seq_scan::integer as times from pg_stat_xact_user_tables where relname = 'workspace_events'`);
+    });
+    expect(read).toEqual([{ times: 0 }]);
+    await database.query('delete from public.workspace_events where seq < 0');
+  });
+
   it('refuses a page it cannot make empty, and makes nothing', async () => {
     const error = await refusal(space.product('No artifact', [{ role: 'prototype', kind: 'artifact', title: 'Prototype' }]));
     expect(error.code).toBe('22023');
