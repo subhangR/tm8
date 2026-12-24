@@ -105,7 +105,8 @@ interface Pile<T> {
   failed: boolean;
 }
 interface Paged<T> { items: readonly T[]; parties: readonly TalkParty[]; groups?: readonly TalkGroup[]; next: string | null; from: string; to: string }
-interface How<T> { id(item: T): string; at(item: T): string }
+/** `kind`: two lists can be asked for in the same words, and what is kept of one is not for the other. */
+interface How<T> { kind: string; id(item: T): string; at(item: T): string }
 const PILES = 12;
 /** One for all, so that nothing seems to have changed while there is nothing. */
 const NONE: readonly never[] = [];
@@ -116,10 +117,10 @@ export function joined<T extends { key: string }>(news: readonly T[], known: rea
 }
 
 function useLongList<T, A extends Paged<T>>(
-  reads: TalkReads, live: Live<A> & { key: string }, { id, at }: How<T>, older: (before: string, answer: A) => Promise<A>,
+  reads: TalkReads, live: Live<A> & { key: string }, { kind, id, at }: How<T>, older: (before: string, answer: A) => Promise<A>,
 ) {
   const [, draw] = useReducer((n: number) => n + 1, 0);
-  const { data, key } = live;
+  const { data } = live; const key = `${kind} ${live.key}`;
   const pile = useMemo(() => {
     const had = reads.piles.get(key) as Pile<T> | undefined;
     if (!data) return had ?? null;
@@ -154,8 +155,8 @@ function useLongList<T, A extends Paged<T>>(
 }
 
 /** A conversation is known by its first message, and stands where its last one puts it. */
-export const PAIR: How<TalkPair> = { id: (p) => p.messages[0]!.id, at: (p) => p.messages.at(-1)!.at };
-const MESSAGE: How<TalkMessage> = { id: (m) => m.id, at: (m) => m.at };
+export const PAIR: How<TalkPair> = { kind: 'conversations', id: (p) => p.messages[0]!.id, at: (p) => p.messages.at(-1)!.at };
+const MESSAGE: How<TalkMessage> = { kind: 'messages', id: (m) => m.id, at: (m) => m.at };
 
 /** `atLeast`: so many are fetched without a press, as long as there are any. */
 export function useConversations(reads: TalkReads, ask: Ask<TalkPairsQuery>, { follow = true, atLeast = 0 }: { follow?: boolean; atLeast?: number } = {}) {

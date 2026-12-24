@@ -83,13 +83,21 @@ export function Home() {
   const nothing = unread(crowd && !within.live.failure ? within.live : all.live, session ? <NotThere open={() => go({})} /> : undefined);
   if (nothing || !data) return <>{nothing}</>;
   const locked = closed > 0 && <p className="tk-note">{closed === 1 ? '1 session talks' : `${closed} sessions talk`} where you may not read.</p>;
+  const ways = (
+    <nav className="tk-ways" aria-label="More of Talk">
+      <button type="button" className="ob-door" onClick={() => go({ view: 'earlier' })}>Earlier</button>
+      <button type="button" className="ob-door" onClick={() => go({ view: 'messages' })}>All messages</button>
+    </nav>
+  );
   if (nobody && !shown && !isUnread && (data.lastAt === null || (isGone && !named))) {
+    // Notes on tasks are no conversation, but they are messages. Without anything there is nowhere to lead to.
     return (
       <>
         <h1 className="tk-says">{QUIET}</h1>
         <p className="tk-note">The next one stands here as soon as it begins.</p>
         {locked}
         <Recording recording={data.recording} />
+        {data.lastAt !== null && ways}
       </>
     );
   }
@@ -119,10 +127,7 @@ export function Home() {
       <div className="tk-foot">
         {locked}
         <Recording recording={data.recording} />
-        <nav className="tk-ways" aria-label="More of Talk">
-          <button type="button" className="ob-door" onClick={() => go({ view: 'earlier' })}>Earlier</button>
-          <button type="button" className="ob-door" onClick={() => go({ view: 'messages' })}>All messages</button>
-        </nav>
+        {ways}
       </div>
     </>
   );

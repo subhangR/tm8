@@ -148,6 +148,17 @@ describe('the first screen', () => {
     expect(drawn('Studio · Lead Planner and Builder: the beds')).toBeTruthy();
   });
 
+  it('leads from one list to the other and back, each with what belongs to it', async () => {
+    show({ at: { view: 'earlier' } });
+    await settle();
+    for (const [name, what] of [['All messages', '.tk-row'], ['Earlier', '.tk-list .tk-drawn']] as const) {
+      fireEvent.click(screen.getByRole('button', { name: 'Now' }));
+      await settle();
+      fireEvent.click(screen.getByRole('button', { name }));
+      await settle();
+      expect(document.querySelectorAll(what).length).toBeGreaterThan(2);
+    }
+  });
   it('leads on to what is older and to every message, and to nothing else', async () => {
     show();
     await settle();
@@ -338,6 +349,16 @@ describe('nothing to read', () => {
     await settle();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No conversation to read in the last 30 days.');
     expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+  it('but notes on tasks: no conversation, and the way to them is there', async () => {
+    const task = party({ key: talkParty.place('01a00000-0000-7000-8000-000000000077'), kind: 'place', name: 'Read the pull request', model: null });
+    show({ parties: [MIRA, LEAD, task], messages: [message(LEAD, task, ago(2), { summary: 'I begin now' })] });
+    await settle();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No conversation to read in the last 30 days.');
+    fireEvent.click(screen.getByRole('button', { name: 'All messages' }));
+    await settle();
+    expect(document.querySelector('.tk-row__line')!.textContent).toBe('I begin now');
   });
   it('in the last hour, and the last conversation could not be read: says that, and reads it at the next press', async () => {
     let fails = true; const live = talkPort(world({ messages: talk().slice(0, 2) }));
