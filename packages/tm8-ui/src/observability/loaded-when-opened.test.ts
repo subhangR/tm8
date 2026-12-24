@@ -25,4 +25,6 @@ it('the shell gets the readers, the names of the pages and the row of the graph,
   const files = [...comesWith(fileOf(HERE)!)].map((f) => relative(HERE, f)).sort();
   expect(files).toContain('reads.ts');
   expect(files.filter((f) => /^(charts|pages|panels)\/|^ObserveScreen|^PagesList|^words|^needs/.test(f))).toEqual([]);
+  // Of Talk only what asks the server. Its screens come with the dashboard.
+  expect(files.filter((f) => f.startsWith('talk/'))).toEqual(['talk/reads.ts']);
 });

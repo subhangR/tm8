@@ -126,7 +126,8 @@ describe('talk.pairs', () => {
     const pairs = await ask<TalkPairs>('talk.pairs', { who: key.anna, session: lead });
     expect(pairs.items.map((p) => [p.count, p.messages.length])).toEqual([[1, 1], [2, 2], [10, TALK_HEAD + TALK_TAIL]]);
     expect(pairs.items[2]!.messages.map((m) => m.words)).toEqual([
-      'Builder: the table', 'Word 0 of the first talk.', 'Word 1 of the first talk.', 'Word 4 of the first talk.', 'Word 5 of the first talk.', 'Word 6 of the first talk.', 'Word 7 of the first talk.', 'Word 8 of the first talk.']);
+      // What it was started with, and not once more what it is called.
+      'Builder: the table. Go on.', 'Word 0 of the first talk.', 'Word 1 of the first talk.', 'Word 4 of the first talk.', 'Word 5 of the first talk.', 'Word 6 of the first talk.', 'Word 7 of the first talk.', 'Word 8 of the first talk.']);
     expect(pairs.items[2]!.messages[0]).toMatchObject({ kind: 'brief', purpose: 'task', from: key.lead, arrived: 'yes' });
     // A session has several helpers, and each belongs to those it is about the same with.
     expect(pairs.groups.map((g) => [g.key, g.name])).toEqual([['table', 'Table']]);

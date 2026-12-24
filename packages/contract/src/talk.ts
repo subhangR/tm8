@@ -40,7 +40,10 @@ export const TALK_THREAD_LIMIT = 100;
 export const TALK_THREAD_LIMIT_MAX = 200;
 /** tm8 keeps the first 20,000 characters of a text. `chars` counts all of them, and `cut` says that some are missing. */
 export const TALK_TEXT_MAX = 20_000;
-/** One line to know a message by: the sender's own, or the first line of the text with words in it, without marks of Markdown. */
+/**
+ * One line to know a message by: the sender's own, or the first line of the text with words in it, without marks of Markdown. Of a
+ * brief always the text: its one line is what the helper is called.
+ */
 export const TALK_WORDS_MAX = 300;
 /** A conversation ends with a break of so many minutes. So many messages of a long one come from its beginning and from its end. */
 export const TALK_BREAK_MINUTES = 60;

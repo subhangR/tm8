@@ -52,12 +52,12 @@ describe('who sees which page', () => {
   };
 
   it('a member of the Space finds neither Server nor Security in the list', () => {
-    expect(list(MEMBER)).toEqual(['Overview', 'Agents', 'One agent', 'Tokens and cost', 'Delivery', 'Alerts', 'Graph']);
+    expect(list(MEMBER)).toEqual(['Overview', 'Talk', 'Agents', 'One agent', 'Tokens and cost', 'Delivery', 'Alerts', 'Graph']);
   });
   it('an admin of the Space finds Security too, and a server admin Server as well', () => {
-    expect(list({ spaceAdmin: true, serverAdmin: false })).toEqual(['Overview', 'Agents', 'One agent', 'Tokens and cost', 'Delivery', 'Security', 'Alerts', 'Graph']);
+    expect(list({ spaceAdmin: true, serverAdmin: false })).toEqual(['Overview', 'Talk', 'Agents', 'One agent', 'Tokens and cost', 'Delivery', 'Security', 'Alerts', 'Graph']);
     cleanup();
-    expect(list(ADMIN)).toEqual(['Overview', 'Agents', 'One agent', 'Tokens and cost', 'Server', 'Delivery', 'Security', 'Alerts', 'Graph']);
+    expect(list(ADMIN)).toEqual(['Overview', 'Talk', 'Agents', 'One agent', 'Tokens and cost', 'Server', 'Delivery', 'Security', 'Alerts', 'Graph']);
   });
   it('while it is not known yet who is looking, no page is offered that may turn out to be closed', () => {
     expect(list({ spaceAdmin: null, serverAdmin: null })).not.toContain('Server');

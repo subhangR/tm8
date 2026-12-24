@@ -43,7 +43,7 @@ import { registerNoticeSink } from '../terminal/notifications';
 import { registerPasteWarningHost } from '../vault/paste-warning';
 import { screenKeyOf, screenStackStore, topOf, useScreenStackStore } from '../stores/screenStackStore';
 import type { ScreenKey } from '../stores/screenStackStore';
-import { isDirectlyBelow } from '../stores/phoneHistory';
+import { insideTalk, isDirectlyBelow } from '../stores/phoneHistory';
 import { openEntityOnPhone, withEntityKind, type NavigateOptions } from './openEntityOnPhone';
 import { attachRouter, navStore, routeOf, selectAutoOpenSession, useNavStore } from '../stores/navStore';
 import { chatAboutTarget } from './useChatAbout';
@@ -102,7 +102,7 @@ import { createKeyboardController, hintFor, NEW_KINDS, type KeyboardController, 
 import { ShortcutsOverlay } from '../shell/ShortcutsOverlay';
 import { allKinds, CHANNEL_KIND, CRAFT_KIND, KIND_ART, KindIcon, VIEW_ART, landingOfRoute, navViewOfName, routeViewOf } from '../domain';
 import type { Landing } from '../domain/nav-targets';
-import type { NavView } from '../routes';
+import type { NavView, TalkPlace } from '../routes';
 import { build, defaultRoute, emptyPanels, workRedirectOf, type WorkRedirect } from '../routes';
 import { getKind } from '../domain';
 import { buildSpawnInput, launchTitleFor, newLaunchMutationId } from '../domain/launch';
@@ -135,7 +135,7 @@ import { EntityView } from './EntityView';
 import { kindBySlug, slugOfKind } from '../domain';
 import { GraphScreen } from '../graph';
 import { AGENTS_TITLE, LazyAgentsScreen, workReads, type WorkDoors } from '../agents-board';
-import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
+import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, talkReads, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
 import { AddServerDialog, LOCAL_SERVER, type AddServerInput, type UiServer } from '../servers';
 import { ChannelView } from './ChannelView';
 import { channelFeedPortFromGateData } from './channel-feed-port';
@@ -364,6 +364,7 @@ const WORK_VIEW: NavView = { view: 'tabs' };
 /** Observe opens on the page that says what to look at first; on a phone, on its list of pages. */
 const OBSERVE_VIEW: NavView = { view: 'observe', page: 'overview' };
 const OBSERVE_LIST: NavView = { view: 'observe', page: null };
+const TALK_VIEW: NavView = { view: 'observe', page: 'talk' };
 const NEEDS_YOU: NavView = { view: 'needsYou' };
 const AGENTS_VIEW: NavView = { view: 'agents', page: 'list' };
 
@@ -2417,6 +2418,16 @@ export function GateApp(props: GateAppProps = {}) {
     if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
     else navigateRouteView(view);
   }, [navigateTo, navigateRouteView]);
+  /* TALK, a page of it with reads and places of its own. */
+  const talkPort = data.seam.talk;
+  const talkOver = useMemo(() => (talkPort && data.spaceId ? talkReads(talkPort, data.spaceId) : null), [talkPort, data.spaceId]);
+  const talkPlace = navView.view === 'observe' ? navView.talk : undefined;
+  const openTalk = useCallback((place: TalkPlace, how?: { replace: boolean }) => {
+    const view: NavView = { view: 'observe', page: 'talk', ...(Object.keys(place).length > 0 ? { talk: place } : {}) };
+    if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
+    else navigateRouteView(view);
+  }, [navigateRouteView]);
+  const talk = useMemo(() => (talkOver ? { reads: talkOver, place: talkPlace, open: openTalk, viewerId: viewerMemberId } : undefined), [talkOver, talkPlace, openTalk, viewerMemberId]);
   /* What a page of Observe names, a craft on the phone or a request in its bell, opens where this shell opens that kind.
      Who does not know the kind has it read once, and nothing changes until it is known: the address of an entity alone
      would show a card for "not built". */
@@ -2465,6 +2476,7 @@ export function GateApp(props: GateAppProps = {}) {
         onOpen={openObserve}
         onOpenEntity={openByKind}
         onOpenTasks={openTaskList}
+        talk={talk}
       />
     );
   };
@@ -2809,7 +2821,8 @@ export function GateApp(props: GateAppProps = {}) {
     if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen, up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
-      return { route: navView, title, screen: observeScreen({ phone: true }), up: navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null };
+      const up = insideTalk(navView.talk).length > 0 ? upTo('Up to Talk', TALK_VIEW) : navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null;
+      return { route: navView, title, screen: observeScreen({ phone: true }), up };
     }
     if (navView.view !== 'craft') return null;
     const { craftId, pageId } = navView;

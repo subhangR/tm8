@@ -31,7 +31,7 @@
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { useStore } from 'zustand';
-import type { NavView } from '../routes/types';
+import type { NavView, TalkPlace } from '../routes/types';
 
 export const PHONE_STACK_CAP = 12;
 
@@ -82,6 +82,11 @@ let ahead: PhoneEntry[] = [];
  * grouping, a message anchor) is not part of it: those are ways of looking at
  * one place, and none of them should turn ‹ into a push.
  */
+/** What is a place of its own inside Talk: one of its two lists, or a session or a group on its first screen. The conversation chosen
+ *  there is none, and neither is what a list is narrowed down to. Empty: its first screen. */
+export function insideTalk({ view, session, group }: TalkPlace = {}): (string | undefined)[] {
+  return view && view !== 'line' ? [view] : [session, group].filter(Boolean);
+}
 export function destKeyOf(view: NavView): string {
   switch (view.view) {
     case 'entity':
@@ -94,8 +99,9 @@ export function destKeyOf(view: NavView): string {
       return `n:${view.rootId ?? ''}`;
     case 'voice':
       return `r:${view.voiceChannelId}`;
-    case 'observe':
-      return `o:${view.page ?? ''}:${view.sessionId ?? ''}`;
+    case 'observe': {
+      return ['o', view.page, view.sessionId, ...insideTalk(view.talk)].map((x) => x ?? '').join(':');
+    }
     case 'craft':
       return `craft:${view.craftId ?? ''}:${view.pageId ?? ''}`;
     case 'agents':
