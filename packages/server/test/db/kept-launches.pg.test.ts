@@ -77,6 +77,17 @@ describe('a launch that a server has taken', () => {
     expect(await stands()).toMatchObject({ boot_phase: 'agent' });
   });
 
+  it('may wait for longer than a start may take, and is not taken for one that hangs', async () => {
+    const { id } = await taken(), hangs = await world.session('A', { status: 'spawning', startedAt: null });
+    await world.raw((c) => c.query(
+      `update public.work_sessions set credential_binding = 'pending', status_changed_at = now() - interval '1 hour' where entity_id = any($1)`, [[id, hangs]]));
+    const swept = async () => (await world.db.rpc<{ reaped: string[] }>(world.claims('ada'), 'credential_binding_sweep', [])).reaped;
+    expect(await swept()).toEqual([hangs]);
+    // Nor while the next process begins it.
+    await takeUp(id, TWO);
+    expect(await swept()).toEqual([]);
+  });
+
   it('waits no more when somebody stopped it, when its person has no access any more, and after three tries', async () => {
     const stopped = await taken(), left = await taken(), again = await taken();
     await port.transition(world.claims('mia'), { sessionId: stopped.id, status: 'exited' });

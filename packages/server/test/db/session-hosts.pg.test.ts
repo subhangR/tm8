@@ -297,6 +297,11 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     }));
     await delay(5 * waits);
     await stop(tm8, signal);
+    // As if tm8 had been away for an hour.
+    await database.transaction(async (q) => {
+      await q.query(`set local session_replication_role = 'replica'`);
+      await q.query(`update public.work_sessions set status_changed_at = status_changed_at - interval '1 hour' where status = 'spawning'`);
+    });
     return (await Promise.all([five, startTm8(settings)]))[0];
   }
   /** The process of each of its starts. */

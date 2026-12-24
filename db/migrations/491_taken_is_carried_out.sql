@@ -339,6 +339,22 @@ $$;
 revoke all on function public.take_up_launch(uuid, uuid, text, text) from public;
 grant execute on function public.take_up_launch(uuid, uuid, text, text) to tm8_app;
 
+-- The sweep ends an agent that has been starting for ten minutes without a login on record (273). A launch that waits may
+-- wait for longer. Its login is on record before it begins, and until then it is not the sweep's.
+do $patch$
+declare
+  old_text constant text := $old$       and ws.credential_binding = 'pending'
+$old$;
+  src text := pg_get_functiondef('public.credential_binding_sweep(interval,integer)'::regprocedure);
+begin
+  if position(old_text in src) = 0 then
+    raise exception '491: public.credential_binding_sweep no longer has the line this migration changes';
+  end if;
+  execute replace(src, old_text, old_text || $new$       and not exists (select 1 from internal.kept_launches k where k.session_id = ws.entity_id)
+$new$);
+end
+$patch$;
+
 reset role; -- the function below belongs to the migrations' own role
 
 -- 404's body. Changed: the first branch.
