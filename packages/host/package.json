@@ -14,7 +14,7 @@
   },
   "tm8Host": {
     "protocol": 1,
-    "tm8Speaks": []
+    "tm8Speaks": [1]
   },
   "scripts": {
     "build": "tsc -b",

@@ -14,8 +14,8 @@
 
 /** The protocol of this host, and the number in the name of its service: `tm8-host@prod-1`. */
 export const PROTOCOL = 1;
-/** The protocols that the tm8 of this commit can speak. Empty until it uses a host. `deploy.sh` reads both from package.json. */
-export const TM8_SPEAKS: readonly number[] = [];
+/** The protocols that the tm8 of this commit can speak. `deploy.sh` reads both from package.json. */
+export const TM8_SPEAKS: readonly number[] = [1];
 
 export const MAX_FRAME = 256 * 1024;
 /** A message of more than this is a mistake. The largest is `hello`, with a tag for each program. */
