@@ -1450,6 +1450,8 @@ const HANDLER_AUTHORED_400: readonly string[] = [
   // refusal is the RPC's, reached THROUGH the handler. Handler evidence, not
   // a :166 gate rejection.
   'spaces.workflows.upsert',
+  // 24 December 2026 (492): a conversation is asked for by its two sides, and the handler says so where one is missing.
+  'talk.thread',
   'teamMembers.interactionProfile.setDefault',
   // MW W2.1: the delete's requestId travels in the QUERY (API 01a115c4 §5.10),
   // which the sweep does not send; and the update stub carries no name and no
