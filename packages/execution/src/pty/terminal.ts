@@ -3,7 +3,7 @@
  * A session host gives one that outlives it. Whoever holds the handle sees no difference.
  */
 import * as nodePty from 'node-pty';
-import { execClean, hear, HostError, isStarting, typeInto, type Held, type HostConnection, type HostProgram, type ProgramHears } from '@tm8/host';
+import { execClean, hear, HostError, isStarting, typeInto, type Held, type HostConnection, type HostProgram, type ProgramHears, type Start } from '@tm8/host';
 
 import type { PtyExitInfo } from './types.js';
 
@@ -106,7 +106,9 @@ export interface HostTies {
  * Starts a terminal in a session host. A start that fails there speaks in the terminal, and ends with 127. `former`: the
  * ends of the same agent's programs in other hosts, which go first.
  */
-export function openInHost(host: HostConnection, start: TerminalStart, limits: { memory?: number; leftoversMs?: number }, ties: HostTies, former: ReadonlyArray<Promise<void>> = []): TerminalHandle {
+export function openInHost(
+  host: HostConnection, start: TerminalStart, limits: Pick<Start, 'memory' | 'processes' | 'leftoversMs' | 'endsGroup'>, ties: HostTies, former: ReadonlyArray<Promise<void>> = [],
+): TerminalHandle {
   // Nobody knows whether this agent runs there, so nobody starts it a second time.
   if (!host.isHere) throw new HostError('away', 'tm8 cannot reach the program that holds its agents. Try again in a minute.');
   const { sessionId: id, epoch, file, args, cwd, env, cols, rows, tag } = start;

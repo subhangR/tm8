@@ -501,8 +501,8 @@ describe('SpawnService.resume — guards and orchestration', () => {
       expect(written).toEqual([{ endedReason: LOST, exitedAt: undefined }]);
     });
 
-    it('says that it may pass when the host gives no answer, and keeps its words', async () => {
-      const { error, written, endWithHost } = await resumeInto(ended({ problem: { code: 'away', message: LATE } }), false);
+    it.each(['away', 'draining', 'full'])('says that it may pass when the host does not take it (%s), and keeps its words', async (code) => {
+      const { error, written, endWithHost } = await resumeInto(ended({ problem: { code, message: LATE } }), false);
       expect(error).toMatchObject({ message: LATE, detail: { reason: 'host_away' } });
       expect(endWithHost).not.toHaveBeenCalled();
       expect(written.map(({ endedReason }) => endedReason).sort()).toEqual([`${RESUME_FAILED_PREFIX}${LATE}`, LATE]);
@@ -510,7 +510,7 @@ describe('SpawnService.resume — guards and orchestration', () => {
 
     it('takes a start that the host could not do for its own trouble', async () => {
       const { error } = await resumeInto(ended({ problem: { code: 'ENOENT', message: 'spawn nowhere ENOENT' } }), false);
-      expect(error).toMatchObject({ detail: { sessionId: SESSION_ID } });
+      expect(error).toMatchObject({ message: 'spawn nowhere ENOENT', detail: { sessionId: SESSION_ID } });
       expect(error).not.toHaveProperty('detail.reason');
     });
   });

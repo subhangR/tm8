@@ -391,6 +391,22 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     expect([alive(former), ask(1), ask(2)]).toEqual([false, expect.stringContaining('agents=0 others=0'), expect.stringContaining('agents=1 others=0')]);
   });
 
+  it('ends with a tool run what it has left, also while tm8 is away', async () => {
+    const { host, tm8, pid, sign } = newWorld();
+    host();
+    const only = await tm8();
+    const leaves = (id: string) => `trap '' HUP; sleep 300 & echo $! > ${id}.pid; ${until('go')}`;
+    only.start('run', leaves('left-by-run'), { kind: 'tool', tag: { kind: 'tool', label: 'a run', keepOpen: false, secrets: true } });
+    only.start('shell', leaves('left-by-shell'), { kind: 'shell', tag: { kind: 'shell' } });
+    const [ofRun, ofShell] = [await pid('left-by-run'), await pid('left-by-shell')];
+    await only.hosts.close();
+    sign('go');
+    await soon(() => expect(isOver(ofRun)).toBe(true));
+    // What a person has left running in a shell is his own business.
+    expect(alive(ofShell)).toBe(true);
+    process.kill(ofShell, 'SIGKILL');
+  });
+
   it('touches nobody any more when another tm8 has the hosts', async () => {
     const { record, host, tm8, pid } = newWorld();
     host();

@@ -31,8 +31,11 @@ import type { Db } from '../db/types.js';
 import type { HeldSessions } from '../telemetry/recorder.js';
 import type { ToolRuntime } from '../tools/runtime.js';
 
-/** What one agent and everything it starts may take. A test run that runs wild ends alone. The service has a limit for all of them. */
-const MEMORY = 6 * 1024 ** 3;
+/**
+ * What one agent and everything it starts may take: bytes of memory, and processes with their threads. A test run that
+ * runs wild meets its own limit, and nobody else notices. The service has limits for all of them.
+ */
+const MEMORY = 6 * 1024 ** 3, PROCESSES = 3_000;
 /** What an agent leaves running is ended after this long, unless it comes back. What a person opened is left alone. */
 const LEFTOVERS_MS = 24 * 60 * 60_000;
 /** How often tm8 looks for a host where there is none, and tries again what went wrong. */
@@ -87,8 +90,13 @@ export class SessionHosts implements SessionHostPort {
   readonly open = (start: TerminalStart): TerminalHandle => {
     const why = this.away();
     if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away' });
-    const host = this.hosts.at(-1)!, former = this.hosts.slice(0, -1).flatMap(({ connection }) => connection.endsOf(start.sessionId));
-    return openInHost(host.connection, start, { memory: MEMORY, ...(start.tag?.kind === 'agent' ? { leftoversMs: LEFTOVERS_MS } : {}) }, this.ties(host), former);
+    const host = this.hosts.at(-1)!, former = this.hosts.slice(0, -1).flatMap(({ connection }) => connection.endsOf(start.sessionId)), { tag } = start;
+    return openInHost(host.connection, start, {
+      memory: MEMORY, processes: PROCESSES,
+      ...(tag?.kind === 'agent' ? { leftoversMs: LEFTOVERS_MS } : {}),
+      // It may hold the secrets that the run was given. A run that stays open has become a shell.
+      ...(tag?.kind === 'tool' && !tag.keepOpen ? { endsGroup: true } : {}),
+    }, this.ties(host), former);
   };
 
   /** Why nobody may be started or judged now, in a sentence, or null. */

@@ -731,11 +731,15 @@ function endingFromPtyExit(
   };
 }
 
+/** Why a host did not take a start, where that passes: it gave no answer, it stops, or all together have as many processes as they may. */
+const HOST_TROUBLE: ReadonlySet<string | undefined> = new Set(['away', 'draining', 'full']);
+
 /** What a launch says whose program ended before it was through. */
 function endedAtBoot(sessionId: string, exit: PtyExitInfo, windowMs: number): SpawnError {
-  const { exitCode, signal, host } = exit, code = host?.problem?.code;
+  const { exitCode, signal, host } = exit;
   // Trouble of the host itself. It passes, and says nothing about this agent.
-  if (host?.lost || code === 'away' || code === 'draining') return new SpawnError(describePtyExit(exit), 'internal', { sessionId, reason: 'host_away' });
+  if (host?.lost || HOST_TROUBLE.has(host?.problem?.code)) return new SpawnError(describePtyExit(exit), 'internal', { sessionId, reason: 'host_away' });
+  if (host?.problem) return new SpawnError(host.problem.message, 'internal', { sessionId, exitCode, signal });
   return new SpawnError(`agent process exited during the ${String(windowMs)}ms boot settlement window`, 'internal', { sessionId, exitCode, signal });
 }
 

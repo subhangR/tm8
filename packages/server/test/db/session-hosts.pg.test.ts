@@ -23,16 +23,17 @@ const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catc
 const parentOf = (pid: number) => Number(/\) \S (\d+)/.exec(readFileSync(`/proc/${String(pid)}/stat`, 'utf8'))![1]);
 
 /** An agent: it counts, repeats what it is told, and ends when a file says with what. */
-const CLAUDE = (dir: string) => `#!/bin/bash
-[ -z "$TM8_SESSION_ID" ] && { echo '2.1.0 (Claude Code)'; exit 0; }
-me="${dir}/$TM8_SESSION_ID"
-echo $$ > "$me.pid"
-i=0
-while [ ! -e "$me.end" ]; do
-  i=$((i + 1)); echo "line $i"
-  read -r -t 0.05 word && echo "heard $word"
-done
-exit "$(cat "$me.end")"
+const CLAUDE = (dir: string) => `#!${process.execPath}
+const { existsSync, readFileSync, writeFileSync } = require('node:fs');
+if (!process.env.TM8_SESSION_ID) { console.log('2.1.0 (Claude Code)'); process.exit(0); }
+const me = ${JSON.stringify(dir)} + '/' + process.env.TM8_SESSION_ID;
+let i = 0;
+setInterval(() => {
+  if (existsSync(me + '.end')) process.exit(Number(readFileSync(me + '.end', 'utf8')));
+  console.log('line ' + (i += 1));
+}, 50);
+require('node:readline').createInterface({ input: process.stdin }).on('line', (word) => { console.log('heard ' + word); });
+writeFileSync(me + '.pid', process.pid + '\\n');
 `;
 
 interface Row { status: string; exit_code: number | null; ended_kind: string | null; started_at: Date; exited_at: Date | null }
