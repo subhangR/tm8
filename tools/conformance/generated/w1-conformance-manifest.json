@@ -1,13 +1,13 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:ea0d41cba993c9043853b002309aa3e575ab1ce37dd2ec803375fcdde711d648",
+  "catalogDigest": "sha256:81f74751d1748f893ee83c0accae3465705ae492fc00489af68a89d1c8cb7b9b",
   "catalog": {
     "total": 459,
-    "v1": 457,
-    "reserved": 2,
+    "v1": 458,
+    "reserved": 1,
     "http": 457,
     "ws": 1,
-    "registerableV1Http": 455,
+    "registerableV1Http": 456,
     "methods": {
       "GET": 164,
       "POST": 221,
@@ -25,7 +25,6 @@
     "uniqueBindings": 458
   },
   "reservedOperations": [
-    "search.query",
     "bridge.fetchBlob"
   ],
   "additiveOperations": [
@@ -1779,7 +1778,7 @@
         "operation": "search.query",
         "method": "GET",
         "path": "/v2/search",
-        "status": "reserved",
+        "status": "registered",
         "source": "server-router"
       },
       {
@@ -3617,7 +3616,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 427
+    "unimplementedV1Http": 428
   },
   "schemas": {
     "additive": {
@@ -7556,7 +7555,7 @@
       {
         "operation": "search.query",
         "noun": "search",
-        "exposure": "reserved",
+        "exposure": "public",
         "helpRef": "tm8://help/operation/search.query",
         "intentTags": [
           "search",
@@ -7565,9 +7564,9 @@
         "inputSchemaRef": null,
         "resultSchemaRef": null,
         "invocationSyntax": null,
-        "actionDiscoverable": false,
-        "reason": "not_implemented",
-        "publicComposite": "actions.list"
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
       },
       {
         "operation": "projects.list",
@@ -13491,9 +13490,8 @@
       "status": "foundation",
       "executableHere": true,
       "source": "W0-AMENDMENT-DOSSIER.md §10",
-      "assertion": "Both reserved operations are route-reachable and return honest 501/not_implemented rather than 404.",
+      "assertion": "Every reserved operation is route-reachable and returns honest 501/not_implemented rather than 404.",
       "operations": [
-        "search.query",
         "bridge.fetchBlob"
       ]
     },

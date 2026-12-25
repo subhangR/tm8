@@ -13,6 +13,10 @@ export const ENTITY = '33333333-3333-4333-8333-333333333333';
 export const IDENTITY = 'id_44444444-4444-4444-8444-444444444444';
 export const SESSION = '55555555-5555-4555-8555-555555555555';
 export const PINNED = '77777777-7777-4777-8777-777777777777';
+/** A comment on the fixture item, and one on an item the connection may not read. */
+export const MESSAGE = '88888888-8888-4888-8888-888888888888';
+export const HIDDEN_MESSAGE = '99999999-9999-4999-8999-999999999999';
+export const HIDDEN_ANCHOR = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const CALLBACK = 'https://assistant.example/callback';
 export const ORIGIN = 'https://tm8.test';
 export const RESOURCE = `${ORIGIN}/sadhan/mcp`;
@@ -23,7 +27,8 @@ export async function fixture() {
   const config: Config = { origin: ORIGIN, upstream: ORIGIN, database: ':memory:',
     encryptionKey: randomBytes(32), cookieKeys: [randomBytes(32).toString('hex')], jwks: { keys: [jwk] }, port: 17779, agentsByDefault: true };
   const store = new Store(':memory:', config.encryptionKey);
-  const state = { spacePassword: '', down: undefined as 'busy' | 'unreachable' | undefined, active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1 };
+  const state = { spacePassword: '', down: undefined as 'busy' | 'unreachable' | undefined, active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1,
+    lastSearch: undefined as Record<string, string> | undefined };
   const calls: { path: string; method: string; token: string; body?: any }[] = [];
   const api = new Api(ORIGIN, async (input, init) => {
     const url = new URL(String(input)); const path = url.pathname;
@@ -61,6 +66,19 @@ export async function fixture() {
     if (path === '/v2/collections/query') {
       // Source contract: CollectionResultSchema has query + page, not flat items.
       assert.equal(body.spaceId, SPACE); return ok({ query: body, page: { items: [item], nextCursor: 'next-fixture-page' } });
+    }
+    if (path === '/v2/search') {
+      // Source contract: packages/contract/src/search.ts SearchResult. The query string names each key once; lists are comma-separated.
+      for (const key of new Set(url.searchParams.keys())) assert.equal(url.searchParams.getAll(key).length, 1, key);
+      assert.equal(url.searchParams.get('spaceId'), SPACE);
+      state.lastSearch = Object.fromEntries(url.searchParams);
+      const at = '2026-01-01T00:00:00.000Z';
+      return ok({ schemaVersion: 'tm8.search.v1', mode: 'lexical', reranked: false, items: [
+        { id: ENTITY, kind: 'doc', title: 'Fixture notes', snippet: 'Fixture content', at: 'Notes', status: 'in_progress', updatedAt: at, score: 0.91, matched: ['title', 'body'] },
+        { id: MESSAGE, kind: 'message', title: '', snippet: 'A comment about the fixture', at: 'Fixture notes', anchorId: ENTITY, updatedAt: at, score: 0.6, matched: ['body'] },
+        { id: HIDDEN_MESSAGE, kind: 'message', title: '', snippet: 'A comment on something else', at: 'Build server', anchorId: HIDDEN_ANCHOR, updatedAt: at, score: 0.4, matched: ['body'], duplicates: 1 },
+      ], nextCursor: 'next-search-page', omitted: 0, budget: { requested: 4096, used: 700 }, index: { pending: 0, vectorCoverage: 1 },
+      warnings: [{ code: 'corrected_terms', message: 'Searched for fixture.' }] });
     }
     if (path === '/v2/entities' || (path === `/v2/entities/${ENTITY}` && init?.method === 'PATCH')) {
       state.writeCount++; state.lastWrite = body;

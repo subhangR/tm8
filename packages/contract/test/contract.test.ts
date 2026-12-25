@@ -168,9 +168,11 @@ describe('operation catalog', () => {
     expect(bindPath('projects.unlink', { spaceId: 's1', projectId: 'p1' })).toBe('/v2/spaces/s1/projects/p1');
   });
 
-  it('reserved slots: search, bridge.fetchBlob, and the held-back folderUploads lifecycle', () => {
-    expect(RESERVED_OPERATIONS.map((o) => o.name)).toEqual(['search.query', 'bridge.fetchBlob']);
-    expect(V1_OPERATIONS.length).toBe(OPERATIONS.length - 2);
+  it('reserved slots: bridge.fetchBlob is the only one left', () => {
+    expect(RESERVED_OPERATIONS.map((o) => o.name)).toEqual(['bridge.fetchBlob']);
+    expect(V1_OPERATIONS.length).toBe(OPERATIONS.length - 1);
+    // search.query was the other reserved slot until it was built.
+    expect(getOperation('search.query')).toMatchObject({ method: 'GET', path: '/v2/search', kind: 'read', status: 'v1' });
   });
 
   it('bindPath substitutes params and refuses missing ones', () => {

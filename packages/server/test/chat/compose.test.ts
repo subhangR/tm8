@@ -102,7 +102,7 @@ describe('chat launch composition', () => {
         'Read(/**)', 'WebFetch', 'WebSearch', 'Edit(/**)', 'TodoWrite',
         'mcp__tm8__tm8_read', 'mcp__tm8__tm8_act', 'mcp__tm8__tm8_delegate',
         'mcp__tm8__doc_create', 'mcp__tm8__memory_write', 'mcp__tm8__git_diff',
-        'mcp__tm8__session_followup', 'mcp__tm8__repo_multi_edit',
+        'mcp__tm8__session_followup', 'mcp__tm8__repo_multi_edit', 'mcp__tm8__search',
         // The inline presentation tools are now pre-approved in EVERY mode,
         // not just Explain.
         'mcp__tm8__explain_diagram',
@@ -130,6 +130,7 @@ describe('chat launch composition', () => {
       'Read(/**)', 'WebFetch', 'WebSearch', 'TodoWrite', 'mcp__tm8__tm8_read', 'mcp__tm8__tm8_overview',
       'mcp__tm8__tm8_messages', 'mcp__tm8__doc_create', 'mcp__tm8__doc_update', 'mcp__tm8__artifact_create',
       'mcp__tm8__explain_diagram', 'mcp__tm8__git_diff', 'mcp__tm8__git_status', 'mcp__tm8__memory_search',
+      'mcp__tm8__search',
     ]) expect([kept, policy.allowedTools.includes(kept)]).toEqual([kept, true]);
   });
 
@@ -334,6 +335,23 @@ describe('chat launch composition', () => {
     expect(base).toContain('That line is the only trustworthy attribution');
     // And it says WHO may speak, which is the change 176 made: not only humans.
     expect(base).toContain('any member of its Space may speak, and so may a work session or another chat');
+  });
+
+  /**
+   * The lookup line (docs/features/search/DESIGN.md §13.4). It names a tool, so
+   * it is only true while that tool is on the surface this prompt launches
+   * with: the two are pinned together, in every mode, plan included. It also
+   * prints the Space id, because the tool takes one and nothing else in the
+   * prompt says it.
+   */
+  it('tells the chat to search first, with a tool every mode is launched with', () => {
+    const base = chatSystemPrompt(launch('ask'));
+    expect(base).toContain(`To find something in this Space (spaceId ${SPACE})`);
+    expect(base).toContain('call the search tool first');
+    expect(base.match(/call the search tool first/g)).toHaveLength(1);
+    for (const mode of MODES) {
+      expect([mode, chatAllowedTools(mode).includes('mcp__tm8__search')]).toEqual([mode, true]);
+    }
   });
 
   /** Entity chat §3.5 — the promise that pairs with the orchestrator's subject line. */

@@ -23,9 +23,8 @@
  * HONESTY RULES ENCODED HERE, each of them a gate item:
  *  - `execution.prompt` is internal, names `messages.post` as its public
  *    composite, and has NO command — it must never render invocation syntax.
- *  - the two reserved rows are handled ASYMMETRICALLY on purpose:
- *    `search.query` gets a command that answers honestly, `bridge.fetchBlob`
- *    gets no command at all yet stays fully discoverable by exact lookup.
+ *  - the one reserved row, `bridge.fetchBlob`, has no command at all and stays
+ *    fully discoverable by exact lookup.
  *  - `events.subscribe` describes the contract's client→server control protocol
  *    and makes no claim about what THIS node currently serves — that is the
  *    `availability` axis, which is measured rather than narrated.
@@ -45,7 +44,21 @@
  * including A01-A20). Where the two agree they agree exactly; nothing here is
  * invented.
  */
-import { OPERATIONS, getOperation, isOperationName, type OperationName } from '@tm8/contract';
+import {
+  OPERATIONS,
+  SEARCH_DEFAULT_LIMIT,
+  SEARCH_DEFAULT_SNIPPET_CHARS,
+  SEARCH_DEFAULT_TOTAL_BYTES,
+  SEARCH_MAX_LIMIT,
+  SEARCH_MAX_QUERY_CHARS,
+  SEARCH_MAX_RANK,
+  SEARCH_MAX_SNIPPET_CHARS,
+  SEARCH_MAX_TOTAL_BYTES,
+  SEARCH_MIN_TOTAL_BYTES,
+  getOperation,
+  isOperationName,
+  type OperationName,
+} from '@tm8/contract';
 import {
   ledger,
   resolveAvailability,
@@ -2455,7 +2468,7 @@ const ROWS: Record<OperationName, Row> = {
     input: 'bound',
     tags: ['search', 'find', 'list', 'filter', 'tasks', 'my-work', 'tree', 'children', 'subtasks', 'nested'],
     notes: [
-      '--title-contains matches a literal substring of the title; --words requires each word across title and short descriptions (including stories), ignoring case and separators; these are bounded collection queries, not full-text search',
+      '--title-contains matches a literal substring of the title; --words requires each word across title and short descriptions (including stories), ignoring case and separators; these are bounded collection queries, not full-text search: to search what entities and messages say, ranked, use `tm8 search query <text>`',
       '--subtree = every descendant of the entity; --parent = its direct children only, and --parent none = top-level rows only; --roots is shorthand for --parent none',
       '--status is the task work status (open|pulled|working|in_review|done|blocked|cancelled); a pull request\'s or session\'s own state is not a query filter',
       '--tree-depth 1|2 also returns the children of each row on the page (and, at 2, their children) in the same request, each level in `tree.levels`: the rows a --kind query with filters.parentIn would return, whatever their status; --per-parent <1-200> keeps the first n children of each row (default 200), a level holds at most 200 rows (`capped` says when that cut), and a row whose children are not all shown reads `▸ N more` from its childCount',
@@ -2562,26 +2575,34 @@ const ROWS: Record<OperationName, Row> = {
     ],
   },
 
-  // ── search — reserved ────────────────────────────────────────────────────
+  // ── search ───────────────────────────────────────────────────────────────
+  // The bounds and defaults below are read from the contract's own constants,
+  // so this text cannot say a number the Server no longer uses.
   'search.query': {
     cmd: ['search', 'query'],
-    syn: 'tm8 search query <text> [--space <space-id>] [--kind <kind>...] [--limit <count>] [--cursor <cursor>]',
-    sum: 'Full-text search across a Space — RESERVED in the frozen catalog and unavailable on every node',
+    syn: `tm8 search query <text> [--space <space-id>] [--kind <kind>...] [--status <category>...] [--label <name|label-id>...] [--within <entity-id>] [--author <member-id>] [--after <date>] [--before <date>] [--limit <count>] [--bytes <${SEARCH_MIN_TOTAL_BYTES}..${SEARCH_MAX_TOTAL_BYTES}>] [--snippet <0..${SEARCH_MAX_SNIPPET_CHARS}> | --no-snippets] [--lexical] [--no-rerank] [--cursor <cursor>]`,
+    sum: 'Search what a Space\'s entities and messages say, by words and by meaning: ranked hits, each with the passage that matched',
     authz: 'space',
     input: 'none',
-    tags: ['find', 'lookup', 'text'],
-    reason: 'not_implemented',
-    composite: 'collections.query',
-    // The second note used to open "until it is built", which contradicted the
-    // row it describes: this is one of the two PERMANENTLY reserved rows,
-    // resolved by the `contract` source in the availability precedence and never
-    // by observation. It is reserved rather than pending, so a roadmap here was
-    // never a fact about anything. The alternatives stay — naming them is
-    // genuinely useful and is not a roadmap — but they are what exists INSTEAD,
-    // not what to use MEANWHILE.
+    tags: ['find', 'lookup', 'text', 'full-text', 'fulltext', 'keyword', 'semantic', 'ranked', 'snippet', 'grep'],
     notes: [
-      'the command exists so the capability is discoverable and answers honestly; it is never silently absent',
-      'this row is reserved in the frozen catalog, not pending: `entity query` and `graph query` are the structural alternatives that exist instead',
+      `<text> is 1-${SEARCH_MAX_QUERY_CHARS} characters; "quoted phrases" and -excluded words are understood, and an entity id or its prefix, a commit hash, #1618, a path or a symbol name is matched exactly`,
+      'each hit is two lines: `<id>  <kind>  <title> › <where in the entity>   <score>`, then the passage that matched; the id is the whole entity id, the argument `tm8 entity get` takes; `(+N similar)` counts near-duplicate hits folded into that one',
+      'a score ranks the hits of one response (0-1) and is not comparable across responses',
+      '--kind and --status take one value per flag or a comma-separated list; --status is the status category (to_do|in_progress|done|cancelled), where `tm8 entity query --status` filters the task work status',
+      '--label (repeatable) keeps hits carrying ALL of the labels; names resolve case-insensitively, archived labels included',
+      '--within = that entity, its descendants, and the messages on them; --author = the member that created the entity; --after / --before compare the entity\'s last update and take a date (the start of that day, UTC) or an RFC 3339 instant with its offset',
+      `the Server defaults to ${SEARCH_DEFAULT_LIMIT} hits (--limit, at most ${SEARCH_MAX_LIMIT}), ${SEARCH_DEFAULT_SNIPPET_CHARS}-character passages (--snippet; --no-snippets drops them) and a ${SEARCH_DEFAULT_TOTAL_BYTES}-byte response (--bytes); hits the byte budget cut are counted on an \`omitted:\` line, and \`next-cursor:\` continues from the first of them`,
+      `a cursor belongs to the query and filters that produced it, and paging stops at rank ${SEARCH_MAX_RANK}: past it, refine the query`,
+      '--lexical ranks by keywords only; --no-rerank skips the reranking pass; with neither, the node uses the best ranking it can run, and `--format json` says which in `mode` and `reranked`',
+      'warnings (a corrected spelling, matching relaxed to any word, an embedding model still loading) are printed on stderr, one line each',
+      'no match is a result and exits 0; `index.pending` in `--format json` is how many entities are waiting to be indexed',
+      'to list entities by kind, parent, status or assignee use `tm8 entity query`; to walk edges from an entity use `tm8 graph query`',
+    ],
+    examples: [
+      'tm8 search query <text>',
+      'tm8 search query <text> --kind doc,memory --limit 5 --no-snippets',
+      'tm8 search query <text> --within <entity-id> --after 2026-12-01',
     ],
   },
 
@@ -4814,7 +4835,7 @@ export const CATALOG_DIGEST =
   /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +3 execution.board.get, tracking.pr.list|get (477, 478), beside the two above. MEASURED. */
   /* +5 talk.* (489, 492): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
-  'sha256:ea0d41cba993c9043853b002309aa3e575ab1ce37dd2ec803375fcdde711d648';
+  'sha256:81f74751d1748f893ee83c0accae3465705ae492fc00489af68a89d1c8cb7b9b';
 
 export const GRAMMAR_VERSION = '2';
 
@@ -6004,7 +6025,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   graph: 'Graph traversal outward from a focus entity',
   placement: 'Intent-level placements between two entities',
   undo: 'Redeem an undo token a previous mutation returned',
-  search: 'Full-text search — reserved, and honestly unavailable',
+  search: 'Ranked search over what a Space\'s entities and messages say',
   project: 'ProjectResources, their Space links, and artifact attribution',
   file: 'Blob upload and download',
   bridge: 'Bridges: a WhatsApp, Slack or Telegram conversation bound to a chat, session or channel; read the log, claim a handle, listen',

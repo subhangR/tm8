@@ -199,6 +199,7 @@ describe('v2 system half: base + one role layer (docs 01a0d418, 01a0d456)', () =
     for (const phrase of [
       'tm8 help --query "<intent>"',
       'tm8 help <noun> <verb>',
+      'tm8 search query "<words>"',
       'tm8 entity context <id>',
       'tm8 action list --for <id>',
       'tm8 message send --to <anchor-id> "<body>"',
@@ -279,12 +280,16 @@ describe('v2 sizes, measured on doc 01a0d456\'s own fixture', () => {
     // the two coordinator layers for the recurring-work (`tm8 loop`) sentence
     // (loops PR6). MEASURED on the loops integration branch. Then +365 B on the
     // coordinator and dispatcher layers for SPAWN_MODEL_OVERRIDE_RULE (+38 B more
-    // on the dispatcher's "a per-spawn `--model` is not an edit").
-    worker: { bytes: 4881, ceiling: 4890, graph: true },
-    'coordinated-worker': { bytes: 5223, ceiling: 5232, graph: true },
-    coordinator: { bytes: 5728, ceiling: 5737, graph: true },
-    'coordinated-coordinator': { bytes: 6070, ceiling: 6079, graph: true },
-    dispatcher: { bytes: 4609, ceiling: 4649, graph: false },
+    // on the dispatcher's "a per-spawn `--model` is not an edit"). Then +47 B
+    // for search (docs/features/search/DESIGN.md §13.4): base rule 2's
+    // `tm8 search query` sentence. Rule 5 is unchanged, because the v1 prompt
+    // shares its text and is frozen. And +31 B more on the dispatcher, which searches the memories for the task
+    // instead of listing them all. MEASURED; each ceiling keeps its margin.
+    worker: { bytes: 4928, ceiling: 4937, graph: true },
+    'coordinated-worker': { bytes: 5270, ceiling: 5279, graph: true },
+    coordinator: { bytes: 5775, ceiling: 5784, graph: true },
+    'coordinated-coordinator': { bytes: 6117, ceiling: 6126, graph: true },
+    dispatcher: { bytes: 4687, ceiling: 4727, graph: false },
   };
 
   it('renders each mode at the doc\'s size, within its ceiling', () => {
@@ -296,8 +301,8 @@ describe('v2 sizes, measured on doc 01a0d456\'s own fixture', () => {
     }
   });
 
-  it('keeps the base at 2,747 B (1,469 approved + rule 4 with its example + rule 5 + rule 6)', () => {
-    expect(utf8Bytes(BASE_PROMPT_V2)).toBe(2747);
+  it('keeps the base at 2,794 B (1,469 approved + rule 4 with its example + rule 5 + rule 6 + the search sentence in rule 2)', () => {
+    expect(utf8Bytes(BASE_PROMPT_V2)).toBe(2794);
   });
 
   it('matches its snapshot, per mode', () => {
@@ -468,6 +473,14 @@ describe('v2 dispatcher without a task', () => {
     expect(e.task).toContain('<note>No task is assigned to this session.');
     expect(e.task).not.toContain('<assignment');
     expect(e.system).toContain('<role mode="dispatcher">');
+  });
+
+  it('searches the memories for the task instead of listing every one', () => {
+    const e = composePrompt({ ...base, mode: 'dispatcher' }, runtime);
+    expect(e.system).toContain('search for relevant memories with `tm8 search query "<task title>" --kind memory`');
+    expect(e.system).not.toContain('tm8 entity query --kind memory');
+    // The roster is still read whole: it is a list to choose from, not a lookup.
+    expect(e.system).toContain('the roster with `tm8 entity query --kind team_member`');
   });
 });
 

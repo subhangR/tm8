@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+import { main } from '../src/cli.mjs';
+
+// ONNX Runtime keeps worker threads alive; once the work is done there is nothing to wait for.
+process.exit(await main(process.argv.slice(2)));

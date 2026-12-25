@@ -78,6 +78,11 @@ import { createBridgeFixSweepJob } from './scheduler/jobs/bridge-fix-sweep.js';
 import { createBridgeMemoryProposalExpiryJob } from './scheduler/jobs/bridge-memory-proposal-expiry.js';
 import { DbSpaceCredentialStore } from './credentials/space-credential-store.js';
 import { createEventSubjectBackfillJob } from './scheduler/jobs/event-subject-backfill.js';
+import { createSearchIndexerJob, createSearchMaintenanceJob, type EmbedStage } from './scheduler/jobs/search-indexer.js';
+import { readSearchConfig } from './search/config.js';
+import { ModelHost } from './search/model-host.js';
+import { createSearchCapabilities } from './search/query.js';
+import { embedCommand, embedProgramArgs, findEmbedProgram, VectorRuntime } from './search/vectors.js';
 import { createClipboardStore } from './files/clipboard-store.js';
 import { createLoopbackOwnerResolver } from './identity/loopback.js';
 import { sessionIssuedHere } from './identity/pg-auth.js';
@@ -642,6 +647,14 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
    * one-time values over a bridge. Off unless TM8_BRIDGE_ASKS=1. The sink is
    * memory-only until L2's one-time values store (PR #1527) replaces it.
    */
+  /**
+   * Search (494/495). Keyword search needs nothing but the index. The object
+   * is shared with the model host, which fills in the query embedder and the
+   * reranker once its program and model files are found, and clears them again
+   * if it goes away: `search.query` reads it on every request.
+   */
+  const searchConfig = readSearchConfig(process.env, dataDir);
+  const searchCapabilities = createSearchCapabilities({ budgetMs: searchConfig.budgetMs });
   const bridgeAsks = db && process.env.TM8_BRIDGE_ASKS === '1'
     ? createBridgeAsks({ db, sink: createMemoryOneTimeSink(), log: (line) => console.warn(line) })
     : undefined;
@@ -699,6 +712,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       // The same instance as the `bridgeCommands` slot below.
       ...(bridgeCommandExecutor ? { bridgeCommands: bridgeCommandExecutor } : {}),
       ...(bridgeAsks ? { bridgeAsks } : {}),
+      search: searchCapabilities,
       ...(loopExecutor && execution ? { loops: {
         executor: loopExecutor,
         unmetSetting: (claims, request) => execution.spawnService.unmetSetting(claims, request),
@@ -1578,6 +1592,54 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         },
       }),
     );
+    // The search index (494). Writes only queue an entity id; this job turns
+    // the queue into index rows about a second later, walks a node that
+    // predates the index, and re-checks drift. `TM8_SEARCH_INDEXER=off` stops
+    // it: queries then answer from an index that goes stale.
+    if (searchConfig.indexer) {
+      const searchClaims = (requestId: string) => async () => {
+        const o = await owner();
+        return { identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId };
+      };
+      // Local vectors and reranking (DESIGN.md §9, §10): only where the model
+      // host program is installed. It loads its models in the background;
+      // until it is ready, and whenever it is not, search answers with
+      // keywords. `TM8_EMBED_BIN=` (set, empty) turns this off.
+      let embed: EmbedStage | undefined;
+      const embedProgram = findEmbedProgram(searchConfig, process.env, REPO_ROOT);
+      if (embedProgram) {
+        const searchLog = {
+          info: (message: string, detail?: Record<string, unknown>) => console.log(`[search] ${message}`, detail ?? ''),
+          warn: (message: string, detail?: Record<string, unknown>) => console.warn(`[search] ${message}`, detail ?? ''),
+        };
+        let vectors: VectorRuntime | undefined;
+        const start = embedCommand(embedProgram);
+        const modelHost = new ModelHost({
+          command: start.command,
+          args: [...start.args, ...embedProgramArgs(searchConfig)],
+          logger: searchLog,
+          // A host with no model files yet fails the same way every time:
+          // retry quickly after a crash, rarely after many failures in a row.
+          maxBackoffMs: 10 * 60_000,
+          onReady: (info) => { void vectors?.setup(info); },
+        });
+        vectors = new VectorRuntime({
+          db,
+          claims: searchClaims('search-vectors'),
+          host: modelHost,
+          capabilities: searchCapabilities,
+          rerank: searchConfig.rerank,
+          logger: searchLog,
+        });
+        embed = vectors.embedStage;
+        const stopModelHost = (): void => modelHost.stop();
+        process.once('exit', stopModelHost);
+        server.http.once('close', () => { stopModelHost(); process.off('exit', stopModelHost); });
+        modelHost.warm();
+      }
+      scheduler.register(createSearchIndexerJob({ db, claims: searchClaims('search-indexer'), ...(embed ? { embed } : {}) }));
+      scheduler.register(createSearchMaintenanceJob({ db, claims: searchClaims('search-maintenance') }));
+    }
     // The file-upload slot sweep — expiry + staged-byte cleanup (094). Only
     // where a blob store exists; the doors are node-admin-only by design.
     if (blobStore) {

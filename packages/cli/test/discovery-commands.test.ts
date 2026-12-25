@@ -288,24 +288,22 @@ describe('tm8 completion', () => {
   });
 });
 
-describe('tm8 search query — the ASYMMETRIC reserved command', () => {
-  it('exists, refuses honestly with exit 8, and sends NOTHING', async () => {
-    expect(await run(['search', 'query', 'anything'])).toBe(8);
-    expect(requests).toEqual([]);
-    expect(err()).toMatch(/reserved/i);
-    expect(err()).toMatch(/not_implemented|not implemented/);
-  });
-
-  it('names what to use instead rather than leaving a dead end', async () => {
-    await run(['search', 'query', 'anything']);
-    expect(err()).toMatch(/entity query/);
+describe('tm8 search query — a live command since search.query left the reserved set', () => {
+  // The command's own behaviour (flags, output, errors) is covered in
+  // test/search.test.ts. What is held here is the routing: the path is wired,
+  // it reaches the catalog-bound route, and it no longer refuses locally.
+  it('reaches GET /v2/search instead of refusing with exit 8', async () => {
+    expect(await run(['search', 'query', 'anything'])).toBe(0);
+    expect(requests).toEqual(['GET /v2/search']);
+    expect(err()).not.toMatch(/reserved|not_implemented/i);
   });
 
   it('a missing search text is a usage error, not a silent empty search', async () => {
     expect(await run(['search', 'query'])).toBe(2);
+    expect(requests).toEqual([]);
   });
 
-  it('bridge.fetchBlob has NO command — the asymmetry holds at the router too', async () => {
+  it('bridge.fetchBlob, the one reserved row, has NO command at the router', async () => {
     expect(await run(['bridge', 'fetch-blob', 'file_1'])).toBe(2);
     expect(err()).toMatch(/unknown command/);
   });

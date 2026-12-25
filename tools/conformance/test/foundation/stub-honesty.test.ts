@@ -47,8 +47,10 @@ describe('W1 stub route and honesty oracle', () => {
     }
   });
 
-  it('keeps the two reserved operations honest and unknown routes distinct', async () => {
-    for (const operation of OPERATIONS.filter(({ status }) => status === 'reserved')) {
+  it('keeps the reserved operation honest and unknown routes distinct', async () => {
+    const reserved = OPERATIONS.filter(({ status }) => status === 'reserved');
+    expect(reserved.map(({ name }) => name)).toEqual(['bridge.fetchBlob']);
+    for (const operation of reserved) {
       const response = await fetch(new URL(fixturePath(operation.path), baseUrl), {
         method: operation.method,
       });

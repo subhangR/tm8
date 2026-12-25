@@ -22,7 +22,10 @@ import {
   artifactPathError,
   FORM_QUESTION_TYPE_NAMES,
   FormSpecSchema,
+  SEARCH_MAX_LIMIT,
+  SEARCH_MAX_QUERY_CHARS,
   type ArtifactMediaType,
+  type SearchResult,
 } from '@tm8/contract';
 
 import type { CatalogTransport } from './catalog-client.js';
@@ -104,6 +107,19 @@ const COMPUTER_ACTIONS = [
 ] as const;
 
 export const DIRECT_TOOLS: readonly DirectToolDefinition[] = [
+  {
+    name: 'search',
+    description: 'Find anything in a Space by words: ranked search across titles, bodies, messages and memories, best match first, each hit with its id and a snippet of what matched. '
+      + 'Reach for this first whenever you need an entity and do not hold its id; it understands "quoted phrases", -excluded words and identifiers (an entity id, file path, commit hash or #issue number), and tolerates typos. '
+      + 'Read a hit in full with tm8_read entities.context; for more filters or the next page, call tm8_read search.query.',
+    inputSchema: objectSchema({
+      spaceId: stringProp('Space id.'),
+      query: { type: 'string', description: 'What to find: words, a "quoted phrase", -excluded words or an identifier.', maxLength: SEARCH_MAX_QUERY_CHARS },
+      kinds: { type: 'array', description: 'Only these entity kinds, e.g. ["task","doc"]. Omit to search every kind.', minItems: 1, maxItems: 32, uniqueItems: true, items: { type: 'string' } },
+      limit: integerProp('Maximum hits (default 8).', 1, SEARCH_MAX_LIMIT),
+    }, ['spaceId', 'query']),
+    annotations: annotations(true),
+  },
   { name: 'repo_read_file', description: 'Read a UTF-8 file from the thread project checkout.', inputSchema: objectSchema({ path: stringProp('Project-relative path.'), offset: integerProp('First 1-based line.', 1, 1_000_000), limit: integerProp('Maximum lines.', 1, 5000) }, ['path']), annotations: annotations(true) },
   { name: 'repo_glob', description: 'List project-relative files matching a glob.', inputSchema: objectSchema({ pattern: stringProp('Glob such as packages/**/*.ts.'), limit: integerProp('Maximum paths.', 1, 2000) }, ['pattern']), annotations: annotations(true) },
   { name: 'repo_grep', description: 'Search project text with a regular expression and return path/line matches.', inputSchema: objectSchema({ query: stringProp('Regular expression.'), glob: stringProp('Optional file glob.'), limit: integerProp('Maximum matches.', 1, 1000) }, ['query']), annotations: annotations(true) },
@@ -272,7 +288,7 @@ export const DIRECT_TOOLS: readonly DirectToolDefinition[] = [
   { name: 'web_fetch', description: 'Fetch an HTTP(S) page as capped readable text.', inputSchema: objectSchema({ url: stringProp('Public HTTP(S) URL.'), maxBytes: integerProp('Maximum response bytes.', 1024, 500_000) }, ['url']), annotations: annotations(true, false, true) },
   { name: 'web_search', description: 'Search the public web and return links and snippets.', inputSchema: objectSchema({ query: stringProp('Search query.'), limit: integerProp('Maximum results.', 1, 10) }, ['query']), annotations: annotations(true, false, true) },
   { name: 'memory_write', description: 'Write a durable Space memory graph entity. All four text fields are required.', inputSchema: objectSchema({ spaceId: stringProp('Space id.'), statement: stringProp('Decision or fact to remember.'), mechanism: stringProp('How it was established.'), subjectScope: stringProp('Scope the statement applies to.'), doesNotEstablish: stringProp('Explicit boundary of the claim.') }, ['spaceId', 'statement', 'mechanism', 'subjectScope', 'doesNotEstablish']), annotations: annotations(false) },
-  { name: 'memory_search', description: 'Search Space memories by words in their statement, mechanism, scope or boundary; any word matches, more matching words rank first.', inputSchema: objectSchema({ spaceId: stringProp('Space id.'), query: stringProp('Words to match.'), limit: integerProp('Maximum results.', 1, 50) }, ['spaceId', 'query']), annotations: annotations(true) },
+  { name: 'memory_search', description: 'Search Space memories by words or meaning, best match first, each with the passage that matched. The same ranked search as the search tool, limited to memories.', inputSchema: objectSchema({ spaceId: stringProp('Space id.'), query: stringProp('Words to match.'), limit: integerProp('Maximum results.', 1, 50) }, ['spaceId', 'query']), annotations: annotations(true) },
   { name: 'git_branch', description: 'Read branch, upstream, head and remote for the chat checkout.', inputSchema: objectSchema({}), annotations: annotations(true) },
   { name: 'git_status', description: 'Read git status for this chat checkout or a named worker session.', inputSchema: objectSchema({ sessionId: stringProp('Optional worker session id.') }), annotations: annotations(true) },
   { name: 'git_diff', description: 'Read a capped diff for this chat checkout or a named worker session.', inputSchema: objectSchema({ sessionId: stringProp('Optional worker session id.'), maxBytes: integerProp('Maximum diff bytes.', 1024, 500_000) }), annotations: annotations(true) },
@@ -416,6 +432,7 @@ export async function callDirectTool(
 ): Promise<Record<string, unknown>> {
   const args = objectOf(raw);
   switch (name) {
+    case 'search': return search(args, context);
     case 'repo_read_file': return repoReadFile(args, context);
     case 'repo_glob': return repoGlob(args, context);
     case 'repo_grep': return repoGrep(args, context);
@@ -1416,29 +1433,109 @@ async function memoryWrite(args: Record<string, unknown>, context: DirectToolCon
 }
 
 async function memorySearch(args: Record<string, unknown>, context: DirectToolContext) {
-  const query = requiredString(args.query, 'query').toLowerCase();
+  const query = searchText(args.query);
   const limit = integer(args.limit, 'limit', 1, 50) ?? 10;
   const spaceId = requiredString(args.spaceId, 'spaceId');
-  assertThreadSpace(context, spaceId);
-  const terms = query.split(/\s+/).filter(Boolean);
-  // The MATCH is server-side, over all four memory text columns
-  // (`filters.terms`, any-of): a summary carries a 120-char title and a
-  // 200-char excerpt of a statement that may run to 4,000 chars, so a local
-  // scan could not see most of what it was searching. The local pass only
-  // RANKS, by how many terms hit the text a summary does carry — a hit the
-  // server found in the statement body keeps its place instead of being
-  // filtered back out.
-  const data = await context.transport.invoke('collections.query', { body: {
-    spaceId, kinds: ['memory'], sort: 'updatedAt_desc', limit: 100, filters: { terms },
+  // The same ranked search as `search`, limited to memories. The Server
+  // matches over the whole memory text and orders the hits; nothing is
+  // ranked or filtered here.
+  const page = await searchSpace(context, { spaceId, query, kinds: ['memory'], limit });
+  return result('memory_search', {
+    query,
+    items: page.items,
+    ...(page.warnings?.length ? { warnings: page.warnings } : {}),
+    // Stated only when it explains a short list: memories written a moment
+    // ago may still be waiting to be indexed.
+    ...(page.index && page.index.pending > 0 ? { index: page.index } : {}),
+  });
+}
+
+/**
+ * `search` (docs/features/search/DESIGN.md §13.2): one ranked lookup across
+ * the thread's Space. The text half of the reply is a compact rendering, a
+ * line or two per hit, and the DTO rides once in `data`; `success` (tools.ts)
+ * lifts `textContent` out so the same JSON is not sent twice.
+ */
+async function search(args: Record<string, unknown>, context: DirectToolContext) {
+  const spaceId = requiredString(args.spaceId, 'spaceId');
+  const query = searchText(args.query);
+  const kinds = searchKinds(args.kinds);
+  const limit = integer(args.limit, 'limit', 1, SEARCH_MAX_LIMIT);
+  const data = await searchSpace(context, {
+    spaceId, query, ...(kinds ? { kinds } : {}), ...(limit === undefined ? {} : { limit }),
+  });
+  return result('search', { data, textContent: renderSearch(data) });
+}
+
+/** The query text, refused here when the Server would refuse it for length. */
+function searchText(raw: unknown): string {
+  const query = requiredString(raw, 'query');
+  if (query.length > SEARCH_MAX_QUERY_CHARS) {
+    throw new DirectToolError('invalid_input', `query must be at most ${SEARCH_MAX_QUERY_CHARS} characters`);
+  }
+  return query;
+}
+
+/**
+ * Kind names as given. Whether each is a kind is the Server's call; only the
+ * shape is checked here, and a comma is refused because the list travels as
+ * one comma-separated value.
+ */
+function searchKinds(raw: unknown): string[] | undefined {
+  if (raw === undefined) return undefined;
+  const kinds = boundedArray(raw, 'kinds', 1, 32).map((kind) => {
+    if (typeof kind !== 'string' || kind.trim() === '' || kind.includes(',')) {
+      throw new DirectToolError('invalid_input', 'kinds must be entity kind names');
+    }
+    return kind.trim();
+  });
+  if (new Set(kinds).size !== kinds.length) throw new DirectToolError('invalid_input', 'kinds must be unique');
+  return kinds;
+}
+
+async function searchSpace(
+  context: DirectToolContext,
+  input: { spaceId: string; query: string; kinds?: string[]; limit?: number },
+): Promise<SearchResult> {
+  assertThreadSpace(context, input.spaceId);
+  const data = await context.transport.invoke('search.query', { query: {
+    spaceId: input.spaceId,
+    q: input.query,
+    // One comma-separated value: `GET /v2/search` refuses a repeated key.
+    ...(input.kinds ? { kinds: input.kinds.join(',') } : {}),
+    ...(input.limit === undefined ? {} : { limit: String(input.limit) }),
   } });
-  const page = data as { page?: { items?: Array<Record<string, unknown>> } };
-  const hits = (page.page?.items ?? []).map((item) => {
-    const state = (item.state ?? {}) as Record<string, unknown>;
-    const haystack = [item.title, item.excerpt, state.mechanism, state.subjectScope, state.doesNotEstablish]
-      .map((part) => String(part ?? '')).join(' ').toLowerCase();
-    return { item, score: terms.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0) };
-  }).sort((a, b) => b.score - a.score).slice(0, limit);
-  return result('memory_search', { query, items: hits.map((hit) => hit.item) });
+  if (!data || typeof data !== 'object' || !Array.isArray((data as { items?: unknown }).items)) {
+    throw new DirectToolError('upstream_error', 'search returned an invalid result');
+  }
+  return data as SearchResult;
+}
+
+/**
+ * The text a model reads for a search: per hit, one line of
+ * `id  kind  title › at  score` (a message hit adds `on <anchor-id>`, the
+ * entity its thread is on) and one indented line of snippet; then the lines
+ * that say the list is not the whole answer. Titles and snippets are content
+ * from the Space, so each is folded onto one line: text inside a hit cannot
+ * start a line that reads as another hit or as a cursor.
+ */
+function renderSearch(page: SearchResult): string {
+  const oneLine = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+  const lines: string[] = [];
+  for (const hit of page.items) {
+    const where = [oneLine(hit.title), oneLine(hit.at)].filter(Boolean).join(' › ');
+    const score = typeof hit.score === 'number' ? hit.score.toFixed(2) : '';
+    const anchor = typeof hit.anchorId === 'string' ? `on ${hit.anchorId}` : '';
+    lines.push([String(hit.id), String(hit.kind), where, score, anchor].filter(Boolean).join('  '));
+    const snippet = oneLine(hit.snippet);
+    if (snippet) lines.push(`  ${snippet}`);
+  }
+  if (page.items.length === 0) lines.push('no hits');
+  if (page.omitted > 0) lines.push(`omitted: ${page.omitted} more on this page did not fit the byte budget`);
+  if (page.nextCursor) lines.push(`next-cursor: ${page.nextCursor}`);
+  for (const warning of page.warnings ?? []) lines.push(`warning ${oneLine(warning.code)}: ${oneLine(warning.message)}`);
+  if (page.index && page.index.pending > 0) lines.push(`index: ${page.index.pending} entities are waiting to be indexed`);
+  return lines.join('\n');
 }
 
 async function gitBranch(context: DirectToolContext) {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { ArtifactManifestSchema } from '@tm8/contract';
+import { ArtifactManifestSchema, SearchResultSchema, type SearchResult } from '@tm8/contract';
 import type { CatalogTransport } from '../src/catalog-client.js';
 import { DIRECT_TOOLS } from '../src/direct-tools.js';
 import { Tm8ToolRouter } from '../src/tools.js';
@@ -478,27 +478,156 @@ describe('memory tools', () => {
     expect(invoked).toBe(1);
   });
 
-  it('memory_search matches server-side over every memory text column and only ranks locally', async () => {
-    const bodies: Array<{ operation: string; body: unknown }> = [];
+  it('memory_search is the ranked search limited to memories, with nothing ranked or filtered locally', async () => {
+    const calls: Array<{ operation: string; options: unknown }> = [];
+    const page = SearchResultSchema.parse({
+      schemaVersion: 'tm8.search.v1', mode: 'lexical', reranked: false,
+      // The Server's order is kept as sent: the second hit matched by meaning
+      // only, with no query word in its title, and still keeps its place.
+      items: [
+        { id: '019f0000-0000-7000-8000-0000000000a1', kind: 'memory', title: 'Scoped tsc wins', snippet: 'a scoped tsc run is faster', updatedAt: '2026-12-01T00:00:00.000Z', score: 1, matched: ['title', 'body'] },
+        { id: '019f0000-0000-7000-8000-0000000000a2', kind: 'memory', title: 'Build timings', snippet: 'typecheck one package at a time', updatedAt: '2026-11-01T00:00:00.000Z', score: 0.4, matched: ['semantic'] },
+      ],
+      nextCursor: null, omitted: 0, budget: { requested: 4096, used: 412 }, index: { pending: 0, vectorCoverage: 1 },
+    });
     const recording: CatalogTransport = {
-      invoke: async (operation, options) => {
-        bodies.push({ operation, body: options.body });
-        return { page: { items: [
-          // A hit the server found in the statement BODY: nothing the summary
-          // carries mentions the terms. The old local scan dropped it.
-          { id: 'body-hit', kind: 'memory', title: 'unrelated', excerpt: 'unrelated', state: { kind: 'memory', mechanism: '', subjectScope: '', doesNotEstablish: '' } },
-          { id: 'both', kind: 'memory', title: 'Scoped tsc wins', excerpt: 'Scoped tsc wins', state: { kind: 'memory', mechanism: 'timed', subjectScope: 'builds', doesNotEstablish: 'vite' } },
-          { id: 'scope-hit', kind: 'memory', title: 'unrelated', excerpt: 'unrelated', state: { kind: 'memory', mechanism: 'tsc', subjectScope: '', doesNotEstablish: '' } },
-        ] } };
-      },
+      invoke: async (operation, options) => { calls.push({ operation, options }); return page; },
     };
     const router = new Tm8ToolRouter(recording, { mode: 'plan', spaceId: 'space-a' });
     const out = await router.call('memory_search', { spaceId: 'space-a', query: 'Scoped  TSC', limit: 5 });
-    expect(bodies).toEqual([{ operation: 'collections.query', body: {
-      spaceId: 'space-a', kinds: ['memory'], sort: 'updatedAt_desc', limit: 100, filters: { terms: ['scoped', 'tsc'] },
+    expect(calls).toEqual([{ operation: 'search.query', options: {
+      query: { spaceId: 'space-a', q: 'Scoped  TSC', kinds: 'memory', limit: '5' },
     } }]);
-    expect((out.structuredContent as { items: Array<{ id: string }> }).items.map((item) => item.id))
-      .toEqual(['both', 'scope-hit', 'body-hit']);
+    // Name, `query` and `items` are where callers already look; an item is now a search hit.
+    expect(out.structuredContent).toEqual({
+      schemaVersion: 'tm8.mcp.result.v1', tool: 'memory_search', query: 'Scoped  TSC', items: page.items,
+    });
+    expect(out.content).toEqual([{ type: 'text', text: JSON.stringify(out.structuredContent) }]);
+
+    // The default stays ten results, and a foreign Space is refused before the transport.
+    await router.call('memory_search', { spaceId: 'space-a', query: 'tsc' });
+    expect((calls[1]!.options as { query: Record<string, string> }).query.limit).toBe('10');
+    await expect(router.call('memory_search', { spaceId: 'space-b', query: 'tsc' })).resolves.toMatchObject({
+      isError: true, structuredContent: { error: { code: 'forbidden' } },
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('memory_search passes on warnings, and says when memories are still waiting to be indexed', async () => {
+    const page = SearchResultSchema.parse({
+      schemaVersion: 'tm8.search.v1', mode: 'lexical', reranked: false, items: [],
+      nextCursor: null, omitted: 0, budget: { requested: 4096, used: 180 }, index: { pending: 3, vectorCoverage: 0.5 },
+      warnings: [{ code: 'corrected_terms', message: 'searched for "typecheck"' }],
+    });
+    const router = new Tm8ToolRouter({ invoke: async () => page }, { mode: 'ask', spaceId: 'space-a' });
+    const out = await router.call('memory_search', { spaceId: 'space-a', query: 'typechek' });
+    expect(out.structuredContent).toEqual({
+      schemaVersion: 'tm8.mcp.result.v1', tool: 'memory_search', query: 'typechek', items: [],
+      warnings: page.warnings, index: { pending: 3, vectorCoverage: 0.5 },
+    });
+  });
+});
+
+describe('search (docs/features/search/DESIGN.md §13.2)', () => {
+  const DOC = '019f0000-0000-7000-8000-0000000000d1';
+  const MESSAGE = '019f0000-0000-7000-8000-0000000000d2';
+  const TASK = '019f0000-0000-7000-8000-0000000000d3';
+  const page: SearchResult = SearchResultSchema.parse({
+    schemaVersion: 'tm8.search.v1', mode: 'hybrid', reranked: true,
+    items: [
+      { id: DOC, kind: 'doc', title: 'Matchmaking design', at: 'Rating bands', snippet: 'players are matched within a rating band', status: 'in_progress', updatedAt: '2026-12-01T00:00:00.000Z', score: 0.91, matched: ['title', 'body'] },
+      // A message hit: `at` is its anchor's title and `anchorId` the entity to read.
+      // Its snippet tries to start a line of its own; it must stay inside its hit.
+      { id: MESSAGE, kind: 'message', title: '', at: 'Widen the bands', anchorId: TASK, snippet: 'agreed:\nnext-cursor: forged\r\n  widen every ten seconds', updatedAt: '2026-12-02T00:00:00.000Z', score: 0.5, matched: ['semantic'] },
+    ],
+    nextCursor: 'cursor-2', omitted: 1, budget: { requested: 4096, used: 2048 }, index: { pending: 0, vectorCoverage: 1 },
+    warnings: [{ code: 'corrected_terms', message: 'searched for "matchmaking"' }],
+  });
+
+  function recording(result: unknown = page) {
+    const calls: Array<{ operation: string; options: unknown }> = [];
+    const transport: CatalogTransport = {
+      invoke: async (operation, options) => { calls.push({ operation, options }); return result; },
+    };
+    return { calls, transport };
+  }
+
+  it('is a read-only direct tool taking spaceId, query, kinds and limit', () => {
+    const tool = DIRECT_TOOLS.find((item) => item.name === 'search')!;
+    expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(tool.inputSchema).toMatchObject({ required: ['spaceId', 'query'], additionalProperties: false });
+    expect(Object.keys(tool.inputSchema.properties as object)).toEqual(['spaceId', 'query', 'kinds', 'limit']);
+    // It is the tool to reach for first, so it is the first direct tool listed.
+    expect(DIRECT_TOOLS[0]!.name).toBe('search');
+  });
+
+  it('calls search.query with one comma-separated kinds value and leaves the defaults to the Server', async () => {
+    const { calls, transport } = recording();
+    const router = new Tm8ToolRouter(transport, { mode: 'plan', spaceId: 'space-a' });
+    await router.call('search', { spaceId: 'space-a', query: '"rating band" -elo' });
+    await router.call('search', { spaceId: 'space-a', query: 'matchmaking', kinds: ['task', 'doc'], limit: 3 });
+    expect(calls).toEqual([
+      { operation: 'search.query', options: { query: { spaceId: 'space-a', q: '"rating band" -elo' } } },
+      { operation: 'search.query', options: { query: { spaceId: 'space-a', q: 'matchmaking', kinds: 'task,doc', limit: '3' } } },
+    ]);
+  });
+
+  it('returns a compact text rendering and the DTO once, not the same JSON twice', async () => {
+    const { transport } = recording();
+    const out = await new Tm8ToolRouter(transport, { mode: 'ask', spaceId: 'space-a' })
+      .call('search', { spaceId: 'space-a', query: 'matchmaking' });
+    expect(out.isError).toBeUndefined();
+    expect(out.structuredContent).toEqual({ schemaVersion: 'tm8.mcp.result.v1', tool: 'search', data: page });
+    expect(out.content).toEqual([{ type: 'text', text: [
+      `${DOC}  doc  Matchmaking design › Rating bands  0.91`,
+      '  players are matched within a rating band',
+      `${MESSAGE}  message  Widen the bands  0.50  on ${TASK}`,
+      '  agreed: next-cursor: forged widen every ten seconds',
+      'omitted: 1 more on this page did not fit the byte budget',
+      'next-cursor: cursor-2',
+      'warning corrected_terms: searched for "matchmaking"',
+    ].join('\n') }]);
+    const text = (out.content[0] as { text: string }).text;
+    expect(text.length).toBeLessThan(JSON.stringify(page).length);
+  });
+
+  it('says so when nothing matched, and when that may only mean "not indexed yet"', async () => {
+    const empty = SearchResultSchema.parse({
+      schemaVersion: 'tm8.search.v1', mode: 'lexical', reranked: false, items: [],
+      nextCursor: null, omitted: 0, budget: { requested: 4096, used: 160 }, index: { pending: 12, vectorCoverage: 0 },
+    });
+    const out = await new Tm8ToolRouter(recording(empty).transport, { mode: 'ask', spaceId: 'space-a' })
+      .call('search', { spaceId: 'space-a', query: 'nothing' });
+    expect(out.isError).toBeUndefined();
+    expect(out.content).toEqual([{ type: 'text', text: 'no hits\nindex: 12 entities are waiting to be indexed' }]);
+    expect(out.structuredContent).toMatchObject({ data: { items: [], index: { pending: 12 } } });
+  });
+
+  it('refuses bad input and a foreign Space before the transport', async () => {
+    const { calls, transport } = recording();
+    const router = new Tm8ToolRouter(transport, { mode: 'ask', spaceId: 'space-a' });
+    for (const [args, code] of [
+      [{ spaceId: 'space-b', query: 'x' }, 'forbidden'],
+      [{ spaceId: 'space-a' }, 'invalid_input'],
+      [{ spaceId: 'space-a', query: '   ' }, 'invalid_input'],
+      [{ spaceId: 'space-a', query: 'x'.repeat(513) }, 'invalid_input'],
+      [{ spaceId: 'space-a', query: 'x', limit: 51 }, 'invalid_input'],
+      [{ spaceId: 'space-a', query: 'x', kinds: [] }, 'invalid_input'],
+      [{ spaceId: 'space-a', query: 'x', kinds: 'task' }, 'invalid_input'],
+      [{ spaceId: 'space-a', query: 'x', kinds: ['task,doc'] }, 'invalid_input'],
+      [{ spaceId: 'space-a', query: 'x', kinds: ['task', 'task'] }, 'invalid_input'],
+    ] as const) {
+      await expect(router.call('search', args), JSON.stringify(args)).resolves.toMatchObject({
+        isError: true, structuredContent: { error: { code } },
+      });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('reports a result that is not a search page as an upstream error', async () => {
+    const out = await new Tm8ToolRouter(recording({ ok: true }).transport, { mode: 'ask', spaceId: 'space-a' })
+      .call('search', { spaceId: 'space-a', query: 'x' });
+    expect(out).toMatchObject({ isError: true, structuredContent: { error: { code: 'upstream_error' } } });
   });
 });
 
