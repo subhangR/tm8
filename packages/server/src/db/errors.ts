@@ -53,6 +53,8 @@ export function sqlStateToCode(sqlState: string | undefined): CommandErrorCode |
   return SQLSTATE_TO_ERROR_CODE[sqlState];
 }
 
+const STATEMENT_TIMEOUT = '57014';
+
 /**
  * Translate anything thrown by `pg` into the taxonomy.
  *
@@ -74,6 +76,15 @@ export function translateDbError(err: unknown): unknown {
     // only way that gap gets closed is if it is visible in the log.
     console.error(`[db] unmapped SQLSTATE ${sqlState}: ${message}`);
     return new CollabError('upstream_unavailable', 'internal database error', {
+      details: { sqlstate: sqlState },
+    });
+  }
+
+  if (sqlState === STATEMENT_TIMEOUT) {
+    // Postgres's own words ("canceling statement due to statement timeout")
+    // tell a reader nothing they can act on, so they go to the log only.
+    console.error(`[db] statement timeout (SQLSTATE ${sqlState}): ${message}`);
+    return new CollabError(code, 'The server was too busy to finish this in time. Please try again.', {
       details: { sqlstate: sqlState },
     });
   }

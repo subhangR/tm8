@@ -1,9 +1,10 @@
 import { CollabError } from '@tm8/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ChatLeaseLostError, TurnLease, isLeaseFenceError, isTransientDbError, retryTransient,
+  ChatLeaseLostError, TurnLease, isDbBusy, isLeaseFenceError, isTransientDbError, retryTransient,
 } from '../../src/chat/lease.js';
 import { DbPoolExhaustedError } from '../../src/db/client.js';
+import { translateDbError } from '../../src/db/errors.js';
 
 const exhausted = () => new DbPoolExhaustedError(5_000, 32, 32, 4);
 const staleFence = () => new CollabError('forbidden', 'stale chat execution fence', { details: { sqlstate: '42501' } });
@@ -20,6 +21,14 @@ describe('error classification', () => {
     expect(isTransientDbError(new CollabError('forbidden', 'preparation failure cannot settle possible dispatch',
       { details: { sqlstate: '42501' } }))).toBe(false);
     expect(isTransientDbError(new Error('DB offline'))).toBe(false);
+  });
+  it('calls the database busy when a statement ran out of time or no connection became free, and never when it refused', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const from = (code: string) => translateDbError(Object.assign(new Error('x'), { code }));
+    expect(isDbBusy(from('57014'))).toBe(true);
+    expect(isTransientDbError(from('57014'))).toBe(true);
+    expect(isDbBusy(exhausted())).toBe(true);
+    for (const other of [from('40P01'), from('57P01'), from('23514'), staleFence(), new Error('DB offline')]) expect(isDbBusy(other)).toBe(false);
   });
   it('recognises a refused lease fence and nothing else', () => {
     expect(isLeaseFenceError(staleFence())).toBe(true);
@@ -44,6 +53,14 @@ describe('retryTransient', () => {
     expect(calls).toBe(1);
     await expect(retryTransient(async () => { throw exhausted(); }, { until: () => Date.now() + 20, baseMs: 5 }))
       .rejects.toBeInstanceOf(DbPoolExhaustedError);
+  });
+  it('ends a pause the moment it is interrupted, without another attempt', async () => {
+    let calls = 0; let lose!: (error: Error) => void;
+    const interrupt = new Promise<never>((_, reject) => { lose = reject; });
+    const waiting = retryTransient(async () => { calls += 1; throw exhausted(); },
+      { until: () => Date.now() + 60_000, baseMs: 30_000, interrupt, onRetry: () => setTimeout(() => lose(new ChatLeaseLostError('gone')), 5) });
+    await expect(waiting).rejects.toBeInstanceOf(ChatLeaseLostError);
+    expect(calls).toBe(1);
   });
 });
 
