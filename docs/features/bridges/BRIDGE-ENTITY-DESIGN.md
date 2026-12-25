@@ -27,8 +27,8 @@
  PROVIDERS                 CONNECTIONS                BRIDGES (new kind)                 TARGETS (existing)
  ─────────                 ───────────                ──────────────────                 ──────────────────
  WhatsApp group "Infra" ─┐                           ┌─ bridge: Infra ──bridged_to──▶  chat  "Infra main"  ──launches──▶ sessions (handles)
- WhatsApp group "Gaming" ─┼─ +91 …9494 (credential) ─┼─ bridge: Gaming ─bridged_to──▶  chat  "Gaming main"
- WhatsApp self chat ─────── +91 …1999 (credential) ──── bridge: Self ───bridged_to──▶  chat  "Self"
+ WhatsApp group "Gaming" ─┼─ +91 …0002 (credential) ─┼─ bridge: Gaming ─bridged_to──▶  chat  "Gaming main"
+ WhatsApp self chat ─────── +91 …0001 (credential) ──── bridge: Self ───bridged_to──▶  chat  "Self"
  Slack #deploys ─────────── Slack app @ acme (cred) ─── bridge: #deploys ─bridged_to─▶  channel  #deploys        (mirror, both ways)
  Slack DM with Rahul ────── (same connection) ───────── bridge: Rahul DM ─bridged_to─▶  work_session "Release 1.4"
  Instagram DMs ──────────── IG @brand (credential) ──── bridge: IG inbox ─bridged_to─▶  chat  "Support"
@@ -87,7 +87,7 @@ Three candidates were weighed:
 | Candidate | What one entity would be | Why not |
 |---|---|---|
 | one bridge per **provider** | "the WhatsApp bridge" | A space has four WhatsApp groups with four different targets, teammates and policies. One entity cannot carry four routings without re-inventing `channels[]` inside its content. |
-| one bridge per **account** | "+91 …9494" | Same problem one level down. And an account outlives any one group: it is a *credential*, which tm8 already models, seals, shares and revokes. |
+| one bridge per **account** | "+91 …0002" | Same problem one level down. And an account outlives any one group: it is a *credential*, which tm8 already models, seals, shares and revokes. |
 | one bridge per **conversation ↔ target** | "Infra → Infra main" | Matches the ask word for word ("connects a channel from a provider to a tm8 session or chat"). One routing, one policy, one people roster, one health. Matrix's bridges call this a *portal*; tm8 calls it what the user calls it. |
 
 **Chosen: one bridge = one provider conversation bound to one tm8 target.** The account becomes a **connection** (§2.5); the provider becomes code.
@@ -222,7 +222,7 @@ The body is data. `trust` tells the agent how far to take the sender at their wo
 
 ### 2.4 People: participants, links, trust, handles
 
-**Participants** are presence rows, one per `(bridge, externalId)`: display name, avatar reference, alternate ids (a WhatsApp number and its LID), first/last seen, message count, muted flag. They are not entities — a stranger in a group does not deserve a chip — and they are not members. They appear on the bridge's **People** tab, masked (`+91 …9494`) for members, unmasked for space admins.
+**Participants** are presence rows, one per `(bridge, externalId)`: display name, avatar reference, alternate ids (a WhatsApp number and its LID), first/last seen, message count, muted flag. They are not entities — a stranger in a group does not deserve a chip — and they are not members. They appear on the bridge's **People** tab, masked (`+91 …0002`) for members, unmasked for space admins.
 
 **Links** say who a participant *is*:
 
@@ -253,7 +253,7 @@ Resolution on every inbound message: `(provider, external_id)` → an unrevoked 
 - A connection is **offered to a space** by its owner: `bridges.connections.offer` creates a `credential` entity in that space with `provider = 'whatsapp'`, `shape = 'connection'`, metadata `{connectionId}`, visibility private or space, status, readiness — one more server-only provider in the list beside `typesafe | mcp | tool`. The spawn reader refuses it like the others: **a connection is never injected into a session.**
 - The owner must be a member of the space they offer to. Numbers belong to the member who links them; there are no space-owned connections (v2, standing decision). Withdrawing the credential, or the owner leaving the space, pauses every bridge on it in that space (and suspends their loops, v2 §2.3); removing the connection logs the device out and ends them all.
 
-This is what replaces Phase 1's per-space human tokens: the bridge never acts as Subhang in the lvlup space; it acts as itself, and the people it relays are attributed by their links.
+This is what replaces Phase 1's per-space human tokens: the bridge never acts as a person in a customer space; it acts as itself, and the people it relays are attributed by their links.
 
 **The runtime.** The provider protocol runs in a **connector runtime**: one supervised sidecar process per provider per node (the Postgres sidecar and the PTY host are the pattern), holding the provider sockets for every connection of that provider and speaking one small internal protocol to tm8-server over loopback. The existing Baileys container becomes the WhatsApp runtime, refactored to the protocol and shorn of its SQLite, poller, outbox, forms and HTTP API — all of which move to the server.
 
@@ -620,8 +620,8 @@ Built on `SectionFrame` per `settings-space/SECTION-CONTRACT.md`: one scroller, 
 ```
 ┌ Bridges ─────────────────────────────────────────────────────────────── [+ Add bridge] ┐
 │ CONNECTIONS                                                              [+ Link a new account] │
-│  ◍ WhatsApp  +91 ···· 9494   linked · seen 12s ago      4 bridges   owner: Subhang   [⋯]        │
-│  ◍ WhatsApp  +91 ···· 1999   linked · seen 3s ago       1 bridge    owner: Subhang   [⋯]        │
+│  ◍ WhatsApp  +91 ···· 0002   linked · seen 12s ago      4 bridges   owner: Subhang   [⋯]        │
+│  ◍ WhatsApp  +91 ···· 0001   linked · seen 3s ago       1 bridge    owner: Subhang   [⋯]        │
 │  ⌗ Slack     acme.slack.com  needs sign-in              0 bridges   owner: Subhang   [Sign in]  │
 │                                                                                                   │
 │ BRIDGES                                                                                           │
@@ -686,7 +686,7 @@ Account → Linked identities → *Link WhatsApp*:
 
 ```
 ┌ Link your WhatsApp ──────────────────────────────────────────────┐
-│ Send this from your phone, in any bridged group or to +91 ···· 9494:
+│ Send this from your phone, in any bridged group or to +91 ···· 0002:
 │
 │        /link TM8-4F7K          expires in 9:41
 │

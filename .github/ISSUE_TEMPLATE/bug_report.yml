@@ -1,0 +1,56 @@
+name: Something does not work
+description: Report a bug in tm8
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please remove passwords, tokens, phone numbers and private content before you paste anything.
+        For a security problem, use [email](https://github.com/subhangR/tm8/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Open …
+        2. Press …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How do you run tm8?
+      options:
+        - Mac app (bun run desktop)
+        - Server on Linux (install.sh)
+        - Server on macOS (install.sh)
+        - tm8.sh
+        - From source, for development
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Does it happen with a certain agent?
+      options:
+        - It has nothing to do with an agent
+        - Claude Code
+        - Codex
+        - Another one
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `git rev-parse --short HEAD` in your copy of tm8
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `tm8 doctor`, and anything from the log
+      render: text

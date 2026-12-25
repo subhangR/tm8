@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/subhangR/tm8/blob/main/SECURITY.md
+    about: Please report security problems by email, not as a public issue.
+  - name: Getting started and common problems
+    url: https://github.com/subhangR/tm8/blob/main/docs/GETTING-STARTED.md#if-something-does-not-work
+    about: The usual error messages, with what to do about each.
+  - name: Hosted tm8, plans and demos
+    url: https://tm8-hub.com/plans/
+    about: Questions about tm8.sh and prices.

@@ -1,58 +1,71 @@
 # tm8 documentation
 
-Every document lives under one of the ten sections below. Each section has its own
-`README.md` that says what is in it and which file is the one to read first.
+New to tm8? Start with [Getting started](GETTING-STARTED.md). It takes you from a fresh install to your first finished task.
 
-**New here, with tm8 running and no idea what to do?** Start at
-[`GETTING-STARTED.md`](GETTING-STARTED.md) — the first hour, end to end. Nothing
-below is a substitute for it; this map is written for people building tm8, not
-using it.
+## Use tm8
 
-**If you are building tm8, read one thing:** `architecture/01-LAWS.md`. Everything else is downstream of it.
+| Document | What you get from it |
+|---|---|
+| [Getting started](GETTING-STARTED.md) | Your first hour, in the browser and in the terminal |
+| [Features and limits](FEATURES.md) | Everything tm8 does today, what needs setup, and what it does not do |
+| [How tm8 works](HOW-IT-WORKS.md) | The parts, the work graph with its kinds and links, and what a restart does |
 
-| Section | What lives here | Start with |
+## Run a server
+
+| Document | What you get from it |
+|---|---|
+| [Install](ops/INSTALL.md) | What the installer does, its options and what to do when it fails |
+| [Operator guide](ops/OPERATOR-GUIDE.md) | A server for several people: HTTPS, accounts, backups and upgrades |
+| [Environments](ops/ENVIRONMENTS.md) and [settings](ops/CONFIG.md) | Ports, databases, folders and every setting |
+| [Security](../SECURITY.md) | What tm8 protects, what it does not, and safer settings |
+| [Session host](ops/SESSION-HOST.md) | Restart tm8 without ending its agents, on servers set up like ours |
+| [WhatsApp](FEATURES.md#set-up-whatsapp) and [Slack](../integrations/slack-bridge/SETUP.md) | Connect a chat to your agents |
+| [Browser](FEATURES.md#set-up-the-browser) and [saved logins](saved-logins.md) | Let agents use websites |
+| [Connected apps (MCP)](mcp-connectors.md) | Give agents access to Notion, Jira, your own servers and others |
+
+## Work on tm8
+
+| Document | What you get from it |
+|---|---|
+| [Contributing](../CONTRIBUTING.md) | How to report, suggest and send a change |
+| [Development](DEVELOPMENT.md) | Run from source, test, find your way around the code, and the hard rules |
+| [Architecture laws](architecture/01-LAWS.md) | The rules every design has to follow |
+| [Operations by group](api-and-cli/API-CATALOG-GROUPED-GUIDE.md) | What the API offers |
+| [How an agent session is put together](harness/HARNESS-ARCHITECTURE-EXPLAINED.md) | What an agent is told, and how it finds its commands |
+
+## Design documents
+
+These were written while tm8 was built, and they explain why things are the way they are. Some describe plans that changed later. When a document and `packages/contract` disagree, the contract is right.
+
+| Topic | Index | Read first |
 |---|---|---|
-| [`architecture/`](architecture/) | What tm8 is, the laws it obeys, the domain vocabulary, the decision log | [`01-LAWS.md`](architecture/01-LAWS.md) |
-| [`api-and-cli/`](api-and-cli/) | The operation catalog and the CLI grammar built on it | [`API-CATALOG-GROUPED-GUIDE.md`](api-and-cli/API-CATALOG-GROUPED-GUIDE.md) |
-| [`harness/`](harness/) | How an agent session is composed, prompted and discovers commands | [`HARNESS-ARCHITECTURE-EXPLAINED.md`](harness/HARNESS-ARCHITECTURE-EXPLAINED.md) |
-| [`chat-and-messaging/`](chat-and-messaging/) | Messages, channels, the chat surface, session↔session communication | [`CHAT-SYSTEM-DESIGN.md`](chat-and-messaging/CHAT-SYSTEM-DESIGN.md) |
-| [`ui/`](ui/) | The UI spec, the gap audit, and the build orchestration behind `packages/tm8-ui` | [`UI-SPEC-FINAL.md`](ui/UI-SPEC-FINAL.md) |
-| [`identity/`](identity/) | Who is acting, everywhere — auth, actors, agent identity | [`IDENTITY-DESIGN.md`](identity/IDENTITY-DESIGN.md) |
-| [`remote/`](remote/) | Phase 2: reaching a tm8 node that is not on this machine | [`REMOTE-END-TO-END-DESIGN.md`](remote/REMOTE-END-TO-END-DESIGN.md) |
-| [`features/`](features/) | One directory per shipped or designed feature | [`features/README.md`](features/) |
-| [`ops/`](ops/) | Running it: config, environments, the Postgres sidecar, runbooks | [`CONFIG.md`](ops/CONFIG.md) |
-| [`history/`](history/) | Closed programs and the inherited Collab V2 design. Record, not law | [`history/README.md`](history/) |
-| [`design-canvases/`](design-canvases/) | Frozen design-tool exports, two rounds. Read-only | — |
+| What tm8 is, its laws and decisions | [architecture](architecture/README.md) | [01-LAWS.md](architecture/01-LAWS.md) |
+| Operations and the command line | [api-and-cli](api-and-cli/README.md) | [API-CATALOG-GROUPED-GUIDE.md](api-and-cli/API-CATALOG-GROUPED-GUIDE.md) |
+| How agents are started and prompted | [harness](harness/README.md) | [HARNESS-ARCHITECTURE-EXPLAINED.md](harness/HARNESS-ARCHITECTURE-EXPLAINED.md) |
+| Messages, channels and chats | [chat-and-messaging](chat-and-messaging/README.md) | [CHAT-SYSTEM-DESIGN.md](chat-and-messaging/CHAT-SYSTEM-DESIGN.md) |
+| Single features: memory, loops, worktrees, bridges and more | [features](features/README.md) | |
+| The web app | [ui](ui/README.md) | [UI-SPEC-FINAL.md](ui/UI-SPEC-FINAL.md) |
+| Who is acting: accounts and agent identity | [identity](identity/README.md) | [IDENTITY-DESIGN.md](identity/IDENTITY-DESIGN.md) |
+| Several tm8 servers | [remote](remote/README.md) | [REMOTE-END-TO-END-DESIGN.md](remote/REMOTE-END-TO-END-DESIGN.md) |
+| Plugins for Claude and other assistants | [integrations](integrations/README.md) | |
+| Closed programs and inherited designs | [history](history/README.md) | |
+| Exports from the design tool | [design-canvases](design-canvases/README.md) | |
 
-## The two documents that are not in here
+Documents that belong to a single change:
 
-Both sit at the repo root because tooling and habit expect them there:
+- **Browser and shopping for agents:** [browser on our own server](browser-simple-mode.md), [browser design](general-browser-runtime.md), [safety](browse-safety-design.md), [chat](browse-chat-design.md), [later phases](browse-phase-cd-design.md), [agent surface](general-browser-agent-surface.md)
+- **WhatsApp:** [payment links](whatsapp-payment-path.md), [acceptance](whatsapp-browser-acceptance.md), [comparison of runtimes](whatsapp-browser-runtime-comparison.md), seat changes: [requirements](whatsapp-seat-change-requirements.md), [review](whatsapp-seat-agent-independent-review.md), [evidence 1](whatsapp-seat-bridge-evidence.md), [evidence 2](whatsapp-seat-browser-evidence.md)
+- **Connected apps:** [credential boundary](adr/0297-mcp-credential-boundary.md), [apps in tasks and documents](connect-apps-entity-access.md), [release check](verification/connect-apps-release.md)
+- **Accounts:** [credentials of a space](credentials/space-credential-share.md), [credentials of a chat](credentials/chat-model-credentials.md)
 
-- **`../README.md`** — the workspace layout, ports, and the hard rules.
-- **`../HOW-TO-TEST.md`** — a contributor's hand-test of the G1A loop against a
-  reset database. **Not a user manual** — for that, see
-  [`GETTING-STARTED.md`](GETTING-STARTED.md). Parts of it have gone stale
-  (it says 80 operations / 28 implemented; the node now mounts 165 and
-  implements 163), so verify its figures before quoting them.
-- **`../STATE.md`** — the Phase-1 delivery record and amendment ledger.
-  **Treat it as historical.** It reads authoritative and is not; several of its
-  figures were already stale at the time of the last program close. Verify any
-  claim in it against the tree before acting on it.
+## In the repository root
 
-## Conventions
+- [`HOW-TO-TEST.md`](../HOW-TO-TEST.md) is a hand test for contributors, not a user manual. Its numbers are old.
+- [`STATE.md`](../STATE.md) records how the first phase was delivered. Treat it as history.
 
-- A section directory holds documents; a sub-directory holds a *sub-topic*
-  (`harness/reviews/`, `ui/audit/`, `features/memory/`).
-- Numbered files (`00-`, `01-`, …) are a reading order. Unnumbered files are
-  standalone.
-- A file whose name ends `-REVIEW`, `-EVIDENCE`, `-VERIFICATION` or `-LEDGER` is a
-  record of what was checked, not a design. It is only as fresh as its date.
-- Nothing here overrides `packages/contract`. When a document and the contract
-  disagree, **the contract wins and the document is a proposal.**
+## How these documents are kept
 
-## Paths moved
-
-Every document was reorganised on 2026-08-02. Old paths appear in commit messages,
-tm8 entities, and inside the applied migrations under `db/migrations/` — those
-migrations are checksum-immutable and were deliberately left unedited.
-[`MOVED-PATHS.md`](MOVED-PATHS.md) maps every old path to its new one.
+- Numbered files (`00-`, `01-`) are meant to be read in order.
+- A file whose name ends in `-REVIEW`, `-EVIDENCE`, `-VERIFICATION` or `-LEDGER` records what was checked on one day. It is only as fresh as its date.
+- Link to a file, not to a folder. Search engines may not open GitHub's folder pages.
+- Paths have changed twice. [MOVED-PATHS.md](MOVED-PATHS.md) lists old and new ones. Applied migrations still name old paths, because their checksums must not change.

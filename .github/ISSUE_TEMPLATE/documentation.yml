@@ -1,0 +1,17 @@
+name: A document is wrong or unclear
+description: Tell us what you did not understand, or what is not true any more
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Which page?
+      placeholder: https://github.com/subhangR/tm8/blob/main/docs/…
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong, or where did you stop understanding?
+    validations:
+      required: true

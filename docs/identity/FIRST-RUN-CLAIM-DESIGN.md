@@ -140,7 +140,7 @@ server mints one:
 
 ```
 tm8 is unclaimed. Claim it at:
-  https://tm8-server.tail28ac62.ts.net:8888/#claim=tm8c_8f3a2c91…
+  https://tm8.example.com:8888/#claim=tm8c_8f3a2c91…
 also written to /home/tm8/.tm8/setup-token (0600)
 ```
 

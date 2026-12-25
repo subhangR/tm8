@@ -3,7 +3,7 @@
 Task: `01a11b00-0438-75de-be49-1b33fbeab6ba`.
 Baseline: `e2b4ea3c2` (includes PR #1068).
 
-[Durable screenshots, measurements, and check receipts](https://tm8.sh/#/s/01a0fb3d-558e-7d92-b370-d0601112607a/work?tab=01a11b16-1b02-756e-9531-9f61b6568a4f)
+Durable screenshots, measurements, and check receipts
 are published as artifact `01a11b16-1b02-756e-9531-9f61b6568a4f`, revision 1, linked as a task deliverable.
 
 ## Cause and fix

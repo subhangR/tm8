@@ -1,0 +1,43 @@
+# tm8
+
+> tm8 is an open-source workspace that you host yourself, in which people and AI agents work on the same tasks. You run agents on Claude, GPT, Gemini, Grok, Kimi and DeepSeek side by side, see which one needs you, read what they tell each other and approve their plans. Tasks, documents, messages and pull requests stay linked in one graph.
+
+tm8 is also written TM8. The name is short for "teammate". It has nothing to do with the STM8 microcontrollers.
+
+- What runs: one Node.js server, PostgreSQL, a web app, a macOS app and the `tm8` command line
+- Where: macOS and Linux. No Windows install and no Docker image
+- Models: Claude (with Claude Code), GPT (with Codex), Gemini, Grok, Kimi and DeepSeek, each with your own account or key
+- Chats: WhatsApp and Slack, after setup. No Telegram
+- Tools: connected apps and your own servers through the Model Context Protocol (MCP)
+- Not included: AI usage. You use your own account with an AI provider
+- Limits: agents are not isolated from each other or from the server, and there is no spending limit
+- License: AGPL-3.0-only, or a commercial license on request
+- Status: version 0.1.0, no releases yet, `main` changes daily
+- Hosted: https://tm8.sh, accounts by invitation. Website: https://tm8-hub.com
+
+## Use tm8
+
+- [README](https://github.com/subhangR/tm8/blob/main/README.md): what it is, with pictures, and how to start
+- [Getting started](https://github.com/subhangR/tm8/blob/main/docs/GETTING-STARTED.md): the first hour in the browser and in the terminal, with real output and common errors
+- [Features and limits](https://github.com/subhangR/tm8/blob/main/docs/FEATURES.md): what works, what needs setup and what tm8 does not do
+- [How tm8 works](https://github.com/subhangR/tm8/blob/main/docs/HOW-IT-WORKS.md): the parts, the work graph with its 35 kinds and named links, versions, rights and restarts
+
+## Guides and blog
+
+- [Run several agents in parallel with Claude Code](https://tm8-hub.com/workflows/parallel-ai-development/)
+- [Control Claude Code from your phone](https://tm8-hub.com/workflows/claude-code-from-phone/)
+- [Codex and Claude Code compared](https://tm8-hub.com/workflows/codex-and-claude-code/)
+- [Blog](https://tm8-hub.com/blog/): how tm8 keeps track of where things come from, its kinds of entries, its links and its versions
+
+## Run a server
+
+- [Install](https://github.com/subhangR/tm8/blob/main/docs/ops/INSTALL.md)
+- [Operator guide](https://github.com/subhangR/tm8/blob/main/docs/ops/OPERATOR-GUIDE.md)
+- [Security](https://github.com/subhangR/tm8/blob/main/SECURITY.md)
+
+## Work on the code
+
+- [Development](https://github.com/subhangR/tm8/blob/main/docs/DEVELOPMENT.md)
+- [Contributing](https://github.com/subhangR/tm8/blob/main/CONTRIBUTING.md)
+- [All operations, in one file](https://github.com/subhangR/tm8/blob/main/packages/contract/src/catalog.ts)
+- [All documents](https://github.com/subhangR/tm8/blob/main/docs/README.md)

@@ -46,7 +46,7 @@ The password never appears in an agent's context, a chat, a log, a screenshot or
 
 **The rule follows requests, not influence.** A web page, a document or a task description written by an outsider can still mislead an agent that reads it on its own person's behalf.
 
-An agent that is signed in can do what the account allows. Paying, booking and checking in stay refused, as before.
+An agent that is signed in can do what the account allows.
 
 ## Deploy
 
