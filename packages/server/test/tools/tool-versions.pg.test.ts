@@ -197,8 +197,8 @@ it('the tool view and the entity projection still read the latest definition', a
 });
 
 it("a person's tool view resolves the viewer once, however many runs other members made", async () => {
-  // views.ts, the viewer's last run: the old text resolved the viewer per run of the tool, which on prod ran a
-  // person's tool page past the 12 s statement limit (task 01a2af03-c9cb). Runs by somebody else are what it scanned.
+  // views.ts, the viewer's last run: the old text resolved the viewer for every row it checked, which on prod took a
+  // person's tool page past the 12 s statement limit (task 01a2af03-c9cb).
   const tool = await create('viewer-tool', 'echo viewer');
   const calls = async () => {
     let count = 0;
@@ -208,18 +208,21 @@ it("a person's tool view resolves the viewer once, however many runs other membe
       await client.query('set local role tm8_app');
       await client.query(`select set_config('tm8.identity_id','tool-versions-owner',true), set_config('tm8.actor_id','',true),
         set_config('tm8.node_admin','false',true), set_config('tm8.auth_kind','browser',true), set_config('tm8.session_space_id',$1,true)`, [space]);
+      // Postgres clears this counter about once a second, not per transaction, so it can still hold the calls of the
+      // transaction before. Only the difference belongs to this read.
+      const counted = async () => Number((await client.query<{ calls: string }>(`select coalesce(sum(calls),0) as calls
+        from pg_stat_xact_user_functions where schemaname='internal' and funcname='current_member_id'`)).rows[0]!.calls);
+      const start = await counted();
       await loadTool({ query: async (sql, params) => (await client.query(sql, [...(params ?? [])])).rows, rpc: () => { throw new Error('read only'); } }, tool);
-      const [row] = await client.query<{ calls: string }>(`select coalesce(sum(calls),0) as calls from pg_stat_xact_user_functions
-        where schemaname='internal' and funcname='current_member_id'`).then(result => result.rows);
-      count = Number(row!.calls);
+      count = await counted() - start;
       throw rollback;
     }).catch(error => { if (error !== rollback) throw error; });
     return count;
   };
   await runAs(other, tool);
-  const before = await calls();
+  expect(await calls()).toBe(1);
   for (let index = 0; index < 5; index++) await runAs(other, tool);
-  expect(await calls()).toBe(before);
+  expect(await calls()).toBe(1);
 });
 
 it('kinds whose trigger takes no argument still fold a same-author edit', async () => {
