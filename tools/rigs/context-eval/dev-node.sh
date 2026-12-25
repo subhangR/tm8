@@ -6,7 +6,7 @@
 #   dev-node.sh status <port>
 #
 # `up` (idempotent): creates the DB on postgres://tm8@127.0.0.1:$CTX_EVAL_PG_PORT
-# (default 5442; the utho box runs on staging PG 5443) if absent,
+# (REQUIRED, no default; see "Database port" below) if absent,
 # migrates it with the build's chain, (re)starts the server under `env -i` with
 # the ARM's env + TM8_LAUNCH_BOOTSTRAP=1 + TM8_DELIVERY_DATABASE_URL as the
 # non-superuser tm8_delivery_worker (a superuser URL is refused at boot, and
@@ -17,15 +17,19 @@
 # wrapper under env -i) and registers the node in $CTX_EVAL_HOME/nodes/<port>.json.
 # Re-running `up` with another ARM just restarts the server under it.
 #
-# Env overrides: CTX_EVAL_HOME (registry root), CTX_EVAL_PG_PORT (default 5442),
+# Env: CTX_EVAL_PG_PORT (required for `up`), CTX_EVAL_HOME (registry root),
 # CTX_EVAL_BUILD_SHA (else <build-dir>/BUILD_SHA, else `git rev-parse` there: a
 # read-only build exported without .git still records its real sha).
+#
+# Database port. `up` creates and migrates a database, so it never guesses where:
+# CTX_EVAL_PG_PORT has no default, and the production cluster's port
+# (PROD_PG_PORT in db/target.mjs, the value migrate.mjs and the test guards
+# refuse) is refused outright, before any psql call. There is no override and
+# migrate.mjs is never given --i-mean-prod. Point it at a test cluster instead,
+# e.g. CTX_EVAL_PG_PORT=5443. dev-node.test.sh pins this.
 set -euo pipefail
 CMD=${1:-}; PORT=${2:-}
 EVAL_HOME=${CTX_EVAL_HOME:-/private/tmp/ctxeval}
-PG_PORT=${CTX_EVAL_PG_PORT:-5442}
-case "$PG_PORT" in ''|*[!0-9]*) echo "dev-node: CTX_EVAL_PG_PORT=$PG_PORT is not a port" >&2; exit 1;; esac
-PG=postgres://tm8@127.0.0.1:$PG_PORT
 HERE=$(cd "$(dirname "$0")" && pwd)
 ARM=${ARM:-lean}
 warn() { echo "dev-node: $*" >&2; }
@@ -50,6 +54,14 @@ DB=${3:-}; DATADIR=${4:-}; BUILD=${5:-}
 case "$PORT" in 4620|4621|4622|4623|4624) ;; *) die "port $PORT is not an eval port (4620-4624); 7778 is never touched";; esac
 case "$DB" in tm8_eval[0-4]) ;; *) die "db $DB is not an eval db (tm8_eval0..4)";; esac
 case "$ARM" in lean|index-derived|index-authored|inherit) ;; *) die "ARM=$ARM is not one of lean|index-derived|index-authored|inherit";; esac
+# The database port: required, a number, and never the production cluster's (see the header).
+PG_PORT=${CTX_EVAL_PG_PORT:-}
+[ -n "$PG_PORT" ] || die "CTX_EVAL_PG_PORT is not set: name the test Postgres port explicitly (e.g. CTX_EVAL_PG_PORT=5443); there is no default"
+case "$PG_PORT" in *[!0-9]*) die "CTX_EVAL_PG_PORT=$PG_PORT is not a port";; esac
+PROD_PG_PORT=$(node --input-type=module -e 'const { PROD_PG_PORT } = await import(process.argv[1]); process.stdout.write(String(PROD_PG_PORT ?? ""))' "$HERE/../../../db/target.mjs" 2>/dev/null || true)
+case "$PROD_PG_PORT" in ''|*[!0-9]*) die "could not read PROD_PG_PORT from $HERE/../../../db/target.mjs: refusing to touch any database";; esac
+[ "$((10#$PG_PORT))" -ne "$((10#$PROD_PG_PORT))" ] || die "refusing CTX_EVAL_PG_PORT=$PG_PORT: that is the production database port (PROD_PG_PORT, db/target.mjs). The eval creates and migrates databases; point it at a test cluster (e.g. CTX_EVAL_PG_PORT=5443)"
+PG=postgres://tm8@127.0.0.1:$PG_PORT
 [ -f "$BUILD/packages/server/dist/index.js" ] && [ -f "$BUILD/packages/cli/dist/index.js" ] || die "$BUILD has no server/cli dist: bun install && bun run build there first"
 for d in "$DATADIR" "$EVAL_HOME"; do case "$d" in /*) ;; *) die "$d is not an absolute path";; esac; done
 mkdir -p "$DATADIR" "$EVAL_HOME/nodes"
@@ -70,9 +82,8 @@ if [ "$(uname -s)" != Darwin ] && ! locale -a 2>/dev/null | grep -qiE '^en_US\.u
 if ! psql "$PG/postgres" -Atc "select 1 from pg_database where datname='$DB'" | grep -q 1; then
   psql "$PG/postgres" -qc "create database $DB"; warn "created $DB"
 fi
-# migrate.mjs refuses 5442 without --i-mean-prod; this rig's default IS 5442 (the laptop's own cluster).
-MIGRATE_FLAGS=""; [[ "$PG_PORT" == 5442 ]] && MIGRATE_FLAGS="--i-mean-prod"
-(cd "$BUILD" && TM8_DATABASE_URL="$PG/$DB" node db/migrate.mjs up $MIGRATE_FLAGS 2>&1 | tail -2 >&2)
+# never --i-mean-prod: the production port was refused above, so migrate.mjs's own guard stays armed.
+(cd "$BUILD" && TM8_DATABASE_URL="$PG/$DB" node db/migrate.mjs up 2>&1 | tail -2 >&2)
 
 # 2. (re)start under env -i
 P=$(listen_pid "$PORT"); if [ -n "$P" ]; then kill "$P"; for i in $(seq 1 30); do [ -z "$(listen_pid "$PORT")" ] && break; sleep 0.5; done; warn "restarted $PORT for ARM=$ARM"; fi
