@@ -5,7 +5,7 @@
 --   psql "$TM8_DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f db/rollback/494_search_index.down.sql
 --
 -- The index holds nothing that is not derived from the graph, so dropping it
--- loses no user data: re-applying 475 and letting the indexer backfill rebuilds
+-- loses no user data: re-applying 494 and letting the indexer backfill rebuilds
 -- it. The boot-time vector index (search_embeddings_hnsw_m*) goes with its
 -- table. pg_trgm and unaccent (schema `extensions`) are left installed; other
 -- database objects may have come to use them.

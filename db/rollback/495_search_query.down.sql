@@ -1,6 +1,6 @@
 -- Rollback of 495_search_query.sql. Run by hand, in one transaction:
 --   psql "$TM8_DATABASE_URL" -1 -f db/rollback/495_search_query.down.sql
--- Drops the search read doors. The index (475) is left as it is.
+-- Drops the search read doors. The index (494) is left as it is.
 
 set role tm8_graph_owner;
 

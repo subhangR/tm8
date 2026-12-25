@@ -524,7 +524,7 @@ lay_out() { # <commit>: its files and its build, in the place tm8 starts from
   # models, search answers with keywords alone, so nothing here stops a deploy.
   # --ignore-scripts: ONNX Runtime's install script only fetches GPU libraries.
   if [[ -f "$DIR/services/embed/package-lock.json" ]] && ! grep -q '^TM8_EMBED_BIN=' "$ENVFILE"; then
-    if runuser -u tm8 -- bash -lc "cd '$DIR/services/embed' && umask 022 && npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null"; then
+    if runuser -u tm8 -- bash -lc "cd '$DIR/services/embed' && umask 022 && npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null" 9>&-; then
       rok "search model program dependencies installed"
       SEARCH_MODELS="$(sed -n 's/^TM8_SEARCH_MODELS_DIR=//p' "$ENVFILE" | tail -1)"
       if [[ -z "$SEARCH_MODELS" ]]; then
@@ -533,7 +533,7 @@ lay_out() { # <commit>: its files and its build, in the place tm8 starts from
       fi
       if [[ -z "$SEARCH_MODELS" ]]; then
         say "! no TM8_DATA_DIR in $ENVFILE — search models not fetched; search answers with keywords alone"
-      elif runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && node services/embed/bin/tm8-embed pull --models '$SEARCH_MODELS' >/dev/null 2>&1"; then
+      elif runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && node services/embed/bin/tm8-embed pull --models '$SEARCH_MODELS' >/dev/null 2>&1" 9>&-; then
         rok "search models present and verified ($SEARCH_MODELS)"
       else
         say "! search models were not downloaded — search answers with keywords alone until, as tm8:"

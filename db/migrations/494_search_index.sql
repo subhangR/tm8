@@ -721,11 +721,17 @@ declare
 begin
   perform internal.search_require_worker();
 
-  -- A claim older than five minutes belongs to a worker that died.
-  update internal.search_queue
+  -- A claim older than five minutes belongs to a worker that died. SKIP
+  -- LOCKED: a row a writer holds is being queued again by that writer, and
+  -- waiting for it while holding the others is how a deadlock starts.
+  update internal.search_queue q
      set claimed_at = null
-   where claimed_at is not null
-     and claimed_at < now() - interval '5 minutes';
+   where q.entity_id in (
+           select s.entity_id
+             from internal.search_queue s
+            where s.claimed_at is not null
+              and s.claimed_at < now() - interval '5 minutes'
+              for update skip locked);
 
   with picked as (
     select q.entity_id
@@ -780,26 +786,40 @@ declare
   v_kept integer := 0;
   v_first boolean;
   v_seq bigint;
+  v_entity_found boolean;
 begin
   perform internal.search_require_worker();
+
+  -- LOCK ORDER. A writer holds the entity's row and then, from its trigger,
+  -- the queue row. This door takes them in that order too, and waits for
+  -- neither while it holds the other:
+  --   1. the entity's row, FOR KEY SHARE, while nothing else is held. That is
+  --      the lock the search_docs foreign key would ask for further down, and
+  --      a writer that holds the row FOR UPDATE keeps it until it commits.
+  --   2. the queue row, SKIP LOCKED. Whoever else holds it is a writer that is
+  --      queueing the entity again or taking it out, so the claim is out of
+  --      date either way.
+  -- Taking the queue row first and then waiting for the entity's row is a
+  -- deadlock with any writer that locked the entity and then changed it, and
+  -- Postgres may end the writer to break it.
+  select e.id, e.space_id, e.kind, e.version, e.deleted_at into ent
+    from public.entities e
+   where e.id = p_entity_id
+     for key share;
+  v_entity_found := found;
 
   -- The claim this document was read under. A write since then moved the queue
   -- row on, and a tombstone removed it: either way what was read is out of
   -- date (it may hold text that has since been redacted) and is not written.
-  -- The lock is the first one taken, the same order as the writers' triggers.
   select q.seq into v_seq
     from internal.search_queue q
    where q.entity_id = p_entity_id
-     for update;
+     for update skip locked;
   if not found or v_seq is distinct from p_seq then
     return jsonb_build_object('stale', true);
   end if;
 
-  select e.id, e.space_id, e.kind, e.version, e.deleted_at into ent
-    from public.entities e
-   where e.id = p_entity_id;
-
-  if not found or ent.deleted_at is not null or p_doc is null or jsonb_typeof(p_doc) <> 'object' then
+  if not v_entity_found or ent.deleted_at is not null or p_doc is null or jsonb_typeof(p_doc) <> 'object' then
     delete from public.search_docs where entity_id = p_entity_id;
     delete from internal.search_queue where entity_id = p_entity_id and seq = p_seq;
     return jsonb_build_object('removed', true);
@@ -935,11 +955,16 @@ $$;
 -- Enqueue entities that have never been indexed, newest ids first, a batch at a
 -- time, behind a single watermark. Entities written after the migration queue
 -- themselves through the triggers, so the walk only has to cover what existed.
+-- lock_timeout: this door writes many rows in one statement. If a writer holds
+-- one of them it gives up after a tenth of a second and the job calls it again,
+-- so it is never
+-- the other half of a deadlock that Postgres breaks by ending the writer.
 create function public.search_backfill(p_batch integer default 500)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, internal, pg_temp
+set lock_timeout = '100ms'
 as $$
 declare
   batch integer := least(greatest(coalesce(p_batch, 500), 1), 10000);
@@ -998,11 +1023,16 @@ $$;
 -- Repair: re-queue documents whose entity has moved on, drop documents whose
 -- entity is tombstoned, give parked rows another chance, and list the Spaces
 -- that have an index so the job can recount each vocabulary.
+-- lock_timeout: this door writes many rows in one statement. If a writer holds
+-- one of them it gives up after a tenth of a second and the job calls it again,
+-- so it is never
+-- the other half of a deadlock that Postgres breaks by ending the writer.
 create function public.search_reconcile(p_limit integer default 2000)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, internal, pg_temp
+set lock_timeout = '100ms'
 as $$
 declare
   batch integer := least(greatest(coalesce(p_limit, 2000), 1), 50000);
@@ -1013,10 +1043,16 @@ declare
 begin
   perform internal.search_require_worker();
 
+  -- SKIP LOCKED here and below: this door touches many rows in one statement,
+  -- and a row somebody else holds is one they are already dealing with.
   with gone as (
     delete from public.search_docs d
-     using public.entities e
-     where e.id = d.entity_id and e.deleted_at is not null
+     where d.entity_id in (
+             select s.entity_id
+               from public.search_docs s
+               join public.entities e on e.id = s.entity_id
+              where e.deleted_at is not null
+                for update of s skip locked)
     returning 1
   )
   select count(*) into dropped from gone;
@@ -1037,10 +1073,14 @@ begin
   )
   select count(*) into stale from ins;
 
-  update internal.search_queue
+  update internal.search_queue q
      set attempts = 0, claimed_at = null
-   where attempts >= 5
-     and enqueued_at < now() - interval '1 day';
+   where q.entity_id in (
+           select s.entity_id
+             from internal.search_queue s
+            where s.attempts >= 5
+              and s.enqueued_at < now() - interval '1 day'
+              for update skip locked);
   get diagnostics retried = row_count;
 
   select coalesce(jsonb_agg(s.space_id order by s.space_id), '[]'::jsonb) into spaces
@@ -1143,11 +1183,16 @@ begin
 end
 $$;
 
+-- lock_timeout: this door writes many rows in one statement. If a writer holds
+-- one of them it gives up after a tenth of a second and the job calls it again,
+-- so it is never
+-- the other half of a deadlock that Postgres breaks by ending the writer.
 create function public.search_reindex(p_space_id uuid default null)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, internal, pg_temp
+set lock_timeout = '100ms'
 as $$
 declare
   enqueued integer := 0;
@@ -1182,11 +1227,16 @@ $$;
 -- Make (name, revision) the node's active embedding model and return its id.
 -- Switching models marks every chunk as not embedded; their old vectors are
 -- replaced one by one as the new model catches up.
+-- lock_timeout: this door writes many rows in one statement. If a writer holds
+-- one of them it gives up after a tenth of a second and the job calls it again,
+-- so it is never
+-- the other half of a deadlock that Postgres breaks by ending the writer.
 create function public.search_model_activate(p_name text, p_revision text, p_dims integer)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, internal, pg_temp
+set lock_timeout = '100ms'
 as $$
 declare
   v_id smallint;
@@ -1292,11 +1342,16 @@ begin
            (select array_agg(v::real order by o) from jsonb_array_elements_text(r -> 'embedding') with ordinality as t(v, o)) as embedding
       from jsonb_array_elements(case when jsonb_typeof(p_rows) = 'array' then p_rows else '[]'::jsonb end) r
   ), valid as (
+    -- The chunk rows are locked here, before anything is written, and a chunk
+    -- somebody is deleting (its entity was deleted or redacted) is skipped.
+    -- Writing vectors row by row and waiting for such a chunk half way is a
+    -- deadlock with the transaction that is deleting the entity.
     select i.chunk_id, i.embedding, c.space_id, c.kind, c.entity_id, c.anchor_id
       from incoming i
       join public.search_chunks c on c.chunk_id = i.chunk_id
      where c.embed
        and array_length(i.embedding, 1) = v_dims
+       for update of c skip locked
   ), cleared as (
     delete from public.search_embeddings se
      using valid v
