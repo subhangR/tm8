@@ -289,7 +289,7 @@ const UNBLOCKED_PREDICATE = `not exists (
  */
 const TITLE_TEXT = `coalesce(t.title, sty.title, d.title, ws.title, drw.title, sk.name, sp.name,
   tm.name, mem.display_name, col.name, ch.name, vc.name, f.name, memo.statement,
-  art.name, lp.title, gr.title, cht.title, ctr.title, pr.title, ppd.name, '')`;
+  art.name, lp.title, gr.title, cht.title, ctr.title, pr.title, ppd.name, cev.title, '')`;
 
 /**
  * The short descriptions a picker search may also match (`filters.words`):
