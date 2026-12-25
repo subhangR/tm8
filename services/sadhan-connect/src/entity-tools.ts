@@ -156,7 +156,7 @@ export function addEntityTools(t: Tools): void {
     });
   t.add('sadhan_item_history', READ, 'See recent changes', 'See who changed an item recently and what they did.', { id: uuid, ...page },
     async input => { await t.read(input.id); return { activity: await t.get(`/v2/entities/${input.id}/activity?${query({ limit: input.limit, cursor: input.cursor })}`) }; });
-  t.add('sadhan_read_session', READ, 'See what an agent did', 'Read what an AI agent said and did while it was working.',
+  t.add('sadhan_read_session', READ, 'See what an agent did', 'Read what an AI agent said and did while it was working. Also says whether it is still running, where its work stands, and which chat or agent started it.',
     { id: uuid, cursor: z.string().max(4096).optional() },
     async input => { const item = await t.read(input.id, ['work_session']);
       return { session: { id: item.id, title: item.title, state: item.state }, transcript: await t.get(`/v2/work-sessions/${input.id}/transcript?${query({ cursor: input.cursor })}`) }; });

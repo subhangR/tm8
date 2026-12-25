@@ -110,7 +110,7 @@ const phrase = (
 /** D15: the read-class categories, plus shell commands. Nothing that writes. */
 const MERGING: ReadonlySet<string> = new Set([
   'graph-read', 'file-read', 'code-search', 'command', 'web-fetch', 'web-search',
-  'memory-search', 'session-read', 'message-read', 'overview', 'guide', 'git',
+  'memory-search', 'session-read', 'session-list', 'message-read', 'overview', 'guide', 'git',
 ]);
 
 const FILE_READ = phrase('file-read', 'Reading a file', 'Read a file', (n) => `Read ${n} files`);
@@ -139,6 +139,7 @@ const SKILL = phrase('skill', 'Loading a skill', 'Loaded a skill', (n) => `Loade
 const MEMORY_WRITE = phrase('memory-write', 'Saving a memory', 'Saved a memory', (n) => `Saved ${n} memories`);
 const MEMORY_SEARCH = phrase('memory-search', 'Searching memories', 'Searched memories', (n) => `Searched memories ${n} times`);
 const SESSION_READ = phrase('session-read', 'Reading a session', 'Read a session', (n) => `Read ${n} sessions`);
+const SESSION_LIST = phrase('session-list', 'Checking sessions', 'Checked sessions', (n) => `Checked sessions ${n} times`);
 const SESSION_MESSAGE = phrase('session-message', 'Messaging a session', 'Messaged a session', (n) => `Messaged ${n} sessions`);
 const SESSION_STOP = phrase('session-stop', 'Stopping a session', 'Stopped a session', (n) => `Stopped ${n} sessions`);
 const GIT = phrase('git', 'Checking git', 'Checked git', (n) => `Checked git ${n} times`);
@@ -229,6 +230,7 @@ const TOOL_PHRASES: Readonly<Record<string, Phrase>> = {
   Skill: SKILL,
   memory_write: MEMORY_WRITE,
   memory_search: MEMORY_SEARCH,
+  session_list: SESSION_LIST,
   session_transcript: SESSION_READ,
   session_tail: SESSION_READ,
   session_followup: SESSION_MESSAGE,
