@@ -69,11 +69,11 @@ async function caller<T>(fn: (q: PoolClient) => Promise<T>): Promise<T> {
     return fn(q);
   });
 }
-async function chat(): Promise<string> {
+async function chat(aboutId: string | null = null): Promise<string> {
   const id=randomUUID();
   await caller(q => q.query(`select public.start_chat($1,$2,$3,'gpt-5.6-sol','openai','codex','explain',
-    'scratch',null,$4,$5,null,'original input','{}'::uuid[],null,$6)`,
-    [id,fixture.spaceId,fixture.teammateId,randomUUID(),`/tmp/${id}`,randomUUID()]));
+    'scratch',null,$4,$5,null,'original input','{}'::uuid[],$7,$6)`,
+    [id,fixture.spaceId,fixture.teammateId,randomUUID(),`/tmp/${id}`,randomUUID(),aboutId]));
   return id;
 }
 const target={model:'claude-opus-4-6',provider:'anthropic',agentTool:'claude-code',reasoningEffort:null,
@@ -584,6 +584,29 @@ async function answeringHarness(db:import('../../src/db/types.js').Db,id:string)
 }
 const turnStates=(id:string)=>database.query<{state:string;failure:any;body:string}>(
   `select t.state,t.failure,t.input_snapshot->>'body' as body from chat_turns t where t.chat_id=$1 order by t.turn_ordinal`,[id]);
+
+it('tells the agent the title of the custom entry a chat is about, not its kind',{timeout:60_000},async () => {
+  const {PgDb}=await import('../../src/db/client.js');
+  const {ChatOrchestrator}=await import('../../src/chat/orchestrator.js');
+  const {ChatTurnPublisher}=await import('../../src/chat/publisher.js');
+  const {SubscriptionRegistry}=await import('../../src/events/subscriptions.js');
+  const campaign=randomUUID();
+  await database.transaction(async q=>{
+    await q.query('set local role tm8_graph_owner');
+    await q.query("insert into public.entity_kinds(kind,origin,space_id) values('c:campaign','custom',$1)",[fixture.spaceId]);
+    await q.query("insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'c:campaign',9,$3)",[campaign,fixture.spaceId,fixture.memberA]);
+    await q.query("insert into public.custom_entities(entity_id,title) values($1,'Spring launch, week one')",[campaign]);
+  });
+  const db=new PgDb({databaseUrl:database.url}); const id=await chat(campaign);
+  const {registry,resolver,prompts}=await answeringHarness(db,id); const errors:unknown[]=[];
+  const orchestrator=new ChatOrchestrator({db,registry,resolvePreparedLaunch:resolver as any,nodeId:'node-a',bootId:'boot-a',
+    publisher:new ChatTurnPublisher(new SubscriptionRegistry()),onError:error=>errors.push(error)});
+  try {
+    await orchestrator.wake(id,fixture.identityA);
+    expect(errors).toEqual([]); expect(prompts).toHaveLength(1);
+    expect(prompts[0]!.split('\n')[1]).toBe(`[about c:campaign ${campaign} \u00b7 "Spring launch, week one"]`);
+  } finally { orchestrator.stopRecoverySweep(); await db.end(); }
+});
 
 it('fails a frozen launch preparation with its reason and runs the queue behind it, though the main pool is exhausted',{timeout:60_000},async () => {
   const {PgDb}=await import('../../src/db/client.js');

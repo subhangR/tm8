@@ -145,6 +145,30 @@ describe('a chat summary carries its about subject (§3.6)', () => {
     expect(aboutOf(projected.get(bare))).toBeNull();
   });
 
+  it('names a custom (c:*) subject by its own title, not by its kind', async () => {
+    const campaignId = randomUUID();
+    await database.transaction(async (client) => {
+      await client.query('set local role tm8_graph_owner');
+      await client.query(
+        `insert into public.entity_kinds(kind, origin, space_id) values ('c:campaign', 'custom', $1)`,
+        [fixture.spaceId],
+      );
+      await client.query(
+        `insert into public.entities(id, space_id, kind, position, created_by) values ($1, $2, 'c:campaign', 4, $3)`,
+        [campaignId, fixture.spaceId, fixture.memberId],
+      );
+      await client.query(
+        `insert into public.custom_entities(entity_id, title) values ($1, 'Spring launch, week one')`,
+        [campaignId],
+      );
+    });
+    const chat = await startChat(campaignId);
+    const { read, projected } = await bothPaths([chat]);
+    const expected = { id: campaignId, kind: 'c:campaign', title: 'Spring launch, week one' };
+    expect(aboutOf(read.get(chat))).toEqual(expected);
+    expect(aboutOf(projected.get(chat))).toEqual(expected);
+  });
+
   it('drops a soft-deleted subject rather than drawing a chip to a tombstone', async () => {
     const chat = await startChat(fixture.goneChannelId);
     await database.transaction(async (client) => {

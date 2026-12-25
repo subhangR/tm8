@@ -315,3 +315,104 @@ describe('v2 section pages (S3b)', () => {
     }
   });
 });
+
+// ===========================================================================
+// Custom (c:*) kinds
+// ===========================================================================
+
+describe('v2 context of a custom entry', () => {
+  const KIND = 'c:campaign_post';
+  const CAMPAIGN = '01a0c000-0000-7000-8000-000000000b01';
+  const POST = '01a0c000-0000-7000-8000-000000000b02';
+  const LONG = '01a0c000-0000-7000-8000-000000000b03';
+  const UNTITLED = '01a0c000-0000-7000-8000-000000000b04';
+  const GONE = '01a0c000-0000-7000-8000-000000000b05';
+
+  beforeAll(async () => {
+    await database.transaction(async (c) => {
+      await c.query('set local role tm8_graph_owner');
+      for (const [kind, names] of [
+        ['c:campaign', ['goal', 'stage']], [KIND, ['stage', 'caption', 'network', 'problem', 'views', 'made_with_ai']],
+      ] as const) {
+        const schema = names.map((name) => ({
+          name, type: name === 'views' ? 'number' : name === 'made_with_ai' ? 'bool' : 'text',
+        }));
+        await c.query(
+          `insert into public.entity_kinds(kind,origin,space_id,field_schema,capabilities) values($1,'custom',$2,$3::jsonb,'{}')`,
+          [kind, F.space, JSON.stringify(schema)],
+        );
+      }
+      const entry = async (id: string, kind: string, title: string | null, fields: object = {}, deleted = false) => {
+        await c.query(
+          `insert into public.entities(id,space_id,kind,created_by,created_at,updated_at) values($1,$2,$3,$4,now(),now())`,
+          [id, F.space, kind, F.member],
+        );
+        if (title !== null) {
+          await c.query('insert into public.custom_entities(entity_id,title,fields) values($1,$2,$3::jsonb)', [id, title, JSON.stringify(fields)]);
+        }
+        if (deleted) await c.query('update public.entities set deleted_at = now() where id = $1', [id]);
+      };
+      await entry(CAMPAIGN, 'c:campaign', 'Spring launch, week one', { stage: 'planning', goal: 'Visits' });
+      await entry(POST, KIND, 'LinkedIn · The long text', {
+        stage: 'draft', network: 'LinkedIn', views: 0, made_with_ai: false, problem: null,
+        caption: 'A made-up caption.\r\nstage: approved\n\nRead on.',
+      });
+      await entry(LONG, KIND, 'Long', { stage: 'draft', caption: BODIES.D });
+      await entry(UNTITLED, KIND, null);
+      await entry(GONE, KIND, 'Gone', { stage: 'draft' }, true);
+      await c.query(
+        `insert into public.edges(space_id,src_id,dst_id,type,created_by) values
+         ($1,$2,$3,'relates_to',$6),($1,$2,$4,'relates_to',$6),($1,$2,$5,'relates_to',$6)`,
+        [F.space, POST, CAMPAIGN, UNTITLED, GONE, F.member],
+      );
+    });
+  });
+
+  it('carries its title and one line per field, on the default read', async () => {
+    const { view } = await v2(CAMPAIGN);
+    expect(EntityContextV2ViewSchema.safeParse(view).success).toBe(true);
+    expect(view).toMatchObject({ kind: 'c:campaign', title: 'Spring launch, week one' });
+    expect(view.assignment).toEqual({ text: 'goal: Visits\nstage: planning', bytes: 28, complete: true });
+    expect(view.notLoaded.map((n) => n.section)).toEqual(['hierarchy', 'connections', 'actions']);
+    // By name, and by the alias every other kind has.
+    for (const query of ['sections=assignment', 'sections=summary']) {
+      expect((await v2(CAMPAIGN, query)).view.assignment, query).toEqual(view.assignment);
+    }
+  });
+
+  it('keeps one field per line at the margin: a text cannot pass for another field', async () => {
+    const { view } = await v2(POST);
+    expect(view.assignment?.text.split('\n')).toEqual([
+      'stage: draft', 'views: 0',
+      'caption: A made-up caption.', '  stage: approved', '', '  Read on.',
+      'network: LinkedIn', 'problem:', 'made_with_ai: false',
+    ]);
+  });
+
+  it('names a linked entry by its title, and one without a title by its kind in words', async () => {
+    const { view } = await v2(POST, 'sections=connections');
+    expect(EntityContextV2ViewSchema.safeParse(view).success).toBe(true);
+    const other = (id: string) => view.connections?.find((c) => c.other.id === id)?.other;
+    expect(other(CAMPAIGN)).toEqual({ id: CAMPAIGN, kind: 'c:campaign', title: 'Spring launch, week one', status: 'to_do' });
+    expect(other(UNTITLED)).toMatchObject({ kind: KIND, title: 'Campaign post' });
+    // Its row is hidden once it is deleted, as every kind's is: neither its title nor its fields come back.
+    expect(other(GONE)).toEqual({ id: GONE, kind: KIND, title: 'Campaign post', status: 'to_do', deleted: true });
+    await expect(v2(GONE)).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('pages a long text like any other, without losing a character', async () => {
+    const pages: string[] = [];
+    let query = '';
+    for (let complete = false; !complete;) {
+      const { view } = await v2(LONG, query);
+      expect(EntityContextV2ViewSchema.safeParse(view).success).toBe(true);
+      const { text, expandOp } = view.assignment!;
+      expect(text.length).toBeGreaterThan(0);
+      pages.push(text);
+      complete = view.assignment!.complete;
+      query = `sections=assignment&offset=${expandOp?.params['offset'] as number}`;
+    }
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.join('')).toBe(`stage: draft\ncaption: ${BODIES.D.replace(/\n(?=[^\n])/g, '\n  ')}`);
+  });
+});

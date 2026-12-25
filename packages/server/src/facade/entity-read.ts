@@ -1,7 +1,7 @@
 import { TOOL_CONTENT_SQL, TOOL_RUN_SQL, toolBindingActorIds, projectToolView, projectToolRun } from '../tools/projection.js';
 import { BridgeEntitySchema, CollabError, McpServerDefinitionSchema } from '@tm8/contract';
 import { attachChatRuntimeFacts } from '../chat/public-state.js';
-import type { EffectiveSkills, TaskLiveSession } from '@tm8/contract';
+import type { CustomFieldValue, EffectiveSkills, TaskLiveSession } from '@tm8/contract';
 /**
  * Derived truth, assembled ONCE, server-side (L3).
  *
@@ -299,7 +299,9 @@ export const ENTITY_COLUMNS = `
   arev.entrypoint_path as artifact_entrypoint,
   arev.manifest_sha256 as artifact_manifest_sha256,
   arev.file_count as artifact_file_count,
-  arev.total_size_bytes as artifact_total_size_bytes
+  arev.total_size_bytes as artifact_total_size_bytes,
+  -- Custom (c:*) kinds: the entry's own title (017) and its fields (005).
+  cev.title as custom_title, cev.fields as custom_fields
 `;
 
 /**
@@ -480,6 +482,10 @@ export const ENTITY_FROM = `
   left join public.commits cm            on cm.entity_id = e.id
   left join public.artifacts art         on art.entity_id = e.id
   left join public.artifact_bundle_revisions arev on arev.id = art.current_revision_id
+  -- Custom (c:*) kinds. BEFORE containers on purpose: a title search filters
+  -- after the last table it reads a title from. That stays containers, so the
+  -- search keeps its plan, and every list keeps its own.
+  left join public.custom_entities cev   on e.kind like 'c:%' and cev.entity_id = e.id
   left join public.containers ctr        on ctr.entity_id = e.id
   -- Usage is folded in AT READ TIME from the operational side table, which has
   -- no capture_event and no version bump. Heartbeats must never touch the
@@ -793,6 +799,9 @@ export interface EntityRow {
   artifact_manifest_sha256: string | null;
   artifact_file_count: number | null;
   artifact_total_size_bytes: string | number | null;
+  /** custom_entities columns; null off a `c:*` row, optional for the same reason the pr_* ones are. */
+  custom_title?: string | null;
+  custom_fields?: Record<string, unknown> | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1800,7 +1809,8 @@ export function titleOf(row: EntityRow): string {
       return sha === '' ? 'Commit' : sha.slice(0, 8);
     }
     default:
-      return row.kind;
+      // A custom `c:*` kind. MIRRORS the projector twin, through the same function.
+      return row.kind.startsWith('c:') ? customTitleOf(row) : row.kind;
   }
 }
 
@@ -2331,10 +2341,8 @@ export function stateOf(row: EntityRow, ctx: AssemblyContext): EntityState {
       // projector twin field for field.
       return { kind: 'style', ...styleFacts(row) };
     default:
-      // A custom `c:*` kind. Its scalar fields live in `custom_entities` and
-      // are out of the G1A slice, so the shape is honest and empty rather than
-      // invented.
-      return { kind: row.kind as `c:${string}`, fields: {} };
+      // A custom `c:*` kind: its scalar fields. MIRRORS the projector twin.
+      return { kind: row.kind as `c:${string}`, fields: customFieldsOf(row) };
   }
 }
 
@@ -3059,7 +3067,9 @@ export function contentOf(row: EntityRow): EntityContent {
       // 284: the state's facts plus the description.
       return { kind: 'style', description: row.sty_description ?? null, ...styleFacts(row) };
     default:
-      return { kind: row.kind as `c:${string}`, fields: {} };
+      // A custom `c:*` kind: content is the state, so a command result
+      // (undo, a status change) never knows less than a list row.
+      return { kind: row.kind as `c:${string}`, fields: customFieldsOf(row) };
   }
 }
 
@@ -3374,6 +3384,37 @@ export function labelFactsOf(row: {
     description: row.label_description ?? '',
     archivedAt: isoOrNull(row.label_archived_at ?? null),
   };
+}
+
+/**
+ * A custom (`c:*`) entry's title: its own, or the kind in words when there is
+ * none to read (`c:campaign_post` -> `Campaign post`). Never the raw kind.
+ * Shared with the projector.
+ */
+export function customTitleOf(row: { kind: string; custom_title?: string | null }): string {
+  if (row.custom_title?.trim()) return row.custom_title;
+  const words = row.kind.replace(/^c:/, '').replace(/_+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** `custom_entities.fields` as the contract admits it: scalars only, anything else dropped. */
+export function customScalarFields(value: unknown): Record<string, CustomFieldValue> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const fields: Record<string, CustomFieldValue> = {};
+  for (const [key, field] of Object.entries(value)) {
+    if (field === null || typeof field === 'string' || typeof field === 'boolean'
+      || (typeof field === 'number' && Number.isFinite(field))) {
+      fields[key] = field;
+    }
+  }
+  return fields;
+}
+
+/** A custom entry's fields, for its state and its content. A deleted entry shows none. Shared with the projector. */
+export function customFieldsOf(row: {
+  deleted_at: Date | string | null; custom_fields?: Record<string, unknown> | null;
+}): Record<string, CustomFieldValue> {
+  return row.deleted_at ? {} : customScalarFields(row.custom_fields);
 }
 
 /**
