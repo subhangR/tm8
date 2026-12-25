@@ -1,7 +1,7 @@
 -- 495_search_query.sql
 --
 -- Search v1, the read side (docs/features/search/DESIGN.md §10 and §12).
--- 475 built the index and the doors that fill it. This file adds the doors a
+-- 494 built the index and the doors that fill it. This file adds the doors a
 -- query reads through.
 --
 -- WHY THE LEGS ARE DEFINER DOORS AND NOT PLAIN SELECTS UNDER RLS. The design
@@ -92,7 +92,7 @@ as $$
 $$;
 
 -- A redacted message keeps its entity row, so the entity policy alone does not
--- hide it. 475 removes its index row in the redacting transaction; this is the
+-- hide it. 494 removes its index row in the redacting transaction; this is the
 -- query-time half of the same rule (DESIGN.md §12).
 create function internal.search_live(p_entity_id uuid, p_kind text)
 returns boolean
@@ -188,7 +188,7 @@ $$;
 
 -- p_text is in websearch syntax (quoted phrases, -excluded, `or`). It is read
 -- twice, stemmed and exact, and the two are ORed, which is how the index was
--- built (475 internal.search_tsv). Identifier lexemes are ANDed on, or ORed
+-- built (494 internal.search_tsv). Identifier lexemes are ANDed on, or ORed
 -- when p_any asks for the relaxed query. p_excluded is words or phrases the
 -- result must not hold; it is applied last, so it binds the whole query however
 -- the rest was combined (websearch's own "-word" binds only its neighbour once
