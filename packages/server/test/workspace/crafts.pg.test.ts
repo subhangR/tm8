@@ -367,4 +367,32 @@ describeIfPg('craft workspaces over real Postgres (doc 01a1255d §3, §4)', () =
     expect((await stored(gone))!.open).toBe(true);
     expect((await list()).items.map((w) => w.craftId)).not.toContain(gone);
   });
+
+  it('a page of a kind this space added opens as a tab: for the person and for the craft\'s chat, after a reload, until it leaves the craft', async () => {
+    await db.asOwner((q) => q.query(
+      `insert into public.entity_kinds(kind, origin, space_id) values ('c:campaign', 'custom', $1), ('c:campaign_post', 'custom', $1)`, [spaceId]));
+    const studio = idOf(await createCraft('Campaign craft'));
+    const campaign = await raw('c:campaign');
+    const post = await raw('c:campaign_post');
+    const loose = await raw('c:campaign_post');
+    await contains(studio, campaign);
+    await contains(studio, post);
+
+    expect(await cmd(studio, 'tabs.open', { kind: 'c:campaign', entityId: campaign })).toMatchObject({ status: 'applied', outcome: 'created' });
+    const chatOn = await chat(studio);
+    expect(await cmd(studio, 'tabs.open', { kind: 'c:campaign_post', entityId: post }, { as: asChat(chatOn) })).toMatchObject({ status: 'applied', outcome: 'created' });
+    // The same rules as for every other page.
+    expect(await cmd(studio, 'tabs.open', { kind: 'c:campaign_post', entityId: loose })).toMatchObject({ status: 'rejected', reason: 'not_a_page' });
+    expect(await cmd(studio, 'tabs.open', { kind: 'c:campaign', entityId: post })).toMatchObject({ status: 'rejected', reason: 'invalid_arguments' });
+    expect(await cmd(studio, 'tabs.open', { kind: 'c:*', entityId: post })).toMatchObject({ status: 'rejected', reason: 'unsupported_kind' });
+
+    // What a reload reads: both tabs, the last one selected.
+    const ws = await get(studio);
+    expect(ws.state.tabs.map((t) => [t.kind, t.entityId])).toEqual([['craft', studio], ['c:campaign', campaign], ['c:campaign_post', post]]);
+    expect(ws.state.tabs.find((t) => t.id === ws.state.activeTabId)?.entityId).toBe(post);
+
+    const edge = await db.asOwner((q) => q.query<{ id: string }>(`select id from public.edges where src_id = $1 and dst_id = $2 and type = 'contains'`, [studio, post]));
+    await rpc('public.delete_edge', [edge[0]!.id, null, `cmid_${randomUUID()}`]);
+    expect(entities(await get(studio))).toEqual([studio, campaign]);
+  });
 });

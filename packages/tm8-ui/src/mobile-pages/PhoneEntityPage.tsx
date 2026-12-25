@@ -22,6 +22,7 @@ import type { DownloadHref } from '../files/FilesScreen';
 import { attachedFiles } from '../files/model';
 import { FilePreviewBlock } from '../panels/bodies/GenericBody';
 import { phoneTime } from '../mobile-lists/phone-row';
+import { PhoneFields } from './PhoneFields';
 import { PhoneLinkRow } from './PhoneLinkRow';
 import { PhoneMessages } from './PhoneMessages';
 import './phone-page.css';
@@ -125,6 +126,7 @@ export function PhoneEntityPage(props: PhoneEntityPageProps): ReactNode {
           </span>
         </p>}
       </header>
+      <PhoneFields detail={detail} />
       {props.bodySlot ? <div className="pp-kindbody" data-testid="phone-kind-body">{props.bodySlot}</div> : body ? <div className="pp-body">{body}</div> : null}
       {/* The same preview, tiles and player as on the computer, only to be looked at. */}
       {previews ? (

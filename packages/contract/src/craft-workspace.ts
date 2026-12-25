@@ -29,6 +29,8 @@
  */
 import { z } from 'zod';
 
+import type { CustomEntityKind } from './contract.js';
+
 /**
  * The craft kind. `design` is its old name: accepted as INPUT until
  * 2027-01-08 (doc §1); output always says `craft`.
@@ -40,14 +42,17 @@ export function isCraftKind(kind: unknown): kind is (typeof CRAFT_KIND_ALIASES)[
   return typeof kind === 'string' && (CRAFT_KIND_ALIASES as readonly string[]).includes(kind);
 }
 
-/** The kinds a craft workspace tab may hold: the kinds a craft page may be. */
+/** The built-in kinds a craft workspace tab may hold. Every kind a Space added (`c:*`) opens as well. */
 export const CRAFT_TAB_KINDS = ['craft', 'graph', 'doc', 'artifact', 'drawing'] as const;
-export type CraftTabKind = (typeof CRAFT_TAB_KINDS)[number];
+export type CraftTabKind = (typeof CRAFT_TAB_KINDS)[number] | CustomEntityKind;
 
 /** A tab kind as sent, with the `design` alias folded into `craft`; null if it is not a tab kind. */
 export function craftTabKind(kind: unknown): CraftTabKind | null {
   if (kind === 'design') return 'craft';
-  return typeof kind === 'string' && (CRAFT_TAB_KINDS as readonly string[]).includes(kind) ? (kind as CraftTabKind) : null;
+  if (typeof kind !== 'string') return null;
+  // `c:*` is the web app's fallback row, not a kind.
+  const added = kind.startsWith('c:') && kind.length > 2 && kind !== 'c:*';
+  return added || (CRAFT_TAB_KINDS as readonly string[]).includes(kind) ? (kind as CraftTabKind) : null;
 }
 
 /** Tabs one craft workspace may hold, the overview included. */
