@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { refuseTenantFolder } from './tenant-folders.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -349,6 +350,8 @@ export class ProjectCloneService {
 
   readonly clone = async (ctx: RequestContext): Promise<ProjectCloneJob> => {
     const spaceId = requireUuidParam(ctx, 'spaceId');
+    // A Space that runs as its own system user: tm8 does not clone into it as itself.
+    refuseTenantFolder([spaceId], '/', 'Project clones');
     const input = ctx.body as ProjectCloneInput;
     const owner = await this.deps.owner();
     const claims = claimsFor(owner, ctx, commandEnvelope(ctx));

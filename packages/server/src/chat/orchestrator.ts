@@ -10,7 +10,7 @@ import {
   type MessageView,
   type SessionTranscriptContext,
 } from '@tm8/contract';
-import type { HarnessRegistry } from '@tm8/execution';
+import { tenantModeRefusal, tenantUsersInUse, type HarnessRegistry } from '@tm8/execution';
 import { isReadOnlyMode } from '@tm8/mcp';
 import { executeFencedTurn, type ActiveChatHarness, type FencedClaim, type FencedTurnOptions } from './fenced-turn.js';
 import { chatCredentialRoute } from './credentials.js';
@@ -1053,6 +1053,9 @@ export class ChatOrchestrator {
     };
 
     try {
+      // This runtime runs in tm8 itself: not while any Space has a system user of its own (TM8_TENANT_USERS).
+      const notHere = tenantModeRefusal(tenantUsersInUse(), 'Chats');
+      if (notHere !== null) throw new CollabError('invalid_input', notHere, { details: { reason: 'tenant_mode_chat_not_in_host' } });
       const threadId = await this.ensureRuntime(turn);
       const about = await this.readAbout(turn);
       const team = await this.readTeam(turn);

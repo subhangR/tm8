@@ -26,6 +26,8 @@ export interface ToolLaunchRequest {
   inputs: ResolvedToolInputs;
   cwd: string;
   keepOpen: boolean;
+  /** The tool's Space. With `TM8_TENANT_USERS` it says which system user the run is for. */
+  space?: string;
   token?: string;
   /** Who started a run nobody started from a terminal (e.g. `loop: Nightly check`); printed in the header. */
   origin?: string;
@@ -173,7 +175,8 @@ export class ToolSessionLauncher {
     request.onReady?.();
     const { reused } = this.options.pty.spawnIfAbsent({ sessionId,
       command: `exec /bin/bash --noprofile --norc ${shellQuote(join(runDir, 'run'))}`, cwd: request.cwd, env,
-      tag: { kind: 'tool', label, keepOpen, secrets: request.inputs.secretValues.length > 0 } });
+      tag: { kind: 'tool', label, keepOpen, secrets: request.inputs.secretValues.length > 0 },
+      ...(request.space === undefined ? {} : { space: request.space }) });
     this.watch({ sessionId, label, keepOpen, deadline, secretValues: [...request.inputs.secretValues, ...(request.token ? [request.token] : [])],
       recordExit: request.recordExit, revokeToken: request.revokeToken, ...(request.closePty ? { closePty: request.closePty } : {}) });
     return { sessionId, cwd: request.cwd, reused };

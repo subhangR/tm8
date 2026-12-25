@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
+import { refuseTenantFolder } from './tenant-folders.js';
 import {
   CollabError,
   FILE_MAX_SIZE_BYTES_DEFAULT,
@@ -432,13 +433,14 @@ export class W2ProjectFilesService {
     // W11 (234): members no longer read public.projects; the resolver maps
     // the project (entity id or folder id) to its grant inside the caller's
     // spaces, so another space's project is not_found.
-    const rows = await this.deps.db.query<WorkingDirRow>(
+    const rows = await this.deps.db.query<WorkingDirRow & { space_id: string }>(
       claims,
-      `select working_dir from public.resolve_project_ref($1::uuid)`,
+      `select working_dir, space_id from public.resolve_project_ref($1::uuid)`,
       [projectId],
     );
     const row = rows[0];
     if (!row) throw new CollabError('not_found', `no such project: ${projectId}`);
+    refuseTenantFolder(rows.map(({ space_id }) => space_id), row.working_dir, 'Project files');
     return { workingDir: row.working_dir, claims, viewerIdentityId };
   }
 }

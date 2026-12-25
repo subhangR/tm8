@@ -22,13 +22,18 @@
  *
  * When a host ends, everybody in it ends too. The next one knows none of them. Their rows end with the moment the
  * connection broke, and the agents are on the list of who comes back (480).
+ *
+ * TENANTS (`TM8_TENANT_USERS`). A customer's Space runs in a host of its own, which systemd runs as that customer's
+ * system user. Those hosts are a list of their own, one fixed socket each, never "the newest", and judged one by one:
+ * `away()` looks at the hosts of tm8's own user only, `awayFor(space)` at that Space's host too. So one tenant host that
+ * is silent stops only its own Spaces. A start in a tenant Space goes there or nowhere: never to tm8's own host.
  */
 import { readdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { NODE_BOOT_ID, openInHost, SpawnError, takeFromHost, untilAnswered, type HostTies, type PtyHostService, type SessionHostPort, type SpawnService,
-  type TerminalHandle, type TerminalStart, type TerminalTag } from '@tm8/execution';
+  type Tenant, type TenantUsers, type TerminalHandle, type TerminalStart, type TerminalTag } from '@tm8/execution';
 import { HostConnection, HostError, type Held } from '@tm8/host';
 
 import { endWithHost, readLiveSessions, type LiveSession } from '../come-back/held.js';
@@ -41,6 +46,10 @@ import type { ToolRuntime } from '../tools/runtime.js';
  * runs wild meets its own limit, and nobody else notices. The service has limits for all of them.
  */
 const MEMORY = 6 * 1024 ** 3, PROCESSES = 3_000;
+/** The same in a tenant's host. Its service has 2 GB and 2,000 tasks, and all tenants together 8 GB and 8,000 (`tm8tenants.slice`). */
+const TENANT_MEMORY = 1.5 * 1024 ** 3, TENANT_PROCESSES = 1_000;
+/** How much longer than for its own hosts tm8 waits for the tenants' hosts before it judges who is gone. */
+const TENANT_WAIT_MS = 10_000;
 /** What an agent leaves running is ended after this long, unless it comes back. What a person opened is left alone. */
 const LEFTOVERS_MS = 24 * 60 * 60_000;
 /** How often tm8 looks for a host where there is none, and tries again what went wrong. */
@@ -55,6 +64,8 @@ export interface SessionHostsOptions {
   /** This run of tm8. The last one to come has the hosts. */
   readonly boot?: string;
   readonly log?: (line: string) => void;
+  /** `TM8_TENANT_USERS`: customers with a system user and a host of their own. Null or left out: there are none. */
+  readonly tenants?: TenantUsers | null;
 }
 
 /** Who takes over what the hosts held. They are made after the hosts, because PtyHostService opens its terminals there. */
@@ -77,11 +88,17 @@ interface OneHost {
   readonly over: Set<string>;
   /** Another tm8 has it now. */
   taken: boolean;
+  /** Whose host this is. Null: tm8's own user. */
+  readonly tenant: Tenant | null;
+  /** Why it is not that tenant's host after all, or null. */
+  wrong: string | null;
 }
 
 export class SessionHosts implements SessionHostPort {
   /** The one with the highest number is the last. It takes everybody new. */
   private hosts: OneHost[] = [];
+  /** The tenants' hosts, by user. Nobody goes to them but their own Spaces. */
+  private readonly tenantHosts = new Map<string, OneHost>();
   private takers: Takers | null = null;
   /** Who was found ended when tm8 came. */
   private readonly ended = new Set<string>();
@@ -99,6 +116,13 @@ export class SessionHosts implements SessionHostPort {
 
   /** Opens a terminal in the newest host. For PtyHostService. */
   readonly open = (start: TerminalStart): TerminalHandle => {
+    const { tenants } = this.options;
+    if (tenants && start.space === undefined) {
+      // Without a Space, nobody can say whose user it should run as. So it does not run.
+      throw new SpawnError('tm8 does not know the Space of this program, so it cannot say which system user it runs as. It does not start it.', 'internal', { reason: 'no_space' });
+    }
+    const tenant = start.space ? tenants?.forSpace(start.space) ?? null : null;
+    if (tenant) return this.openForTenant(tenant, start);
     const why = this.away();
     if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away' });
     const host = this.hosts.at(-1)!, former = this.hosts.slice(0, -1).flatMap(({ connection }) => connection.endsOf(start.sessionId)), { tag } = start;
@@ -110,7 +134,51 @@ export class SessionHosts implements SessionHostPort {
     }, this.ties(host), former);
   };
 
-  /** Why nobody may be judged now, in a sentence, or null. */
+  /** In the host of a tenant, and nowhere else. */
+  private openForTenant(tenant: Tenant, start: TerminalStart): TerminalHandle {
+    const why = this.awayFor(start.space!);
+    if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away', tenant: tenant.user });
+    const host = this.tenantHosts.get(tenant.user)!;
+    return openInHost(host.connection, start, {
+      memory: TENANT_MEMORY, processes: TENANT_PROCESSES,
+      ...(start.tag?.kind === 'agent' ? { leftoversMs: LEFTOVERS_MS } : {}),
+      ...(start.tag?.kind === 'tool' && !start.tag.keepOpen ? { endsGroup: true } : {}),
+    }, this.ties(host), host.connection.endsOf(start.sessionId));
+  }
+
+  /**
+   * Why nobody of this Space may be started or judged now, or null. For a Space that is not a tenant's this is `away()`.
+   * For a tenant's Space its own host counts as well, and the hosts of other tenants do not.
+   */
+  awayFor(spaceId: string): string | null {
+    const main = this.away();
+    if (main !== null) return main;
+    const tenant = this.options.tenants?.forSpace(spaceId);
+    if (!tenant) return null;
+    const host = this.tenantHosts.get(tenant.user);
+    if (!host) return `tm8 has no host for ${tenant.user}, whose Space this is.`;
+    if (host.wrong !== null) return host.wrong;
+    if (host.taken) return 'Another tm8 has the programs of this Space now.';
+    if (!host.connection.isHere) {
+      return `tm8 cannot reach the host of ${tenant.user}, which runs the programs of this Space${host.connection.problem === null ? '' : ` (${host.connection.problem.replace(/\.$/, '')})`}. It goes on trying.`;
+    }
+    if (!host.settled || host.owed.size > 0) return 'tm8 is taking over the programs of this Space that went on while it was away. That takes a few seconds.';
+    return null;
+  }
+
+  /** The hands of a tenant's host, for the door (`Folders`), while it is here and is that tenant's. */
+  handsOf(tenant: Tenant): HostConnection | null {
+    const host = this.tenantHosts.get(tenant.user);
+    return host && host.wrong === null && !host.taken && host.connection.isHere ? host.connection : null;
+  }
+
+  /** What a tenant's host says it runs as, for the folders and the environment of what starts there. Null: not here. */
+  helloOf(tenant: Tenant): { user: string; uid: number; home: string; shell: string; path: string; language: string } | null {
+    const hello = this.handsOf(tenant)?.hello;
+    return hello ? { user: hello.user, uid: hello.uid, home: hello.home, shell: hello.shell, path: hello.path, language: hello.language } : null;
+  }
+
+  /** Why nobody may be judged now, in a sentence, or null. Only tm8's own hosts count: a tenant's host stops only its own. */
   away(): string | null {
     if (this.hosts.length === 0) return `tm8 finds no program that holds its agents (${this.options.sockets}). It goes on looking.`;
     for (const { connection, taken, settled, owed } of this.hosts) {
@@ -154,6 +222,13 @@ export class SessionHosts implements SessionHostPort {
   private async judge(): Promise<void> {
     while (!this.judged) {
       await this.whenBack();
+      // A tenant's host that answers later is taken over then. Whose row has ended meanwhile is ended there.
+      if (this.tenantHosts.size > 0) {
+        const late = new AbortController();
+        await Promise.race([this.when(() => [...this.tenantHosts.values()].every(({ settled, wrong }) => settled || wrong !== null)),
+          delay(TENANT_WAIT_MS, undefined, { ref: false, signal: late.signal }).catch(() => undefined)]);
+        late.abort();
+      }
       const { breaks } = this;
       try {
         await this.takers!.judge();
@@ -181,7 +256,7 @@ export class SessionHosts implements SessionHostPort {
   /** This start is recorded, with whoever had ended before it. Now the hosts may forget those. */
   recorded(): void {
     this.startIsRecorded = true;
-    for (const host of this.hosts) {
+    for (const host of this.every()) {
       for (const epoch of host.over) host.connection.noted(epoch);
       host.over.clear();
     }
@@ -194,10 +269,43 @@ export class SessionHosts implements SessionHostPort {
   /** tm8 stops. The agents go on, and the next tm8 finds them. */
   async close(): Promise<void> {
     this.closed = true;
-    await Promise.all(this.hosts.map(({ connection }) => connection.close()));
+    await Promise.all(this.every().map(({ connection }) => connection.close()));
+  }
+
+  private every(): OneHost[] {
+    return [...this.hosts, ...this.tenantHosts.values()];
+  }
+
+  /** Each tenant's host, at its one socket. It is tried until it answers, and only its own Spaces wait for it. */
+  private connectTenants(): void {
+    for (const tenant of this.options.tenants?.all ?? []) {
+      const { socket: path } = tenant;
+      const connection = new HostConnection({
+        path, boot: this.options.boot ?? NODE_BOOT_ID, server: this.options.nodeId, drain: false, log: (line) => { this.log(`${tenant.user}: ${line}`); },
+        here: (hello, unknown) => {
+          host.settled = false;
+          // Only root can put a socket there. Still: a host that runs as somebody else is nobody's host.
+          host.wrong = hello.user !== tenant.user || hello.uid !== tenant.uid || hello.home !== tenant.home
+            ? `The host at ${path} runs as ${hello.user} (${String(hello.uid)}, ${hello.home}), not as ${tenant.user} (${String(tenant.uid)}, ${tenant.home}). tm8 uses it for nothing.`
+            : null;
+          if (host.wrong !== null) {
+            this.log(host.wrong);
+            return this.look();
+          }
+          this.log(`tenant ${tenant.user}: ${String(tenant.spaces.length)} Space${tenant.spaces.length === 1 ? '' : 's'}, host here`);
+          void this.takeOver(host, unknown);
+        },
+        away: () => { this.log(`the connection to the host of ${tenant.user} broke`); },
+        taken: () => { host.taken = true; },
+      });
+      const host: OneHost = { connection, word: null, settled: false, owed: new Set(), over: new Set(), taken: false, tenant, wrong: null };
+      this.tenantHosts.set(tenant.user, host);
+      connection.open();
+    }
   }
 
   private async connect(): Promise<void> {
+    this.connectTenants();
     let paths = await socketsAt(this.options.sockets);
     if (paths.length === 0) this.log(this.away()!);
     while (paths.length === 0 && !this.closed) {
@@ -215,7 +323,7 @@ export class SessionHosts implements SessionHostPort {
         },
         taken: () => { host.taken = true; },
       });
-      const host: OneHost = { connection, word: null, settled: false, owed: new Set(), over: new Set(), taken: false };
+      const host: OneHost = { connection, word: null, settled: false, owed: new Set(), over: new Set(), taken: false, tenant: null, wrong: null };
       return host;
     });
     for (const { connection } of this.hosts) connection.open();
@@ -279,6 +387,15 @@ export class SessionHosts implements SessionHostPort {
 
   private async takeOne(host: OneHost, held: Held, row: LiveSession | undefined, still: () => void): Promise<void> {
     const { id, epoch } = held, tag = held.tag as TerminalTag | null, { pty, sessions, tools } = this.takers!;
+    // A tenant's host runs its own Spaces and nobody else's. What it says of another is forgotten, and nothing is written.
+    if (host.tenant && row && !host.tenant.spaces.includes(row.spaceId)) {
+      this.log(`the host of ${host.tenant.user} holds ${id}, whose Space is not one of its own`);
+      return held.ended ? this.forget(host, epoch) : this.end(host, held, `its Space is not one of ${host.tenant.user}'s`);
+    }
+    // A Space that runs as its own system user now: what still runs for it as tm8's user is ended, not taken over.
+    if (!host.tenant && row && !held.ended && this.options.tenants?.forSpace(row.spaceId)) {
+      return this.end(host, held, 'its Space runs as a system user of its own now');
+    }
     if (held.ended) {
       // Somebody stopped it, and that is written down. If its row lives, it was to start again, and that start is lost.
       if (held.leaving) return this.forget(host, epoch);

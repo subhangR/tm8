@@ -198,6 +198,8 @@ export interface CredentialLaunchRequest {
   homeDir: string;
   /** `<homeDir>/<provider>`, already created at 0700. */
   configDir: string;
+  /** The Space of a Space's login, or null for a person's own, which belongs to no Space and stays in tm8's folder. */
+  space?: string | null;
   cols?: number;
   rows?: number;
 }
@@ -261,6 +263,7 @@ export class CredentialSessionLauncher {
       ...(request.cols ? { cols: request.cols } : {}),
       ...(request.rows ? { rows: request.rows } : {}),
       tag: { kind: 'login' },
+      ...(request.space === undefined ? {} : { space: request.space }),
     });
 
     // The provider is logged; the environment is not. It carries no secret

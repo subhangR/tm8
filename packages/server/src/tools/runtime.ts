@@ -5,8 +5,8 @@ import {
   type ToolJsonValue, type ToolRunInput, type ToolSecretBindInput, type ToolView,
 } from '@tm8/contract';
 import {
-  ToolSessionLauncher, resolveToolInputs, confineToolPath,
-  type PtyHostService, type ResolvedToolInputs, type SpawnService, type TerminalTag, type ToolExit, type ToolTakeover,
+  ToolSessionLauncher, resolveToolInputs, confineToolPath, tenantRefusal, tenantUsersInUse,
+  type PtyHostService, type TenantUsers, type ResolvedToolInputs, type SpawnService, type TerminalTag, type ToolExit, type ToolTakeover,
 } from '@tm8/execution';
 import type { Db, DbClaims } from '../db/types.js';
 import type { RequestIdentity } from '../http/types.js';
@@ -18,6 +18,8 @@ import { randomUUID } from 'node:crypto';
 
 export interface ToolRuntimeOptions {
   db: Db; pty: PtyHostService; spawnService: SpawnService; dataDir: string; baseUrl: string; nodeId: string;
+  /** `TM8_TENANT_USERS`. A tool run in a tenant's Space is refused before anything is written. */
+  tenants?: TenantUsers | null;
 }
 export function toolTokenScope(access: 'read' | 'write', invokerScope: 'read' | 'write' | undefined): 'read' | 'write' {
   return access === 'read' || invokerScope === 'read' ? 'read' : 'write';
@@ -74,6 +76,11 @@ export class ToolRuntime {
   constructor(private readonly options: ToolRuntimeOptions) {
     this.launcher = new ToolSessionLauncher({ pty: options.pty, dataDir: options.dataDir, baseUrl: options.baseUrl });
   }
+  /** Not as tm8's own user, and not yet as the tenant's. */
+  private refuseForTenant(spaceId: string): void {
+    const why = tenantRefusal(this.options.tenants !== undefined ? this.options.tenants : tenantUsersInUse(), spaceId, 'Tool runs');
+    if (why !== null) throw new CollabError('invalid_input', why, { details: { reason: 'tenant_not_ready' } });
+  }
   async createSecret(claims: DbClaims, input: ToolSecretBindInput & { toolId: string; value: string }): Promise<void> {
     const tool = await this.options.db.tx(claims, q => loadTool(q, input.toolId));
     const id = randomUUID();
@@ -90,6 +97,7 @@ export class ToolRuntime {
     const away = this.options.spawnService.mayNotStart();
     if (away !== null) throw new CollabError('upstream_unavailable', away, { details: { reason: 'host_away' } });
     const tool = await this.options.db.tx(claims, q => loadTool(q, input.toolId));
+    this.refuseForTenant(tool.spaceId);
     const access = tool.definition.tm8Access;
     // An agent's run token acts as its persona under its live bearer; a human's
     // (browser, CLI or the loopback owner) acts as the human's own account.
@@ -158,6 +166,7 @@ export class ToolRuntime {
     if (!UUID_RE.test(request.triggeredByLoopId)) throw new CollabError('invalid_input', 'triggeredByLoopId must be a loop id');
     if (!request.firingKey.trim()) throw new CollabError('invalid_input', 'firingKey must not be empty');
     const tool = await this.options.db.tx(claims, q => loadTool(q, request.toolId));
+    this.refuseForTenant(tool.spaceId);
     const access = tool.definition.tm8Access;
     if (access !== 'none' && !request.runAsTeamMemberId) {
       throw new CollabError('invalid_input', `tool ${tool.definition.name} needs a runs-as persona for tm8 API access`);
@@ -278,7 +287,7 @@ export class ToolRuntime {
     // its normal process exit must never race a later spawning->running write.
     await this.options.db.rpc(claims, 'work_session_transition', [sessionId, 'running']);
     await this.launcher.launch({ sessionId, toolId: run.tool.id, toolVersion: run.toolVersion, definition: run.tool.definition,
-      inputs: run.inputs, cwd: run.cwd, keepOpen: run.keepOpen, ...(run.token ? { token: run.token } : {}),
+      inputs: run.inputs, cwd: run.cwd, keepOpen: run.keepOpen, space: run.tool.spaceId, ...(run.token ? { token: run.token } : {}),
       ...(run.origin ? { origin: run.origin } : {}),
       onReady: () => this.options.spawnService.adoptToolSession(claims, sessionId),
       ...this.writers(claims, sessionId) });

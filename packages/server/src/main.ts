@@ -29,7 +29,7 @@ import type { IncomingMessage } from 'node:http';
 import { resolve as pathResolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CollabError, FILE_MAX_SIZE_BYTES_DEFAULT } from '@tm8/contract';
-import { CredentialSessionLauncher, type HarnessRegistry, type WarmLanePool } from '@tm8/execution';
+import { CredentialSessionLauncher, loadTenantUsers, TENANT_USERS_KNOB, useTenantUsers, type HarnessRegistry, type TenantUsers, type WarmLanePool } from '@tm8/execution';
 import { ensureLaunchResources } from './bootstrap/launch-resources.js';
 import { gatePosture, writeNodePolicy } from './projects/node-policy.js';
 
@@ -408,7 +408,11 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   // The programs beside tm8 that hold its agents, so that a restart of tm8 ends nobody (490, hosts/index.ts). Unset, tm8
   // holds them itself, and they end with it.
   const hostSockets = process.env.TM8_SESSION_HOSTS?.trim();
-  const sessionHosts = db && hostSockets ? new SessionHosts({ sockets: hostSockets, nodeId, db }) : undefined;
+  // Customers whose Spaces run as a system user of their own, each in a host of its own (hosts/index.ts). Unset: none,
+  // and nothing below reads it. A list that is wrong stops the start here, before anything runs as the wrong user.
+  const tenants = readTenantUsers(process.env, { hostSockets, dataDir, autoOwnerOff: (config.nodeMode ?? 'single') === 'multi' || config.disableAutoOwner === true });
+  useTenantUsers(tenants);
+  const sessionHosts = db && hostSockets ? new SessionHosts({ sockets: hostSockets, nodeId, db, tenants }) : undefined;
 
   /**
    * The execution block builds its OWN PtyHostService and hands it back.
@@ -2018,4 +2022,21 @@ export async function main(): Promise<void> {
     // Its connections would keep the process there, and whoever started it would take it for a server.
     process.exit(1);
   }
+}
+
+/**
+ * `TM8_TENANT_USERS`, read once. A tenant's programs run only in its own host, so without session hosts there is no
+ * place for them, and tm8 says so instead of starting.
+ */
+export function readTenantUsers(env: NodeJS.ProcessEnv, { hostSockets, dataDir, autoOwnerOff }: {
+  hostSockets: string | undefined; dataDir: string | null | undefined; autoOwnerOff: boolean;
+}): TenantUsers | null {
+  const path = env.TM8_TENANT_USERS?.trim();
+  if (!path) return null;
+  if (!hostSockets) throw new Error(`${TENANT_USERS_KNOB} is set, but TM8_SESSION_HOSTS is not: a tenant's programs run only in session hosts.`);
+  // A customer's programs may reach tm8's port on this machine. A call from there without a login must never be the owner.
+  if (!autoOwnerOff) throw new Error(`${TENANT_USERS_KNOB} is set, but a call from this machine without a login still counts as the owner: set TM8_NODE_MODE=multi or TM8_DISABLE_AUTO_OWNER=1.`);
+  const tenants = loadTenantUsers(path, { dataDir: dataDir ?? null });
+  console.log(`[tenants] ${String(tenants.all.length)} tenant${tenants.all.length === 1 ? '' : 's'} from ${path}: ${tenants.all.map(({ user, spaces }) => `${user} (${String(spaces.length)} Space${spaces.length === 1 ? '' : 's'})`).join(', ') || 'none'}`);
+  return tenants;
 }

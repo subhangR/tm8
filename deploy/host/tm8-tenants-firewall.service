@@ -1,0 +1,22 @@
+# What the users of tm8's customers may reach on the network: tm8's port on this machine, its name
+# server, and the internet. Nothing else of this machine, and none of its private networks.
+#
+# It loads its own table, and nothing else: it never empties the rules of the machine, and Docker and
+# others keep theirs beside it. Then it watches: when the table is gone, it says so in the journal and
+# ends with a failure. Every customer's host is bound to it (BindsTo=) and stops with it. A person looks
+# at why it was gone and starts it again (systemctl start tm8-tenants-firewall); the hosts come back as
+# tm8 asks for them.
+[Unit]
+Description=tm8: what the users of customers may reach on the network
+Before=tm8tenants.slice
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/sbin/nft delete table inet tm8_tenants
+ExecStartPre=/usr/sbin/nft -f /etc/tm8/tenants-firewall.nft
+ExecStart=/bin/sh -c 'while sleep 1; do /usr/sbin/nft list table inet tm8_tenants >/dev/null 2>&1 && continue; echo "the table inet tm8_tenants was gone: the hosts of the customers stop until a person starts this again"; exit 1; done'
+ExecStopPost=-/usr/sbin/nft delete table inet tm8_tenants
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

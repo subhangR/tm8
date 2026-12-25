@@ -18,6 +18,7 @@
  * minutes; the program stops itself after 8 minutes and returns the words it
  * has, inside the 10-minute default timeout.
  */
+import { tenantModeRefusal, tenantUsersInUse } from '@tm8/execution';
 import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { delimiter, join } from 'node:path';
@@ -66,6 +67,9 @@ export function findTranscriber(env: NodeJS.ProcessEnv = process.env): string | 
 export function createLocalTranscriber(program: string, options: { timeoutMs?: number } = {}): Transcriber {
   const timeoutMs = options.timeoutMs ?? 600_000;
   return (audio) => new Promise<Transcript>((resolve, reject) => {
+    // It would run as tm8's own user: not while any Space has a system user of its own (TM8_TENANT_USERS).
+    const notHere = tenantModeRefusal(tenantUsersInUse(), 'Voice note transcriptions');
+    if (notHere !== null) return void reject(new Error(notHere));
     // detached: its own process group, so the timeout can kill everything it started.
     const child = spawn(program, ['-'], { stdio: ['pipe', 'pipe', 'pipe'], detached: true });
     const out: Buffer[] = [];

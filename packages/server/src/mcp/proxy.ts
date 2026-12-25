@@ -4,6 +4,7 @@ import type { DbClaims } from '../db/types.js';
 import type { McpCredentialBinding, McpCredentialStore, McpOAuthSecret, McpRefreshFailure } from './credential-store.js';
 import { FirstPartyUnauthorized, type FirstPartyHost } from './first-party/host.js';
 import { OAuthTokenError, refreshOAuth } from './oauth.js';
+import { tenantModeRefusal, tenantUsersInUse } from '@tm8/execution';
 import { mcpStdio } from './stdio.js';
 import { mcpHttp } from './transport.js';
 
@@ -45,6 +46,9 @@ export class McpProxy {
   constructor(private readonly ports:McpProxyPorts) {}
   async request(claims:McpRuntimeClaims,sessionId:string,serverId:string,method:'tools/list'|'tools/call',params:Record<string,unknown>={},events:McpProxyEvents={}):Promise<unknown> {
     if(!['tools/list','tools/call'].includes(method))throw new Error('MCP method refused');
+    // Connectors run in tm8 itself, as its user: not while any Space has a system user of its own (TM8_TENANT_USERS).
+    const notHere=tenantModeRefusal(tenantUsersInUse(),'Connectors');
+    if(notHere!==null)throw new CollabError('invalid_input',notHere,{details:{reason:'tenant_mode_connector_not_in_host'}});
     const grant=await this.ports.authorize(claims,sessionId,serverId);
     if(grant.sessionId!==sessionId || grant.serverId!==serverId || grant.identityId!==claims.identityId || claims.viaLinkId)throw new Error('MCP session unavailable');
     // §6: the connection belongs to the ROOT, so the opener runs as the root.
