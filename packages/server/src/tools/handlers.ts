@@ -10,6 +10,7 @@ import { requireHumanSession } from '../facade/handlers/w2/credentials.js';
 import { loadActors, actorOf } from '../facade/entity-read.js';
 import { loadTool, loadToolRun, RUN_SELECT, toolRunView, type ToolRunRow } from './views.js';
 import type { ToolRuntime } from './runtime.js';
+import type { Querier } from '../db/types.js';
 import type { RequestContext } from '../http/types.js';
 
 /** The route names the target; a repeated body ID must agree with it. */
@@ -20,6 +21,43 @@ function toolRouteId(ctx: RequestContext, field: 'spaceId' | 'toolId'): string {
     throw new CollabError('invalid_input', `body ${field} does not match route`);
   }
   return id;
+}
+
+/**
+ * A private key belongs to the person who saved it. While a tool holds one, only they and their agents change the tool;
+ * everybody else, an admin too, takes the key out first, which any person in the Space can do. A key that is shared with
+ * the caller holds nothing back. What counts is the account behind the login, not the teammate it acts as: everybody may
+ * use the teammates of a Space. A tool run is neither a person nor an agent.
+ *
+ * Saving a key moves the version of the tool, and the write that follows is held to the expected one. So a key saved in
+ * between refuses that write, and all that is left to refuse here is a version that does not exist yet.
+ */
+async function assertMayChangeTool(q: Querier, ctx: RequestContext, toolId: string, expectedVersion: number): Promise<void> {
+  const [tool] = await q.query<{ version: number; key_owner: string | null; usable: boolean | null }>(
+    `select e.version, held.key_owner, held.usable from public.entities e left join lateral (
+       select coalesce(saved.created_by, b.bound_by) as key_owner,
+         coalesce((k.card->>'ownerAccountId')::uuid=internal.current_account_id() or (k.card->>'sharedWithMe')::boolean, false) as usable
+       from public.tool_secret_bindings b cross join lateral (select public.read_space_credential(b.credential_id) as card) k
+       left join public.entities saved on saved.id=b.credential_id
+       where b.tool_id=e.id and k.card->>'visibility' is distinct from 'public' and k.card->>'status' is distinct from 'revoked'
+     ) held on true where e.id=$1 order by held.usable limit 1`, [toolId]);
+  if (!tool) return; // The write itself says that the tool is unavailable.
+  if (tool.version < expectedVersion) {
+    throw new CollabError('version_conflict', `version conflict on ${toolId}`, { details: { entityId: toolId, currentVersion: tool.version } });
+  }
+  if (tool.key_owner === null) return;
+  if (!tool.usable) {
+    const owner = actorOf(await loadActors(q, [tool.key_owner]), tool.key_owner).displayName;
+    throw new CollabError('forbidden', `This tool holds ${owner}'s private key, so only they can change it. Take the key out first.`,
+      { details: { reason: 'private_key' } });
+  }
+  if (ctx.identity.workSessionId === undefined) return;
+  // An agent's login looks the same in its own session and in a tool that it runs.
+  const [agent] = await q.query("select 1 from public.work_sessions where entity_id=$1 and session_kind='agent'", [ctx.identity.workSessionId]);
+  if (!agent) {
+    throw new CollabError('forbidden', 'This tool holds a private key, so a tool run can\'t change it. Change it yourself, or let an agent do it.',
+      { details: { reason: 'private_key' } });
+  }
 }
 
 export function registerToolHandlers(registry: HandlerRegistry, deps: FacadeDeps, runtime?: ToolRuntime): void {
@@ -35,6 +73,7 @@ export function registerToolHandlers(registry: HandlerRegistry, deps: FacadeDeps
     'tools.update': async ctx => {
       const input = { ...ToolUpdateInputSchema.parse(ctx.body), toolId: toolRouteId(ctx, 'toolId') };
       return deps.db.tx(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), async q => {
+        await assertMayChangeTool(q, ctx, input.toolId, input.expectedVersion);
         await q.rpc('update_tool_entity', [input.toolId, input.expectedVersion, JSON.stringify(input.definition), input.actorId ?? null, input.clientMutationId]);
         return loadTool(q, input.toolId);
       });
@@ -69,6 +108,7 @@ export function registerToolHandlers(registry: HandlerRegistry, deps: FacadeDeps
     'tools.config.set': async ctx => {
       const input = { ...ToolConfigSetInputSchema.parse(ctx.body), toolId: toolRouteId(ctx, 'toolId') };
       return deps.db.tx(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), async q => {
+        await assertMayChangeTool(q, ctx, input.toolId, input.expectedVersion);
         await q.rpc('set_tool_config', [input.toolId, input.expectedVersion, input.inputName, JSON.stringify(input.value), false, input.actorId ?? null, input.clientMutationId]);
         return loadTool(q, input.toolId);
       });
@@ -76,6 +116,7 @@ export function registerToolHandlers(registry: HandlerRegistry, deps: FacadeDeps
     'tools.config.unset': async ctx => {
       const input = { ...ToolConfigUnsetInputSchema.parse(ctx.body), toolId: toolRouteId(ctx, 'toolId') };
       return deps.db.tx(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), async q => {
+        await assertMayChangeTool(q, ctx, input.toolId, input.expectedVersion);
         await q.rpc('set_tool_config', [input.toolId, input.expectedVersion, input.inputName, null, true, input.actorId ?? null, input.clientMutationId]);
         return loadTool(q, input.toolId);
       });
@@ -83,6 +124,7 @@ export function registerToolHandlers(registry: HandlerRegistry, deps: FacadeDeps
     'tools.secrets.bind': requireHumanSession(async ctx => {
       const input = { ...ToolSecretBindInputSchema.parse(ctx.body), toolId: toolRouteId(ctx, 'toolId') };
       const claims = claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
+      await deps.db.tx(claims, q => assertMayChangeTool(q, ctx, input.toolId, input.expectedVersion));
       const value = input.value;
       if (value !== undefined) {
         if (!runtime) throw new CollabError('not_implemented', 'Tool secret storage is unavailable on this node');
