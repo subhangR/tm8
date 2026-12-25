@@ -4835,7 +4835,7 @@ export const CATALOG_DIGEST =
   /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +3 execution.board.get, tracking.pr.list|get (477, 478), beside the two above. MEASURED. */
   /* +5 talk.* (489, 492): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
-  'sha256:ea0d41cba993c9043853b002309aa3e575ab1ce37dd2ec803375fcdde711d648';
+  'sha256:81f74751d1748f893ee83c0accae3465705ae492fc00489af68a89d1c8cb7b9b';
 
 export const GRAMMAR_VERSION = '2';
 

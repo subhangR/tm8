@@ -1,8 +1,8 @@
 -- =============================================================================
--- 475_search_index.down.sql — undoes db/migrations/475_search_index.sql.
+-- 494_search_index.down.sql — undoes db/migrations/494_search_index.sql.
 --
 -- Run by hand, never by the migration runner:
---   psql "$TM8_DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f db/rollback/475_search_index.down.sql
+--   psql "$TM8_DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f db/rollback/494_search_index.down.sql
 --
 -- The index holds nothing that is not derived from the graph, so dropping it
 -- loses no user data: re-applying 475 and letting the indexer backfill rebuilds
@@ -63,4 +63,4 @@ drop function if exists public.search_fold(text);
 
 reset role;
 
-delete from public.applied_migrations where filename = '475_search_index.sql';
+delete from public.applied_migrations where filename = '494_search_index.sql';

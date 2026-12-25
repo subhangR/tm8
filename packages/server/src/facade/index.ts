@@ -328,7 +328,7 @@ export function registerFacadeHandlers(
   registerW2ServerConnectionHandlers(registry, facade);
   registerW2EdgesPlacementsHandlers(registry, facade);
   registerW2CollectionsGraphUndoHandlers(registry, facade);
-  // search.query (475/476): the reserved slot, built. Keyword search needs only
+  // search.query (494/495): the reserved slot, built. Keyword search needs only
   // the database; vectors and reranking arrive through `facade.search`.
   registerSearchHandlers(registry, facade);
   registerW2ProjectsAssociationsHandlers(registry, facade);

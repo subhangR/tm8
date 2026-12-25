@@ -1,6 +1,6 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:ea0d41cba993c9043853b002309aa3e575ab1ce37dd2ec803375fcdde711d648",
+  "catalogDigest": "sha256:81f74751d1748f893ee83c0accae3465705ae492fc00489af68a89d1c8cb7b9b",
   "catalog": {
     "total": 459,
     "v1": 458,
@@ -3616,7 +3616,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 427
+    "unimplementedV1Http": 428
   },
   "schemas": {
     "additive": {

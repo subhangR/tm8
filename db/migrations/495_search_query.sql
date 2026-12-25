@@ -1,4 +1,4 @@
--- 476_search_query.sql
+-- 495_search_query.sql
 --
 -- Search v1, the read side (docs/features/search/DESIGN.md §10 and §12).
 -- 475 built the index and the doors that fill it. This file adds the doors a
@@ -33,7 +33,7 @@
 -- builds the index and records what it found. Until then the leg answers with
 -- no rows and the query serves keyword results.
 --
--- Rollback: db/rollback/476_search_query.down.sql.
+-- Rollback: db/rollback/495_search_query.down.sql.
 
 set local lock_timeout = '5s';
 -- pgvector is optional. Where the database server has it, enable it now, while
