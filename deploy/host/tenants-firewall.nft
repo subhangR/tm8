@@ -19,8 +19,9 @@ table inet tm8_tenants {
 		type filter hook output priority filter; policy accept;
 		meta skuid 41000-41999 jump tenants
 	}
+	# Every packet is judged here, also of a connection that is open already: nothing that was let in while
+	# the table was gone goes on once it is back.
 	chain tenants {
-		ct state established,related accept
 		# tm8, for the tm8 command
 		ip daddr 127.0.0.1 tcp dport 17777 accept
 		ip6 daddr ::1 tcp dport 17777 accept

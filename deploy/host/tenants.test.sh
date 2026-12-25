@@ -163,9 +163,13 @@ for p in (\"/run/postgresql/.s.PGSQL.5442\", \"/var/run/docker.sock\"):
   try: socket.socket(socket.AF_UNIX).connect(p); print(\"open\")
   except Exception: print(\"closed\")'" | xargs)"
 # What others leave open on the machine is not there for a customer: only what it needs is.
-for d in /data /opt /srv /var/tmp; do mkdir -p "$d/left-open"; echo open >"$d/left-open/file"; chmod -R a+rwX "$d/left-open"; done
-is "files that others leave open in /data, /opt, /srv and /var/tmp are not there for A" "gone gone gone gone end=0" \
-  "$(in_a 'for d in /data /opt /srv /var/tmp; do test -e $d/left-open/file && echo there || echo gone; done' | xargs)"
+for d in /data /opt /srv /var/tmp /dev/shm; do mkdir -p "$d/left-open"; echo open >"$d/left-open/file"; chmod -R a+rwX "$d/left-open"; done
+is "files that others leave open in /data, /opt, /srv, /var/tmp and /dev/shm are not there for A" "gone gone gone gone gone end=0" \
+  "$(in_a 'for d in /data /opt /srv /var/tmp /dev/shm; do test -e $d/left-open/file && echo there || echo gone; done' | xargs)"
+in_a 'echo from A >/dev/shm/note' >/dev/null
+is "A's /dev/shm is its own too" "none end=0" "$(tm8 run "$SB" "$HB/scratch" 'cat /dev/shm/note 2>/dev/null || echo none' | xargs)"
+is "A may make no namespace of its own, and holds no capability" "refused 0000000000000000 end=0" \
+  "$(in_a 'unshare -U true 2>/dev/null && echo made || echo refused; grep CapBnd /proc/self/status | cut -f2' | xargs)"
 is "... while its own folder, the host program and the rest of / are, the rest read only" "$HA rw ro ro end=0" \
   "$(in_a "pwd; touch $HA/w && echo rw; touch /opt/tm8-host/tenant-1/w 2>/dev/null && echo rw || echo ro; touch /usr/w 2>/dev/null && echo rw || echo ro" | sed "s#/scratch##" | xargs)"
 or_stop
@@ -175,7 +179,14 @@ LIST=/etc/tm8/tenants.json
 printf '{ "version": 1, "tenants": [ { "user": "%s", "uid": 41001, "root": "%s", "spaces": ["%s"] }, { "user": "%s", "uid": 41002, "root": "%s", "spaces": ["%s"] } ] }\n' \
   "$A" "$RA" 11111111-1111-4111-8111-111111111111 "$B" "$RB" 22222222-2222-4222-8222-222222222222 >$LIST
 chown root:tm8 $LIST; chmod 0640 $LIST
-is "the check of the list passes before tm8 restarts" "0" "$(as root node "$REPO/packages/execution/dist/tenants/check.js" $LIST >/tmp/check.out; echo $?)"
+# A stand-in for tm8 that, as it must with customers, answers a call without a login with 401.
+python3 -c 'import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self): self.send_response(401); self.end_headers()
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", 17999), H).serve_forever()' & answering=$!; sleep 0.5
+is "the check of the list passes before tm8 restarts" "0" "$(as root node "$REPO/packages/execution/dist/tenants/check.js" $LIST http://127.0.0.1:17999 >/tmp/check.out; echo $?)"
+kill $answering 2>/dev/null
 cat /tmp/check.out
 is "tm8 itself may not open A's files" "Permission denied" "$(as tm8 cat "$HA/worktrees/lane/main.txt" | sed 's/.*: //')"
 # A opens all of its home to everybody. Its outer folder stays root's, so tm8 and B still cannot enter.
@@ -202,19 +213,32 @@ or_stop
 # the machine also has addresses as a Docker bridge (172.18/16), a private network (10/8) and link-local.
 ip addr add 10.77.0.1/32 dev lo; ip addr add 172.18.77.1/32 dev lo; ip addr add 169.254.77.1/32 dev lo
 six=no; if [[ -e /proc/net/if_inet6 ]] && ip -6 addr add fd00:77::1/128 dev lo 2>/dev/null; then six=yes; fi
-python3 -c 'import socket, sys, threading, time
-def serve(family, host, port):
-    s = socket.socket(family); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    if family == socket.AF_INET6: s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-    s.bind((host, port)); s.listen()
-    while True: s.accept()[0].close()
-for p in (17777, 5442):
-    threading.Thread(target=serve, args=(socket.AF_INET, "0.0.0.0", p), daemon=True).start()
-    if sys.argv[1] == "yes": threading.Thread(target=serve, args=(socket.AF_INET6, "::", p), daemon=True).start()
-time.sleep(600)' "$six" & listening=$!
-sleep 1
 own=$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("192.0.2.1", 9)); print(s.getsockname()[0])')
+# Each listener on its own address. One that cannot bind fails the test, so that no refusal below is the
+# kernel's for want of a listener. 127.0.0.1:17777 may be taken already by a stand-in tm8 (systemd.test.sh).
+# Connections stay open, for the test of a connection that outlives the firewall.
+rm -f /run/tm8-listening
+python3 -c 'import socket, sys, threading, time
+held = []
+def serve(s):
+    while True: held.append(s.accept()[0])
+addrs = [("127.0.0.1", 5442), (sys.argv[2], 5442), (sys.argv[2], 17777)] + [(a, 5442) for a in ("10.77.0.1", "172.18.77.1", "169.254.77.1")]
+if sys.argv[1] == "yes": addrs += [("::1", 5442), ("fd00:77::1", 5442)]
+optional = [("127.0.0.1", 17777)]
+for host, port in addrs + optional:
+    s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try: s.bind((host, port))
+    except OSError as e:
+        if (host, port) in optional: continue
+        open("/run/tm8-listening", "w").write("cannot bind %s:%d: %s" % (host, port, e)); sys.exit(1)
+    s.listen(); threading.Thread(target=serve, args=(s,), daemon=True).start()
+open("/run/tm8-listening", "w").write("ready")
+time.sleep(900)' "$six" "$own" & listening=$!
+soon test -s /run/tm8-listening
+is "every stand-in listener is up" "ready" "$(cat /run/tm8-listening)"
+or_stop
 is "tm8's own user still reaches the database" "open" "$(connect tm8 127.0.0.1 5442)"
+is "... and tm8's port on the machine's own address" "open" "$(connect tm8 "$own" 17777)"
 is "a customer's user does not reach the database on 127.0.0.1" "ConnectionRefusedError" "$(connect "$A" 127.0.0.1 5442)"
 is "... nor on the machine's own address ($own)" "ConnectionRefusedError" "$(connect "$A" "${own:-127.0.0.2}" 5442)"
 is "... nor tm8's port on the machine's own address" "ConnectionRefusedError" "$(connect "$A" "${own:-127.0.0.2}" 17777)"
@@ -233,17 +257,25 @@ for p in (5442, 17777):
   except Exception as e: print(type(e).__name__)'" | xargs)"
 
 # ---- the firewall fails closed ----------------------------------------------------------------------------
+# Somebody deletes the table. A connects to the database in the gap and keeps the connection.
+install -d -m 0777 /run/tm8-gap; rm -f /run/tm8-gap/*
 nft delete table inet tm8_tenants
-soon nft list table inet tm8_tenants >/dev/null 2>&1; back=$?
-is "the table is deleted by somebody: within seconds it is back, and the hosts run on" "0 active" "$back $(systemctl is-active "tm8-tenant@$A.service")"
-has "... and the journal says so" "was gone" "$(journalctl -u tm8-tenants-firewall.service -o cat --no-pager | tail -5)"
-mv /etc/tm8/tenants-firewall.nft /etc/tm8/tenants-firewall.nft.away; nft delete table inet tm8_tenants
+as "$A" python3 -c 'import os, socket, time
+s = socket.create_connection(("127.0.0.1", 5442), 3); open("/run/tm8-gap/open", "w").write("open")
+while not os.path.exists("/run/tm8-gap/go"): time.sleep(0.1)
+try:
+    s.sendall(b"x" * 64); s.settimeout(3); got = s.recv(1); print("answered" if got else "closed")
+except Exception as e: print(type(e).__name__)' >/run/tm8-gap/result 2>&1 &
 gone() { [[ $(systemctl is-active "tm8-tenant@$A.service") != active && $(systemctl is-active "tm8-tenant@$B.service") != active ]]; }
-soon gone; is "when it cannot be loaded again, both customers' hosts stop" 0 $?
-mv /etc/tm8/tenants-firewall.nft.away /etc/tm8/tenants-firewall.nft
-systemctl reset-failed tm8-tenants-firewall.service 2>/dev/null; systemctl restart tm8-tenants-firewall.service
+soon gone; is "the table is gone: the watcher fails, and both customers' hosts stop" "0 failed" "$? $(systemctl is-active tm8-tenants-firewall.service)"
+has "... and the journal says why" "was gone" "$(journalctl -u tm8-tenants-firewall.service -o cat --no-pager | grep 'was gone' | tail -1)"
+is "... they stay down until a person starts the firewall again" "inactive" "$(sleep 3; systemctl is-active "tm8-tenant@$A.service")"
+soon test -e /run/tm8-gap/open; is "(A did open a connection to the database in the gap)" "open" "$(cat /run/tm8-gap/open 2>/dev/null)"
+systemctl reset-failed tm8-tenants-firewall.service 2>/dev/null; systemctl start tm8-tenants-firewall.service
 soon nft list table inet tm8_tenants >/dev/null 2>&1
-is "... and they come back by their sockets once it is there again" "$A 41001 $HA" "$(tm8 hello "$SA")"
+touch /run/tm8-gap/go; soon test -s /run/tm8-gap/result
+is "once the table is back, the next packet of that connection is refused" "ConnectionResetError" "$(cat /run/tm8-gap/result)"
+is "... and the hosts come back by their sockets" "$A 41001 $HA" "$(tm8 hello "$SA")"
 kill "$listening" 2>/dev/null
 
 # ---- the end of a customer -----------------------------------------------------------------------------

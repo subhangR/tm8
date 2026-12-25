@@ -35,9 +35,10 @@ Delegate=yes
 DelegateSubgroup=host
 OOMPolicy=continue
 OOMScoreAdjust=-300
-MemoryMax=4G
-MemorySwapMax=1G
-TasksMax=3000
+# At most a quarter of all customers together (tm8tenants.slice: 8G, 8000), so that no two of them starve the rest.
+MemoryMax=2G
+MemorySwapMax=512M
+TasksMax=2000
 
 # What a customer's programs may not do or see.
 NoNewPrivileges=yes
@@ -51,11 +52,27 @@ ProtectHome=yes
 # The rest of the machine is read only, and where others keep their work, only what it needs is there:
 # its own folder, the host program, the shared programs, and tm8's code for the tm8 command.
 ProtectSystem=strict
-TemporaryFileSystem=/data:ro /opt:ro /srv:ro /mnt:ro /media:ro /run/lock
+TemporaryFileSystem=/data:ro /opt:ro /srv:ro /mnt:ro /media:ro /run/lock /dev/shm
+PrivateIPC=yes
 BindPaths=/data/tm8-tenants/%i
 BindReadOnlyPaths=/opt/tm8-host/tenant-1 -/opt/tm8-tools -/opt/tm8/prod
 # Terminals still work: the pseudo terminals stay.
 PrivateDevices=yes
+# Less of the kernel to reach: no namespaces of its own, no new personalities, no tunables, modules or logs,
+# no capability at all, and only the system calls of an ordinary service (a call outside them fails).
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 InaccessiblePaths=-/run/postgresql -/var/run/postgresql -/run/docker.sock -/var/run/docker.sock -/run/tailscale -/var/run/tailscale -/etc/tm8 -/run/tm8-host
 # The machine's own networks. The firewall (tm8-tenants-firewall.service) closes the machine's own
 # addresses as well, but for tm8's port. Not localhost here: the tm8 command must reach tm8.

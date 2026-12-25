@@ -4,7 +4,7 @@ import type { DbClaims } from '../db/types.js';
 import type { McpCredentialBinding, McpCredentialStore, McpOAuthSecret, McpRefreshFailure } from './credential-store.js';
 import { FirstPartyUnauthorized, type FirstPartyHost } from './first-party/host.js';
 import { OAuthTokenError, refreshOAuth } from './oauth.js';
-import { tenantRefusal, tenantUsersInUse } from '@tm8/execution';
+import { tenantModeRefusal, tenantUsersInUse } from '@tm8/execution';
 import { mcpStdio } from './stdio.js';
 import { mcpHttp } from './transport.js';
 
@@ -46,6 +46,9 @@ export class McpProxy {
   constructor(private readonly ports:McpProxyPorts) {}
   async request(claims:McpRuntimeClaims,sessionId:string,serverId:string,method:'tools/list'|'tools/call',params:Record<string,unknown>={},events:McpProxyEvents={}):Promise<unknown> {
     if(!['tools/list','tools/call'].includes(method))throw new Error('MCP method refused');
+    // Connectors run in tm8 itself, as its user: not while any Space has a system user of its own (TM8_TENANT_USERS).
+    const notHere=tenantModeRefusal(tenantUsersInUse(),'Connectors');
+    if(notHere!==null)throw new CollabError('invalid_input',notHere,{details:{reason:'tenant_mode_connector_not_in_host'}});
     const grant=await this.ports.authorize(claims,sessionId,serverId);
     if(grant.sessionId!==sessionId || grant.serverId!==serverId || grant.identityId!==claims.identityId || claims.viaLinkId)throw new Error('MCP session unavailable');
     // §6: the connection belongs to the ROOT, so the opener runs as the root.
@@ -59,9 +62,6 @@ export class McpProxy {
      throw new CollabError('forbidden',`${MERGE_HUMAN_ONLY} Ask yours with tm8 pr merge, on the pull request in tm8.`,{details:{reason:'person_only'}});
     if(definition.transport==='stdio') {
       if(!definition.stdioTrusted || !definition.command || definition.auth.type==='oauth2')throw new Error('MCP executable is not trusted');
-      // It would run as tm8's own user. In a Space with a system user of its own that is refused (TM8_TENANT_USERS).
-      const notHere=tenantRefusal(tenantUsersInUse(),grant.spaceId,'Connectors that run as a program');
-      if(notHere!==null)throw new CollabError('invalid_input',notHere,{details:{reason:'tenant_not_ready'}});
       const env:Record<string,string>={};let secretValue='';
       const check=async()=>{
         const live=await this.ports.authorize(claims,sessionId,serverId);

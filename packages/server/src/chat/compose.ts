@@ -19,7 +19,7 @@ import {
   DirectApiHarnessAdapter,
   ClaudeHeadlessAdapter,
   ClaudeHarnessAdapter, CodexAppServerAdapter, HarnessRegistry,
-  connectorBridgeConfig, tenantRefusal, tenantUsersInUse,
+  connectorBridgeConfig, tenantModeRefusal, tenantUsersInUse,
   type AgentRuntime as ExecutionAgentRuntime,
 } from '@tm8/execution';
 import { MCP_TOOL_NAMES, exposedToolNames, isReadOnlyMode } from '@tm8/mcp';
@@ -469,11 +469,11 @@ export function composeChatHarnessFoundation(ctx: Omit<ChatHarnessComposition, '
   const resolve = createChatPreparedLaunchResolver({ ...ctx, registry: harnessRegistry });
   return {
     harnessRegistry,
-    // A chat's program runs in tm8 itself, as its user. In a Space with a system user of its own that is refused before
-    // anything is prepared (TM8_TENANT_USERS).
+    // A chat's program runs in tm8 itself, as its user. While any Space has a system user of its own, that is refused
+    // for every Space before anything is prepared (TM8_TENANT_USERS).
     resolvePreparedLaunch: (input, owner, fence) => {
-      const notHere = tenantRefusal(tenantUsersInUse(), input.spaceId, 'Chats');
-      return notHere === null ? resolve(input, owner, fence) : Promise.reject(new CollabError('invalid_input', notHere, { details: { reason: 'tenant_not_ready' } }));
+      const notHere = tenantModeRefusal(tenantUsersInUse(), 'Chats');
+      return notHere === null ? resolve(input, owner, fence) : Promise.reject(new CollabError('invalid_input', notHere, { details: { reason: 'tenant_mode_chat_not_in_host' } }));
     },
   };
 }

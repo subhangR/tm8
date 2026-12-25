@@ -59,6 +59,7 @@ describe('the list of tenants', () => {
     expect(tenants.all[0]!.home).toBe('/data/tm8-tenants/tm8-t-a1b2c3/home');
     expect(tenants.claim('/data/tm8-tenants/tm8-t-a1b2c3/home/x')?.user).toBe('tm8-t-a1b2c3');
     expect(tenants.claim('/home/tm8/prod-data/x')).toBeNull();
+    expect(() => tenants.claim('data/tm8-tenants/tm8-t-a1b2c3/home/x')).toThrow(/no absolute path/);
     for (const odd of ['/data/tm8-tenants/tm8-t-a1b2c3//x', '/data/tm8-tenants/x/../tm8-t-a1b2c3/x', '/data/tm8-tenants/tm8-t-ffffff/x', '/data/tm8-tenants', '/tmp/../data/tm8-tenants/tm8-t-a1b2c3/x']) {
       expect(() => tenants.claim(odd), odd).toThrow(/does not open it/);
     }

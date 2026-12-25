@@ -15,7 +15,7 @@ import type { ChildProcess } from 'node:child_process';
 import { chmod, mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import { spawnClean } from '@tm8/execution';
+import { spawnClean, tenantModeRefusal, tenantUsersInUse } from '@tm8/execution';
 
 import type { Db, DbClaims } from '../../db/types.js';
 import { SESSION_TTL_MS, issueBridgeRuntimeSession } from '../../identity/pg-auth.js';
@@ -70,6 +70,9 @@ export class BridgeRuntimeSupervisor {
   }
 
   private launch(): void {
+    // A worker would run as tm8's own user: not while any Space has a system user of its own (TM8_TENANT_USERS).
+    const notHere = tenantModeRefusal(tenantUsersInUse(), 'Bridge workers');
+    if (notHere !== null) return void this.o.log?.(`[bridges] ${notHere}`);
     const cmd = this.o.command!;
     const child = spawnClean(cmd.file, [...cmd.args], {
       cwd: cmd.cwd,

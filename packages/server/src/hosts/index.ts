@@ -46,8 +46,8 @@ import type { ToolRuntime } from '../tools/runtime.js';
  * runs wild meets its own limit, and nobody else notices. The service has limits for all of them.
  */
 const MEMORY = 6 * 1024 ** 3, PROCESSES = 3_000;
-/** The same in a tenant's host. Its service has 4 GB, and all tenants together 8 (`tm8tenants.slice`). */
-const TENANT_MEMORY = 3 * 1024 ** 3, TENANT_PROCESSES = 1_000;
+/** The same in a tenant's host. Its service has 2 GB and 2,000 tasks, and all tenants together 8 GB and 8,000 (`tm8tenants.slice`). */
+const TENANT_MEMORY = 1.5 * 1024 ** 3, TENANT_PROCESSES = 1_000;
 /** How much longer than for its own hosts tm8 waits for the tenants' hosts before it judges who is gone. */
 const TENANT_WAIT_MS = 10_000;
 /** What an agent leaves running is ended after this long, unless it comes back. What a person opened is left alone. */

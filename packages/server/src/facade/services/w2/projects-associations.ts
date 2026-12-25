@@ -473,8 +473,10 @@ export class W2ProjectsAssociationsService {
     const owner = await this.deps.owner();
     const claims = claimsFor(owner, ctx);
     // Not for a Space that runs as its own system user, and never among the folders of tm8's customers, for anybody.
+    // The Space comes from the caller's own session where it has one; the one a client names is refused as well.
     const asked = ctx.query.get('path'), forSpace = optionalUuid(ctx.query.get('spaceId'), 'spaceId');
-    refuseTenantFolder(forSpace ? [forSpace] : [], asked ? resolve(asked) : '/', 'The folder picker');
+    const spaces = [ctx.identity?.sessionSpaceId, forSpace].filter((space): space is string => typeof space === 'string');
+    refuseTenantFolder(spaces, asked ? resolve(asked) : '/', 'The folder picker');
     // A NODE ADMIN browses every TM8_PROJECT_ROOTS entry; NOBODY ELSE browses
     // anything they were not granted (migration 282, design doc 01a0fb62 §4).
     //

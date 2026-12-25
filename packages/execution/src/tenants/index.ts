@@ -150,6 +150,7 @@ export class TenantUsers {
    * among the tenants' folders that is not written plainly or that no tenant holds. Such a path is never opened as tm8.
    */
   claim(path: string): Tenant | null {
+    if (!isAbsolute(path)) throw Object.assign(new Error(`${path} is no absolute path. tm8 does not open it.`), { code: 'EACCES' });
     if (!this.touches(path)) return null;
     const tenant = this.whose(path);
     if (!tenant) throw Object.assign(new Error(`${path} lies among the folders of tm8's customers, but in none of theirs as it is written. tm8 does not open it.`), { code: 'EACCES' });
@@ -204,4 +205,15 @@ export function useTenantUsers(tenants: TenantUsers | null): void {
 }
 export function tenantUsersInUse(): TenantUsers | null {
   return inUse;
+}
+
+/**
+ * While any Space runs as a system user of its own, what tm8 would run itself, with its own rights, for ANY Space is
+ * refused: chats, connectors, bridge workers, the transcriber. tm8's service holds the group that reaches the
+ * customers' hosts, and a program it starts inherits it. Until these run in a host (F4, F5), they do not run at all.
+ * Null: there are no tenants, and nothing changes.
+ */
+export function tenantModeRefusal(tenants: TenantUsers | null | undefined, what: string): string | null {
+  if (!tenants) return null;
+  return `${what} do not run on this server while some Spaces run as a system user of their own (TM8_TENANT_USERS): tm8 would run them itself, and it does not until they run in a session host.`;
 }
