@@ -1911,6 +1911,25 @@ export interface ChatContextFrame {
   context: SessionTranscriptContext;
 }
 
+/**
+ * `chat.step` — what a chat is waiting for before its answer begins.
+ *
+ * A frame type of its own, for the reason `chat.context` has one: a reader takes
+ * every turn frame that is not a delta as the end of the turn. It is live
+ * information only. Nothing stores it, and a missed one is not sent again.
+ */
+export interface ChatStepFrame {
+  type: 'chat.step';
+  chatId: EntityId;
+  turnId: EntityId;
+  /** `connecting` waits for the chat's connectors; `thinking` means the model has the message. */
+  step: 'starting' | 'connecting' | 'thinking';
+  /** How many of the chat's connectors have answered. Not in `starting`. */
+  connectors?: { ready: number; total: number };
+  /** Names of the connectors left out because they failed a moment ago. */
+  leftOut?: string[];
+}
+
 export interface ActivityItem { id: string; entityId?: EntityId | null; actor?: ActorSummary | null;
   verb: string; summary: Record<string, unknown>; createdAt: string; refId?: string | null;
   workSessionId?: EntityId | null }

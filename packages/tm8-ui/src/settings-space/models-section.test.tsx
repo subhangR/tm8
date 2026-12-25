@@ -44,7 +44,7 @@ it('states its real scope — per browser, not space-wide', () => {
 it('lists the built-ins grouped by agent tool', () => {
   renderSection();
   expect(within(screen.getByTestId('models-group-claude-code')).getByText('claude-opus-5')).toBeTruthy();
-  expect(within(screen.getByTestId('models-group-codex')).getByText('gpt-5.6-sol')).toBeTruthy();
+  expect(within(screen.getByTestId('models-group-codex')).getByText('gpt-6.2-sol')).toBeTruthy();
 });
 
 it('adds a model and it appears in the list AND in the launch picker', () => {

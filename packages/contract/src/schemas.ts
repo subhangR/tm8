@@ -81,7 +81,7 @@ import type {
   AuthSessionGetResult, AuthSessionListing, AuthSessionsListInput, AuthSessionsListResult,
   AuthSessionsRevokeResult, AuthSessionView, AuthSignupInput, AuthSpaceEnterInput, AuthSpaceEnterResult,
   SpacePasswordLockInput, SpacePasswordResetInput, SpacePasswordSetRequiredInput,
-  AuthSignupResult, ChannelTab, ChatContextFrame, ChatTurnFrame, ChatTurnUsage,
+  AuthSignupResult, ChannelTab, ChatContextFrame, ChatStepFrame, ChatTurnFrame, ChatTurnUsage,
   ClosedPromptPolicy, CollectionAddItemInput, CollectionGroup, CollectionQuery, CollectionResult,
   CollectionTree, CollectionTreeLevel, CollectionTreeOption,
   CommandContext, CommandErrorCode, CommandResult, CompleteTaskInput,
@@ -1787,6 +1787,15 @@ export const ChatContextFrameSchema: z.ZodType<ChatContextFrame> = z.lazy(() => 
   chatId: EntityIdSchema,
   context: SessionTranscriptContextSchema,
 }).strict());
+
+export const ChatStepFrameSchema: z.ZodType<ChatStepFrame> = z.object({
+  type: z.literal('chat.step'),
+  chatId: EntityIdSchema,
+  turnId: EntityIdSchema,
+  step: z.enum(['starting', 'connecting', 'thinking']),
+  connectors: z.object({ ready: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).strict().optional(),
+  leftOut: z.array(z.string()).optional(),
+}).strict();
 
 export const MessageViewSchema: z.ZodType<MessageView> = z.lazy(() => z.object({
   ...entitySummaryShape(),

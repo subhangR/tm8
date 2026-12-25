@@ -598,6 +598,7 @@ export class ChatOrchestrator {
    * (often another person's message).
    */
   private readonly stopLatches=new Map<string,string>();
+  private readonly connectorListeners=new Map<string,(serverId:string)=>void>();
   private recoverySweep: ReturnType<typeof setInterval> | undefined;
   /** Owner-side recovery of turns this process gave up unsettled, by chat. */
   private readonly ownRecoveries=new Map<string,ReturnType<typeof setTimeout>>();
@@ -608,6 +609,9 @@ export class ChatOrchestrator {
       throw new Error('Production chat requires node identity and prepared launch resolver');
     }
   }
+
+  /** A connector of this chat has given its tools: the turn that waits for it says so. */
+  connectorAnswered(chatId:string,serverId:string):void { this.connectorListeners.get(chatId)?.(serverId); }
 
   async admitConfiguration(input:{model:string;reasoningEffort:LaunchModelEffort|null}):Promise<void> {
     const entry=launchModel(input.model);
@@ -912,6 +916,10 @@ export class ChatOrchestrator {
             historyBudgetBytes:this.options.historyBudgetBytes ?? 32768,
             createAgentMessage:()=>this.createAgentMessage(turn),track:active=>this.activeHarnesses.set(chatId,active),
             untrack:()=>this.activeHarnesses.delete(chatId),onError:this.options.onError,
+            onConnector:listener => {
+              this.connectorListeners.set(chatId,listener);
+              return () => { if (this.connectorListeners.get(chatId)===listener) this.connectorListeners.delete(chatId); };
+            },
             stopRequested:()=>this.stopLatches.get(chatId)===turn.turnId,
             ...(this.options.turnTimeouts ? {timeouts:this.options.turnTimeouts} : {}),
             onReleased:()=>{ void this.wake(chatId,requesterIdentityId); }});

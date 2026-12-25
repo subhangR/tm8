@@ -284,6 +284,7 @@ export function EffortSlider({ stops, value, onChange: change, testId, disabled 
             data-testid={`${testId}-${stop}`}
             tabIndex={-1}
             aria-pressed={stop === current}
+            title={EFFORT_LABELS[stop].band}
             disabled={disabled}
             onClick={() => onChange(stop)}
           >

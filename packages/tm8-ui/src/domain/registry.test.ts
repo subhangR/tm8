@@ -26,6 +26,7 @@ import {
   defaultConfigFor,
   describeTeammateLoad,
   modelsFor,
+  teammateLaunchModel,
   EDGES_NOT_HYDRATED_REASON,
   ADDITIONAL_PROJECTS_UNAVAILABLE_REASON,
   PROFILE_PINNED_CAPTION,
@@ -963,6 +964,18 @@ describe('D44 — the launch flow is declared as DATA on the verb', () => {
     }));
   });
 
+  it('keeps a teammate whose saved model was retired, on the replacement and with the reason', () => {
+    // "Codex Teammate" is saved with GPT 5.6 Sol. It must not vanish from the launch menu.
+    expect(teammateLaunchModel('gpt-5.6-sol', 'codex')).toEqual({
+      model: 'gpt-6.2-sol', note: 'OpenAI GPT 5.6 was retired. This launch uses OpenAI GPT 6.2 Sol.',
+    });
+    expect(teammateLaunchModel('claude-opus-5', 'claude-code')).toEqual({ model: 'claude-opus-5' });
+    // No replacement, another tool, or no model at all: not launchable here, as before.
+    expect(teammateLaunchModel('openai/gpt-oss-120b', 'codex')).toBeNull();
+    expect(teammateLaunchModel('gpt-5.6-sol', 'claude-code')).toBeNull();
+    expect(teammateLaunchModel(null, 'codex')).toBeNull();
+  });
+
   it('D46 — a teammate load of NULL and a load of ZERO are different renderings', () => {
     // The property A1c's capacity chip depends on, and the one my own broken
     // createdBy gate would have violated: unknown is not zero. A consumer that
@@ -1089,8 +1102,8 @@ describe('D44 — the launch flow is declared as DATA on the verb', () => {
       expect.objectContaining({ id: 'claude-sonnet-5', label: 'Claude Sonnet 5' }),
     ]));
     expect(modelsFor('codex')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'gpt-5.6-sol', label: 'OpenAI GPT 5.6' }),
-      expect.objectContaining({ id: 'gpt-5.6-terra', label: 'OpenAI GPT 5.6 Terra' }),
+      expect.objectContaining({ id: 'gpt-6.2-sol', label: 'OpenAI GPT 6.2 Sol' }),
+      expect.objectContaining({ id: 'gpt-6.1-terra', label: 'OpenAI GPT 6.1 Terra' }),
     ]));
   });
 });

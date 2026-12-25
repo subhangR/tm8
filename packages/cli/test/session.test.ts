@@ -287,7 +287,7 @@ describe('session spawn', () => {
       '--launch-project', 'bbbbbbbb-0000-7000-8000-000000000001',
       '--workdir', 'project',
       '--mode', 'coordinated-worker',
-      '--model', 'gpt-5.6-sol',
+      '--model', 'gpt-6.2-sol',
       '--agent-tool', 'codex',
       '--title', 'Launch from CLI',
       '--context', 'extra manifest context',
@@ -306,7 +306,7 @@ describe('session spawn', () => {
     expect(b.projectId).toBe('bbbbbbbb-0000-7000-8000-000000000001');
     expect(b.workdir).toEqual({ mode: 'project' });
     expect(b.mode).toBe('coordinated-worker');
-    expect(b.model).toBe('gpt-5.6-sol');
+    expect(b.model).toBe('gpt-6.2-sol');
     expect(b.agentTool).toBe('codex');
     expect(b.title).toBe('Launch from CLI');
     expect(b.promptExtra).toBe('extra manifest context');

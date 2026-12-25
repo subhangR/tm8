@@ -42,16 +42,6 @@ export class Tm8McpServer {
               'TM8 combines hierarchical graph tools with direct repository, session, docs, web, memory and git tools. Every call is mode-gated.',
           });
         }
-        case 'server/discover': {
-          if (notification) return null;
-          const listed = this.tools.listedTools();
-          return rpcResult(id, {
-            protocolVersion: '2026-07-28',
-            capabilities: { tools: {} },
-            serverInfo: MCP_SERVER_INFO,
-            tools: { count: listed.length },
-          });
-        }
         case 'notifications/initialized':
         case 'notifications/cancelled':
           return null;
@@ -64,6 +54,9 @@ export class Tm8McpServer {
           const params = callParams(raw.params);
           return rpcResult(id, await this.tools.call(params.name, params.arguments));
         }
+        // `server/discover` lands here on purpose: it belongs to the 2026-07-28 protocol,
+        // which this server does not speak. A client that asks (Codex 0.177) then falls
+        // back to `initialize`; any other answer makes it give the server up.
         default:
           return notification ? null : rpcError(id, -32601, `Method not found: ${raw.method}`);
       }

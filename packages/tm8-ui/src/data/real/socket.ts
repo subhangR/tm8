@@ -186,6 +186,7 @@ export type ParsedFrame =
   | { kind: 'craft-workspace'; frame: CraftWorkspacePushFrame }
   | { kind: 'bridge-connection-auth'; frame: BridgeConnectionAuthFrame }
   | { kind: 'presence' }
+  | { kind: 'chat-step' }
   | { kind: 'malformed'; reason: string };
 
 export function parseFrame(raw: unknown): ParsedFrame {
@@ -249,6 +250,9 @@ export function parseFrame(raw: unknown): ParsedFrame {
   // beside that brace, and it is one line.
   if (type === 'presence.changed' || type === 'typing.changed') return { kind: 'presence' };
 
+  // What a chat is waiting for. No screen draws it yet; without this line it would be reported as malformed.
+  if (type === 'chat.step') return { kind: 'chat-step' };
+
   if (isChatTurnFrame(raw)) return { kind: 'chat-turn', frame: raw };
   if (isChatContextFrame(raw)) return { kind: 'chat-context', frame: raw };
 
@@ -297,7 +301,7 @@ export function openSocket(
       case 'workspace-sync': handlers.onWorkspaceSync?.(frame.frame); return;
       case 'craft-workspace': handlers.onCraftWorkspacePush?.(frame.frame); return;
       case 'bridge-connection-auth': handlers.onBridgeConnectionAuth?.(frame.frame); return;
-      case 'presence': return;
+      case 'presence': case 'chat-step': return;
       case 'malformed': handlers.onMalformed?.(parsed, frame.reason); return;
     }
   };

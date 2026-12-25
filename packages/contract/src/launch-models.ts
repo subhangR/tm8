@@ -11,7 +11,7 @@
  *
  * Claude Code takes `--effort low|medium|high|xhigh|max` (asked of 2.1.322 for
  * every Claude model below); Codex takes the same as
- * `-c model_reasoning_effort=` and, for GPT-6 Astra, `ultra` on top. The
+ * `-c model_reasoning_effort=` and, for most GPT models, `ultra` on top. The
  * composer's model popover renders its effort dial over THIS list and disables
  * the control with a reason for a model whose list is empty — so a stop the
  * tool would reject is never offered at compose time.
@@ -49,6 +49,8 @@ export interface LaunchModelCatalogEntry {
   readonly note: string;
   /** Effort stops this model accepts, ascending. Empty = effort not tunable. */
   readonly efforts: readonly LaunchModelEffort[];
+  /** A retired model only: the model its maker names instead. */
+  readonly replacedBy?: string;
 }
 
 export const LAUNCH_MODEL_CATALOG = [
@@ -155,28 +157,31 @@ export const LAUNCH_MODEL_CATALOG = [
   // selection passes the documented id through and does not guarantee account
   // access. Keep that requirement visible in the notes for the newest models.
   {
+    // Levels: `model/list` of Codex 0.177.4, asked 2026-12-24. It also lists `persistent`, which tm8 leaves out.
     model: 'gpt-6.3-astra',
     label: 'OpenAI GPT 6.3 Astra',
     provider: 'openai',
     agentTool: 'codex',
     note: 'Complex coding, design and research via Codex — requires access to GPT 6.3 Astra',
-    efforts: CODEX_EFFORTS,
+    efforts: CODEX_ULTRA_EFFORTS,
   },
   {
+    // Levels: `model/list` of Codex 0.177.4, asked 2026-12-24.
     model: 'gpt-6.2-astra',
     label: 'OpenAI GPT 6.2 Astra',
     provider: 'openai',
     agentTool: 'codex',
     note: 'Coding, computer use and document editing via Codex — requires access to GPT 6.2 Astra',
-    efforts: CODEX_EFFORTS,
+    efforts: CODEX_ULTRA_EFFORTS,
   },
   {
+    // Levels: `model/list` of Codex 0.177.4, asked 2026-12-24.
     model: 'gpt-6.2-sol',
     label: 'OpenAI GPT 6.2 Sol',
     provider: 'openai',
     agentTool: 'codex',
     note: 'Everyday coding and agent workflows via Codex — requires access to GPT 6.2 Sol',
-    efforts: CODEX_EFFORTS,
+    efforts: CODEX_ULTRA_EFFORTS,
   },
   {
     model: 'gpt-6-astra',
@@ -187,21 +192,23 @@ export const LAUNCH_MODEL_CATALOG = [
     efforts: CODEX_ULTRA_EFFORTS,
   },
   {
+    // Levels: `model/list` of Codex 0.177.4, asked 2026-12-24.
     model: 'gpt-6.1-sol',
     label: 'OpenAI GPT 6.1 Sol',
     provider: 'openai',
     agentTool: 'codex',
     note: 'Near-Astra coding model via Codex CLI',
-    efforts: CODEX_EFFORTS,
+    efforts: CODEX_ULTRA_EFFORTS,
   },
   // GPT-6.1 Terra, GPT-6 Sol and GPT-6 Luna are listed by Codex 0.161.0.
   {
+    // Levels: `model/list` of Codex 0.177.4, asked 2026-12-24.
     model: 'gpt-6.1-terra',
     label: 'OpenAI GPT 6.1 Terra',
     provider: 'openai',
     agentTool: 'codex',
     note: 'Fast, efficient model for visual reasoning and computer use via Codex CLI — needs Codex CLI 0.159.0 or newer',
-    efforts: CODEX_EFFORTS,
+    efforts: CODEX_ULTRA_EFFORTS,
   },
   {
     model: 'gpt-6-sol',
@@ -217,22 +224,6 @@ export const LAUNCH_MODEL_CATALOG = [
     provider: 'openai',
     agentTool: 'codex',
     note: 'Fast, low-cost model for focused, high-volume tasks via Codex CLI',
-    efforts: CODEX_EFFORTS,
-  },
-  {
-    model: 'gpt-5.6-sol',
-    label: 'OpenAI GPT 5.6',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'Sol coding variant via Codex CLI',
-    efforts: CODEX_EFFORTS,
-  },
-  {
-    model: 'gpt-5.6-terra',
-    label: 'OpenAI GPT 5.6 Terra',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'Balanced coding variant via Codex CLI',
     efforts: CODEX_EFFORTS,
   },
   {
@@ -268,12 +259,13 @@ export const LAUNCH_MODEL_CATALOG = [
     efforts: CLAUDE_CODE_EFFORTS,
   },
   {
+    // No levels: https://code.claude.com/docs/en/model-config, checked 2026-12-24.
     model: 'claude-haiku-4-5-20251001',
     label: 'Claude Haiku 4.5',
     provider: 'anthropic',
     agentTool: 'claude-code',
     note: 'Version-pinned fast Anthropic model via Claude Code',
-    efforts: CLAUDE_CODE_EFFORTS,
+    efforts: [],
   },
   {
     model: 'claude-haiku-5-5',
@@ -316,18 +308,20 @@ export const LAUNCH_MODEL_CATALOG = [
   // EVERY ROW BELOW WAS MEASURED ON 2026-12-15 with a real member key against the
   // provider's own Responses API (the route chat and sessions use for these
   // providers): each model answered, completed a function-tool round trip, and
-  // took exactly the efforts listed. Moonshot accepts low|medium|high|xhigh on
+  // took the efforts listed. A row with a source of its own was corrected since:
+  // accepting a level is not the same as having it. Moonshot accepts low|medium|high|xhigh on
   // all six Kimi models and refuses `minimal`; xAI takes efforts on Grok 4.3-4.7
   // and refuses the parameter outright on the two Grok 4.20 rows. Not offered:
   // `grok-4.20-multi-agent-0309` (client-side tools need xAI beta access) and
   // the grok-imagine image/video models (not chat models).
   {
+    // Levels: https://platform.kimi.ai/docs/guide/use-reasoning-effort.md, checked 2026-12-24. The page covers this Kimi model only.
     model: 'kimi-k3.1-pro',
     label: 'Kimi K3.1 Pro',
     provider: 'moonshot',
     agentTool: 'claude-code',
     note: "Moonshot's newest flagship, 1M context, vision and reasoning, on Moonshot's own API with your Kimi key (Settings → Agent logins)",
-    efforts: KIMI_EFFORTS,
+    efforts: ['low', 'high', 'max'],
   },
   {
     model: 'kimi-k3.1-pro-highspeed',
@@ -387,20 +381,22 @@ export const LAUNCH_MODEL_CATALOG = [
     efforts: GROK_EFFORTS,
   },
   {
+    // Levels: https://docs.grok.com/docs/guides/reasoning, checked 2026-12-24. It runs `xhigh` as `high`.
     model: 'grok-4.5',
     label: 'Grok 4.5',
     provider: 'grok',
     agentTool: 'codex',
     note: 'Grok 4.5 on xAI\'s own API with your Grok key (Settings → Agent logins)',
-    efforts: GROK_EFFORTS,
+    efforts: ['low', 'medium', 'high'],
   },
   {
+    // Levels: https://docs.grok.com/docs/guides/reasoning, checked 2026-12-24.
     model: 'grok-4.3',
     label: 'Grok 4.3',
     provider: 'grok',
     agentTool: 'codex',
     note: 'Grok 4.3 on xAI\'s own API with your Grok key (Settings → Agent logins)',
-    efforts: GROK_EFFORTS,
+    efforts: ['low', 'medium'],
   },
   {
     model: 'grok-4.20-0309-reasoning',
@@ -474,6 +470,26 @@ export const LAUNCH_MODEL_CATALOG = [
 // Existing sessions and chats still need their original provider and model metadata.
 const RETIRED_LAUNCH_MODELS = [
   {
+    // OpenAI retired it on 2026-12-23 and names the replacement: https://learn.chatgpt.com/docs/models, checked 2026-12-24.
+    model: 'gpt-5.6-sol',
+    label: 'OpenAI GPT 5.6',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Sol coding variant via Codex CLI',
+    replacedBy: 'gpt-6.2-sol',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    // OpenAI retired it on 2026-12-23 and names the replacement: https://learn.chatgpt.com/docs/models, checked 2026-12-24.
+    model: 'gpt-5.6-terra',
+    label: 'OpenAI GPT 5.6 Terra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Balanced coding variant via Codex CLI',
+    replacedBy: 'gpt-6.1-terra',
+    efforts: CODEX_EFFORTS,
+  },
+  {
     model: 'openai/gpt-oss-120b',
     label: 'GPT-OSS 120B (Groq)',
     provider: 'groq',
@@ -502,6 +518,18 @@ const RETIRED_LAUNCH_MODELS = [
 /** Effort stops for a catalog model; `[]` for a model the catalog does not know. */
 export function launchModelEfforts(model: string | null | undefined): readonly LaunchModelEffort[] {
   return launchModel(model)?.efforts ?? [];
+}
+
+/**
+ * The level a turn runs on when its chat was saved with one the model no longer
+ * has: the highest one below it, else the model's lowest. Null for a model
+ * without levels. A model nobody here lists is not judged.
+ */
+export function fitLaunchModelEffort(model: string, wanted: string | null): string | null {
+  const entry = storedLaunchModel(model);
+  if (wanted === null || !entry || entry.efforts.some((stop) => stop === wanted)) return wanted;
+  const ladder: readonly string[] = CODEX_ULTRA_EFFORTS;
+  return entry.efforts.filter((stop) => ladder.indexOf(stop) < ladder.indexOf(wanted)).at(-1) ?? entry.efforts[0] ?? null;
 }
 
 export function launchModel(model: string | null | undefined): LaunchModelCatalogEntry | undefined {

@@ -451,6 +451,18 @@ describe('the sheet anatomy (T5-5 / D51)', () => {
     },
   );
 
+  it('says what Ultra costs where it is chosen, and why a teammate runs on another model than its own', () => {
+    const teammate = { ...LAUNCH_TEAMMATES[0]!, agentTool: 'codex', model: 'gpt-6.2-sol', modelNote: 'GPT 5.6 was retired.' };
+    const { getByTestId, queryByTestId } = renderSheet({ teammates: [teammate] });
+    const effort = getByTestId('launch-reasoning-effort') as HTMLSelectElement;
+    expect([...effort.options].at(-1)?.textContent).toBe('Ultra · starts helper agents · most costly');
+    expect((getByTestId('launch-model') as HTMLSelectElement).value).toBe('gpt-6.2-sol');
+    expect(getByTestId('launch-model-note').textContent).toBe('GPT 5.6 was retired.');
+    // Another model picked by hand needs no explanation.
+    fireEvent.change(getByTestId('launch-model'), { target: { value: 'gpt-6.1-sol' } });
+    expect(queryByTestId('launch-model-note')).toBeNull();
+  });
+
   it('keeps model, reasoning effort and permission mode ABOVE the fold sections', () => {
     // DOM order is the guarantee, as in the pinned-caption test: the three
     // controls the user reaches for most precede the directory picker, the
@@ -498,7 +510,7 @@ describe('the sheet anatomy (T5-5 / D51)', () => {
     const codex = {
       ...LAUNCH_TEAMMATES[0]!,
       agentTool: 'codex',
-      model: 'gpt-5.6-sol',
+      model: 'gpt-6.2-sol',
     };
     const status: CredentialsStatusView = {
       providers: [
@@ -541,7 +553,7 @@ describe('the sheet anatomy (T5-5 / D51)', () => {
     };
     const codex = {
       ...LAUNCH_TEAMMATES[0]!, id: 'tm-codex', name: 'codex-persona',
-      agentTool: 'codex', model: 'gpt-5.6-sol',
+      agentTool: 'codex', model: 'gpt-6.2-sol',
     };
     const { getByTestId, getByText } = renderSheet({ teammates: [claude, codex] });
     const source = getByTestId('launch-agent-credential-source') as HTMLSelectElement;

@@ -82,7 +82,7 @@ describe('atomic chat configuration handler', () => {
 
   it('rejects an unsupported effort before reading credentials or writing settings', async () => {
     const test = rig();
-    await expect(test.run({ model: 'gpt-6.1-sol', reasoningEffort: 'ultra' })).rejects.toMatchObject({ code: 'invalid_input' });
+    await expect(test.run({ model: 'gpt-6-luna', reasoningEffort: 'ultra' })).rejects.toMatchObject({ code: 'invalid_input' });
     expect(test.query).not.toHaveBeenCalled();
     expect(test.validate).not.toHaveBeenCalled();
     expect(test.rpc).not.toHaveBeenCalled();

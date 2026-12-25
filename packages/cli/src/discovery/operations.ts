@@ -3291,7 +3291,7 @@ const ROWS: Record<OperationName, Row> = {
       'the session or chat you spawn from is recorded as the new session\'s launcher (the `launched_by` edge, never its parent); `tm8 session tree` shows who launched what, with each session\'s status',
       'provider, model and effort are PER-SPAWN choices, never a reason to create or edit a teammate: `--teammate <id> --model gemini-4-neon-medium --reasoning-effort high` runs that teammate\'s persona on Antigravity for this one session; the teammate\'s stored model and tool are untouched, and live sessions keep theirs',
       '--model takes a launch-catalog id or a short name that names exactly one (`neon`, `carbon`, `helium`); the model picks its tool, so --agent-tool is needed only for an id outside the catalog; `agy` is accepted for antigravity. A wrong id is refused before sending, with the valid ids',
-      '--reasoning-effort is checked against the chosen model (Antigravity Carbon stops at high; GPT 6 Astra goes to ultra); without --model it applies to the teammate\'s own model',
+      '--reasoning-effort is checked against the chosen model (Antigravity Carbon stops at high; most GPT models go to ultra, which starts helper agents and costs the most); without --model it applies to the teammate\'s own model',
       'a non-claude provider runs on the TEAMMATE OWNER\'s connected login (Settings → Agent logins); the spawn fails with that message when the owner has not connected one',
       'the server-hosted PTY is the only spawn path; cwd is always Server-computed',
       '--story anchors a session directly to a story without making a task; exclusive with --task and --force-new-task (the API also excludes newTask). The story context is injected and inherited by authenticated children',

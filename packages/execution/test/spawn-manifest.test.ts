@@ -673,7 +673,7 @@ describe('buildAgentCommand', () => {
   it.each(['gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol'] as const)('launches %s in Codex by its exact id', (model) => {
     expect(launchModel(model)).toMatchObject({
       provider: 'openai', agentTool: 'codex',
-      efforts: model === 'gpt-6-sol' ? CODEX_ULTRA_EFFORTS : CODEX_EFFORTS,
+      efforts: model === 'gpt-6-luna' ? CODEX_EFFORTS : CODEX_ULTRA_EFFORTS,
     });
     expect(resolveLaunchConfig({ ...base, reasoningEffort: 'max' }, context({ model, agentTool: 'claude-code' }), {}))
       .toMatchObject({ model, agentTool: 'codex', reasoningEffort: 'max' });

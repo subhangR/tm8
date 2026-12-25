@@ -190,8 +190,8 @@ export interface TierRung {
  * see.
  */
 export const TIER_LADDER: readonly TierRung[] = [
-  { tier: 'economy', claude: 'claude-haiku-4-5-20251001', codex: 'gpt-5.6-luna', effort: 'medium' },
-  { tier: 'standard', claude: 'claude-sonnet-5', codex: 'gpt-5.6-terra', effort: 'high' },
+  { tier: 'economy', claude: 'claude-haiku-5-5', codex: 'gpt-5.6-luna', effort: 'medium' },
+  { tier: 'standard', claude: 'claude-sonnet-5', codex: 'gpt-6.1-terra', effort: 'high' },
   { tier: 'premium', claude: 'claude-opus-5', codex: 'gpt-6-astra', effort: 'high' },
   { tier: 'frontier', claude: 'claude-opus-5[1m]', codex: 'gpt-6-astra', effort: 'max' },
 ];

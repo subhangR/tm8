@@ -10,6 +10,7 @@
  * There is deliberately no format prop. A surface that wants a different date
  * format wants a change in `kit/time`, where every surface gets it.
  */
+import { memo } from 'react';
 import { absTime, parseInstant, relTime, useNow } from './time';
 
 export interface TimestampProps {
@@ -29,7 +30,8 @@ export interface TimestampProps {
   'aria-label'?: string;
 }
 
-export function Timestamp({
+/** Skips a redraw of its parent that changes nothing here; `useNow` still moves the label on. */
+export const Timestamp = memo(function Timestamp({
   at, prefix, className, title, now: pinnedNow, 'aria-label': ariaLabel,
 }: TimestampProps) {
   // Subscribed before the early return so hook order never depends on data.
@@ -50,4 +52,4 @@ export function Timestamp({
       {label}
     </time>
   );
-}
+});

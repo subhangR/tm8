@@ -30,7 +30,7 @@ import type {
   SpawnSelectionDefaultReason,
   SpawnSelectionGroup,
 } from '@tm8/contract';
-import { chatCredentialProviderForModel, LAUNCH_MODEL_CATALOG, SPAWN_SELECTION_GROUP_LIMIT, shortIntentTitle } from '@tm8/contract';
+import { chatCredentialProviderForModel, LAUNCH_MODEL_CATALOG, launchModel, storedLaunchModel, SPAWN_SELECTION_GROUP_LIMIT, shortIntentTitle } from '@tm8/contract';
 import { BYTE_BUDGETS, contextBudgetOverrun } from '@tm8/prompt';
 import { catalogModelsFor } from './model-catalog';
 import { MEMORY_IDS_MAX } from './memory';
@@ -377,6 +377,22 @@ export interface LaunchTeammate {
   liveSessions?: number | null;
   /** `team_members.mode` as the summary projects it; absent on a node that doesn't. */
   mode?: string | null;
+  /** Said beside the model: this teammate's saved one is retired, and `model` is what a launch uses instead. */
+  modelNote?: string;
+}
+
+/**
+ * The model a launch preselects for a teammate. A retired one that its maker
+ * replaced becomes the replacement, with a sentence that says so; the saved
+ * teammate is not changed. Null when this node cannot launch what it recorded.
+ */
+export function teammateLaunchModel(saved: string | null | undefined, agentTool: string | null | undefined): { model: string; note?: string } | null {
+  const recorded = storedLaunchModel(saved);
+  const offered = launchModel(recorded?.replacedBy ?? recorded?.model);
+  if (!recorded || !offered || offered.agentTool !== agentTool) return null;
+  return offered.model === recorded.model
+    ? { model: offered.model }
+    : { model: offered.model, note: `${recorded.label} was retired. This launch uses ${offered.label}.` };
 }
 
 /**
@@ -904,6 +920,14 @@ export const EFFORT_LABELS: Record<LaunchModelEffort, string> = {
   max: 'Max',
   ultra: 'Ultra',
 };
+
+/** What Ultra costs, said wherever it can be chosen: GPT starts helper agents of its own at this level. */
+export const ULTRA_COST = 'starts helper agents · most costly';
+
+/** An effort stop as a choice in a menu: Ultra says what it costs. */
+export function effortChoiceLabel(effort: LaunchModelEffort): string {
+  return effort === 'ultra' ? `${EFFORT_LABELS.ultra} · ${ULTRA_COST}` : EFFORT_LABELS[effort];
+}
 
 /**
  * Chip text for an effort stop. `null` follows `accessModeLabel`'s rule: an

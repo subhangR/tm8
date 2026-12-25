@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +78,14 @@ describe('Codex pinned-v2 conformance', () => {
     await data.launch.release();
     expect(releases).toBe(2);
     expect(JSON.stringify(receipt)).not.toContain('private cleanup diagnostic');
+  });
+
+  it('tells Codex how long a connector may take, and sets no limit for a server without one', async () => {
+    const base = material(), own = base.mcpServers[0]!;
+    await open(input({ ...base, mcpServers: [own, { ...own, name: 'slow', startupTimeoutSec: 15 }] }));
+    const start = (await frames()).find((f) => f.method === 'thread/start');
+    expect(start.params.config.mcp_servers.slow.startup_timeout_sec).toBe(15);
+    expect(start.params.config.mcp_servers.tm8).not.toHaveProperty('startup_timeout_sec');
   });
 
   it('uses returned opaque IDs; folds deltas/snapshots, pairs completion-only tools and truthful usage', async () => {
@@ -238,6 +246,11 @@ describe('Codex pinned-v2 conformance', () => {
     expect((await frames()).find((f) => f.method === 'thread/resume').params.threadId).toBe(
       'exact-native',
     );
+    const again = await open({ ...data, launch: input(material({ TM8_FAKE_CODEX_RESUME: 'usage-again' })).launch });
+    const record = new Recorder(again);
+    await again.submit(command(data.config));
+    await record.terminal();
+    expect(record.events.at(-1)?.payload).toMatchObject({ kind: 'terminal', outcome: 'completed' });
     for (const mode of ['missing', 'mismatch'])
       await expect(
         open({ ...data, launch: input(material({ TM8_FAKE_CODEX_RESUME: mode })).launch }),
@@ -402,7 +415,7 @@ describe('Codex pinned-v2 conformance', () => {
     ).rejects.toMatchObject({ failure: { code: 'unsupported_capability' } });
   });
 
-  it('observes idle exit, closes idempotently, releases only after exit and refuses unpinned protocol', async () => {
+  it('observes idle exit, closes idempotently, releases only after exit and refuses a Codex that is too old', async () => {
     let released = 0;
     const data = input(material({ TM8_FAKE_CODEX_IDLE_EXIT: '1' }), () => {
         released++;
@@ -415,7 +428,38 @@ describe('Codex pinned-v2 conformance', () => {
     await session.close('shutdown');
     expect(released).toBe(1);
     await expect(
-      open(input(material({ TM8_FAKE_CODEX_VERSION: 'codex/0.170.0' }))),
-    ).rejects.toMatchObject({ failure: { code: 'protocol_mismatch' } });
+      open(input(material({ TM8_FAKE_CODEX_VERSION: 'codex/0.160.9' }))),
+    ).rejects.toMatchObject({ failure: { code: 'protocol_mismatch',
+      safeMessage: expect.stringMatching(/^Codex 0\.160\.9 is too old .* npm install -g @openai\/codex@/) } });
+  });
+
+  it('opens a newer Codex, whatever its number, and says so once in the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await open(input(material()));
+      await open(input(material({ TM8_FAKE_CODEX_VERSION: 'tm8-chat/0.177.4 (Ubuntu 24.4.0; x86_64) unknown' })));
+      expect(warn).not.toHaveBeenCalled();
+      const later = input(material({ TM8_FAKE_CODEX_VERSION: 'tm8-chat/3.5.1 (Ubuntu 24.4.0; x86_64) unknown' }));
+      const session = await open(later), record = new Recorder(session);
+      await session.submit(command(later.config));
+      await record.terminal();
+      await open(input(material({ TM8_FAKE_CODEX_VERSION: 'tm8-chat/3.5.1 (Ubuntu 24.4.0; x86_64) unknown' })));
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0]![0]).toContain('Codex 3.5.1');
+    } finally { warn.mockRestore(); }
+  });
+
+  it('says what is wrong when Codex no longer has a method tm8 needs', async () => {
+    await expect(
+      open(input(material({ TM8_FAKE_CODEX_THREAD_START: 'unknown' }))),
+    ).rejects.toMatchObject({ failure: { code: 'protocol_mismatch', safeMessage: expect.stringContaining('npm install') } });
+  });
+
+  it('opens a chat only when the tools of tm8 itself are there, and waits for no connector', async () => {
+    const base = material();
+    await open(input({ ...base, mcpServers: [...base.mcpServers, { ...base.mcpServers[0]!, name: 'slack' }] }));
+    const { mcp_servers: servers } = (await frames()).find((f) => f.method === 'thread/start').params.config;
+    expect(servers.tm8.required).toBe(true);
+    expect(servers.slack).not.toHaveProperty('required');
   });
 });

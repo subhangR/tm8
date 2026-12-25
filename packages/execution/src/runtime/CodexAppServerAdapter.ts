@@ -7,7 +7,10 @@ import { harnessFailure } from './HarnessRegistry.js';
 import { redactSecretTokens } from '../spawn/secret-redaction.js';
 import { HarnessSessionBase, validateLaunch } from './HarnessSessionBase.js';
 import {
+  admitCodexVersion,
+  codexLacksMethod,
   CODEX_PROTOCOL_REVISION,
+  CODEX_TESTED_VERSION,
   count,
   object,
   string,
@@ -204,13 +207,7 @@ class CodexSession extends HarnessSessionBase {
         capabilities: null,
       }),
     );
-    if (
-      typeof hello['userAgent'] !== 'string' ||
-      // Local test branch: 0.161.0 is the checked protocol; 0.161-0.169 is accepted
-      // so the installed CLI (0.163.0 on this Mac) can run. Re-verify before merging.
-      !/(?:^|\D)0\.16[1-9]\.\d+(?:\D|$)/.test(hello['userAgent'])
-    )
-      throw harnessFailure('protocol_mismatch', 'open', 'Codex app-server version must be 0.161-0.169');
+    admitCodexVersion(hello['userAgent']);
     this.write({ method: 'initialized' });
     const config = object(structuredClone(this.material.providerConfig ?? {}));
     const target = this.input.config.target;
@@ -245,10 +242,14 @@ class CodexSession extends HarnessSessionBase {
         return [
           server.name,
           {
+            // Codex sends its first request without waiting for an MCP server. tm8's
+            // own tools have to be in it, so the thread opens only when they are there.
+            ...(server.name === 'tm8' ? { required: true } : {}),
             command: server.command,
             args: [...server.args],
             env: { ...server.env },
             ...(server.cwd ? { cwd: server.cwd } : {}),
+            ...(server.startupTimeoutSec ? { startup_timeout_sec: server.startupTimeoutSec } : {}),
           },
         ];
       }),
@@ -514,12 +515,18 @@ class CodexSession extends HarnessSessionBase {
       this.pending.delete(frame['id'] as number);
       if (frame['error'])
         pending.reject(
-          harnessFailure(
-            'provider_error',
-            'stream',
-            'Codex rejected the protocol request',
-            'reconcile_before_retry',
-          ),
+          codexLacksMethod(frame['error'])
+            ? harnessFailure(
+                'protocol_mismatch',
+                'stream',
+                `The installed Codex does not know a request tm8 needs. Install the version tm8 is tested with: npm install -g @openai/codex@${CODEX_TESTED_VERSION}`,
+              )
+            : harnessFailure(
+                'provider_error',
+                'stream',
+                'Codex rejected the protocol request',
+                'reconcile_before_retry',
+              ),
         );
       else pending.resolve(frame['result']);
       return;
@@ -573,6 +580,9 @@ class CodexSession extends HarnessSessionBase {
       );
       return;
     }
+    // Right after a resume Codex repeats the usage of the conversation's last turn. Before
+    // this turn has an id, that is not its usage, and its turn id is not ours to accept.
+    if (method === 'thread/tokenUsage/updated' && !this.nativeTurnId) return;
     if (typeof data['turnId'] === 'string') this.acceptTurn(data['turnId']);
     if (method === 'item/agentMessage/delta') {
       const id = string(data['itemId']);

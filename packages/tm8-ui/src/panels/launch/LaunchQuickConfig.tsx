@@ -66,6 +66,8 @@ export interface LaunchTeammateOption {
   model?: string | null;
   /** `team_members.mode`; absent on a node that doesn't project it. */
   mode?: string | null;
+  /** Why `model` is not the one the teammate was saved with. */
+  modelNote?: string;
 }
 
 export interface LaunchQuickConfigProps {
@@ -312,6 +314,13 @@ export function LaunchQuickConfig({
           {accessModeLabel(config.accessMode)}
         </button>
       </div>
+
+      {(() => {
+        const picked = teammates.find((t) => t.id === config.teamMemberId);
+        return picked?.modelNote && config.model === picked.model
+          ? <p className="lq__profile" role="note" data-testid="launch-model-note">{picked.modelNote}</p>
+          : null;
+      })()}
 
       {/* The resolved profile as a LINE with its provenance — never a bare
           value. An inherited default that looks like a choice is the same lie

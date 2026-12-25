@@ -13,6 +13,7 @@ import {
   accessModeLabel,
   personalModelLogin,
   describeAccessMode,
+  effortChoiceLabel,
   effortLabel,
   LAUNCH_MODES,
   WORKDIR_MODE_OPTIONS,
@@ -414,6 +415,7 @@ export function NewSessionComposer({
   const selectedWorkdir = workdirs.find((w) => w.id === workdirId) ?? null;
   const autoTeammate = teammates[0] ?? null;
   const teammate = (teammateId ? teammates.find((t) => t.id === teammateId) : null) ?? null;
+  const runsAs = teammate ?? autoTeammate;
   const modelLabel = models.find((m) => m.id === model)?.label ?? model ?? 'Model';
   const modeDef = MODE_OPTIONS.find((m) => m.id === mode) ?? MODE_OPTIONS[0];
   const copyDef = WORKDIR_MODE_OPTIONS.find((option) => option.id === workdirMode);
@@ -943,7 +945,7 @@ export function NewSessionComposer({
                 />
               ))}
             </span>
-            <span>{effortLabel(effort)}</span>
+            <span>{effort ? effortChoiceLabel(effort) : effortLabel(effort)}</span>
           </button>
 
           <div className="nsx-anchor">
@@ -1086,6 +1088,9 @@ export function NewSessionComposer({
 
       {(refusal ?? notice) ? (
         <p className="nsx-refusal" id="nsx-refusal" role="alert">{refusal ?? notice}</p>
+      ) : null}
+      {runsAs?.modelNote && model === runsAs.model ? (
+        <p className="nsx-menu__sub" role="note" data-testid="launch-model-note">{runsAs.modelNote}</p>
       ) : null}
     </div>
   );
