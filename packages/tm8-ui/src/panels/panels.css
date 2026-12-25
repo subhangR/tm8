@@ -2121,6 +2121,15 @@
   border-radius: 8px;
   background: var(--pn-hover);
 }
+/* A film keeps its own shape, upright or wide, and leaves room for what is below it. */
+.cv2-root .pn-preview__video {
+  max-width: 100%;
+  max-height: 70vh;
+  border: 1px solid var(--pn-line);
+  border-radius: 8px;
+  background: var(--pn-hover);
+}
+.cv2-root .pn-preview__audio { width: min(100%, 420px); }
 .cv2-root .pn-preview__label { font-family: var(--pn-mono); font-size: 10px; color: var(--pn-ink-3); }
 /* --- artifact viewer ----------------------------------------------------- */
 /* The viewer variant stretches its children: the frame must fill the panel's

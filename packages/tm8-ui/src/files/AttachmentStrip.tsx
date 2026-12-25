@@ -26,7 +26,9 @@
  * the lightbox. SVG gets the glyph face and file info.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { EntityId } from '@tm8/contract';
+import { shownMediaType, type EntityId } from '@tm8/contract';
+import { VectorIcon } from '../kit';
+import { MediaPlayer } from './MediaPlayer';
 import { formatSizeChip, glyphFor, previewKindOf, type FileRow } from './model';
 import { safeUploadReason, type FileUploadTask } from './upload';
 import type { DownloadHref } from './FilesScreen';
@@ -134,6 +136,24 @@ export function canThumbnail(mime: string): boolean {
   if (previewKindOf(mime) !== 'image') return false;
   return !/^image\/svg(\+xml)?$/i.test(mime.trim().toLowerCase());
 }
+
+/**
+ * What the page of an entry shows of a file: its picture, a player or the PDF.
+ * Null: its name and a download. A file stored without a type goes by its name
+ * (`shownMediaType`), the same rule the server sends its bytes by.
+ */
+export function shownAs(file: Pick<FileRow, 'mime' | 'name'>): 'image' | 'video' | 'audio' | 'pdf' | null {
+  const type = shownMediaType(file.mime, file.name).split(';')[0]!.trim().toLowerCase();
+  if (canThumbnail(type)) return 'image';
+  if (type.startsWith('video/')) return 'video';
+  if (type.startsWith('audio/')) return 'audio';
+  return type === 'application/pdf' ? 'pdf' : null;
+}
+
+/** The one sentence for a file that should show and does not: broken, or a format this browser lacks. */
+export const PREVIEW_FAILED = 'Preview unavailable. Download the file to view it.';
+
+const PLAY_MARK = ['M4 2v12l10-6z'];
 
 /** The uppercase extension for a non-image tile face; null when there is none. */
 function extensionOf(name: string): string | null {
@@ -674,7 +694,9 @@ function AttachmentTile({
 }) {
   const href = downloadHref ? downloadHref(file.fileEntityId) : null;
   const size = formatSizeChip(file.sizeBytes);
-  const thumb = href !== null && canThumbnail(file.mime);
+  const as = shownAs(file);
+  const [failed, setFailed] = useState(false);
+  const thumb = href !== null && as === 'image' && !failed;
   const name = size ? `${file.name} · ${size}` : file.name;
   const ext = extensionOf(file.name);
 
@@ -697,6 +719,7 @@ function AttachmentTile({
             src={href}
             alt={file.name}
             loading="lazy"
+            onError={() => setFailed(true)}
             /* THE SIZE GUARD lives on the element as well as in the
                stylesheet: a 5000px-wide photo must not blow out the tile even
                if this component is ever rendered somewhere the stylesheet did
@@ -705,8 +728,12 @@ function AttachmentTile({
           />
         ) : (
           <>
+            {/* A film or a sound shows that it can be played and loads nothing
+                here: a frame of it costs most of the file (see MediaPlayer). */}
             <span className="fn-tile__glyph" aria-hidden>
-              {glyphFor(file.mime)}
+              {as === 'video' || as === 'audio'
+                ? <VectorIcon paths={PLAY_MARK} filled size={18} />
+                : glyphFor(shownMediaType(file.mime, file.name))}
             </span>
             {ext ? <span className="fn-tile__ext" aria-hidden>{ext}</span> : null}
           </>
@@ -742,7 +769,9 @@ function AttachmentLightbox({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   const href = downloadHref ? downloadHref(file.fileEntityId) : null;
-  const thumb = href !== null && canThumbnail(file.mime);
+  const [failed, setFailed] = useState(false);
+  const as = href === null || failed ? null : shownAs(file);
+  const mime = shownMediaType(file.mime, file.name);
   const size = formatSizeChip(file.sizeBytes);
 
   useEffect(() => {
@@ -793,21 +822,24 @@ function AttachmentLightbox({
         <div className="fn-lightbox__head">
           <span className="fn-lightbox__title" id={titleId}>
             {file.name}
-            {size ? ` · ${size}` : ''} · {file.mime}
+            {size ? ` · ${size}` : ''} · {mime}
           </span>
           <button type="button" className="fn-lightbox__close" aria-label="Close" onClick={onClose}>
             ✕
           </button>
         </div>
 
-        {thumb ? (
-          <img className="fn-lightbox__img" src={href} alt={file.name} />
+        {failed ? <p className="fn-lightbox__failed" role="status">{PREVIEW_FAILED}</p> : null}
+        {href !== null && as === 'image' ? (
+          <img className="fn-lightbox__img" src={href} alt={file.name} onError={() => setFailed(true)} />
+        ) : href !== null && (as === 'video' || as === 'audio') ? (
+          <MediaPlayer kind={as} href={href} name={file.name} className={`fn-lightbox__${as}`} onFail={() => setFailed(true)} />
         ) : (
           <dl className="fn-lightbox__info">
             <dt>name</dt>
             <dd>{file.name}</dd>
             <dt>type</dt>
-            <dd>{file.mime}</dd>
+            <dd>{mime}</dd>
             {size ? (
               <>
                 <dt>size</dt>

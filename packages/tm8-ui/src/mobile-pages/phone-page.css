@@ -69,6 +69,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Pictures, films and files: the shared preview and tiles, in the page's gutters. */
+.pp-media {
+  min-width: 0;
+  padding: var(--pn-space-2) 16px var(--pn-space-4);
+}
+
 /* ── sections ──────────────────────────────────────────────────────────── */
 
 .pp-sec {

@@ -11,7 +11,8 @@ import type { ArtifactRevisionsList, ArtifactRevisionSummary } from '../../data/
 import type { ContentBlockRef } from '../../domain';
 import { KindIcon, getKind } from '../../domain';
 import { Chip, Eyebrow, Markdown, VectorIcon } from '../../kit';
-import { canThumbnail } from '../../files/AttachmentStrip';
+import { PREVIEW_FAILED, shownAs } from '../../files/AttachmentStrip';
+import { MediaPlayer } from '../../files/MediaPlayer';
 import { PdfFrame } from '../../files/PdfFrame';
 import type { DownloadHref } from '../../files/FilesScreen';
 import { EmptyBody } from '../detail/PanelStates';
@@ -462,16 +463,17 @@ export function PullRequestBlock({ detail, port, titled, ...page }: {
  * one now, from the same host port the attachment strip uses.
  *
  * TWO GATES, both borrowed rather than re-derived:
- *   · `canThumbnail` — the mime is an image AND is not `image/svg+xml`, which
- *     the node refuses to serve inline (stored-XSS guard). One copy of that
- *     rule, in `files/`, so the panel cannot drift from the strip or the server.
+ *   · `shownAs` — a picture, a film, a sound or a PDF, and never
+ *     `image/svg+xml`, which the node refuses to serve inline (stored-XSS
+ *     guard). One copy of that rule, in `files/`, so the panel cannot drift
+ *     from the strip or the server.
  *   · a resolved href — no resolver, or a resolver answering null, means the
  *     bytes are not reachable from this host and the box says so.
  *
  * `content.downloadUrl` stays as a second source because fixtures carry it and
  * a real detail does not; the resolver wins where both exist.
  */
-function FilePreviewBlock({
+export function FilePreviewBlock({
   detail,
   downloadHref,
 }: {
@@ -481,17 +483,19 @@ function FilePreviewBlock({
   const state = detail.state as unknown as Record<string, unknown>;
   const content = detail.content as unknown as Record<string, unknown>;
   const mime = typeof state.mimeType === 'string' ? state.mimeType : '';
+  const name = typeof state.name === 'string' ? state.name : detail.title;
   const fallbackUrl = typeof content.downloadUrl === 'string' ? content.downloadUrl : null;
   const href = (downloadHref ? downloadHref(detail.id) : null) ?? fallbackUrl;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const shown = href !== null && failedUrl !== href && canThumbnail(mime);
-  const pdf = href !== null && failedUrl !== href && mime.trim().toLowerCase() === 'application/pdf';
+  const as = failedUrl === href ? null : shownAs({ mime, name });
 
   return (
     <div className="pn-preview">
-      {pdf ? (
+      {href !== null && as === 'pdf' ? (
         <PdfFrame href={href} title={detail.title} onFail={() => setFailedUrl(href)} />
-      ) : shown ? (
+      ) : href !== null && (as === 'video' || as === 'audio') ? (
+        <MediaPlayer kind={as} href={href} name={name} className={`pn-preview__${as}`} onFail={() => setFailedUrl(href)} />
+      ) : href !== null && as === 'image' ? (
         <img
           className="pn-preview__img"
           data-testid="file-preview-image"
@@ -506,7 +510,7 @@ function FilePreviewBlock({
         />
       ) : (
         <div className="pn-preview__box pn-preview__box--none">
-          <span className="pn-preview__label">{href && failedUrl === href ? 'Preview unavailable. Download the file to view it.' : noPreviewWords(mime, href !== null)}</span>
+          <span className="pn-preview__label">{href && failedUrl === href ? PREVIEW_FAILED : noPreviewWords(mime, href !== null)}</span>
         </div>
       )}
       {href ? (
