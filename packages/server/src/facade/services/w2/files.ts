@@ -127,6 +127,14 @@ function validateMetadata(input: FileUploadInitInput, maxSizeBytes: number): voi
   }
 }
 
+/**
+ * What a file may do when its address is opened as a page: show itself. The
+ * browser's own viewer and player use inline styles, and the player asks for
+ * the file again, signed in. `sandbox` would take the sign-in from that request.
+ */
+const FILE_POLICY =
+  "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; form-action 'none'";
+
 function storageDisposition(name: string, mime: string): string {
   const clean = name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, MAX_NAME_CHARS) || 'download';
   const ascii = clean
@@ -136,7 +144,8 @@ function storageDisposition(name: string, mime: string): string {
   const encoded = encodeURIComponent(clean).replace(/['()*]/g, (value) =>
     `%${value.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  const media = (/^(?:image|audio|video)\//i.test(mime) && !/^image\/svg\+xml$/i.test(mime));
+  // One plain type, with or without parameters (`video/webm;codecs=vp9,opus`). A slash after it names a second type.
+  const media = /^(?:image|audio|video)\/[\w.+-]+\s*(?:;[^/]*)?$/i.test(mime) && !/^image\/svg\+xml\b/i.test(mime);
   return `${media ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
@@ -369,6 +378,7 @@ export class W2FilesService {
       'content-type': mime,
       'content-disposition': storageDisposition(file.name, mime),
       'x-content-type-options': 'nosniff',
+      'content-security-policy': FILE_POLICY,
       'x-tm8-checksum-sha256': checksum,
       etag,
       digest: `sha-256=${Buffer.from(checksum, 'hex').toString('base64')}`,

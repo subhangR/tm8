@@ -346,6 +346,66 @@ describe('W2.G07 file facade and blob store', () => {
     )).rejects.toMatchObject({ code: 'not_found' });
   });
 
+  it('sends every file with one content policy, and only plain pictures, films and sounds to be opened in the browser', async () => {
+    const dataDir = await tempDataDir();
+    const store = createW2BlobStore({ dataDir, maxSizeBytes: 64 });
+    const storagePath = store.storagePath(IDS.space, IDS.blob);
+    await store.writeUpload({
+      stream: Readable.from([BODY]),
+      storagePath,
+      expectedSpaceId: IDS.space,
+      expectedSizeBytes: BODY.length,
+      expectedChecksumSha256: CHECKSUM,
+    });
+    const db = new FakeDb();
+    let mime = '';
+    db.queryImpl = async <R>() => [{
+      entity_id: IDS.file, space_id: IDS.space, name: 'file.bin', mime_type: mime,
+      size_bytes: BODY.length, checksum_sha256: CHECKSUM, storage_path: storagePath,
+    }] as R[];
+    const registry = configuredRegistry(db, dataDir);
+    const download = async (type: string, headers: Record<string, string> = {}) => {
+      mime = type;
+      const answer = await handler(registry, 'files.download')({
+        ...request('files.download', { params: { fileEntityId: IDS.file } }), headers,
+      }) as { status: number; headers: Record<string, string>; stream?: { destroy(): void } };
+      answer.stream?.destroy();
+      return answer;
+    };
+    const as = async (type: string) => (await download(type)).headers['content-disposition']!.split(';')[0];
+
+    for (const type of [
+      'image/png', 'IMAGE/JPEG', 'image/webp', 'video/mp4', 'audio/mpeg', 'audio/ogg; codecs=opus', 'image/png;q=1',
+      'video/webm;codecs=vp9,opus', 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
+    ]) expect(await as(type), type).toBe('inline');
+    for (const type of [
+      'image/svg+xml', 'image/svg+xml; charset=utf-8', 'IMAGE/SVG+XML ;x=1', 'text/html', 'text/html; charset=utf-8',
+      'application/xhtml+xml', 'application/xml', 'application/pdf', 'application/octet-stream', 'text/plain',
+      'image/png, image/svg+xml', 'image/png;,image/svg+xml', 'video/mp4;,text/html', ' image/png', 'image/',
+    ]) expect(await as(type), type).toBe('attachment');
+
+    const etag = `"sha256-${CHECKSUM}"`;
+    const answers = [
+      await download('image/svg+xml'), await download('text/html'), await download('video/mp4'),
+      await download('video/mp4', { range: 'bytes=0-1' }), await download('video/mp4', { 'if-none-match': etag }),
+      await download('video/mp4', { range: `bytes=${BODY.length}-` }),
+    ];
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200, 206, 304, 416]);
+    expect(new Set(answers.map((answer) => answer.headers['content-security-policy'])).size).toBe(1);
+    const policy = new Map(answers[0]!.headers['content-security-policy']!.split(';').map((rule) => {
+      const [name, ...values] = rule.trim().split(/\s+/);
+      return [name, values.join(' ')];
+    }));
+    // Nothing runs and nothing is sent; the file itself can be shown and played.
+    expect(policy.get('default-src')).toBe("'none'");
+    expect(policy.get('form-action')).toBe("'none'");
+    expect(policy.has('script-src')).toBe(false);
+    expect(policy.get('img-src')).toBe("'self'");
+    expect(policy.get('media-src')).toBe("'self'");
+    // `sandbox` would send the player's second request without the sign-in.
+    expect(policy.has('sandbox')).toBe(false);
+  });
+
   it('answers conditional and single-range downloads without buffering, and refuses metadata drift', async () => {
     const dataDir = await tempDataDir();
     const store = createW2BlobStore({ dataDir, maxSizeBytes: 64 });
