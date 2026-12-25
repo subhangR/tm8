@@ -55,6 +55,7 @@ import {
   SHA256_HEX_RE,
   TM8_UPLOAD_TOKEN_HEADER,
   WireErrorBodySchema,
+  mediaTypeOfName,
   type OperationName,
 } from '@tm8/contract';
 import { requireSpace } from '../context.js';
@@ -66,8 +67,31 @@ import { ledger } from '../discovery/availability.js';
 import { canResumeFileTransfer, canResumeUpload, retryUploadStage } from '../upload-retry.js';
 import type { CommandContext, CommandModule } from '../run.js';
 
-/** The contract's own default when a caller declares no media type. */
+/** What a file is stored as when nobody names its type and nothing about it tells. */
 const DEFAULT_MIME = 'application/octet-stream';
+
+/** The types that share one container (`ftyp`), by the brand that follows it. Every other brand is a film. */
+const FTYP_BRANDS: Readonly<Record<string, string>> = {
+  'qt  ': 'video/quicktime',
+  'M4A ': 'audio/mp4',
+  heic: 'image/heic',
+  heix: 'image/heic',
+  mif1: 'image/heic',
+  avif: 'image/avif',
+};
+
+/** The type the first bytes tell, for a file whose name does not: common pictures and films, and PDF. */
+function mediaTypeOfBytes(bytes: Buffer): string | undefined {
+  const head = bytes.toString('latin1', 0, 12);
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'image/gif';
+  if (head.startsWith('RIFF') && head.endsWith('WEBP')) return 'image/webp';
+  if (head.startsWith('%PDF-')) return 'application/pdf';
+  if (head.startsWith('\x1a\x45\xdf\xa3')) return 'video/webm';
+  if (head.slice(4, 8) === 'ftyp') return FTYP_BRANDS[head.slice(8)] ?? 'video/mp4';
+  return undefined;
+}
 
 /** `uniqueArray(EntityIdSchema, 0, 16)` — the frozen completion-target bound. */
 const MAX_ATTACH_TARGETS = 16;
@@ -278,7 +302,9 @@ async function fileUpload(cmd: CommandContext): Promise<ExitCode> {
       hint: 'a blob read from `-` has no filename to take a name from',
     });
   }
-  const mime = cmd.options.value('mime') ?? DEFAULT_MIME;
+  // Pages and downloads go by this type. One that somebody names always wins.
+  const mime = cmd.options.value('mime')
+    ?? mediaTypeOfName(name) ?? mediaTypeOfName(source) ?? mediaTypeOfBytes(bytes) ?? DEFAULT_MIME;
 
   // ONE caller-visible root, one derived id per catalog mutation. Never reused.
   const root = resolveMutationId(cmd.options.value('mutation-id'));

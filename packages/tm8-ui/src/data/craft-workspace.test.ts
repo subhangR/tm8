@@ -36,6 +36,13 @@ describe('applyCraftTabCommand', () => {
     expect(applyCraftTabCommand(ws, 'tabs.open', { kind: 'task', entityId: 't' })).toMatchObject({ status: 'rejected', reason: 'unsupported_kind' });
   });
 
+  it('opens a page of a kind the space added', () => {
+    const opened = applyCraftTabCommand(defaultCraftWorkspace(CRAFT), 'tabs.open', { kind: 'c:campaign_post', entityId: 'p' });
+    expect(opened).toMatchObject({ status: 'applied', outcome: 'created' });
+    expect(opened.workspace.state.tabs[1]).toMatchObject({ kind: 'c:campaign_post', entityId: 'p' });
+    expect(active(opened.workspace)).toBe('p');
+  });
+
   it('refuses an entity that is not a page, when the pages are known', () => {
     const result = applyCraftTabCommand(defaultCraftWorkspace(CRAFT), 'tabs.open', { kind: 'doc', entityId: 'x' }, (id) => id === 'a');
     expect(result).toMatchObject({ status: 'rejected', reason: 'not_a_page' });

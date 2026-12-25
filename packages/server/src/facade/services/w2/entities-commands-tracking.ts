@@ -22,7 +22,6 @@ import {
   type ActorSummary,
   type CommandResult,
   type CreateEntityInput,
-  type CustomFieldValue,
   type EdgeGroup,
   type EdgeView,
   type EntityCapabilities,
@@ -71,6 +70,7 @@ import {
   assembleSummaries,
   entityCapabilities,
   contentOf,
+  customScalarFields,
   hydrateDetail,
   ENTITY_COLUMNS,
   readAncestorRows,
@@ -274,18 +274,6 @@ function camelContent(content: Record<string, unknown>): Record<string, unknown>
   return output;
 }
 
-function customScalarFields(value: unknown): Record<string, CustomFieldValue> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
-  const fields: Record<string, CustomFieldValue> = {};
-  for (const [key, field] of Object.entries(value)) {
-    if (field === null || typeof field === 'string' || typeof field === 'boolean'
-      || (typeof field === 'number' && Number.isFinite(field))) {
-      fields[key] = field;
-    }
-  }
-  return fields;
-}
-
 function enrichSummaryFields(summary: EntitySummary, row: EnrichmentRow): EntitySummary {
   const content = row.content ?? {};
   switch (row.kind) {
@@ -376,14 +364,9 @@ function enrichSummaryFields(summary: EntitySummary, row: EnrichmentRow): Entity
       };
     }
     default:
-      if (row.kind.startsWith('c:')) {
-        const fields = customScalarFields(content.fields);
-        return {
-          ...summary,
-          title: contentString(content, 'title') ?? summary.title,
-          state: { kind: row.kind as `c:${string}`, fields },
-        };
-      }
+      // Custom `c:*` kinds too: the shared read projection derives their title
+      // and fields, so a detail read cannot disagree with a list, and a
+      // deleted entry's fields have no second way back in.
       return summary;
   }
 }
@@ -399,7 +382,7 @@ async function loadEnrichments(q: Querier, ids: readonly string[]): Promise<Map<
   const rows = await q.query<EnrichmentRow>(
     `select e.id, e.kind,
             case
-              when e.kind like 'c:%' then jsonb_build_object('title', custom_detail.title, 'fields', custom_detail.fields)
+              when e.kind like 'c:%' then jsonb_build_object('fields', custom_detail.fields)
               when e.kind = 'file' then to_jsonb(file_detail) - 'entity_id'
               when e.kind = 'pull_request' then to_jsonb(pr_detail) - 'entity_id'
               when e.kind = 'commit' then to_jsonb(commit_detail) - 'entity_id'

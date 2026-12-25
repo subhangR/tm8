@@ -99,6 +99,66 @@ describe('the generic entity page (CONTRACT §5 ruling 7)', () => {
   });
 });
 
+/**
+ * An entry opened from a link lands on this page, and it had neither its
+ * attachments nor, for a file, the file. A link is how people get here.
+ */
+describe('pictures and films on the generic page', () => {
+  const file = (id: string, name: string, mimeType = 'application/octet-stream') => ({
+    ...(summary(id, 'file', name) as object),
+    state: { kind: 'file', name, mimeType, sizeBytes: 2048 },
+    content: { kind: 'file' },
+  });
+  const linked = (id: string, source: unknown, target: unknown) => ({ id, type: 'attached_to', source, target });
+  const page = (over: object, direction: 'incoming' | 'outgoing', edges: unknown[]) => ({
+    ...over,
+    connections: {
+      outgoing: [],
+      incoming: [],
+      unresolvedHardDependencyCount: 0,
+      [direction]: [{ type: 'attached_to', direction, label: 'attached_to', edges }],
+    },
+  }) as unknown as EntityDetail;
+  const post = { ...(summary('POST', 'c:post', 'A post') as object), content: { kind: 'c:post', fields: {} } };
+  const href = (id: string) => `/v2/files/${id}/download`;
+
+  it('shows what is attached to an entry, and opens a film in the player', () => {
+    const detail = page(post, 'incoming', [
+      linked('e1', file('f-jpg', 'photo.jpg'), post),
+      linked('e2', file('f-mp4', 'film.mp4'), post),
+    ]);
+    const { getByRole, getAllByTestId, getByAltText } = render(
+      <PhoneEntityPage detail={detail} downloadHref={href} onOpenEntity={() => {}} />,
+    );
+    expect(getByAltText('photo.jpg').getAttribute('src')).toBe('/v2/files/f-jpg/download');
+    fireEvent.click(getAllByTestId('attachment-item')[1]!);
+    const film = getByRole('dialog').querySelector('video')!;
+    expect(film.getAttribute('src')).toContain('/v2/files/f-mp4/download');
+    expect(film.autoplay).toBe(false);
+    // Looking only: nothing here attaches or removes a file.
+    expect(getByRole('dialog').querySelector('[data-testid="attachment-detach"]')).toBeNull();
+  });
+
+  it.each([['film.mp4', 'video'], ['photo.jpg', 'img']])(
+    'shows a file itself on its own page, with the download: %s', (name, tag) => {
+      const self = file('f-self', name);
+      // The file's own link names it as the source; it must not be listed as its own attachment.
+      const { container, queryAllByTestId, getByRole } = render(
+        <PhoneEntityPage detail={page(self, 'outgoing', [linked('e1', self, post)])} downloadHref={href} onOpenEntity={() => {}} />,
+      );
+      expect(container.querySelector(tag)?.getAttribute('src')).toContain('/v2/files/f-self/download');
+      expect(getByRole('link', { name: /Download/ }).getAttribute('download')).toBe(name);
+      expect(queryAllByTestId('attachment-item')).toHaveLength(0);
+    },
+  );
+
+  it('adds nothing to a page that has no file', () => {
+    const { container, queryByTestId } = render(<PhoneEntityPage detail={detail} downloadHref={href} onOpenEntity={() => {}} />);
+    expect(container.querySelector('.pp-media')).toBeNull();
+    expect(queryByTestId('attachment-strip')).toBeNull();
+  });
+});
+
 describe('the Messages section (CONTRACT §5 ruling 8)', () => {
   const five = ['a', 'b', 'c', 'd', 'e'].map((b, i) => message(`m${i}`, `2026-10-18T0${i}:00:00Z`, b));
 
@@ -115,5 +175,41 @@ describe('the Messages section (CONTRACT §5 ruling 8)', () => {
     expect(render(<PhoneMessages messages={[]} onViewAll={() => {}} />).getByText('No messages yet.')).toBeTruthy();
     cleanup();
     expect(render(<PhoneMessages messages={undefined} />).getByText('Loading messages…')).toBeTruthy();
+  });
+});
+
+/** An entry of an added kind says everything in its fields, and this page showed none of them. */
+describe('the fields of a kind the space added', () => {
+  const entry = (fields: Record<string, unknown>) => ({
+    ...(summary('POST', 'c:campaign_post', 'First post') as object),
+    content: { kind: 'c:campaign_post', fields },
+    connections: { outgoing: [], incoming: [], unresolvedHardDependencyCount: 0 },
+  }) as unknown as EntityDetail;
+  const rows = (container: HTMLElement) =>
+    [...container.querySelectorAll('.pn-fields__row')].map((row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent]);
+
+  it('shows every filled field in the order it came, and leaves out the empty ones', () => {
+    const { container, getByRole } = render(
+      <PhoneEntityPage
+        detail={entry({ stage: 'needs approval', format: '', network: 'X', publish_at: null, made_with_ai: false, views: 0 })}
+        onOpenEntity={() => {}}
+      />,
+    );
+    expect(getByRole('heading', { level: 1 }).textContent).toBe('First post');
+    expect(rows(container)).toEqual([['stage', 'needs approval'], ['network', 'X'], ['made with ai', 'no'], ['views', '0']]);
+  });
+
+  it('shows a long text whole, with its paragraphs', () => {
+    const caption = Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1}. ${'words '.repeat(16)}`).join('\n\n');
+    expect(caption.length).toBeGreaterThan(3000);
+    const { container } = render(<PhoneEntityPage detail={entry({ caption })} onOpenEntity={() => {}} />);
+    expect(rows(container)).toEqual([['caption', caption]]);
+  });
+
+  it('adds nothing for an entry without fields, or for a built-in kind', () => {
+    const empty = render(<PhoneEntityPage detail={entry({})} onOpenEntity={() => {}} />);
+    expect(empty.container.querySelector('.pn-fields')).toBeNull();
+    const builtIn = render(<PhoneEntityPage detail={detail} onOpenEntity={() => {}} />);
+    expect(builtIn.container.querySelector('.pp-fields')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   CollabError,
   FILE_MAX_SIZE_BYTES_DEFAULT,
+  shownMediaType,
   type CommandResult,
   type FileUploadCompleteInput,
   type FileUploadGrant,
@@ -126,6 +127,14 @@ function validateMetadata(input: FileUploadInitInput, maxSizeBytes: number): voi
   }
 }
 
+/**
+ * What a file may do when its address is opened as a page: show itself. The
+ * browser's own viewer and player use inline styles, and the player asks for
+ * the file again, signed in. `sandbox` would take the sign-in from that request.
+ */
+const FILE_POLICY =
+  "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; form-action 'none'";
+
 function storageDisposition(name: string, mime: string): string {
   const clean = name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, MAX_NAME_CHARS) || 'download';
   const ascii = clean
@@ -135,7 +144,8 @@ function storageDisposition(name: string, mime: string): string {
   const encoded = encodeURIComponent(clean).replace(/['()*]/g, (value) =>
     `%${value.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  const media = (/^(?:image|audio|video)\//i.test(mime) && !/^image\/svg\+xml$/i.test(mime));
+  // One plain type, with or without parameters (`video/webm;codecs=vp9,opus`). A slash after it names a second type.
+  const media = /^(?:image|audio|video)\/[\w.+-]+\s*(?:;[^/]*)?$/i.test(mime) && !/^image\/svg\+xml\b/i.test(mime);
   return `${media ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
@@ -355,14 +365,20 @@ export class W2FilesService {
     if (!file || !file.checksum_sha256) {
       throw new CollabError('not_found', `no readable file: ${fileEntityId}`);
     }
-    const mime = safeMime(file.mime_type);
+    const stored = safeMime(file.mime_type);
+    // A file stored without a type is sent as what its name says, if that is a
+    // picture, a film, a sound or a PDF. Pages go by the same rule.
+    const mime = shownMediaType(stored, file.name);
     const checksum = file.checksum_sha256;
-    const etag = `"sha256-${checksum}"`;
+    // The tag covers a type taken from the name, not only the bytes: a browser
+    // told "unchanged" keeps the type of its old copy, and that was unknown.
+    const etag = mime === stored ? `"sha256-${checksum}"` : `"sha256-${checksum}-${mime}"`;
     const declaredSize = Number(file.size_bytes);
     const baseHeaders = {
       'content-type': mime,
       'content-disposition': storageDisposition(file.name, mime),
       'x-content-type-options': 'nosniff',
+      'content-security-policy': FILE_POLICY,
       'x-tm8-checksum-sha256': checksum,
       etag,
       digest: `sha-256=${Buffer.from(checksum, 'hex').toString('base64')}`,

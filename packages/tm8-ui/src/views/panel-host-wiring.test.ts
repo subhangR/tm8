@@ -49,12 +49,12 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
  * nested close would truncate the block before the attribute being checked,
  * failing a host that is in fact wired correctly.
  */
-function mountBlocks(source: string): string[] {
+function mountBlocks(source: string, tag = '<EntityDetailPanel'): string[] {
   const blocks: string[] = [];
   const lines = source.split('\n');
   for (let i = 0; i < lines.length; i += 1) {
     const open = lines[i]!;
-    if (!open.includes('<EntityDetailPanel')) continue;
+    if (!open.includes(tag)) continue;
     const indent = open.slice(0, open.indexOf('<'));
     const collected: string[] = [];
     for (let j = i; j < lines.length; j += 1) {
@@ -437,6 +437,19 @@ describe('every EntityDetailPanel mount wires its seam-backed surfaces', () => {
         `${file} wires onAttachmentUploaded to pull(). pull() early-returns when the detail is ` +
           'already cached — which an open panel\'s always is — so the strip would never update',
       ).toBe(false);
+    }
+  });
+});
+
+describe('every PhoneEntityPage mount can show a file', () => {
+  /* The page most kinds have on a phone. It drew no picture, no film and no
+     download for anybody who opened an entry from a link, and nothing said so. */
+  it('passes downloadHref at every mount', () => {
+    const mounts = sourceFiles(SRC)
+      .flatMap((file) => mountBlocks(readFileSync(file, 'utf8'), '<PhoneEntityPage').map((block) => ({ file, block })));
+    expect(mounts.length).toBeGreaterThanOrEqual(2);
+    for (const { file, block } of mounts) {
+      expect(block.includes('downloadHref='), `a <PhoneEntityPage> in ${file} cannot fetch a file`).toBe(true);
     }
   });
 });

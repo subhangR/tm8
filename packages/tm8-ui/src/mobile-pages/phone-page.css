@@ -61,12 +61,47 @@
 .pp-kindbody { padding: var(--pn-space-2) 16px var(--pn-space-4); min-width: 0; }
 .pp-title--sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+/* An added kind's fields: the computer's rows, stacked and in the phone's type,
+   because a field can be a whole text to read. */
+.pp-fields {
+  padding: var(--pn-space-2) 16px var(--pn-space-4);
+}
+.pp-fields:empty {
+  display: none;
+}
+.cv2-root .pp-fields .pn-fields__row {
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+}
+.cv2-root .pp-fields .pn-fields__key {
+  width: auto;
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-label);
+  text-transform: none;
+}
+.cv2-root .pp-fields .pn-fields__key::first-letter {
+  text-transform: uppercase;
+}
+.cv2-root .pp-fields .pn-fields__value {
+  font-family: var(--pn-ui);
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--pn-ink);
+}
+
 .pp-body {
   padding: var(--pn-space-2) 16px var(--pn-space-4);
   font-size: 15px;
   line-height: 22px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Pictures, films and files: the shared preview and tiles, in the page's gutters. */
+.pp-media {
+  min-width: 0;
+  padding: var(--pn-space-2) 16px var(--pn-space-4);
 }
 
 /* ── sections ──────────────────────────────────────────────────────────── */
