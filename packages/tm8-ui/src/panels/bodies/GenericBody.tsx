@@ -365,7 +365,7 @@ const NON_FIELD_KEYS = new Set(['kind', 'items', 'equipped', 'work', 'mentions',
  * (`body`, `description`) get their own full-width row rather than a cramped
  * value cell, because a 32KB doc body in a key/value table is unreadable.
  */
-function FieldsBlock({ detail }: { detail: EntityDetail }) {
+export function FieldsBlock({ detail }: { detail: EntityDetail }) {
   const content = detail.content as unknown as Record<string, unknown>;
   const custom = isRecord(content.fields) ? content.fields : {};
   const prose = typeof content.body === 'string' ? content.body : typeof content.description === 'string' ? content.description : null;

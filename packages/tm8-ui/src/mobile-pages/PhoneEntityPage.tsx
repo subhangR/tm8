@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import type { Connections, EdgeView, EntityDetail, EntitySummary, MessageView } from '@tm8/contract';
 import { KindIcon, getKind } from '../domain';
 import { phoneTime } from '../mobile-lists/phone-row';
+import { PhoneFields } from './PhoneFields';
 import { PhoneLinkRow } from './PhoneLinkRow';
 import { PhoneMessages } from './PhoneMessages';
 import './phone-page.css';
@@ -113,6 +114,7 @@ export function PhoneEntityPage(props: PhoneEntityPageProps): ReactNode {
           </span>
         </p>}
       </header>
+      <PhoneFields detail={detail} />
       {props.bodySlot ? <div className="pp-kindbody" data-testid="phone-kind-body">{props.bodySlot}</div> : body ? <div className="pp-body">{body}</div> : null}
       <section className="pp-sec" aria-label="Linked" data-testid="phone-linked">
         <h2 className="pp-sec__h">Linked</h2>

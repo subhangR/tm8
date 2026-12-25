@@ -3159,7 +3159,7 @@ const ROWS: Record<OperationName, Row> = {
     side: 'durable',
     tags: ['craft', 'workspace', 'tabs', 'open', 'close', 'move', 'focus', 'agent'],
     notes: [
-      'a tab opens only on the craft or one of its direct pages (not_a_page, exit 6): add the page to the craft first; kinds: craft, graph, doc, artifact, drawing',
+      'a tab opens only on the craft or one of its direct pages (not_a_page, exit 6): add the page to the craft first; kinds: craft, graph, doc, artifact, drawing, and every kind this Space added (c:<name>)',
       'the overview tab is pinned: never closed or moved, nothing goes before it (pinned, exit 6)',
       'an agent may change a craft\'s tabs only from a chat or session started on that craft (forbidden / not_craft_session, exit 4)',
       'also: tm8 workspace crafts open|close|move <craft-id> for the top bar, and crafts command <craft-id> <command> --args <json>; idempotent by --request-id',

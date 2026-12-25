@@ -117,3 +117,39 @@ describe('the Messages section (CONTRACT §5 ruling 8)', () => {
     expect(render(<PhoneMessages messages={undefined} />).getByText('Loading messages…')).toBeTruthy();
   });
 });
+
+/** An entry of an added kind says everything in its fields, and this page showed none of them. */
+describe('the fields of a kind the space added', () => {
+  const entry = (fields: Record<string, unknown>) => ({
+    ...(summary('POST', 'c:campaign_post', 'First post') as object),
+    content: { kind: 'c:campaign_post', fields },
+    connections: { outgoing: [], incoming: [], unresolvedHardDependencyCount: 0 },
+  }) as unknown as EntityDetail;
+  const rows = (container: HTMLElement) =>
+    [...container.querySelectorAll('.pn-fields__row')].map((row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent]);
+
+  it('shows every filled field in the order it came, and leaves out the empty ones', () => {
+    const { container, getByRole } = render(
+      <PhoneEntityPage
+        detail={entry({ stage: 'needs approval', format: '', network: 'X', publish_at: null, made_with_ai: false, views: 0 })}
+        onOpenEntity={() => {}}
+      />,
+    );
+    expect(getByRole('heading', { level: 1 }).textContent).toBe('First post');
+    expect(rows(container)).toEqual([['stage', 'needs approval'], ['network', 'X'], ['made with ai', 'no'], ['views', '0']]);
+  });
+
+  it('shows a long text whole, with its paragraphs', () => {
+    const caption = Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1}. ${'words '.repeat(16)}`).join('\n\n');
+    expect(caption.length).toBeGreaterThan(3000);
+    const { container } = render(<PhoneEntityPage detail={entry({ caption })} onOpenEntity={() => {}} />);
+    expect(rows(container)).toEqual([['caption', caption]]);
+  });
+
+  it('adds nothing for an entry without fields, or for a built-in kind', () => {
+    const empty = render(<PhoneEntityPage detail={entry({})} onOpenEntity={() => {}} />);
+    expect(empty.container.querySelector('.pn-fields')).toBeNull();
+    const builtIn = render(<PhoneEntityPage detail={detail} onOpenEntity={() => {}} />);
+    expect(builtIn.container.querySelector('.pp-fields')).toBeNull();
+  });
+});
