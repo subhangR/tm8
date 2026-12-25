@@ -23,6 +23,8 @@ let database: W1ScratchDatabase;
 let db: Db;
 const space = randomUUID(), owner = randomUUID();
 const human: DbClaims = { identityId: 'tool-versions-owner', authKind: 'browser', sessionSpaceId: space };
+const otherMember = randomUUID();
+const other: DbClaims = { identityId: 'tool-versions-other', authKind: 'browser', sessionSpaceId: space };
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const definition = (name: string, source: string, help = 'Usage') => ({ name, description: 'Version fixture', help, runtime: 'bash',
   source, tm8Access: 'none', timeoutSeconds: 60, inputs: [{ name: 'value', type: 'string' }, { name: 'token', type: 'secret' }] });
@@ -68,8 +70,9 @@ async function edit(tool: string, next: ReturnType<typeof definition>) {
 async function setConfig(tool: string, value: string | null) {
   await db.rpc(human, 'set_tool_config', [tool, await version(tool), 'value', value === null ? null : JSON.stringify(value), value === null, null, randomUUID()]);
 }
-async function run(tool: string): Promise<string> {
-  return (await db.rpc<{ entity: { id: string } }>(human, 'start_tool_session',
+async function run(tool: string): Promise<string> { return runAs(human, tool); }
+async function runAs(who: DbClaims, tool: string): Promise<string> {
+  return (await db.rpc<{ entity: { id: string } }>(who, 'start_tool_session',
     [space, tool, await version(tool), {}, false, 'versions-test', '/tmp', 100, null, randomUUID()])).entity.id;
 }
 /** The audit read: the run's pin, and the stored row its tool_version names. */
@@ -92,6 +95,10 @@ beforeAll(async () => {
     await c.query("insert into public.spaces(id,name,created_by_identity) values($1,'Tool versions fixture','tool-versions-owner')", [space]);
     await c.query("insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'member',0,$1)", [owner, space]);
     await c.query("insert into public.members(entity_id,space_id,identity_id,role,display_name) values($1,$2,'tool-versions-owner','owner','tool-versions-owner')", [owner, space]);
+    await c.query("insert into public.user_profiles(identity_id,display_name) values('tool-versions-other','tool-versions-other')");
+    await c.query("insert into public.accounts(identity_id,username,display_name) values('tool-versions-other','tool-versions-other','tool-versions-other')");
+    await c.query("insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'member',0,$1)", [otherMember, space]);
+    await c.query("insert into public.members(entity_id,space_id,identity_id,role,display_name) values($1,$2,'tool-versions-other','member','tool-versions-other')", [otherMember, space]);
   });
 });
 afterAll(async () => { await db?.end(); await database?.destroy(); });
@@ -187,6 +194,32 @@ it('the tool view and the entity projection still read the latest definition', a
   const projected = projectToolView(row!, new Map());
   expect(projected).toMatchObject({ version: 3, executionVersion: 2, sourceSha256: sha('echo new'), config: { value: 'later' } });
   expect(projected.definition.source).toBe('echo new');
+});
+
+it("a person's tool view resolves the viewer once, however many runs other members made", async () => {
+  // views.ts, the viewer's last run: the old text resolved the viewer per run of the tool, which on prod ran a
+  // person's tool page past the 12 s statement limit (task 01a2af03-c9cb). Runs by somebody else are what it scanned.
+  const tool = await create('viewer-tool', 'echo viewer');
+  const calls = async () => {
+    let count = 0;
+    const rollback = new Error('rollback');
+    await database.transaction(async client => {
+      await client.query("set local track_functions = 'all'");
+      await client.query('set local role tm8_app');
+      await client.query(`select set_config('tm8.identity_id','tool-versions-owner',true), set_config('tm8.actor_id','',true),
+        set_config('tm8.node_admin','false',true), set_config('tm8.auth_kind','browser',true), set_config('tm8.session_space_id',$1,true)`, [space]);
+      await loadTool({ query: async (sql, params) => (await client.query(sql, [...(params ?? [])])).rows, rpc: () => { throw new Error('read only'); } }, tool);
+      const [row] = await client.query<{ calls: string }>(`select coalesce(sum(calls),0) as calls from pg_stat_xact_user_functions
+        where schemaname='internal' and funcname='current_member_id'`).then(result => result.rows);
+      count = Number(row!.calls);
+      throw rollback;
+    }).catch(error => { if (error !== rollback) throw error; });
+    return count;
+  };
+  await runAs(other, tool);
+  const before = await calls();
+  for (let index = 0; index < 5; index++) await runAs(other, tool);
+  expect(await calls()).toBe(before);
 });
 
 it('kinds whose trigger takes no argument still fold a same-author edit', async () => {
