@@ -278,6 +278,39 @@ describe('tm8 file upload — one command, two durable operations, two mutation 
     expect(body.checksumSha256).toBe(createHash('sha256').update(payload).digest('hex'));
   });
 
+  it('names the type of a file: by its name, its path, then its first bytes; a named type always wins', async () => {
+    grantingServer();
+    const png = Buffer.from('\x89PNG\r\n\x1a\n rest', 'latin1');
+    const ftyp = (brand: string) => Buffer.from(`\0\0\0\x18ftyp${brand}\0\0`, 'latin1');
+    const plain = Buffer.from('hello tm8');
+    const typeOf = async (file: string, bytes: Buffer, ...flags: string[]) => {
+      requests = [];
+      const path = join(scratch, file);
+      writeFileSync(path, bytes);
+      expect((await invoke(['file', 'upload', path, ...flags])).code).toBe(0);
+      return (requests[0]?.body as Record<string, unknown>).mime;
+    };
+
+    // The name says it, and the name given with --name comes before the path's.
+    expect(await typeOf('film.mp4', plain)).toBe('video/mp4');
+    expect(await typeOf('photo.JPG', plain)).toBe('image/jpeg');
+    expect(await typeOf('notes.md', plain)).toBe('text/markdown');
+    expect(await typeOf('out.tmp', plain, '--name', 'paper.pdf')).toBe('application/pdf');
+    // A name without an ending: the path still has one.
+    expect(await typeOf('banner.png', plain, '--name', 'Banner')).toBe('image/png');
+    // Neither says it: the content does.
+    expect(await typeOf('picture', png)).toBe('image/png');
+    expect(await typeOf('film', ftyp('isom'))).toBe('video/mp4');
+    expect(await typeOf('phone-film', ftyp('qt  '))).toBe('video/quicktime');
+    expect(await typeOf('phone-picture', ftyp('heic'))).toBe('image/heic');
+    expect(await typeOf('paper', Buffer.from('%PDF-1.7'))).toBe('application/pdf');
+    // Nothing says it.
+    expect(await typeOf('blob.bin', plain)).toBe('application/octet-stream');
+    // A type somebody names wins, even over the content.
+    expect(await typeOf('shot.png', png, '--mime', 'application/x-mine')).toBe('application/x-mine');
+    expect(await typeOf('shot.png', png, '--mime', 'application/octet-stream')).toBe('application/octet-stream');
+  });
+
   it('PUTs the exact bytes to the grant URL under the grant token — the one non-catalog transport', async () => {
     grantingServer();
     const path = join(scratch, 'blob.bin');

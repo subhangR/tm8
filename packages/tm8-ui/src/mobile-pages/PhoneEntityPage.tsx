@@ -7,6 +7,9 @@
  * It replaces the "no phone screen" toast (audit E3), which told the reader
  * there was nowhere to go after they had already asked to go there.
  *
+ * Its pictures, films and files show here as they do on the computer: the same
+ * tiles, player and file preview, with the download.
+ *
  * Deliberately read-only and registry-blind. A kind that needs verbs keeps
  * them on the entity's action button (EntityFab) where the host has one; a
  * kind that needs a real arrangement earns a v1 screen after a real-phone pass.
@@ -14,6 +17,10 @@
 import type { ReactNode } from 'react';
 import type { Connections, EdgeView, EntityDetail, EntitySummary, MessageView } from '@tm8/contract';
 import { KindIcon, getKind } from '../domain';
+import { AttachmentStrip } from '../files/AttachmentStrip';
+import type { DownloadHref } from '../files/FilesScreen';
+import { attachedFiles } from '../files/model';
+import { FilePreviewBlock } from '../panels/bodies/GenericBody';
 import { phoneTime } from '../mobile-lists/phone-row';
 import { PhoneLinkRow } from './PhoneLinkRow';
 import { PhoneMessages } from './PhoneMessages';
@@ -46,6 +53,8 @@ export interface PhoneEntityPageProps {
    * (`phoneBodyFor`), so this page still never asks what a kind is.
    */
   bodySlot?: ReactNode;
+  /** Resolves a file's bytes, as on the computer. Absent ⇒ a file says that it cannot be fetched here. */
+  downloadHref?: DownloadHref | undefined;
 }
 
 /** The text an entity says about itself, whatever its content shape calls it. */
@@ -95,6 +104,9 @@ export function PhoneEntityPage(props: PhoneEntityPageProps): ReactNode {
   const body = bodyTextOf(detail);
   const groups = linkGroupsOf(props.connections ?? detail.connections);
   const author = detail.createdBy?.displayName;
+  const previews = (config.panel.blocks ?? []).some((b) => b.block === 'file-preview');
+  /* A file's own links to what it is attached to name the file itself; it is not its own attachment. */
+  const files = attachedFiles(detail).filter((file) => file.fileEntityId !== detail.id);
   return (
     <article className="pp" data-testid="phone-entity-page" data-kind={detail.kind}>
       <header className="pp-hero">
@@ -114,6 +126,17 @@ export function PhoneEntityPage(props: PhoneEntityPageProps): ReactNode {
         </p>}
       </header>
       {props.bodySlot ? <div className="pp-kindbody" data-testid="phone-kind-body">{props.bodySlot}</div> : body ? <div className="pp-body">{body}</div> : null}
+      {/* The same preview, tiles and player as on the computer, only to be looked at. */}
+      {previews ? (
+        <section className="pp-media" aria-label="Preview">
+          <FilePreviewBlock key={detail.id} detail={detail} downloadHref={props.downloadHref} />
+        </section>
+      ) : null}
+      {files.length > 0 ? (
+        <section className="pp-media" aria-label="Attachments">
+          <AttachmentStrip anchorId={detail.id} files={files} downloadHref={props.downloadHref} />
+        </section>
+      ) : null}
       <section className="pp-sec" aria-label="Linked" data-testid="phone-linked">
         <h2 className="pp-sec__h">Linked</h2>
         {groups.length === 0 ? (

@@ -2508,6 +2508,29 @@ describe('file-preview renders the real image', () => {
     }
   });
 
+  it('plays a film, also one stored without a type, and never starts it by itself', () => {
+    const untyped: EntityDetail = {
+      ...base,
+      state: { ...base.state, name: 'film.mp4', mimeType: 'application/octet-stream' } as EntityDetail['state'],
+    };
+    for (const detail of [withMime('video/mp4'), untyped]) {
+      const { getByTestId, unmount } = render(
+        <EntityDetailPanel detail={detail} reasons={REASONS} ctx={ctx} attachments={port} />,
+      );
+      const block = getByTestId('block-file-preview');
+      const film = block.querySelector('video')!;
+      expect(film.getAttribute('src')).toBe(`/v2/files/${base.id}/download#t=0.001`);
+      expect(film.controls).toBe(true);
+      expect(film.autoplay).toBe(false);
+      // A film this browser cannot play leaves the sentence and the download.
+      fireEvent.error(film);
+      expect(block.querySelector('video')).toBeNull();
+      expect(block.textContent).toContain('Preview unavailable. Download the file to view it.');
+      expect(block.querySelector('a')?.getAttribute('href')).toBe(`/v2/files/${base.id}/download`);
+      unmount();
+    }
+  });
+
   it('refuses SVG inline and SAYS SO — the server will not serve it inline either', () => {
     const { getByTestId } = render(
       <EntityDetailPanel detail={withMime('image/svg+xml')} reasons={REASONS} ctx={ctx} attachments={port} />,

@@ -1337,6 +1337,7 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
           connections={data.connectionsOf(activeTarget.ref)}
           messages={data.messagesOf(activeTarget.ref)}
           onOpenEntity={(id, kind) => openEntityOnPhone(props.navigateTo, id as EntityId, kind)}
+          downloadHref={(id) => data.seam.files.downloadHref(id as EntityId)}
           bodySlot={phoneBodyFor(detail, data.seam.commands, (id) =>
             withEntityKind(
               id,

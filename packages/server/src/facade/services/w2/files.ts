@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   CollabError,
   FILE_MAX_SIZE_BYTES_DEFAULT,
+  shownMediaType,
   type CommandResult,
   type FileUploadCompleteInput,
   type FileUploadGrant,
@@ -355,9 +356,14 @@ export class W2FilesService {
     if (!file || !file.checksum_sha256) {
       throw new CollabError('not_found', `no readable file: ${fileEntityId}`);
     }
-    const mime = safeMime(file.mime_type);
+    const stored = safeMime(file.mime_type);
+    // A file stored without a type is sent as what its name says, if that is a
+    // picture, a film, a sound or a PDF. Pages go by the same rule.
+    const mime = shownMediaType(stored, file.name);
     const checksum = file.checksum_sha256;
-    const etag = `"sha256-${checksum}"`;
+    // The tag covers a type taken from the name, not only the bytes: a browser
+    // told "unchanged" keeps the type of its old copy, and that was unknown.
+    const etag = mime === stored ? `"sha256-${checksum}"` : `"sha256-${checksum}-${mime}"`;
     const declaredSize = Number(file.size_bytes);
     const baseHeaders = {
       'content-type': mime,

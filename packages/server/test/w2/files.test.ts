@@ -442,6 +442,67 @@ describe('W2.G07 file facade and blob store', () => {
     await expect(download({})).rejects.toMatchObject({ code: 'upstream_unavailable' });
   });
 
+  it('sends a file stored without a type as the picture, film, sound or PDF its name says, and nothing else', async () => {
+    const dataDir = await tempDataDir();
+    const store = createW2BlobStore({ dataDir, maxSizeBytes: 64 });
+    const storagePath = store.storagePath(IDS.space, IDS.blob);
+    await store.writeUpload({
+      stream: Readable.from([BODY]),
+      storagePath,
+      expectedSpaceId: IDS.space,
+      expectedSizeBytes: BODY.length,
+      expectedChecksumSha256: CHECKSUM,
+    });
+    const db = new FakeDb();
+    let stored = { name: '', mime_type: '' };
+    db.queryImpl = async <R>() => [{
+      entity_id: IDS.file,
+      space_id: IDS.space,
+      ...stored,
+      size_bytes: BODY.length,
+      checksum_sha256: CHECKSUM,
+      storage_path: storagePath,
+    }] as R[];
+    const registry = configuredRegistry(db, dataDir);
+    const download = async (name: string, mime: string, headers: Record<string, string> = {}) => {
+      stored = { name, mime_type: mime };
+      const answer = await handler(registry, 'files.download')({
+        ...request('files.download', { params: { fileEntityId: IDS.file } }),
+        headers,
+      }) as { status: number; headers: Record<string, string>; stream?: NodeJS.ReadableStream };
+      const bytes = answer.stream ? await collect(answer.stream) : null;
+      return { ...answer, bytes, type: answer.headers['content-type'], as: answer.headers['content-disposition']?.split(';')[0] };
+    };
+    const unknown = 'application/octet-stream';
+
+    for (const [name, type] of [['film.mp4', 'video/mp4'], ['shot.PNG', 'image/png'], ['song.mp3', 'audio/mpeg']] as const) {
+      expect(await download(name, unknown), name).toMatchObject({ status: 200, type, as: 'inline', bytes: BODY });
+    }
+    // A PDF still arrives as a download, as one with its type does; the page shows it itself.
+    expect(await download('paper.pdf', unknown)).toMatchObject({ type: 'application/pdf', as: 'attachment' });
+    expect((await download('film.mp4', unknown)).headers['x-content-type-options']).toBe('nosniff');
+    // An iPhone asks for a film in parts.
+    expect(await download('film.mp4', unknown, { range: 'bytes=0-1' })).toMatchObject({
+      status: 206, type: 'video/mp4', bytes: BODY.subarray(0, 2),
+    });
+
+    // Nothing that can run, whatever the file is called.
+    for (const name of ['logo.svg', 'page.html', 'page.htm', 'data.xml', 'app.js', 'film.mp4.html', 'film']) {
+      expect(await download(name, unknown), name).toMatchObject({ type: unknown, as: 'attachment' });
+    }
+    // A type somebody named stands, whatever the name ends in.
+    expect(await download('page.png', 'text/html')).toMatchObject({ type: 'text/html', as: 'attachment' });
+    expect(await download('logo.png', 'image/svg+xml')).toMatchObject({ type: 'image/svg+xml', as: 'attachment' });
+
+    // A browser that kept a copy from when the type was unknown gets the file anew: an
+    // "unchanged" would leave it with the old type.
+    const plainTag = `"sha256-${CHECKSUM}"`;
+    const fresh = await download('film.mp4', unknown, { 'if-none-match': plainTag });
+    expect(fresh).toMatchObject({ status: 200, type: 'video/mp4' });
+    expect((await download('film.mp4', unknown, { 'if-none-match': fresh.headers.etag! })).status).toBe(304);
+    expect((await download('film.mp4', 'video/mp4')).headers.etag).toBe(plainTag);
+  });
+
   it('aborts unfinished storage idempotently while completed slots retain their file bytes', async () => {
     const dataDir = await tempDataDir();
     const store = createW2BlobStore({ dataDir, maxSizeBytes: 64 });

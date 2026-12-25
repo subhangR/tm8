@@ -17,7 +17,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { AttachmentStrip, canThumbnail } from './AttachmentStrip';
+import { AttachmentStrip, canThumbnail, PREVIEW_FAILED } from './AttachmentStrip';
 import { attachmentsPortFromSeam } from './port';
 import { createFixtureSeam } from '../data';
 import type { FileRow } from './model';
@@ -132,6 +132,103 @@ describe('the strip renders what is attached, and nothing when nothing is', () =
     const link = dialog.querySelector('a') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/v2/files/f1/download');
     expect(link.getAttribute('download')).toBe('notes.txt');
+  });
+});
+
+/**
+ * Agents upload films and pictures without naming their type, so what a page
+ * shows cannot hang on the stored type alone. A list never holds a player:
+ * browsers fetch most of a film for its first frame.
+ */
+describe('films, sounds and files that were stored without a type', () => {
+  const UNTYPED = 'application/octet-stream';
+  const strip = (...files: FileRow[]) => render(
+    <AttachmentStrip anchorId={'e1' as never} downloadHref={href} files={files} />,
+  );
+  const open = () => {
+    fireEvent.click(screen.getByTestId('attachment-item'));
+    return screen.getByRole('dialog');
+  };
+
+  it('shows a picture by its name, in the tile and in the lightbox', () => {
+    strip(row({ fileEntityId: 'f-jpg', name: 'Photo.JPG', mime: UNTYPED }));
+    expect(screen.getByAltText('Photo.JPG').getAttribute('src')).toBe('/v2/files/f-jpg/download');
+    const dialog = open();
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('/v2/files/f-jpg/download');
+    expect(dialog.textContent).toContain('image/jpeg');
+    expect(dialog.textContent).not.toContain(UNTYPED);
+  });
+
+  it.each([['with its type', 'video/mp4'], ['without a type', UNTYPED]])(
+    'marks a film %s as playable, and loads nothing of it before it is opened', (_label, mime) => {
+      strip(row({ fileEntityId: 'f-film', name: 'film.mp4', mime }));
+      const tile = screen.getByTestId('attachment-item');
+      expect(tile.querySelector('svg')).toBeTruthy();
+      expect(tile.textContent).toContain('MP4');
+      expect(document.querySelectorAll('video, img, source')).toHaveLength(0);
+
+      const film = open().querySelector('video')!;
+      expect(film.getAttribute('src')).toBe('/v2/files/f-film/download#t=0.001');
+      expect(film.controls).toBe(true);
+      expect(film.autoplay).toBe(false);
+      expect(film.hasAttribute('playsinline')).toBe(true);
+      expect(film.getAttribute('aria-label')).toBe('film.mp4');
+      expect(screen.getByRole('dialog').querySelector('a')?.getAttribute('download')).toBe('film.mp4');
+    },
+  );
+
+  it('plays a sound in the lightbox', () => {
+    strip(row({ fileEntityId: 'f-mp3', name: 'song.mp3', mime: UNTYPED }));
+    expect(document.querySelector('audio')).toBeNull();
+    const sound = open().querySelector('audio')!;
+    expect(sound.getAttribute('src')).toBe('/v2/files/f-mp3/download');
+    expect(sound.controls).toBe(true);
+    expect(sound.autoplay).toBe(false);
+  });
+
+  it.each(['error', 'loadeddata without a picture'])(
+    'says so in plain words when a film cannot be played (%s), and keeps the download', (what) => {
+      strip(row({ fileEntityId: 'f-film', name: 'film.mp4', mime: 'video/mp4' }));
+      const film = open().querySelector('video')!;
+      // jsdom decodes nothing, so its film has no width: the state of a format the browser lacks.
+      if (what === 'error') fireEvent.error(film);
+      else fireEvent.loadedData(film);
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.querySelector('video')).toBeNull();
+      expect(screen.getByText(PREVIEW_FAILED)).toBeTruthy();
+      expect(dialog.querySelector('a')?.getAttribute('href')).toBe('/v2/files/f-film/download');
+    },
+  );
+
+  it('leaves the player alone when the film has a picture', () => {
+    strip(row({ fileEntityId: 'f-film', name: 'film.mp4', mime: 'video/mp4' }));
+    const film = open().querySelector('video')!;
+    Object.defineProperty(film, 'videoWidth', { value: 720 });
+    fireEvent.loadedData(film);
+    expect(screen.getByRole('dialog').querySelector('video')).toBe(film);
+  });
+
+  it('falls back to the file face when a picture is broken, never to a torn image', () => {
+    strip(row({ fileEntityId: 'f-png', name: 'broken.png', mime: UNTYPED }));
+    fireEvent.error(screen.getByAltText('broken.png'));
+    const tile = screen.getByTestId('attachment-item');
+    expect(tile.querySelector('img')).toBeNull();
+    expect(tile.textContent).toContain('PNG');
+    const dialog = open();
+    fireEvent.error(dialog.querySelector('img')!);
+    expect(screen.getByText(PREVIEW_FAILED)).toBeTruthy();
+    expect(dialog.querySelector('a')?.getAttribute('download')).toBe('broken.png');
+  });
+
+  it.each([
+    ['logo.svg', UNTYPED], ['page.html', UNTYPED], ['data.bin', UNTYPED],
+    ['logo.png', 'image/svg+xml'], ['page.mp4', 'text/html'],
+  ])('shows only name and download for %s stored as %s', (name, mime) => {
+    strip(row({ fileEntityId: 'f-x', name, mime }));
+    const dialog = open();
+    expect(document.querySelectorAll('img, video, audio, iframe, object, embed')).toHaveLength(0);
+    expect(dialog.textContent).toContain(mime);
+    expect(dialog.querySelector('a')?.getAttribute('download')).toBe(name);
   });
 });
 

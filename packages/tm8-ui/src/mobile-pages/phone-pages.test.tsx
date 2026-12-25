@@ -99,6 +99,66 @@ describe('the generic entity page (CONTRACT §5 ruling 7)', () => {
   });
 });
 
+/**
+ * An entry opened from a link lands on this page, and it had neither its
+ * attachments nor, for a file, the file. A link is how people get here.
+ */
+describe('pictures and films on the generic page', () => {
+  const file = (id: string, name: string, mimeType = 'application/octet-stream') => ({
+    ...(summary(id, 'file', name) as object),
+    state: { kind: 'file', name, mimeType, sizeBytes: 2048 },
+    content: { kind: 'file' },
+  });
+  const linked = (id: string, source: unknown, target: unknown) => ({ id, type: 'attached_to', source, target });
+  const page = (over: object, direction: 'incoming' | 'outgoing', edges: unknown[]) => ({
+    ...over,
+    connections: {
+      outgoing: [],
+      incoming: [],
+      unresolvedHardDependencyCount: 0,
+      [direction]: [{ type: 'attached_to', direction, label: 'attached_to', edges }],
+    },
+  }) as unknown as EntityDetail;
+  const post = { ...(summary('POST', 'c:post', 'A post') as object), content: { kind: 'c:post', fields: {} } };
+  const href = (id: string) => `/v2/files/${id}/download`;
+
+  it('shows what is attached to an entry, and opens a film in the player', () => {
+    const detail = page(post, 'incoming', [
+      linked('e1', file('f-jpg', 'photo.jpg'), post),
+      linked('e2', file('f-mp4', 'film.mp4'), post),
+    ]);
+    const { getByRole, getAllByTestId, getByAltText } = render(
+      <PhoneEntityPage detail={detail} downloadHref={href} onOpenEntity={() => {}} />,
+    );
+    expect(getByAltText('photo.jpg').getAttribute('src')).toBe('/v2/files/f-jpg/download');
+    fireEvent.click(getAllByTestId('attachment-item')[1]!);
+    const film = getByRole('dialog').querySelector('video')!;
+    expect(film.getAttribute('src')).toContain('/v2/files/f-mp4/download');
+    expect(film.autoplay).toBe(false);
+    // Looking only: nothing here attaches or removes a file.
+    expect(getByRole('dialog').querySelector('[data-testid="attachment-detach"]')).toBeNull();
+  });
+
+  it.each([['film.mp4', 'video'], ['photo.jpg', 'img']])(
+    'shows a file itself on its own page, with the download: %s', (name, tag) => {
+      const self = file('f-self', name);
+      // The file's own link names it as the source; it must not be listed as its own attachment.
+      const { container, queryAllByTestId, getByRole } = render(
+        <PhoneEntityPage detail={page(self, 'outgoing', [linked('e1', self, post)])} downloadHref={href} onOpenEntity={() => {}} />,
+      );
+      expect(container.querySelector(tag)?.getAttribute('src')).toContain('/v2/files/f-self/download');
+      expect(getByRole('link', { name: /Download/ }).getAttribute('download')).toBe(name);
+      expect(queryAllByTestId('attachment-item')).toHaveLength(0);
+    },
+  );
+
+  it('adds nothing to a page that has no file', () => {
+    const { container, queryByTestId } = render(<PhoneEntityPage detail={detail} downloadHref={href} onOpenEntity={() => {}} />);
+    expect(container.querySelector('.pp-media')).toBeNull();
+    expect(queryByTestId('attachment-strip')).toBeNull();
+  });
+});
+
 describe('the Messages section (CONTRACT §5 ruling 8)', () => {
   const five = ['a', 'b', 'c', 'd', 'e'].map((b, i) => message(`m${i}`, `2026-10-18T0${i}:00:00Z`, b));
 

@@ -2852,6 +2852,7 @@ const ROWS: Record<OperationName, Row> = {
     tags: ['attach', 'blob'],
     notes: [
       '`file upload` is an explicit composition over init, transfer, and complete; each stage derives its OWN mutation id from the caller root',
+      'without --mime the type comes from the ending of the name or the path, else from the first bytes; a type you name always wins',
     ],
   },
   'files.uploadComplete': {
