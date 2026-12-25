@@ -38,7 +38,18 @@ export function split(content: Record<string, unknown> = {}): { text: string; de
 }
 
 export const withoutUndefined = (input: Record<string, unknown>) => Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
-const annotations = (readOnly: boolean) => ({ readOnlyHint: readOnly, destructiveHint: !readOnly, idempotentHint: true, openWorldHint: false });
+/** Tools that only add something. Every other write is labelled destructive, because it can replace, remove, stop or send. */
+const ADDS_ONLY = new Set(['create_item', 'create_story', 'create_craft', 'create_diagram', 'create_drawing', 'create_form', 'add_form_question',
+  'create_file', 'create_page', 'create_memory', 'create_channel', 'create_collection', 'add_to_collection', 'link_items', 'create_label', 'restore_item',
+  'create_teammate', 'create_skill', 'create_loop', 'add_github_project'].map(name => `sadhan_${name}`));
+/** Tools that reach past the space: they fetch from GitHub, or set an agent working, and an agent can push code or answer on WhatsApp. */
+const REACHES_OUTSIDE = new Set(['add_github_project', 'start_session', 'resume_session', 'start_chat', 'send_to_agent', 'run_loop', 'update_loop',
+  'set_loop_enabled'].map(name => `sadhan_${name}`));
+/** Assistants use these labels to decide when to ask first, and OpenAI and Anthropic check them against what the tool does. */
+const annotations = (name: string, scope: string) => {
+  const readOnly = scope === READ || name === 'sadhan_list_project_folders';
+  return { readOnlyHint: readOnly, destructiveHint: !readOnly && !ADDS_ONLY.has(name), idempotentHint: true, openWorldHint: REACHES_OUTSIDE.has(name) };
+};
 const RECONNECT: Record<string, string> = {
   [WRITE]: 'Reconnect Sadhan requesting sadhan:write to make this change.',
   [AGENTS]: 'This connection may not run agents. Reconnect Sadhan and tick "Let it run agents and chats".',
@@ -51,7 +62,7 @@ export class Tools {
   add<S extends z.ZodRawShape>(name: string, scope: string, title: string, description: string, shape: S,
     run: (input: z.output<z.ZodObject<S>>) => Promise<Record<string, unknown>>): void {
     const inputSchema = z.object(shape).strict();
-    this.server.registerTool(name, { title, description, inputSchema, annotations: annotations(scope === READ) }, async (input: unknown) => {
+    this.server.registerTool(name, { title, description, inputSchema, annotations: annotations(name, scope) }, async (input: unknown) => {
       const refuse = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] });
       try {
         if (!this.scopes.includes(scope)) return refuse(RECONNECT[scope] ?? 'Reconnect Sadhan.');

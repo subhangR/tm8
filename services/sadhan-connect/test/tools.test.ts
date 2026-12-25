@@ -52,7 +52,15 @@ test('every agent tool needs the agents permission, and no tool reaches credenti
   for (const tool of tools) { assert.ok(tool.title, tool.name); assert.ok(tool.name.length <= 64);
     // People read these in the plugin's tool list, so field names and tool names belong in the fields.
     assert.doesNotMatch(tool.description!, /sadhan_|\b[a-z]+[A-Z]|\b[a-z]+_[a-z]+\b(?<!team_member)/, tool.name);
-    assert.equal(tool.annotations?.readOnlyHint, !tool.annotations?.destructiveHint, tool.name); }
+    for (const hint of ['readOnlyHint', 'destructiveHint', 'openWorldHint'] as const) assert.equal(typeof tool.annotations?.[hint], 'boolean', tool.name);
+    assert.equal(tool.annotations?.readOnlyHint, /_(list|read|item_history|connected_space)/.test(tool.name), tool.name);
+    assert.equal(tool.annotations?.readOnlyHint && tool.annotations.destructiveHint, false, tool.name); }
+  const labelled = (hint: 'destructiveHint' | 'openWorldHint', value: boolean) => tools.filter(tool => !tool.annotations?.readOnlyHint && tool.annotations?.[hint] === value).map(tool => tool.name.slice(7)).sort();
+  // A new write tool is destructive until someone decides it only adds, and says so here too.
+  assert.deepEqual(labelled('destructiveHint', false), ['add_form_question', 'add_github_project', 'add_to_collection', 'create_channel', 'create_collection',
+    'create_craft', 'create_diagram', 'create_drawing', 'create_file', 'create_form', 'create_item', 'create_label', 'create_loop', 'create_memory', 'create_page',
+    'create_skill', 'create_story', 'create_teammate', 'link_items', 'restore_item']);
+  assert.deepEqual(labelled('openWorldHint', true), ['add_github_project', 'resume_session', 'run_loop', 'send_to_agent', 'set_loop_enabled', 'start_chat', 'start_session', 'update_loop']);
   const id = ENTITY, mutationId = '66666666-6666-4666-8666-666666666666', expectedVersion = 1; const before = f.calls.length;
   const agents: Record<string, Record<string, unknown>> = {
     sadhan_create_teammate: { name: 'A', instructions: 'x', mutationId }, sadhan_update_teammate: { id, expectedVersion, role: 'x', mutationId },

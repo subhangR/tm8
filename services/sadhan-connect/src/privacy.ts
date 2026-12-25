@@ -9,14 +9,14 @@ The connector does not store your password or give it to the assistant. It store
 records and a Sadhan session restricted to the space you selected.</p>
 <p>Authorization records include the client registration, requested scopes, chosen space and your Sadhan
 identity identifier. The assistant receives a separate OAuth credential and the content
-you ask its tools to read, which can include tasks, documents, comments, chats, memories and agent transcripts. Requested edits are saved in Sadhan under your existing permissions. If you allow it to run agents, messages
+you ask its tools to read, which can include tasks, documents, comments, chats, memories, answers to forms, agent transcripts, and the names, roles and join dates of people in the space. Requested edits are saved in Sadhan under your existing permissions. If you allow it to run agents, messages
 you send through the assistant are passed to AI teammates, which run on the Sadhan server with the AI provider account chosen there. When you start an agent, the task's title and text
 are also sent to Jev, the decision model Sadhan uses, run by TypeSafe. Jev uses them to pick the saved facts, skills and documents the agent gets,
 and the teammate and model if you did not name them.</p>
 <h2>Storage and retention</h2><p>The connector does not save copies of returned workspace documents or use
 them for advertising. Pending sign-in records expire after ten minutes. Connector grants and their
 encrypted space sessions expire within seven days, access tokens within fifteen minutes, and dynamic
-client registrations within thirty days. Expired records are removed by the service's cleanup process.</p>
+client registrations within thirty days. ChatGPT registers once for all its users, so that one registration is kept; it holds no personal data. Expired records are removed by the service's cleanup process.</p>
 <p>When your assistant revokes the connection, or it expires, the connector also ends the Sadhan session behind it,
 and the sign-in made on the connect page. If Sadhan cannot be reached then, that session ends at its own expiry. The service
 keeps a short log of connections approved and ended and of agent tools used. The log holds no names, titles or messages. Sadhan's normal workspace records and audit history, and your assistant provider's conversation

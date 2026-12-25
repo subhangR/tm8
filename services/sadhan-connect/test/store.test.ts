@@ -44,3 +44,15 @@ test('a revoked or expired connection is reported once, after its records are go
   await store.sweep(); await store.sweep();
   assert.deepEqual(ended, [['one', undefined], ['two', undefined]]);
 });
+
+test("ChatGPT's one shared registration is kept, and every other registration still expires after thirty days", async t => {
+  const store = new Store(':memory:', randomBytes(32)); t.after(() => store.close());
+  const clients = new (store.adapter())('Client'); const chatgpt = 'https://chatgpt.com/connector/oauth/abc';
+  await clients.upsert('chatgpt', { redirect_uris: [chatgpt] });
+  await clients.upsert('other', { redirect_uris: ['https://assistant.example/callback'] });
+  await clients.upsert('mixed', { redirect_uris: [chatgpt, 'https://assistant.example/callback'] });
+  await clients.upsert('lookalike', { redirect_uris: ['https://chatgpt.com.example/callback'] });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * 86400_000 });
+  assert.deepEqual((await clients.find('chatgpt'))?.redirect_uris, [chatgpt]);
+  for (const id of ['other', 'mixed', 'lookalike']) assert.equal(await clients.find(id), undefined, id);
+});
