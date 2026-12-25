@@ -18,8 +18,10 @@ export async function loadTool(q: Querier, toolId: string): Promise<ToolView> {
      where b.tool_id=$1`, [toolId]);
   const actors = await loadActors(q, bindings.flatMap(value => value.bound_by ? [value.bound_by] : []));
   const [latest] = await q.query<{ last_run: RawToolLastRun | null }>(`select ${toolLastRunSql('$1::uuid')} as last_run`, [toolId]);
+  // `session_kind='tool'` changes no row (318: only a tool run has a tool_id) but lets `work_sessions_tool_runs_idx`
+  // serve the lookup. Without it a person's read checked access on every work session and ran past the 12 s limit.
   const [last] = await q.query<{ tool_source_sha256: string }>(`select w.tool_source_sha256 from public.work_sessions w
-    join public.entities e on e.id=w.entity_id where w.tool_id=$1 and e.deleted_at is null
+    join public.entities e on e.id=w.entity_id where w.tool_id=$1 and w.session_kind='tool' and e.deleted_at is null
     and e.created_by=coalesce(internal.actor_id(),internal.current_member_id($2::uuid)) order by e.id desc limit 1`, [toolId, row.space_id]);
   const sha = createHash('sha256').update(definition.source).digest('hex');
   let sourceChangedSinceViewerLastRun: ToolView['sourceChangedSinceViewerLastRun'] = null;
