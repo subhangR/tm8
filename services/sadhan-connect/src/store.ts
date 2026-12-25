@@ -4,6 +4,11 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 
+/** ChatGPT registers once for everybody who uses the plugin and reuses that client, so it must outlive the usual thirty days. */
+const CHATGPT_CLIENT_TTL = 10 * 365 * 86400;
+const isChatGpt = (client: Payload) => Array.isArray(client.redirect_uris) && client.redirect_uris.length > 0 &&
+  client.redirect_uris.every(uri => URL.canParse(String(uri)) && new URL(String(uri)).origin === 'https://chatgpt.com');
+
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 type Payload = Record<string, unknown>;
 interface Row { key: string; ciphertext: string; consumed: number | null }
@@ -92,7 +97,9 @@ export class Store {
     const store = this;
     return class {
       constructor(private readonly model: string) {}
-      async upsert(id: string, payload: Payload, expiresIn?: number) { await store.put(this.model, id, payload, expiresIn); }
+      async upsert(id: string, payload: Payload, expiresIn?: number) {
+        await store.put(this.model, id, payload, this.model === 'Client' && isChatGpt(payload) ? CHATGPT_CLIENT_TTL : expiresIn);
+      }
       async find(id: string) { return store.get(this.model, id); }
       async findByUid(uid: string) { return store.byUid(this.model, uid); }
       async findByUserCode(_code: string) { return undefined; } // device flow is disabled
