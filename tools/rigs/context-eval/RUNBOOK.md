@@ -33,7 +33,10 @@ node $RIG/lanes.mjs ... --concurrency 1 --load-max 12          # or CTX_EVAL_LOA
 
 ## 1. Bring up your node (idempotent; ~30 s)
 
+`CTX_EVAL_PG_PORT` is required and has no default: name the test Postgres cluster. The production database port is refused before any psql call, with no override, and migrate.mjs is never given `--i-mean-prod` (`dev-node.test.sh` pins both).
+
 ```sh
+export CTX_EVAL_PG_PORT=<test cluster port>   # e.g. 5443
 ARM=<arm> $RIG/dev-node.sh up <port> <db> <datadir> /private/tmp/ctxeval/build
 $RIG/dev-node.sh status <port>            # prints the registry: arm, space, project, teammates
 ```

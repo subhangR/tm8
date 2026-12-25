@@ -484,6 +484,9 @@ if selected "test:packages/integrations"; then
   run_stage "test WhatsApp bridge" npm --prefix integrations/whatsapp-bridge test
   # The Electron shell is outside the workspace too; its suite needs nothing but Node.
   run_stage "test desktop shell env" node --test apps/desktop/test/server-env.test.cjs
+  # The context-eval rig creates and migrates databases: it must never default to, or
+  # accept, the production database port. Needs bash and node only.
+  run_stage "test tools/rigs/context-eval/dev-node.sh port guard" bash tools/rigs/context-eval/dev-node.test.sh
   # So are the scripts for the box: they run in a sandbox, with the GNU tools of the box they are for.
   if [ "$(uname -s)" = Linux ]; then
     run_stage "test deploy/utho/deploy.sh" bash deploy/utho/deploy.test.sh

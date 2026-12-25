@@ -8,7 +8,7 @@ Task E1 01a0d93b-122f; builds on `../context-measure` (I10a, #799/#809/#811/#813
 
 | file | what |
 |---|---|
-| `dev-node.sh` | `up <port> <db> <datadir> <build-dir> [ARM=lean\|index-derived\|index-authored\|inherit]` / `stop <port>` / `status <port>`. DB + migrate + server under `env -i` (delivery wired as `tm8_delivery_worker`, `TM8_LAUNCH_BOOTSTRAP=1`) + owner claim + space (seeds the catalog teammates) + project + ledger-lite fixture repo + `<datadir>/t8` wrapper + registry `$CTX_EVAL_HOME/nodes/<port>.json`. |
+| `dev-node.sh` | `up <port> <db> <datadir> <build-dir> [ARM=lean\|index-derived\|index-authored\|inherit]` / `stop <port>` / `status <port>`. DB + migrate + server under `env -i` (delivery wired as `tm8_delivery_worker`, `TM8_LAUNCH_BOOTSTRAP=1`) + owner claim + space (seeds the catalog teammates) + project + ledger-lite fixture repo + `<datadir>/t8` wrapper + registry `$CTX_EVAL_HOME/nodes/<port>.json`. Needs `CTX_EVAL_PG_PORT` (no default; the production database port is refused). Guard test: `bash dev-node.test.sh`. |
 | `fixture-data.mjs` | v2 content: the I10a needle tasks (imported), stress30/stress60, the heavy memory set (Q1), the multi-turn change request, per-family rubric items. |
 | `build-fixture.mjs` | Emits `fixtures/fixture-v2.json` (schemaVersion + contentHash) from fixture-data + `fixtures/replicas-v2.json`. |
 | `snapshot-replicas.mjs` | Freezes real tasks (read-only `entity get` on the source) into `fixtures/replicas-v2.json`. |
