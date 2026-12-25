@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import type { Connections, EdgeView, EntityDetail, EntitySummary, MessageView } from '@tm8/contract';
 import { KindIcon, getKind } from '../domain';
 import { phoneTime } from '../mobile-lists/phone-row';
+import { useDetailFreshness } from '../panels/detail/freshness';
 import { PhoneFields } from './PhoneFields';
 import { PhoneLinkRow } from './PhoneLinkRow';
 import { PhoneMessages } from './PhoneMessages';
@@ -80,6 +81,8 @@ export function linkGroupsOf(connections: Connections | undefined): LinkGroup[] 
 
 export function PhoneEntityPage(props: PhoneEntityPageProps): ReactNode {
   const { detail } = props;
+  /* As on the computer: when somebody else edits what is open here, it is read again. */
+  useDetailFreshness(detail?.id);
   if (!detail) {
     return (
       <div className="pp" data-testid="phone-entity-page" aria-busy="true">
