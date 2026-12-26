@@ -4,7 +4,7 @@
  * On a phone the Return key is the only newline the soft keyboard offers;
  * there is no Shift to hold. Send-on-Enter there makes a multi-line message
  * impossible to type, so on the phone shell's input (`(pointer: coarse) &&
- * min(width, height) < 500`, the same cut as `mobile/shell-for.ts`) Return is a newline and
+ * (width < 500 || the screen's short side < 500)`, the same cut as `mobile/shell-for.ts`) Return is a newline and
  * the Send button is the only way to send. Everywhere else — every desktop,
  * and a coarse tablet with its hardware keyboard — Enter sends as it always
  * has, and Shift+Enter is the newline.
@@ -16,16 +16,17 @@
  */
 import { useSyncExternalStore } from 'react';
 import { shellFor, type PointerType } from '../mobile/shell-for';
+import { screenShortSide } from '../mobile/useShellKind';
 
 export interface EnterSendsInput {
   readonly pointer: PointerType;
   readonly width: number;
-  /** The viewport height; the phone cut is on the short side (a phone held sideways). */
-  readonly height?: number;
+  /** `min(screen.width, screen.height)`: a phone held sideways is still a phone. */
+  readonly screenShortSide?: number;
 }
 
 export function enterSends(env: EnterSendsInput): boolean {
-  return shellFor({ pointer: env.pointer, width: env.width, height: env.height }) === 'desktop';
+  return shellFor({ pointer: env.pointer, width: env.width, screenShortSide: env.screenShortSide }) === 'desktop';
 }
 
 /**
@@ -45,7 +46,7 @@ const COARSE_POINTER = '(pointer: coarse)';
 function readSends(): boolean {
   if (typeof window === 'undefined') return true;
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia(COARSE_POINTER).matches;
-  return enterSends({ pointer: coarse ? 'coarse' : 'fine', width: window.innerWidth, height: window.innerHeight });
+  return enterSends({ pointer: coarse ? 'coarse' : 'fine', width: window.innerWidth, screenShortSide: screenShortSide() });
 }
 
 function subscribe(onChange: () => void): () => void {

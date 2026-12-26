@@ -55,7 +55,8 @@ export const SHELL_OVERRIDE_KEY = 'tm8.shell-override';
 interface ViewportEnv {
   readonly pointer: PointerType;
   readonly width: number;
-  readonly height: number;
+  /** `min(screen.width, screen.height)`: the keyboard never changes it. */
+  readonly screenShortSide: number;
 }
 
 /**
@@ -64,9 +65,15 @@ interface ViewportEnv {
  * desktop — the honest answer when nothing has been measured.
  */
 function readEnv(): ViewportEnv {
-  if (typeof window === 'undefined') return { pointer: 'fine', width: Number.NaN, height: Number.NaN };
+  if (typeof window === 'undefined') return { pointer: 'fine', width: Number.NaN, screenShortSide: Number.NaN };
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia(COARSE_POINTER).matches;
-  return { pointer: coarse ? 'coarse' : 'fine', width: window.innerWidth, height: window.innerHeight };
+  return { pointer: coarse ? 'coarse' : 'fine', width: window.innerWidth, screenShortSide: screenShortSide() };
+}
+
+/** The short side of the device screen; NaN when there is no screen to read. */
+export function screenShortSide(): number {
+  const s = typeof window !== 'undefined' ? window.screen : undefined;
+  return s && s.width > 0 && s.height > 0 ? Math.min(s.width, s.height) : Number.NaN;
 }
 
 /**
