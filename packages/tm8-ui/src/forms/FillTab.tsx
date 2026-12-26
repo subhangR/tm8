@@ -34,6 +34,17 @@ export function FillTab({ q }: { q: Questionnaire }) {
   const [editing, setEditing] = useState<Editing>(null);
   /** Bumped by "Reload" after a conflict: remounts the form from the server's state. */
   const [generation, setGeneration] = useState(0);
+  /* Set by this reader's own Submit. The submitted view that replaces the
+     questions starts at the top of a long form, which on a phone is far above
+     the screen (top -88px, 26 Dec 2026): it is scrolled into view and takes
+     the focus the gone Submit button had, once. */
+  const justSubmitted = useRef(false);
+  const revealSubmitted = useCallback((el: HTMLDivElement | null) => {
+    if (!el || !justSubmitted.current) return;
+    justSubmitted.current = false;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'start' });
+  }, []);
   if (!form || !mine) return null;
   const { status, settings } = form.content;
 
@@ -75,6 +86,7 @@ export function FillTab({ q }: { q: Questionnaire }) {
         supersedesId={supersedesId}
         amendOfRevision={amendOf?.revision ?? null}
         onSubmitted={async () => {
+          justSubmitted.current = true;
           q.markSubmitted();
           await q.reload();
           setEditing(null);
@@ -93,7 +105,7 @@ export function FillTab({ q }: { q: Questionnaire }) {
   }
 
   return (
-    <div className="qn-fill" data-testid="fill-submitted">
+    <div className="qn-fill" data-testid="fill-submitted" ref={revealSubmitted} tabIndex={-1}>
       {closedNotice}
       {mine.current ? (
         <SubmittedView

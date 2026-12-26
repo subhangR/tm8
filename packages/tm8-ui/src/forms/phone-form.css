@@ -1,5 +1,6 @@
 /* A form on a phone (PhoneFormBody). Only the phone page loads these rules,
-   and every one is scoped under .pform, so the computer's form is untouched. */
+   and every one is scoped under .pform (the last one to a frame that holds a
+   .pform), so the computer's form is untouched. */
 .pform { display: flex; flex-direction: column; gap: var(--pn-space-3); }
 .pform__title { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 650; color: var(--pn-ink); }
 .pform__desc { font-size: 16px; line-height: 1.5; color: var(--pn-ink-2); }
@@ -19,3 +20,14 @@
 .pform .qn-bar--foot .qn-submit { flex: 1; justify-content: center; min-height: 48px; border-radius: 12px; border: 0; background: var(--pn-ink); color: var(--pn-card); font-weight: 600; }
 .pform .qn-bar--foot .qn-submit:disabled { opacity: 0.6; }
 .pform .qn-bar--foot .qn-bar__lead:empty { display: none; }
+/* The round action button stays off the questions (PhoneFormBody): hidden
+   while the end of the form is still under its corner, back once the reader
+   is past Submit. Never while it has focus or its menu is open. */
+.pform__end { display: block; height: 0; }
+.cv2-root[data-shell='mobile'] .mobile-frame:has(.pform[data-fab='away']) .efab__trigger:not(:focus-visible):not([aria-expanded='true']) {
+  opacity: 0; transform: translateY(16px) scale(0.85); pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv2-root[data-shell='mobile'] .mobile-frame:has(.pform[data-fab='away']) .efab__trigger { transition: none; }
+}
