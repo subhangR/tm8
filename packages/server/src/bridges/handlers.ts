@@ -772,8 +772,10 @@ export function registerBridgeHandlers(registry: HandlerRegistry, deps: FacadeDe
       return { kind: 'json', status: 201, data: view };
     },
     'bridges.postApprovals.get': async (ctx): Promise<BridgePostApprovalView> => {
-      const posts = postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.get');
-      return posts.get(claimsFor(await deps.owner(), ctx), requireUuidParam(ctx, 'approvalId'));
+      const id = requireUuidParam(ctx, 'approvalId');
+      // Off: no card can exist, so none is found (as bridges.asks.get; the open is the 501).
+      if (!deps.bridgePostApprovals) throw new CollabError('not_found', 'post approval not found');
+      return deps.bridgePostApprovals.get(claimsFor(await deps.owner(), ctx), id);
     },
     'bridges.postApprovals.consume': async (ctx): Promise<BridgePostApprovalConsumeResult> => {
       const id = requireUuidParam(ctx, 'approvalId');
@@ -782,8 +784,9 @@ export function registerBridgeHandlers(registry: HandlerRegistry, deps: FacadeDe
       return posts.consume(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), id, input);
     },
     'bridges.postApprovals.policy.get': async (ctx): Promise<BridgePostApprovalPolicyView> => {
-      const posts = postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.policy.get');
-      return posts.policyGet(claimsFor(await deps.owner(), ctx), requireUuidParam(ctx, 'toolId'));
+      const toolId = requireUuidParam(ctx, 'toolId');
+      if (!deps.bridgePostApprovals) throw new CollabError('not_found', 'post approval policy not found');
+      return deps.bridgePostApprovals.policyGet(claimsFor(await deps.owner(), ctx), toolId);
     },
     'bridges.postApprovals.policy.set': requireHumanSession(async (ctx): Promise<BridgePostApprovalPolicyView> => {
       const toolId = requireUuidParam(ctx, 'toolId');

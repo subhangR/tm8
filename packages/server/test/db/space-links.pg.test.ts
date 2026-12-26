@@ -221,7 +221,7 @@ const STRICT_GATE_CALLERS: Readonly<Record<string, string>> = {
   // Product crafts (472, 473).
   'record_craft_approval(uuid,integer,text,jsonb,text,text)': CRAFT_APPROVALS,
   'internal.craft_approval_put_away()': CRAFT_APPROVALS,
-  'bridge_post_approval_policy_set(uuid,text,uuid[])': POST_APPROVAL_POLICY,
+  'bridge_post_approval_policy_set(uuid,text,uuid[],uuid)': POST_APPROVAL_POLICY,
   'resolve_bridge_memory_proposal(uuid,text,text,text)': BRIDGE_MEMORY,
   'begin_bridge_link(text)': BRIDGE_LINKS,
   'revoke_bridge_link(uuid)': BRIDGE_LINKS,

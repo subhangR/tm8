@@ -308,12 +308,16 @@ export class RuntimeConnection {
     // An edit is plumbing to everything else, but the server must see it: its copy changes and an edited message never
     // answers anything (a post approval says so in the chat). The frame names the EDITED message.
     const pm = content?.protocolMessage ?? msg.message.protocolMessage
-    if (pm?.type === proto.Message.ProtocolMessage.Type.MESSAGE_EDIT && pm.key?.id && pm.editedMessage) {
-      // Only a message's own sender changes it: in a group the edited key names the same participant as the edit
-      // (PN or LID), elsewhere both are the number's own. Anything else is dropped here; the server checks again.
-      const editor = [msg.key.participant, msg.key.participantAlt].filter((j): j is string => !!j).map((j) => jidNormalizedUser(j))
-      const own = isGroup ? !!pm.key.participant && editor.includes(jidNormalizedUser(pm.key.participant)) : !!pm.key.fromMe === fromMe
-      if (!own) return null
+    const T = proto.Message.ProtocolMessage.Type
+    // Only a message's own sender changes or deletes it: in a group the changed key names the same participant as the
+    // change (PN or LID), elsewhere both are the number's own. Anything else is dropped here; the server checks again.
+    const editor = [msg.key.participant, msg.key.participantAlt].filter((j): j is string => !!j).map((j) => jidNormalizedUser(j))
+    const ownChange = !!pm?.key && (isGroup ? !!pm.key.participant && editor.includes(jidNormalizedUser(pm.key.participant)) : !!pm.key.fromMe === fromMe)
+    if (pm?.type === T.REVOKE && pm.key?.id) {
+      return ownChange ? { ...base, externalMessageId: pm.key.id, body: '', kind: 'other', deleted: true } : null
+    }
+    if (pm?.type === T.MESSAGE_EDIT && pm.key?.id && pm.editedMessage) {
+      if (!ownChange) return null
       const eci = contextInfoOf(pm.editedMessage)
       return {
         ...base, externalMessageId: pm.key.id, body: textOf(pm.editedMessage), kind: 'text',
@@ -338,7 +342,8 @@ export class RuntimeConnection {
         ? { externalMessageId: ci.stanzaId, senderExternalId: quotedParticipant, media: quotedMedia ? { ...quotedMedia, handle: mediaHandle(quotedKey, ci.quotedMessage!) } : null }
         : null,
       mentions: (ci?.mentionedJid ?? []).map((j) => jidNormalizedUser(j)),
-      ...(ci?.isForwarded || Number(ci?.forwardingScore ?? 0) > 0 ? { forwarded: true } : {}),
+      // Always said, so the server can tell a runtime that knows from one too old to (post approvals refuse that one).
+      forwarded: !!ci?.isForwarded || Number(ci?.forwardingScore ?? 0) > 0,
     }
   }
 

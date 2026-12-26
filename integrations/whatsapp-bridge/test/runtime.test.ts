@@ -410,7 +410,7 @@ describe('inbound: forwarded and edited messages are marked (post approvals refu
     const [a, b, c] = of('inbound')
     assert.equal(a.forwarded, true)
     assert.equal(b.forwarded, true)
-    assert.equal('forwarded' in c, false)
+    assert.equal(c.forwarded, false)
   })
 
   test('a MESSAGE_EDIT arrives as an edit of the edited message, never as a new message', async () => {
@@ -446,9 +446,23 @@ describe('inbound: forwarded and edited messages are marked (post approvals refu
 
   test('other protocol messages stay plumbing', async () => {
     const { sock, of } = await connection()
-    sock.ev.emit('messages.upsert', { type: 'notify', messages: [msg(G1, { protocolMessage: { type: 0, key: { id: 'GONE' } } })] })
+    sock.ev.emit('messages.upsert', { type: 'notify', messages: [msg(G1, { protocolMessage: { type: 3, key: { id: 'GONE' } } })] })
     await tick()
     assert.deepEqual(of('inbound'), [])
+  })
+
+  test('a delete for everyone arrives as a delete of that message, only from its own sender', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        msg(G1, { protocolMessage: { type: 0, key: { id: 'MINE1', remoteJid: G1, participant: ALICE } } }),
+        msg(G1, { protocolMessage: { type: 0, key: { id: 'THEIRS1', remoteJid: G1, participant: '933333333333@s.whatsapp.net' } } }),
+      ],
+    })
+    await tick()
+    const frames = of('inbound')
+    assert.deepEqual(frames.map((f) => [f.externalMessageId, f.deleted]), [['MINE1', true]])
   })
 })
 

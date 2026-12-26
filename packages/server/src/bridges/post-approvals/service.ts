@@ -36,6 +36,7 @@ import {
 
 import type { Db, DbClaims, Querier } from '../../db/types.js';
 import type { BridgeInterception } from '../asks/service.js';
+import { BRIDGE_MARK } from '../commands/parse.js';
 import { bridgesWorkerClaims, postBridgeNotice } from '../outbox.js';
 
 export type PostVerb = { verb: 'approve' } | { verb: 'stop' } | { verb: 'change'; text: string };
@@ -68,6 +69,7 @@ export function renderCard(card: PostCard, code: string): string {
     `Account: ${card.account}`,
     `Goes out: ${gst(card.publishAt)}`,
     ...(card.title ? [`Title: ${card.title}`] : []),
+    `Media: ${card.files.length === 1 ? '1 file' : `${card.files.length} files`}${card.files.length ? ', sent just before this card' : ''}`,
     `Made with AI: ${card.ai ? 'yes' : 'no'}`,
     '',
     card.text,
@@ -91,6 +93,8 @@ export const REFUSAL_TEXT: Record<string, string> = {
   not_member: 'This number\'s tm8 account is not a member of this Space.',
   key_changed: 'The Buffer key or the person who saved it has changed since this card. A new card is needed.',
   not_allowed: 'You are not one of the people allowed to approve posts made with this Buffer key.',
+  wrong_chat: 'Approvals count only in the approval chat the person who saved the Buffer key named.',
+  runtime_outdated: 'This WhatsApp link runs an older version that cannot tell forwarded messages apart, so no reply counts until it is updated.',
   superseded: 'This card is out of date: a newer card for this post was sent. Reply to that one.',
   expired: 'This card has expired. Ask the agent for a new one.',
   already_approved: 'This post is already approved.',
@@ -116,7 +120,7 @@ export interface BridgePostApprovals {
   policySet(claims: DbClaims, toolId: string, input: BridgePostApprovalPolicySetInput): Promise<BridgePostApprovalPolicyView>;
   /** Inside the inbound transaction. Null: not an answer to a card of this chat. */
   intercept(frame: InboundFrame, ctx: { q: Querier; bridgeId: string }): Promise<BridgeInterception | null>;
-  /** After an edit frame was mirrored (bridge_runtime_inbound_change). */
+  /** After an edit or a delete was mirrored (bridge_runtime_inbound_change). */
   edited(frame: InboundFrame, bridgeId: string, messageId: string | null): Promise<void>;
 }
 
@@ -142,12 +146,23 @@ export function createBridgePostApprovals(deps: BridgePostApprovalsDeps): Bridge
   const notice = deps.notice ?? postBridgeNotice;
   const worker = <T>(fn: string, args: unknown[]) => deps.db.rpc<T>(bridgesWorkerClaims(), fn, args);
 
+  /**
+   * A notice is idempotent by its key, so a transient database refusal (a deadlock with a burst of inbound replies
+   * on the same chat, a serialization failure) is simply tried again; only a lasting failure is logged.
+   */
   async function say(bridgeId: string, text: string, replyTo: string | null, key: string): Promise<string | null> {
-    try {
-      return (await notice(deps.db, { bridgeId, text, replyToMessageId: replyTo, idempotencyKey: key })).messageId;
-    } catch (error) {
-      deps.log?.(`[post approvals] notice ${key} failed: ${(error as Error).message}`);
-      return null;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return (await notice(deps.db, { bridgeId, text, replyToMessageId: replyTo, idempotencyKey: key })).messageId;
+      } catch (error) {
+        const e = error as { retryable?: boolean; details?: { sqlstate?: string }; message?: string };
+        const transient = e.retryable === true || ['40P01', '40001', '55P03'].includes(e.details?.sqlstate ?? '');
+        if (!transient || attempt >= 6) {
+          deps.log?.(`[post approvals] notice ${key} failed (${e.details?.sqlstate ?? 'no sqlstate'}): ${e.message}`);
+          return null;
+        }
+        await new Promise((r) => setTimeout(r, 25 * attempt + Math.floor(Math.random() * 50)));
+      }
     }
   }
 
@@ -164,7 +179,7 @@ export function createBridgePostApprovals(deps: BridgePostApprovalsDeps): Bridge
       try {
         row = await deps.db.rpc<BridgePostApprovalView>(claims, 'bridge_post_approval_open', [JSON.stringify({
           id, bridgeId, postKey: input.postKey, code, card: input.card, fingerprint: input.fingerprint,
-          draftId: input.draftId, digest, publishAt: input.card.publishAt,
+          draftId: input.draftId, digest, publishAt: input.card.publishAt, fileIds: input.fileIds ?? [],
         })]);
       } catch (error) {
         const reason = sqlReason(error);
@@ -212,7 +227,7 @@ export function createBridgePostApprovals(deps: BridgePostApprovalsDeps): Bridge
     async policySet(claims, toolId, input) {
       let out: BridgePostApprovalPolicyView & { bridgeIds?: string[] };
       try {
-        out = await deps.db.rpc(claims, 'bridge_post_approval_policy_set', [toolId, input.policy, input.memberIds ?? []]);
+        out = await deps.db.rpc(claims, 'bridge_post_approval_policy_set', [toolId, input.policy, input.memberIds ?? [], input.bridgeId]);
       } catch (error) {
         const reason = sqlReason(error);
         if (reason === 'not_key_owner') throw new CollabError('forbidden', (error as Error).message, { details: { reason } });
@@ -220,7 +235,7 @@ export function createBridgePostApprovals(deps: BridgePostApprovalsDeps): Bridge
         throw error;
       }
       const { bridgeIds, ...view } = out;
-      for (const b of bridgeIds ?? []) {
+      for (const b of new Set(bridgeIds ?? [])) {
         await say(b, `ℹ️ Who may approve campaign posts here changed: from now on ${POLICY_WORDS[view.policy]}. Changed by the person who saved the Buffer key.`,
           null, `post-approval-policy:${toolId}:${view.setAt}:${b}`);
       }
@@ -229,10 +244,13 @@ export function createBridgePostApprovals(deps: BridgePostApprovalsDeps): Bridge
 
     async intercept(frame, ctx) {
       if (!frame.replyTo?.externalMessageId || typeof frame.body !== 'string') return null;
-      const verb = parsePostVerb(frame.body);
+      // tm8's own mark: written by an agent through a bridge, whoever's number carried it. Refused as a bot, every verb.
+      const marked = frame.body.includes(BRIDGE_MARK);
+      const verb = parsePostVerb(marked ? frame.body.split(BRIDGE_MARK).join('') : frame.body);
       if (!verb) return null;
+      const asSent: InboundFrame = marked && frame.sender ? { ...frame, sender: { ...frame.sender, bot: true } } : frame;
       const r = await ctx.q.rpc<AnswerResult | null>('bridge_post_approval_answer', [
-        ctx.bridgeId, JSON.stringify(frame), verb.verb, verb.verb === 'change' ? verb.text : null,
+        ctx.bridgeId, JSON.stringify(asSent), verb.verb, verb.verb === 'change' ? verb.text : null,
       ]);
       if (!r) return null;
       const a = r.approval;
@@ -253,6 +271,8 @@ export function createBridgePostApprovals(deps: BridgePostApprovalsDeps): Bridge
         text = `${label(a)} is already with Buffer. ${r.name}'s ${a.lateRequest === 'stop' ? 'stop' : 'change'} is recorded: `
           + `the posting tool takes it back from Buffer on its next run, before ${gst(a.publishAt)}.`;
       } else {
+        // Not routed: the ✗ reply is the whole answer, so nothing reacts to it as if it had been taken.
+        route = false;
         text = `✗ Not counted for ${label(a)}: ${REFUSAL_TEXT[r.reason ?? ''] ?? 'it does not meet the approval rules.'} [${r.reason}]`;
       }
       const confirms = r.outcome === 'approved';
@@ -269,12 +289,15 @@ export function createBridgePostApprovals(deps: BridgePostApprovalsDeps): Bridge
 
     async edited(frame, bridgeId, messageId) {
       try {
-        const voided = await worker<BridgePostApprovalView | null>('bridge_post_approval_edited', [bridgeId, frame.externalMessageId]);
+        const deleted = frame.deleted === true;
+        const voided = await worker<BridgePostApprovalView | null>('bridge_post_approval_edited', [bridgeId, frame.externalMessageId, deleted]);
         if (voided) {
-          await say(bridgeId, `✗ The message that approved ${label(voided)} was edited, so that approval no longer counts. `
-            + 'If you still want it out, reply approve to the card again.', messageId, `post-approval:${voided.id}:edited:${frame.externalMessageId}`);
+          await say(bridgeId, `✗ The message that approved ${label(voided)} was ${deleted ? 'deleted' : 'edited'}, so that approval no longer counts. `
+            + 'If you still want it out, reply approve to the card again.', deleted ? null : messageId,
+            `post-approval:${voided.id}:${deleted ? 'deleted' : 'edited'}:${frame.externalMessageId}`);
           return;
         }
+        if (deleted) return;
         const verb = frame.replyTo?.externalMessageId && typeof frame.body === 'string' ? parsePostVerb(frame.body) : null;
         if (!verb) return;
         const r = await worker<AnswerResult | null>('bridge_post_approval_answer', [bridgeId, JSON.stringify(frame), verb.verb, null]);

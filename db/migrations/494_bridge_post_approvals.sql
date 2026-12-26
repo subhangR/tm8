@@ -4,8 +4,9 @@
 -- Task 01a2b1b5-912b (parent 01a2b1a7-c17c, design doc 01a2b1b0-fc0f, option A).
 -- Service: packages/server/src/bridges/post-approvals/. Off unless
 -- TM8_BRIDGE_POST_APPROVALS=1. Two new tables and new doors; no existing table,
--- column or constraint changes. One existing door is replaced (§5):
--- bridge_runtime_inbound_change, same signature, one check added.
+-- column or constraint changes. Two existing doors are replaced, same signatures:
+-- bridge_runtime_inbound_change (§5, one check added) and internal.bridge_post_notice
+-- (§6, one lock added).
 --
 -- WHAT THIS FILE DOES
 --   §1  public.bridge_post_approval_policies: who besides the key owner may
@@ -34,7 +35,7 @@
 --   forwarded, bot, own_number (fromMe or the connection's own self_ids),
 --   not_linked (no code/invite link), asserted_link (an admin's claim only),
 --   no_phone_number (WhatsApp gave no phone number for the sender),
---   not_member, key_changed, not_allowed (policy), and the card states:
+--   not_member, key_changed, not_allowed / wrong_chat (policy), runtime_outdated, and the card states:
 --   superseded, expired, already_approved, stopped, change_requested, used.
 -- =============================================================================
 
@@ -50,6 +51,8 @@ create table public.bridge_post_approval_policies (
   credential_id  uuid not null references public.space_credentials(id) on delete cascade,
   policy         text not null check (policy in ('owner_only', 'named', 'any_linked_human')),
   member_ids     uuid[] not null default '{}',
+  -- The one chat cards may go to (the "Post approvals" group). Cards elsewhere are refused.
+  bridge_id      uuid not null references public.bridges(entity_id) on delete cascade,
   set_by         uuid not null references public.entities(id),
   set_at         timestamptz not null default now(),
   primary key (tool_id, credential_id),
@@ -119,7 +122,7 @@ create or replace function internal.post_approval_json(a public.bridge_post_appr
 language sql stable set search_path = public, internal, pg_temp as $$
   select jsonb_strip_nulls(jsonb_build_object(
     'id', a.id, 'bridgeId', a.bridge_id, 'toolId', a.tool_id, 'postKey', a.post_key, 'code', a.code,
-    'card', a.card, 'fingerprint', a.fingerprint, 'draftId', a.draft_id, 'digest', a.digest,
+    'fingerprint', a.fingerprint, 'draftId', a.draft_id, 'digest', a.digest,
     'publishAt', a.publish_at, 'expiresAt', a.expires_at, 'ownerMemberId', a.owner_member_id,
     'noticeMessageId', a.notice_message_id, 'confirmationMessageId', a.confirmation_message_id,
     'status', case when a.status in ('open', 'approved') and a.expires_at <= now() then 'expired' else a.status end,
@@ -128,7 +131,9 @@ language sql stable set search_path = public, internal, pg_temp as $$
     'approvedAt', a.approved_at, 'changeRequest', a.change_request,
     'decidedByMemberId', a.decided_by_member_id, 'decidedAt', a.decided_at,
     'lateRequest', a.late_request, 'lateRequestAt', a.late_request_at,
-    'usedAt', a.used_at, 'usedByRunId', a.used_by_run_id, 'createdAt', a.created_at));
+    'usedAt', a.used_at, 'usedByRunId', a.used_by_run_id, 'createdAt', a.created_at))
+    -- The card as stored, its null fields kept: the tool compares it field for field.
+    || jsonb_build_object('card', a.card);
 $$;
 revoke all on function internal.post_approval_json(public.bridge_post_approvals) from public;
 
@@ -191,8 +196,14 @@ begin
                   where m.entity_id = p_member and m.space_id = a.space_id and m.status = 'active') then
     return 'not_member';
   end if;
-  if p_member = a.owner_member_id then return null; end if;
-  select * into pol from public.bridge_post_approval_policies where tool_id = a.tool_id and credential_id = a.credential_id;
+  if p_member = a.owner_member_id then
+    select * into pol from public.bridge_post_approval_policies where tool_id = a.tool_id and credential_id = a.credential_id
+       and set_by = bind.bound_by;
+    return case when pol.tool_id is not null and pol.bridge_id <> a.bridge_id then 'wrong_chat' end;
+  end if;
+  select * into pol from public.bridge_post_approval_policies where tool_id = a.tool_id and credential_id = a.credential_id
+     and set_by = bind.bound_by;   -- a rule the current key owner did not set is no rule
+  if pol.tool_id is not null and pol.bridge_id <> a.bridge_id then return 'wrong_chat'; end if;
   -- No row is owner_only: the one place that default is written.
   if pol.tool_id is null or pol.policy = 'owner_only' then return 'not_allowed'; end if;
   if pol.policy = 'named' and not (p_member = any(pol.member_ids)) then return 'not_allowed'; end if;
@@ -236,6 +247,22 @@ begin
   if b.provider <> 'whatsapp' or b.paused_at is not null or b.policy ->> 'direction' = 'in' then
     raise exception 'this bridge cannot carry post approvals' using errcode = '22023',
       detail = jsonb_build_object('reason', 'bridge_cannot_post')::text;
+  end if;
+  if not exists (select 1 from public.bridge_post_approval_policies pol
+                  where pol.tool_id = w.tool_id and pol.credential_id = bind.credential_id
+                    and pol.set_by = bind.owner_member_id and pol.bridge_id = b.entity_id) then
+    raise exception 'cards go only to the approval chat the key owner named' using errcode = '22023',
+      detail = jsonb_build_object('reason', 'not_the_approval_chat')::text;
+  end if;
+  -- Every file the card lists is shown, in order, and nothing else (M3).
+  if coalesce((select jsonb_agg(lower(f.checksum_sha256) order by x.ord)
+                 from jsonb_array_elements_text(coalesce(p -> 'fileIds', '[]'::jsonb)) with ordinality x(id, ord)
+                 join public.files f on f.entity_id = x.id::uuid
+                 join public.entities fe on fe.id = f.entity_id and fe.deleted_at is null and fe.space_id = b.space_id),
+              '[]'::jsonb) <> coalesce(p #> '{card,files}', '[]'::jsonb)
+     or jsonb_array_length(coalesce(p -> 'fileIds', '[]'::jsonb)) <> jsonb_array_length(coalesce(p #> '{card,files}', '[]'::jsonb)) then
+    raise exception 'the files shown must be exactly the files on the card, in order' using errcode = '22023',
+      detail = jsonb_build_object('reason', 'files_not_shown')::text;
   end if;
   until := least(now() + interval '24 hours', publish - interval '15 minutes');
   if until <= now() + interval '1 minute' then
@@ -283,6 +310,7 @@ begin
     raise exception 'that file is not one the card lists' using errcode = '22023',
       detail = jsonb_build_object('reason', 'file_not_on_card')::text;
   end if;
+  perform 1 from public.bridges where entity_id = a.bridge_id for key share;   -- as internal.bridge_post_notice (§6)
   perform pg_advisory_xact_lock(hashtextextended('bridge-notice:' || key, 0));
   select * into n from public.bridge_notices where idempotency_key = key;
   if n.message_id is not null then return jsonb_build_object('messageId', n.message_id, 'replayed', true); end if;
@@ -363,8 +391,10 @@ begin
   select * into conn from public.bridge_connections where id = b.connection_id;
 
   -- Who sent it. Each refusal names its reason; nothing changes.
-  if coalesce((p_frame ->> 'forwarded')::boolean, false) then refusal := 'forwarded';
-  elsif p_frame -> 'edit' is not null and jsonb_typeof(p_frame -> 'edit') = 'object' then refusal := 'edited';
+  -- A runtime that does not say whether a message was forwarded is too old to trust (it always says so now).
+  if jsonb_typeof(p_frame -> 'edit') = 'object' then refusal := 'edited';
+  elsif jsonb_typeof(p_frame -> 'forwarded') is distinct from 'boolean' then refusal := 'runtime_outdated';
+  elsif (p_frame ->> 'forwarded')::boolean then refusal := 'forwarded';
   elsif coalesce((p_frame #>> '{sender,bot}')::boolean, false) then refusal := 'bot';
   elsif coalesce((p_frame #>> '{sender,fromMe}')::boolean, false) or sender is null then refusal := 'own_number';
   end if;
@@ -387,8 +417,11 @@ begin
   end if;
   if refusal is null then
     -- Pinned to a phone number: the link is on it, or on the LID WhatsApp paired with it in this frame.
-    select x into pn from unnest(ids) x where x like '%@s.whatsapp.net' limit 1;
-    if pn is null or not (link.external_id = pn or link.external_id = any(ids)) then refusal := 'no_phone_number'; end if;
+    -- The phone number comes from THIS frame (WhatsApp's own pairing), and the link is on it or on the frame's LID.
+    select x into pn from unnest(array_remove(array[sender, alt], null)) x where x like '%@s.whatsapp.net' limit 1;
+    if pn is null or not (link.external_id = pn or (link.external_id like '%@lid' and link.external_id in (sender, alt))) then
+      refusal := 'no_phone_number';
+    end if;
   end if;
   if refusal is null then
     select m.entity_id, coalesce(nullif(m.display_name, ''), up.display_name, 'a member') into member, who
@@ -442,20 +475,20 @@ grant execute on function public.bridge_post_approval_answer(uuid, jsonb, text, 
 
 -- The message that approved was edited: the edit may mean "I changed my mind",
 -- so an approval not used yet is void. Answers the voided card, or null.
-create or replace function public.bridge_post_approval_edited(p_bridge uuid, p_ext text) returns jsonb
+create or replace function public.bridge_post_approval_edited(p_bridge uuid, p_ext text, p_deleted boolean default false) returns jsonb
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 declare a public.bridge_post_approvals;
 begin
   perform internal.require_bridges_worker_or_runtime();
-  update public.bridge_post_approvals set status = 'voided', void_reason = 'answer_edited'
+  update public.bridge_post_approvals set status = 'voided', void_reason = case when p_deleted then 'answer_deleted' else 'answer_edited' end
    where bridge_id = p_bridge and answer_external_id = p_ext and status = 'approved'
   returning * into a;
   if a.id is null then return null; end if;
   return internal.post_approval_json(a);
 end
 $$;
-revoke all on function public.bridge_post_approval_edited(uuid, text) from public;
-grant execute on function public.bridge_post_approval_edited(uuid, text) to tm8_app;
+revoke all on function public.bridge_post_approval_edited(uuid, text, boolean) from public;
+grant execute on function public.bridge_post_approval_edited(uuid, text, boolean) to tm8_app;
 
 -- A run of the same tool reads a card (a later run schedules what an earlier one asked).
 create or replace function public.bridge_post_approval_get(p_id uuid) returns jsonb
@@ -518,7 +551,7 @@ grant execute on function public.bridge_post_approval_consume(uuid, text) to tm8
 -- The key owner sets who may approve. A person at a keyboard (browser or cli),
 -- who is the member that bound the tool's Buffer key NOW. Agents, tool runs and
 -- the bridge runtime are refused by require_human_auth_kind.
-create or replace function public.bridge_post_approval_policy_set(p_tool uuid, p_policy text, p_members uuid[])
+create or replace function public.bridge_post_approval_policy_set(p_tool uuid, p_policy text, p_members uuid[], p_bridge uuid)
 returns jsonb language plpgsql security definer set search_path = public, internal, pg_temp as $$
 declare
   bind public.tool_secret_bindings;
@@ -541,6 +574,11 @@ begin
     raise exception 'only the person who saved the Buffer key may set who approves' using errcode = '42501',
       detail = jsonb_build_object('reason', 'not_key_owner')::text;
   end if;
+  if not exists (select 1 from public.bridges br join public.entities be on be.id = br.entity_id and be.deleted_at is null
+                  where br.entity_id = p_bridge and br.space_id = tool_space and br.provider = 'whatsapp' and br.ended_at is null) then
+    raise exception 'the approval chat must be a live WhatsApp bridge of this space' using errcode = '22023',
+      detail = jsonb_build_object('reason', 'bad_bridge')::text;
+  end if;
   if p_policy not in ('owner_only', 'named', 'any_linked_human') then
     raise exception 'policy is owner_only, named or any_linked_human' using errcode = '22023',
       detail = jsonb_build_object('reason', 'bad_policy')::text;
@@ -555,20 +593,22 @@ begin
     raise exception 'every named approver is an active member of this space' using errcode = '22023',
       detail = jsonb_build_object('reason', 'bad_members')::text;
   end if;
-  insert into public.bridge_post_approval_policies(tool_id, credential_id, policy, member_ids, set_by, set_at)
-  values (p_tool, bind.credential_id, p_policy, (select coalesce(array_agg(distinct x), '{}') from unnest(ms) x), me, now())
+  insert into public.bridge_post_approval_policies(tool_id, credential_id, policy, member_ids, bridge_id, set_by, set_at)
+  values (p_tool, bind.credential_id, p_policy, (select coalesce(array_agg(distinct x), '{}') from unnest(ms) x), p_bridge, me, now())
   on conflict (tool_id, credential_id) do update
-    set policy = excluded.policy, member_ids = excluded.member_ids, set_by = excluded.set_by, set_at = excluded.set_at
+    set policy = excluded.policy, member_ids = excluded.member_ids, bridge_id = excluded.bridge_id,
+        set_by = excluded.set_by, set_at = excluded.set_at
   returning * into pol;
   return jsonb_build_object('toolId', pol.tool_id, 'credentialId', pol.credential_id, 'policy', pol.policy,
-    'memberIds', to_jsonb(pol.member_ids), 'setBy', pol.set_by, 'setAt', pol.set_at, 'spaceId', tool_space,
+    'memberIds', to_jsonb(pol.member_ids), 'bridgeId', pol.bridge_id, 'setBy', pol.set_by, 'setAt', pol.set_at, 'spaceId', tool_space,
     -- The chats this tool's cards went to: each is told the rule changed.
     'bridgeIds', coalesce((select jsonb_agg(distinct x.bridge_id) from public.bridge_post_approvals x
-                            where x.tool_id = p_tool and x.created_at > now() - interval '30 days'), '[]'::jsonb));
+                            where x.tool_id = p_tool and x.created_at > now() - interval '30 days'), '[]'::jsonb)
+                 || jsonb_build_array(p_bridge));
 end
 $$;
-revoke all on function public.bridge_post_approval_policy_set(uuid, text, uuid[]) from public;
-grant execute on function public.bridge_post_approval_policy_set(uuid, text, uuid[]) to tm8_app;
+revoke all on function public.bridge_post_approval_policy_set(uuid, text, uuid[], uuid) from public;
+grant execute on function public.bridge_post_approval_policy_set(uuid, text, uuid[], uuid) to tm8_app;
 
 -- What the policy is now: the key owner (a person) or a run of the tool.
 create or replace function public.bridge_post_approval_policy_get(p_tool uuid) returns jsonb
@@ -591,14 +631,63 @@ begin
     if w.tool_id <> p_tool then raise exception 'post approval policy not found' using errcode = 'P0002'; end if;
   end if;
   if bind.tool_id is null then return jsonb_build_object('toolId', p_tool, 'policy', 'owner_only', 'memberIds', '[]'::jsonb); end if;
-  select * into pol from public.bridge_post_approval_policies where tool_id = p_tool and credential_id = bind.credential_id;
-  return jsonb_build_object('toolId', p_tool, 'credentialId', bind.credential_id, 'ownerMemberId', bind.bound_by,
-    'policy', coalesce(pol.policy, 'owner_only'), 'memberIds', to_jsonb(coalesce(pol.member_ids, '{}')),
-    'setBy', pol.set_by, 'setAt', pol.set_at);
+  select * into pol from public.bridge_post_approval_policies where tool_id = p_tool and credential_id = bind.credential_id
+     and set_by = bind.bound_by;
+  return jsonb_strip_nulls(jsonb_build_object('toolId', p_tool, 'credentialId', bind.credential_id, 'ownerMemberId', bind.bound_by,
+    'policy', coalesce(pol.policy, 'owner_only'), 'memberIds', to_jsonb(coalesce(pol.member_ids, '{}')), 'bridgeId', pol.bridge_id,
+    'setBy', pol.set_by, 'setAt', pol.set_at));
 end
 $$;
 revoke all on function public.bridge_post_approval_policy_get(uuid) from public;
 grant execute on function public.bridge_post_approval_policy_get(uuid) to tm8_app;
+
+-- -----------------------------------------------------------------------------
+-- §6. Notices take the bridge row first (398's door, one lock added).
+-- -----------------------------------------------------------------------------
+create or replace function internal.bridge_post_notice(p_bridge uuid, p_text text, p_reply_to uuid, p_key text)
+returns jsonb language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare b public.bridges; n public.bridge_notices; anchor uuid; anchor_e public.entities; parent_row public.messages;
+        msg uuid; delivery jsonb; body text := left(btrim(coalesce(p_text, '')), 9990);
+begin
+  perform internal.require_bridges_worker();
+  if body = '' then raise exception 'a notice needs text' using errcode = '22023'; end if;
+  -- 494: the bridge row before the chat's anchor, the order bridge_runtime_inbound (413) takes them in, so a
+  -- notice and a burst of inbound replies on one chat queue instead of deadlocking.
+  perform 1 from public.bridges where entity_id = p_bridge for key share;
+  perform pg_advisory_xact_lock(hashtextextended('bridge-notice:' || p_key, 0));
+  select * into n from public.bridge_notices where idempotency_key = p_key;
+  if n.message_id is not null then
+    select coalesce(
+      (select jsonb_build_object('status', 'pending', 'outboxId', ob.id) from public.bridge_outbox ob
+        where ob.message_id = n.message_id and ob.kind = 'send'),
+      (select jsonb_strip_nulls(jsonb_build_object('status', 'refused', 'reason', r.reason, 'retryAfterMs', r.retry_after_ms))
+         from public.bridge_delivery_refusals r where r.message_id = n.message_id)) into delivery;
+    return jsonb_build_object('messageId', n.message_id, 'delivery', delivery, 'replayed', true);
+  end if;
+  select * into b from public.bridges where entity_id = p_bridge;
+  if b.entity_id is null then raise exception 'bridge not found' using errcode = 'P0002'; end if;
+  anchor := internal.bridge_log_anchor(b);
+  select * into anchor_e from public.entities where id = anchor;
+  if p_reply_to is not null then
+    select * into parent_row from public.messages where entity_id = p_reply_to and anchor_id = anchor;
+  end if;
+  msg := internal.new_id();
+  insert into public.entities(id, space_id, kind, parent_id, position, created_by, visibility)
+  values (msg, b.space_id, 'message', parent_row.entity_id, null, b.entity_id, anchor_e.visibility);
+  insert into public.messages(entity_id, anchor_id, root_message_id, author_id, body, message_batch_id)
+  values (msg, anchor, case when parent_row.entity_id is not null then coalesce(parent_row.root_message_id, parent_row.entity_id) end,
+          b.entity_id, body, 'bridge-notice:' || p_key);
+  insert into public.bridge_notices(idempotency_key, bridge_id, message_id) values (p_key, b.entity_id, msg);
+  delivery := internal.bridge_outbox_enqueue(b.entity_id, msg, 'send',
+    jsonb_strip_nulls(jsonb_build_object('text', internal.bridge_signed(b, b.entity_id, null, 'notice', body),
+      'replyTo', case when parent_row.entity_id is not null then internal.bridge_quote_ref(parent_row.entity_id) end)),
+    jsonb_strip_nulls(jsonb_build_object('poster', 'notice',
+      'replyToExternalId', case when parent_row.entity_id is not null then (internal.bridge_origin_of(parent_row.entity_id)).external_message_id end)));
+  return jsonb_build_object('messageId', msg, 'delivery', delivery);
+end
+$$;
+revoke all on function internal.bridge_post_notice(uuid, text, uuid, text) from public;
+grant execute on function internal.bridge_post_notice(uuid, text, uuid, text) to tm8_app;
 
 -- -----------------------------------------------------------------------------
 -- §5. Changes at the provider are the sender's own (443's door, one check added).
@@ -616,7 +705,7 @@ declare
   ids uuid[];
   n integer;
   author text;
-  ids text[];
+  sender_ids text[];
 begin
   perform internal.bridge_runtime_session();
   if ext is null or conv is null or char_length(ext) > 256 then
@@ -650,13 +739,13 @@ begin
   -- 494: only the message's own sender changes it. The frame's sender ids (and what this bridge knows
   -- of them) must include the sender the original was stored with; otherwise nothing changes.
   select o.external_sender_id into author from public.message_origins o where o.message_id = log_id;
-  ids := array_remove(array[p_frame #>> '{sender,externalId}', p_frame #>> '{sender,altId}'], null)
+  sender_ids := array_remove(array[p_frame #>> '{sender,externalId}', p_frame #>> '{sender,altId}'], null)
       || coalesce((select bp.alt_external_ids from public.bridge_participants bp
                     where bp.bridge_id = b.entity_id and bp.external_id = p_frame #>> '{sender,externalId}'), '{}');
-  if author is null or not (author = any(ids) or exists (
+  if author is null or not (author = any(sender_ids) or exists (
        select 1 from public.bridge_participants bp
-        where bp.bridge_id = b.entity_id and bp.external_id = author and bp.alt_external_ids && ids)) then
-    return jsonb_build_object('status', 'refused', 'reason', 'not_the_sender', 'bridgeId', b.entity_id);
+        where bp.bridge_id = b.entity_id and bp.external_id = author and bp.alt_external_ids && sender_ids)) then
+    return jsonb_build_object('status', 'refused', 'reason', 'not_author', 'bridgeId', b.entity_id);
   end if;
   -- The log copy and every routed copy of it (one batch).
   select array_agg(m.entity_id) into ids from public.messages m

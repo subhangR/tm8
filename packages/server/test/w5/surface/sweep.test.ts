@@ -1297,11 +1297,10 @@ const EXPECTED_HANDLER_501: readonly string[] = [
   // TM8_BRIDGE_ASKS=1, after their input validates (get answers not_found).
   'bridges.asks.consume',
   'bridges.asks.open',
-  // 494: bridges.postApprovals.* answer 501 post_approvals_disabled unless TM8_BRIDGE_POST_APPROVALS=1.
+  // 494: bridges.postApprovals.open|consume|policy.set answer 501 post_approvals_disabled unless
+  // TM8_BRIDGE_POST_APPROVALS=1 (the two reads answer not_found, as bridges.asks.get).
   'bridges.postApprovals.consume',
-  'bridges.postApprovals.get',
   'bridges.postApprovals.open',
-  'bridges.postApprovals.policy.get',
   'bridges.postApprovals.policy.set',
   'containers.attach',
   'containers.browser.endpoint',

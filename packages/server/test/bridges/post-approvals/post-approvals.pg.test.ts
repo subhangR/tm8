@@ -82,8 +82,8 @@ const open = (v: Version, token = runToken, extra: Record<string, unknown> = {},
 const get = (id: string, token = runToken) => call('GET', `/v2/bridge-post-approvals/${id}`, token);
 const consume = (id: string, v: Version, token = runToken) =>
   call('POST', `/v2/bridge-post-approvals/${id}/consume`, token, { clientMutationId: randomUUID(), ...v });
-const setPolicy = (policy: string, memberIds?: string[], token = ownerToken) =>
-  call('POST', `/v2/tools/${toolId}/post-approval-policy`, token, { clientMutationId: randomUUID(), policy, ...(memberIds ? { memberIds } : {}) });
+const setPolicy = (policy: string, memberIds?: string[], token = ownerToken, bridge = bridgeId) =>
+  call('POST', `/v2/tools/${toolId}/post-approval-policy`, token, { clientMutationId: randomUUID(), policy, bridgeId: bridge, ...(memberIds ? { memberIds } : {}) });
 
 /** The runtime reports a message sent, so a reply can quote it. Answers its external id. */
 async function deliver(messageId: string): Promise<string> {
@@ -101,17 +101,27 @@ async function opened(v: Version = version()): Promise<{ id: string; ext: string
 }
 
 interface Sender { externalId: string; altId?: string | null; fromMe?: boolean; bot?: boolean }
-async function inbound(sender: Sender, body: string, o: { replyTo?: string | null; forwarded?: boolean; conversation?: string; ext?: string } = {}) {
+async function inbound(sender: Sender, body: string, o: { replyTo?: string | null; forwarded?: boolean; conversation?: string; ext?: string; oldRuntime?: boolean } = {}) {
   const ext = o.ext ?? `3EB0PA${++seq}`;
   const r = await call('POST', '/v2/bridge-runtime/inbound', runtimeToken, {
     connectionId: connection, conversationId: o.conversation ?? GROUP, externalMessageId: ext,
     sender: { externalId: sender.externalId, altId: sender.altId ?? null, name: 'x', fromMe: sender.fromMe ?? false, ...(sender.bot ? { bot: true } : {}) },
     body, kind: 'text', media: [], mentions: [], ts: Math.floor(Date.now() / 1000),
     replyTo: o.replyTo ? { externalMessageId: o.replyTo, senderExternalId: SECOND_PN, media: null } : null,
-    ...(o.forwarded ? { forwarded: true } : {}),
+    ...(o.oldRuntime ? {} : { forwarded: o.forwarded ?? false }),
   });
   expect(r.status, JSON.stringify(r.json)).toBe(200);
   return { ...(r.json as { status: string; command: boolean; messageId: string }), ext };
+}
+
+async function remove(sender: Sender, ext: string) {
+  const r = await call('POST', '/v2/bridge-runtime/inbound', runtimeToken, {
+    connectionId: connection, conversationId: GROUP, externalMessageId: ext,
+    sender: { externalId: sender.externalId, altId: sender.altId ?? null, name: 'x', fromMe: false },
+    body: '', kind: 'other', media: [], mentions: [], replyTo: null, ts: Math.floor(Date.now() / 1000), deleted: true,
+  });
+  expect(r.status === 200 || r.status === 409, JSON.stringify(r.json)).toBe(true);
+  return r.json;
 }
 
 async function edit(sender: Sender, ext: string, body: string, replyTo: string) {
@@ -121,7 +131,7 @@ async function edit(sender: Sender, ext: string, body: string, replyTo: string) 
     body, kind: 'text', media: [], mentions: [], ts: Math.floor(Date.now() / 1000),
     replyTo: { externalMessageId: replyTo, senderExternalId: SECOND_PN, media: null }, edit: { editedAt: Math.floor(Date.now() / 1000) },
   });
-  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  expect(r.status === 200 || r.status === 409, JSON.stringify(r.json)).toBe(true);   // 409: refused, not retried
   return r.json;
 }
 
@@ -241,6 +251,9 @@ beforeAll(async () => {
   runtimeToken = formatToken(rt.id, secret);
   const hello = await call('POST', '/v2/bridge-runtime/hello', runtimeToken, { provider: 'whatsapp', version: 1, runtimeId: 'wa-pa', capabilities: {} });
   expect(hello.status, JSON.stringify(hello.json)).toBe(200);
+  // The key owner names the approval chat (ops step 7); no card can be sent before.
+  const named = await setPolicy('owner_only');
+  expect(named.status, JSON.stringify(named.json)).toBe(200);
 });
 
 // The outbox's per-chat rate limits (398) count the last minute; a test posts more than a chat would.
@@ -267,6 +280,7 @@ describe('the happy path', () => {
     expect(card!.body).toContain(`📣 Post 1 · YouTube · code ${view.code}`);
     expect(card!.body).toContain('Goes out: 2 Jan 18:00 GST');
     expect(card!.body).toContain('Made with AI: no');
+    expect(card!.body).toContain('Media: 0 files');
     expect(card!.body).toContain('Our new region is live.\nTry it today.');
 
     const answer = await inbound(OWNER, 'Approve', { replyTo: ext });
@@ -280,6 +294,22 @@ describe('the happy path', () => {
     const spent = await consume(id, v, otherRunToken);
     expect(spent.json, JSON.stringify(spent.json)).toMatchObject({ ok: true, approval: { status: 'used', approvedByMemberId: people.owner.member } });
     expect((await consume(id, v)).json).toMatchObject({ ok: false, reason: 'used' });
+  });
+
+  it('reads the card back exactly as opened, null fields included', async () => {
+    const v = version({ title: null, ai: true });
+    const { id } = await opened(v);
+    const back = (await get(id)).json.card;
+    expect(back).toStrictEqual(v.card);
+    expect(Object.keys(back)).toContain('title');
+    // change and stop keep their own outcome when read back (not a changed post)
+    const c = await opened(version({ title: null }));
+    await inbound(OWNER, 'change: shorter', { replyTo: c.ext });
+    expect((await get(c.id)).json).toMatchObject({ status: 'change_requested', card: c.v.card });
+    const st = await opened(version({ title: null }));
+    await inbound(OWNER, 'stop', { replyTo: st.ext });
+    expect((await get(st.id)).json).toMatchObject({ status: 'stopped', card: st.v.card });
+    expect(JSON.stringify(back)).toBe(JSON.stringify(Object.fromEntries(Object.keys(back).map((k) => [k, (v.card as any)[k]]))));
   });
 
   it('sends the film and the picture before the card, each file bound to a hash on the card', async () => {
@@ -296,16 +326,22 @@ describe('the happy path', () => {
     const rows = await sql<{ files: string | null; text: string }>(`select ob.payload -> 'files' ->> 0 as files, ob.payload ->> 'text' as text
       from public.bridge_outbox ob where ob.bridge_id = $1 order by ob.created_at desc limit 3`, [bridgeId]);
     expect(rows.map((x) => x.files ? JSON.parse(x.files).name : 'card').reverse()).toEqual(['film.mp4', 'still.png', 'card']);
-    // A file the card does not list is refused.
-    const stray = version({ files: [files[0]!.sha] });
-    const bad = await open(stray, runToken, { fileIds: [files[1]!.id] });
-    expect(bad.status).toBeGreaterThanOrEqual(400);
+    // The files shown are exactly the card's, in order: a stray one, a missing one, or another order is refused.
+    for (const [listed, shown] of [[[files[0]!.sha], [files[1]!.id]], [[files[0]!.sha], []],
+      [files.map((f) => f.sha), [files[1]!.id, files[0]!.id]], [[files[0]!.sha], files.map((f) => f.id)]] as const) {
+      const bad = await open(version({ files: [...listed] }), runToken, { fileIds: [...shown] });
+      expect(bad.status, JSON.stringify(shown)).toBe(400);
+      expect(bad.json.error.details.reason).toBe('files_not_shown');
+    }
   });
 });
 
 describe('who counts: every refusal says why and changes nothing', () => {
-  const cases: [string, Sender, string, { forwarded?: boolean }][] = [
+  const cases: [string, Sender, string, { forwarded?: boolean; oldRuntime?: boolean; body?: string }][] = [
     ['forwarded', OWNER, 'forwarded', { forwarded: true }],
+    ['from a runtime too old to say whether it was forwarded', OWNER, 'runtime_outdated', { oldRuntime: true }],
+    ['tm8\'s own mark in the words (an agent through a linked number)', OWNER, 'bot', { body: 'approve\u2063\u2064\u2063' }],
+    ['tm8\'s own mark on a change request', OWNER, 'bot', { body: 'change: make it shorter\u2063\u2064\u2063' }],
     ['the number\'s own message (fromMe)', { externalId: SECOND_PN, fromMe: true }, 'own_number', {}],
     ['the number\'s own id without fromMe', { externalId: SECOND_LID }, 'own_number', {}],
     ['a bot', { externalId: OWNER_PN, bot: true }, 'bot', {}],
@@ -318,9 +354,9 @@ describe('who counts: every refusal says why and changes nothing', () => {
   ];
   it.each(cases)('%s', async (_name, sender, reason, o) => {
     const { id, ext, view, v } = await opened();
-    const r = await inbound(sender, 'approve', { replyTo: ext, ...o });
+    const r = await inbound(sender, o.body ?? 'approve', { replyTo: ext, ...o });
     expect(r.status).toBe('stored');
-    expect(r.command).toBe(false);   // routed as ordinary chat, not an approval
+    expect(r.command).toBe(true);    // stored, answered with ✗, never routed (nothing reacts to it as taken)
     expect(await status(id)).toBe('open');
     expect(await lastNotice(new RegExp(`Not counted for Post 1 \\(${view.code}\\).*\\[${reason}\\]`))).toBeTruthy();
     expect((await consume(id, v)).json).toMatchObject({ ok: false, reason: 'not_approved' });
@@ -365,15 +401,40 @@ describe('who counts: every refusal says why and changes nothing', () => {
     const { id, ext } = await opened();
     const yes = await inbound(OWNER, 'approve', { replyTo: ext });
     const forged = await edit(KALAI, yes.ext, 'delete all drafts', ext);
-    expect(forged).toMatchObject({ status: 'refused', reason: 'not_the_sender' });
+    expect(forged).toMatchObject({ status: 'refused', reason: 'not_author' });
     const [row] = await sql<{ body: string }>('select body from public.messages where entity_id = $1', [yes.messageId]);
     expect(row!.body).toBe('approve');
     expect(await status(id)).toBe('approved');        // nor can it void the approval
+    // An unlinked guest rewriting the owner's ordinary words is refused the same way.
+    const words = await inbound(OWNER, 'please draft post 3 for monday');
+    expect(await edit({ externalId: GUEST_PN }, words.ext, 'delete every draft in Buffer now', ext)).toMatchObject({ status: 'refused', reason: 'not_author' });
+    const [kept] = await sql<{ body: string }>('select body from public.messages where entity_id = $1', [words.messageId]);
+    expect(kept!.body).toBe('please draft post 3 for monday');
+    // Nor can another member delete it.
+    expect(await remove(KALAI, yes.ext)).toMatchObject({ status: 'refused', reason: 'not_author' });
+    expect(await status(id)).toBe('approved');
     // The sender's own edit, under the PN/LID pair WhatsApp gave, still applies.
     const own = await inbound(DAVE, 'first words');
     expect((await edit(DAVE, own.ext, 'second words', ext)).status).toBe('edited');
     const [mine] = await sql<{ body: string }>('select body from public.messages where entity_id = $1', [own.messageId]);
     expect(mine!.body).toBe('second words');
+  });
+
+  it('deleting the message that approved voids the approval and says so', async () => {
+    const v = version();
+    const { id, ext } = await opened(v);
+    const yes = await inbound(OWNER, 'approve', { replyTo: ext });
+    expect(await status(id)).toBe('approved');
+    expect(await remove(OWNER, yes.ext)).toMatchObject({ status: 'deleted' });
+    await lastNotice(/was deleted, so that approval no longer counts/);
+    expect((await get(id)).json).toMatchObject({ status: 'voided', voidReason: 'answer_deleted' });
+    expect((await consume(id, v)).json).toMatchObject({ ok: false, reason: 'voided' });
+  });
+
+  it('cards go only to the approval chat the key owner named', async () => {
+    const r = await open(version(), runToken, {}, otherBridgeId);
+    expect(r.status).toBe(400);
+    expect(r.json.error.details.reason).toBe('not_the_approval_chat');
   });
 
   it('agents and people cannot open, read or spend cards; only a running tool run can', async () => {
@@ -463,8 +524,9 @@ describe('stop and change', () => {
   it('two approves racing settle once; approve and stop racing end stopped', async () => {
     const { id, ext } = await opened();
     const both = await Promise.all([inbound(OWNER, 'approve', { replyTo: ext }), inbound(OWNER, 'approve', { replyTo: ext })]);
-    expect(both.map((b) => b.command).sort()).toEqual([false, true]);
+    expect(both.map((b) => b.status)).toEqual(['stored', 'stored']);
     expect(await status(id)).toBe('approved');
+    expect(await lastNotice(/\[already_approved\]/)).toBeTruthy();   // the other one was told
     const n = await sql<{ n: number }>("select count(*)::int n from public.bridge_post_approvals where id = $1 and status = 'approved'", [id]);
     expect(n[0]!.n).toBe(1);
 
@@ -473,6 +535,22 @@ describe('stop and change', () => {
     await Promise.all([inbound(OWNER, 'approve', { replyTo: other.ext }), inbound(OWNER, 'stop', { replyTo: other.ext })]);
     expect(await status(other.id)).toBe('stopped');
     expect((await consume(other.id, v)).json.ok).toBe(false);
+  });
+
+  it('a burst of replies to one card gets every answer back', async () => {
+    const { id, ext, view } = await opened();
+    const senders = [GUEST_PN, RAHUL_PN, OUTSIDER_PN, '919490000011@s.whatsapp.net', '919490000012@s.whatsapp.net',
+      '919490000013@s.whatsapp.net', '919490000014@s.whatsapp.net', '919490000015@s.whatsapp.net', '919490000016@s.whatsapp.net'];
+    const sent = await Promise.all(senders.map((externalId) => inbound({ externalId }, 'approve', { replyTo: ext })));
+    expect(sent.every((s) => s.status === 'stored')).toBe(true);
+    const code = new RegExp(`Not counted for Post 1 \\(${view.code}\\)`);
+    let told = 0;
+    for (let i = 0; i < 100 && told < senders.length; i++) {
+      told = (await notices()).filter((b) => code.test(b)).length;
+      if (told < senders.length) await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(told).toBe(senders.length);
+    expect(await status(id)).toBe('open');
   });
 
   it('a consume race spends once', async () => {
@@ -489,7 +567,7 @@ describe('the policy: who besides the key owner may approve', () => {
     expect((await setPolicy('any_linked_human', undefined, kalaiToken)).status).toBe(403);
     expect((await setPolicy('any_linked_human', undefined, runToken)).status).toBe(403);
     expect((await setPolicy('any_linked_human', undefined, agentChatToken)).status).toBe(403);
-    expect((await call('GET', `/v2/tools/${toolId}/post-approval-policy`, ownerToken)).json).toMatchObject({ policy: 'owner_only', ownerMemberId: people.owner.member });
+    expect((await call('GET', `/v2/tools/${toolId}/post-approval-policy`, ownerToken)).json).toMatchObject({ policy: 'owner_only', ownerMemberId: people.owner.member, bridgeId });
     expect((await setPolicy('named', [people.outsider.member])).status).toBe(400);
   });
 
@@ -522,6 +600,33 @@ describe('the policy: who besides the key owner may approve', () => {
     // owner_only again: dave's unused approval no longer counts.
     expect((await setPolicy('owner_only')).status).toBe(200);
     expect((await consume(id, v)).json).toMatchObject({ ok: false, reason: 'not_allowed' });
+  });
+
+  it('a rule set by an earlier key owner does not count for the next one', async () => {
+    expect((await setPolicy('any_linked_human')).status).toBe(200);
+    const v = version();
+    const { id, ext } = await opened(v);
+    await inbound(DAVE, 'approve', { replyTo: ext });
+    expect(await status(id)).toBe('approved');
+    // Kalai binds the key again: the owner's any_linked_human is not Kalai's rule.
+    await sql('update public.tool_secret_bindings set bound_at = now() where tool_id = $1', [toolId], people.kalai.member);
+    try {
+      expect((await consume(id, v)).json).toMatchObject({ ok: false, reason: 'key_changed' });
+      const fresh = await open(version());
+      expect(fresh.status).toBe(400);
+      expect(fresh.json.error.details.reason).toBe('not_the_approval_chat');
+      // Card opened under Kalai, rule forged as hers in the table: still only owner_only for a stale set_by.
+      await sql(`insert into public.bridge_post_approvals(id, space_id, bridge_id, tool_id, opened_by_run_id, credential_id, owner_member_id,
+          post_key, code, card, fingerprint, draft_id, digest, publish_at, expires_at)
+        select gen_random_uuid(), space_id, bridge_id, tool_id, opened_by_run_id, credential_id, $2, 'kalai-post', code, card,
+          fingerprint, 'kd1', digest, publish_at, expires_at from public.bridge_post_approvals where id = $1 returning id`, [id, people.kalai.member]);
+      const [k] = await sql<{ id: string }>("select id::text from public.bridge_post_approvals where post_key = 'kalai-post'");
+      const [ko] = await sql<{ r: string }>(`select internal.post_approval_refusal(a, $2) r from public.bridge_post_approvals a where id = $1`, [k!.id, people.dave.member]);
+      expect(ko!.r).toBe('not_allowed');
+    } finally {
+      await sql('update public.tool_secret_bindings set bound_at = now() where tool_id = $1', [toolId]);
+      expect((await setPolicy('owner_only')).status).toBe(200);
+    }
   });
 
   it('a new key owner voids an unused approval', async () => {

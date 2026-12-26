@@ -642,6 +642,8 @@ const EXPECTED_TRANCHE_V3_FACADE_OPERATIONS: readonly string[] = [
   // Q7/Q8 (424).
   'bridges.handover.offer', 'bridges.handover.accept', 'bridges.handover.decline', 'bridges.handover.withdraw',
   'bridges.asks.open', 'bridges.asks.get', 'bridges.asks.consume',
+  'bridges.postApprovals.open', 'bridges.postApprovals.get', 'bridges.postApprovals.consume', // 494
+  'bridges.postApprovals.policy.get', 'bridges.postApprovals.policy.set',
   // Spec D1 (301): `tm8 task release` joins the entities-commands module.
   'entities.commands.release',
   // Chat turn management: the composer's Stop finally has an operation.

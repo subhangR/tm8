@@ -215,6 +215,23 @@ export function createBridgeRuntimeRoute(o: BridgeRuntimeRouteOptions): BridgeRu
 const SHA256 = /^[0-9a-f]{64}$/;
 
 /**
+ * Two replies to the same card at once can deadlock (40P01) across the bridge and card rows; Postgres rolls one
+ * back. The transaction body starts from the frame each time, so it is run again, a few times, before the 503
+ * the runtime would retry anyway.
+ */
+async function retryDeadlock<T>(run: () => Promise<T>, attempts = 4): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await run();
+    } catch (error) {
+      const state = (error as { details?: { sqlstate?: string } })?.details?.sqlstate ?? (error as { code?: string })?.code;
+      if (state !== '40P01' || i >= attempts) throw error;
+      await new Promise((r) => setTimeout(r, 20 * i + Math.floor(Math.random() * 30)));
+    }
+  }
+}
+
+/**
  * The raw bytes a `mediaUpload` runtime sends for a `media.fetch` with
  * `upload: true`: handed to the fetch waiting on `?requestId`, answered once
  * it has stored them (or refused them). Nobody waiting (the fetch timed out,
@@ -325,7 +342,7 @@ async function inbound(
       pasteNotice(o, changed, guarded.kinds, `${frame.externalMessageId}:edit:${frame.edit?.editedAt ?? 0}`);
     }
     const posts = o.postApprovals?.();
-    if (posts && changed.status === 'edited' && changed.bridgeId) {
+    if (posts && (changed.status === 'edited' || changed.status === 'deleted') && changed.bridgeId) {
       void posts.edited(frame, changed.bridgeId, changed.messageId ?? null);
     }
     return { status: changed.status === 'refused' ? 409 : 200, body: changed };
@@ -345,7 +362,7 @@ async function inbound(
   const asks = o.asks?.();
   const posts = o.postApprovals?.();
   let interception: BridgeInterception | null = null;
-  const result = await o.db.tx(claims, async (q) => {
+  const result = await retryDeadlock(() => o.db.tx(claims, async (q) => {
     if (person) await q.rpc('bridge_runtime_sender_email', [JSON.stringify(frame)]);
     stored = withoutEmail;
     interception = null;
@@ -388,7 +405,7 @@ async function inbound(
     }
     if (privateInput.hidden) command = true; // Store only the placeholder, never route a refused private value.
     return q.rpc<InboundResult>('bridge_runtime_inbound', [JSON.stringify(stored), command]);
-  });
+  }));
   if (privateInput.hidden && result.status === 'stored' && result.bridgeId && result.messageId) {
     void postBridgeNotice(o.db, { bridgeId: result.bridgeId, text: PRIVATE_INPUT_NOTICE + ' Your original message may still exist with your chat provider.',
       replyToMessageId: result.messageId, idempotencyKey: `private-input:${result.messageId}` }).catch(() => o.log?.('[bridges] private-input notice failed'));

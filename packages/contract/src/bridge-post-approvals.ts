@@ -62,6 +62,8 @@ export const BridgePostApprovalPolicySetInputSchema = z.object({
   ...Command,
   policy: z.enum(POST_APPROVAL_POLICIES),
   memberIds: z.array(Uuid).max(50).optional(),
+  /** The one bridged chat (the "Post approvals" group) cards may be sent to. */
+  bridgeId: Uuid,
 }).strict();
 export type BridgePostApprovalPolicySetInput = z.infer<typeof BridgePostApprovalPolicySetInputSchema>;
 
@@ -103,6 +105,8 @@ export interface BridgePostApprovalPolicyView {
   ownerMemberId?: string;
   policy: PostApprovalPolicy;
   memberIds: string[];
+  /** The approval chat. Absent: no rule the current key owner set, so no card can be sent. */
+  bridgeId?: string;
   setBy?: string;
   setAt?: string;
 }

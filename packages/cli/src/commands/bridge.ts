@@ -684,7 +684,8 @@ async function bridgePostApprovalConsume(cmd: CommandContext): Promise<ExitCode>
 }
 
 function renderPolicy(p: BridgePostApprovalPolicyView): string {
-  return [`who may approve: ${p.policy}`, ...(p.memberIds.length ? [`named: ${p.memberIds.join(', ')}`] : []),
+  return [`who may approve: ${p.policy}`, `approval chat: ${p.bridgeId ?? 'none named (no card can be sent)'}`,
+    ...(p.memberIds.length ? [`named: ${p.memberIds.join(', ')}`] : []),
     ...(p.setAt ? [`set ${p.setAt}`] : ['never set (owner_only)'])].join('\n');
 }
 
@@ -697,7 +698,9 @@ async function bridgePostApprovalPolicy(cmd: CommandContext): Promise<ExitCode> 
 }
 
 async function bridgePostApprovalPolicySet(cmd: CommandContext): Promise<ExitCode> {
-  assertKnownOptions(cmd, ['policy', 'member', 'mutation-id']); argumentsCount(cmd, 1);
+  assertKnownOptions(cmd, ['policy', 'member', 'bridge', 'mutation-id']); argumentsCount(cmd, 1);
+  const bridgeId = cmd.options.value('bridge');
+  if (!bridgeId) throw usage('--bridge <bridge-id> is required: the one chat (the "Post approvals" group) cards may go to');
   const policy = cmd.options.value('policy');
   if (!policy || !(POST_APPROVAL_POLICIES as readonly string[]).includes(policy)) {
     throw usage(`--policy is one of ${POST_APPROVAL_POLICIES.join(', ')}`);
@@ -705,7 +708,7 @@ async function bridgePostApprovalPolicySet(cmd: CommandContext): Promise<ExitCod
   const members = cmd.options.values('member');
   const result = await observedInvoke<BridgePostApprovalPolicyView>(client(cmd), 'bridges.postApprovals.policy.set', {
     params: { toolId: requireArg(cmd, 0, '<tool-id>') },
-    body: { ...mutation(cmd), policy, ...(members.length ? { memberIds: members } : {}) },
+    body: { ...mutation(cmd), policy, bridgeId, ...(members.length ? { memberIds: members } : {}) },
   });
   cmd.out.data(result, renderPolicy);
   return EXIT_OK;
