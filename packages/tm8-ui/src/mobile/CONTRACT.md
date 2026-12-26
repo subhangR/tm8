@@ -12,8 +12,10 @@ Scope of the whole program, unchanged by anything here: **coarse-pointer phone o
 
 ## 1. THE `shellFor` CUT — 500, AND TABLET IS A KNOWN ACCEPTED FAILURE
 
-**Ruled: the cut stays at `MOBILE_MAX_WIDTH = 500`.** `(pointer: coarse) && width < 500`, with the
-user override winning outright. The reasons are written in full over the constant in `shell-for.ts`
+**Ruled: the cut stays at `MOBILE_MAX_WIDTH = 500`.** `(pointer: coarse) && min(width, height) < 500`,
+with the user override winning outright. The cut is on the SHORT side since 26 Dec 2026, so a phone
+held sideways (844×390) keeps the phone shell; a tablet's short side is 768 or more, so nothing below
+changes for tablets. The reasons are written in full over the constant in `shell-for.ts`
 and asserted in `shell-for.test.ts`; the short form:
 
 - Raising it to cover 768 would hand every coarse tablet the **phone** arrangement — one surface, a

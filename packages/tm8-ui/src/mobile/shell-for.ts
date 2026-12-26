@@ -3,8 +3,11 @@
  *
  * RULED (user, 2026-08-14): **coarse pointer AND narrow, with a user override.**
  *
- *     shellFor({ pointer, width, override }) → 'mobile' | 'desktop'
- *       override ?? (pointer === 'coarse' && width < ~500)
+ *     shellFor({ pointer, width, height, override }) → 'mobile' | 'desktop'
+ *       override ?? (pointer === 'coarse' && min(width, height) < ~500)
+ *
+ * The short side, not the width (26 Dec 2026): a phone held sideways is still
+ * a phone.
  *
  * The same shape `geometry.ts` already establishes, for the same reason: the
  * decision is provable in isolation, without a DOM, and the pixel thresholds
@@ -22,6 +25,7 @@
  * WHY `pointer` AND NOT WIDTH ALONE — the consequences are deliberate (§4.4):
  *
  *   iPhone 390, coarse  → mobile
+ *   iPhone sideways 844x390, coarse → mobile (the short side is 390)
  *   iPad 820, coarse    → desktop   (the override is how a user disagrees)
  *   desktop @ 390, fine → desktop, descending the existing layout ladder
  *
@@ -42,6 +46,14 @@ export interface ShellForInput {
   readonly pointer: PointerType;
   /** Viewport width in CSS pixels. */
   readonly width: number;
+  /**
+   * Viewport height in CSS pixels, when it was measured. The cut is taken on
+   * the SHORT side, so a phone turned sideways (844x390) stays a phone: it
+   * got the desktop shell before, where the attention panel covered almost
+   * the whole of a form (26 Dec 2026). A tablet's short side (768+) is above
+   * the cut either way, so DEF-041 below is unchanged.
+   */
+  readonly height?: number;
   /**
    * The user's explicit per-device choice, or `null`/`undefined` when they
    * have not chosen. When set it WINS OUTRIGHT — that is what an override is,
@@ -134,7 +146,8 @@ export const MOBILE_MAX_WIDTH = 500;
 export function shellFor(input: ShellForInput): ShellKind {
   if (input.override) return input.override;
   if (!Number.isFinite(input.width)) return 'desktop';
-  return input.pointer === 'coarse' && input.width < MOBILE_MAX_WIDTH ? 'mobile' : 'desktop';
+  const height = input.height !== undefined && Number.isFinite(input.height) ? input.height : input.width;
+  return input.pointer === 'coarse' && Math.min(input.width, height) < MOBILE_MAX_WIDTH ? 'mobile' : 'desktop';
 }
 
 /**
