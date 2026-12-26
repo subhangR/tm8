@@ -315,6 +315,9 @@ const CONTRACT_IDENTITY_ONLY_OPERATIONS: readonly string[] = [
   'bridges.groups.fork', // D83 (432): /split for an agent, unannotated like bridges.work.start
   'bridges.asks.open', // L4 (448): unannotated like bridges.work.start
   'bridges.asks.consume', // L4 (448)
+  'bridges.postApprovals.open', // 494: unannotated like bridges.asks.open
+  'bridges.postApprovals.consume', // 494
+  'bridges.postApprovals.policy.set', // 494
   'loops.create',
   'loops.update',
   'loops.enable',
