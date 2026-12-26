@@ -309,6 +309,11 @@ export class RuntimeConnection {
     // answers anything (a post approval says so in the chat). The frame names the EDITED message.
     const pm = content?.protocolMessage ?? msg.message.protocolMessage
     if (pm?.type === proto.Message.ProtocolMessage.Type.MESSAGE_EDIT && pm.key?.id && pm.editedMessage) {
+      // Only a message's own sender changes it: in a group the edited key names the same participant as the edit
+      // (PN or LID), elsewhere both are the number's own. Anything else is dropped here; the server checks again.
+      const editor = [msg.key.participant, msg.key.participantAlt].filter((j): j is string => !!j).map((j) => jidNormalizedUser(j))
+      const own = isGroup ? !!pm.key.participant && editor.includes(jidNormalizedUser(pm.key.participant)) : !!pm.key.fromMe === fromMe
+      if (!own) return null
       const eci = contextInfoOf(pm.editedMessage)
       return {
         ...base, externalMessageId: pm.key.id, body: textOf(pm.editedMessage), kind: 'text',

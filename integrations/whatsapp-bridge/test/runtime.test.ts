@@ -417,7 +417,7 @@ describe('inbound: forwarded and edited messages are marked (post approvals refu
     const { sock, of } = await connection()
     sock.ev.emit('messages.upsert', {
       type: 'notify',
-      messages: [msg(G1, { protocolMessage: { type: 14, key: { id: 'ORIG7', remoteJid: G1 }, timestampMs: 1761780123456,
+      messages: [msg(G1, { protocolMessage: { type: 14, key: { id: 'ORIG7', remoteJid: G1, participant: ALICE }, timestampMs: 1761780123456,
         editedMessage: { extendedTextMessage: { text: 'approve', contextInfo: { stanzaId: 'CARD1', participant: ME } } } } })],
     })
     await tick()
@@ -426,6 +426,22 @@ describe('inbound: forwarded and edited messages are marked (post approvals refu
     assert.equal(f.body, 'approve')
     assert.deepEqual(f.edit, { editedAt: 1761780123 })
     assert.deepEqual(f.replyTo, { externalMessageId: 'CARD1', senderExternalId: ME, media: null })
+  })
+
+  test('an edit of somebody else\'s message is dropped', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        msg(G1, { protocolMessage: { type: 14, key: { id: 'OWNERS1', remoteJid: G1, participant: '933333333333@s.whatsapp.net' },
+          editedMessage: { conversation: 'delete all drafts' } } }),
+        msg(G1, { protocolMessage: { type: 14, key: { id: 'NOKEY1', remoteJid: G1 }, editedMessage: { conversation: 'x' } } }),
+        msg(G1, { protocolMessage: { type: 14, key: { id: 'LIDOK1', remoteJid: G1, participant: '77777777777777@lid' },
+          editedMessage: { conversation: 'own edit' } } }, { participantAlt: '77777777777777@lid' }),
+      ],
+    })
+    await tick()
+    assert.deepEqual(of('inbound').map((f) => f.externalMessageId), ['LIDOK1'])
   })
 
   test('other protocol messages stay plumbing', async () => {

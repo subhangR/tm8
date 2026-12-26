@@ -772,8 +772,8 @@ export function registerBridgeHandlers(registry: HandlerRegistry, deps: FacadeDe
       return { kind: 'json', status: 201, data: view };
     },
     'bridges.postApprovals.get': async (ctx): Promise<BridgePostApprovalView> => {
-      const id = requireUuidParam(ctx, 'approvalId');
-      return postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.get').get(claimsFor(await deps.owner(), ctx), id);
+      const posts = postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.get');
+      return posts.get(claimsFor(await deps.owner(), ctx), requireUuidParam(ctx, 'approvalId'));
     },
     'bridges.postApprovals.consume': async (ctx): Promise<BridgePostApprovalConsumeResult> => {
       const id = requireUuidParam(ctx, 'approvalId');
@@ -782,8 +782,8 @@ export function registerBridgeHandlers(registry: HandlerRegistry, deps: FacadeDe
       return posts.consume(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), id, input);
     },
     'bridges.postApprovals.policy.get': async (ctx): Promise<BridgePostApprovalPolicyView> => {
-      const toolId = requireUuidParam(ctx, 'toolId');
-      return postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.policy.get').policyGet(claimsFor(await deps.owner(), ctx), toolId);
+      const posts = postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.policy.get');
+      return posts.policyGet(claimsFor(await deps.owner(), ctx), requireUuidParam(ctx, 'toolId'));
     },
     'bridges.postApprovals.policy.set': requireHumanSession(async (ctx): Promise<BridgePostApprovalPolicyView> => {
       const toolId = requireUuidParam(ctx, 'toolId');

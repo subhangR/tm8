@@ -3,8 +3,9 @@
 --
 -- Task 01a2b1b5-912b (parent 01a2b1a7-c17c, design doc 01a2b1b0-fc0f, option A).
 -- Service: packages/server/src/bridges/post-approvals/. Off unless
--- TM8_BRIDGE_POST_APPROVALS=1. ADDITIVE ONLY: two new tables and new doors.
--- No existing table, column, constraint or function is changed.
+-- TM8_BRIDGE_POST_APPROVALS=1. Two new tables and new doors; no existing table,
+-- column or constraint changes. One existing door is replaced (§5):
+-- bridge_runtime_inbound_change, same signature, one check added.
 --
 -- WHAT THIS FILE DOES
 --   §1  public.bridge_post_approval_policies: who besides the key owner may
@@ -350,6 +351,8 @@ begin
     raise exception 'approve, stop or change' using errcode = '22023';
   end if;
   if reply_ext is null then return null; end if;
+  -- The bridge row first, as bridge_runtime_inbound (413) locks it: one lock order for both.
+  select * into b from public.bridges where entity_id = p_bridge for update;
   select o.message_id into quoted from public.message_origins o
    where o.bridge_id = p_bridge and o.external_message_id = reply_ext and o.direction = 'out' limit 1;
   if quoted is null then return null; end if;
@@ -357,7 +360,6 @@ begin
    where bridge_id = p_bridge and (notice_message_id = quoted or confirmation_message_id = quoted)
    for update;
   if a.id is null then return null; end if;
-  select * into b from public.bridges where entity_id = p_bridge;
   select * into conn from public.bridge_connections where id = b.connection_id;
 
   -- Who sent it. Each refusal names its reason; nothing changes.
@@ -597,6 +599,122 @@ end
 $$;
 revoke all on function public.bridge_post_approval_policy_get(uuid) from public;
 grant execute on function public.bridge_post_approval_policy_get(uuid) to tm8_app;
+
+-- -----------------------------------------------------------------------------
+-- §5. Changes at the provider are the sender's own (443's door, one check added).
+-- -----------------------------------------------------------------------------
+create or replace function public.bridge_runtime_inbound_change(p_frame jsonb) returns jsonb
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  conn public.bridge_connections;
+  b public.bridges;
+  ext text := p_frame ->> 'externalMessageId';
+  conv text := p_frame ->> 'conversationId';
+  deleting boolean := coalesce((p_frame ->> 'deleted')::boolean, false);
+  v_body text := coalesce(p_frame ->> 'body', '');
+  log_id uuid;
+  ids uuid[];
+  n integer;
+  author text;
+  ids text[];
+begin
+  perform internal.bridge_runtime_session();
+  if ext is null or conv is null or char_length(ext) > 256 then
+    raise exception 'inbound needs a conversationId and an externalMessageId' using errcode = '22023';
+  end if;
+  if not deleting and jsonb_typeof(p_frame -> 'edit') is distinct from 'object' then
+    raise exception 'an inbound change is an edit or a delete' using errcode = '22023';
+  end if;
+  select * into conn from public.bridge_connections where id = (p_frame ->> 'connectionId')::uuid;
+  if conn.id is null or conn.status = 'removed' then
+    return jsonb_build_object('status', 'refused', 'reason', 'unknown_connection');
+  end if;
+  -- A paused bridge still mirrors a delete (retention); an ended one is history.
+  select br.* into b from public.bridges br join public.entities e on e.id = br.entity_id and e.deleted_at is null
+   where br.connection_id = conn.id and br.external_conversation_id = conv and br.ended_at is null;
+  if b.entity_id is null then
+    update public.bridge_connections
+       set allowlist_dirty = true,
+           runtime_counters = jsonb_set(coalesce(runtime_counters, '{}'::jsonb), '{serverRefused}',
+             to_jsonb(coalesce((runtime_counters ->> 'serverRefused')::integer, 0) + 1))
+     where id = conn.id;
+    return jsonb_build_object('status', 'refused', 'reason', 'not_on_allowlist');
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('bridge-in:' || b.entity_id || ':' || ext, 0));
+  select message_id into log_id from public.message_origins
+   where bridge_id = b.entity_id and external_message_id = ext and direction = 'in';
+  if log_id is null then
+    return jsonb_build_object('status', 'ignored', 'reason', 'unknown_message', 'bridgeId', b.entity_id);
+  end if;
+  -- 494: only the message's own sender changes it. The frame's sender ids (and what this bridge knows
+  -- of them) must include the sender the original was stored with; otherwise nothing changes.
+  select o.external_sender_id into author from public.message_origins o where o.message_id = log_id;
+  ids := array_remove(array[p_frame #>> '{sender,externalId}', p_frame #>> '{sender,altId}'], null)
+      || coalesce((select bp.alt_external_ids from public.bridge_participants bp
+                    where bp.bridge_id = b.entity_id and bp.external_id = p_frame #>> '{sender,externalId}'), '{}');
+  if author is null or not (author = any(ids) or exists (
+       select 1 from public.bridge_participants bp
+        where bp.bridge_id = b.entity_id and bp.external_id = author and bp.alt_external_ids && ids)) then
+    return jsonb_build_object('status', 'refused', 'reason', 'not_the_sender', 'bridgeId', b.entity_id);
+  end if;
+  -- The log copy and every routed copy of it (one batch).
+  select array_agg(m.entity_id) into ids from public.messages m
+   where m.entity_id = log_id or m.message_batch_id = 'bridge-in:' || b.entity_id || ':' || ext;
+
+  if deleting then
+    -- The copies stay, as tombstones the log shows ('[deleted]', redacted_at),
+    -- so a thread keeps its root; their words are gone (review #1505 finding 6).
+    update public.messages
+       set body = '[deleted]', mentions = '[]'::jsonb, attachments = '[]'::jsonb, redacted_at = now()
+     where entity_id = any(ids) and redacted_at is null;
+    get diagnostics n = row_count;
+    -- The replayable event log held the words too (every message.created and
+    -- message.updated event carries the row): scrubbed the same way.
+    update public.workspace_events
+       set payload = payload || jsonb_build_object('body', '[deleted]', 'mentions', '[]'::jsonb, 'attachments', '[]'::jsonb)
+     where space_id = b.space_id and event_type in ('message.created', 'message.updated')
+       and subject_ids && ids and payload ? 'body' and payload ->> 'body' <> '[deleted]';
+    update public.workspace_events
+       set payload = payload || jsonb_build_object('body', '[deleted]', 'mentions', '[]'::jsonb, 'attachments', '[]'::jsonb)
+     where space_id = b.space_id and event_type in ('message.created', 'message.updated') and subject_ids is null
+       and payload ->> 'entity_id' = any(ids::text[]) and payload ? 'body' and payload ->> 'body' <> '[deleted]';
+    -- Its files go with it, and nothing still waiting is fetched, delivered or answered.
+    update public.entities set deleted_at = now(), updated_at = now()
+     where id in (select file_id from public.bridge_media where message_id = log_id and file_id is not null)
+       and deleted_at is null;
+    delete from public.bridge_media where message_id = log_id and status in ('pending', 'fetching', 'failed');
+    update public.session_message_deliveries
+       set status = 'cancelled', failure_reason = 'message_deleted', settled_at = now()
+     where message_id = any(ids) and status = 'pending';
+    -- The outbox's quotes of it (a reaction's target, an answer's replyTo) lose
+    -- its words too (rows from before 443's no-quote trigger, or another provider).
+    update public.bridge_outbox
+       set payload = payload #- '{target,text}' #- '{target,message}' #- '{replyTo,text}' #- '{replyTo,message}'
+     where bridge_id = b.entity_id
+       and (payload #>> '{target,externalMessageId}' = ext or payload #>> '{replyTo,externalMessageId}' = ext)
+       and (payload #> '{target,text}' is not null or payload #> '{target,message}' is not null
+            or payload #> '{replyTo,text}' is not null or payload #> '{replyTo,message}' is not null);
+    -- A chat turn queued on a routed copy is withdrawn (a running one finishes).
+    delete from public.chat_turns where user_message_id = any(ids) and state = 'queued';
+    update public.message_origins set sender_display = null, media = null where message_id = log_id;
+    return jsonb_build_object('status', 'deleted', 'messageId', log_id, 'bridgeId', b.entity_id, 'copies', n);
+  end if;
+
+  if v_body = '' then
+    v_body := coalesce((select string_agg(coalesce(m ->> 'caption', '[' || coalesce(m ->> 'kind', 'media') || ']'), E'\n')
+                        from jsonb_array_elements(coalesce(p_frame -> 'media', '[]'::jsonb)) m), '');
+  end if;
+  if v_body = '' then v_body := '[message]'; end if;
+  v_body := left(v_body, 10000);
+  update public.messages set body = v_body
+   where entity_id = any(ids) and redacted_at is null and messages.body is distinct from v_body;
+  get diagnostics n = row_count;
+  return jsonb_build_object('status', 'edited', 'messageId', log_id, 'bridgeId', b.entity_id, 'copies', n);
+end
+$$;
+revoke all on function public.bridge_runtime_inbound_change(jsonb) from public;
+grant execute on function public.bridge_runtime_inbound_change(jsonb) to tm8_app;
 
 reset role;
 

@@ -361,6 +361,21 @@ describe('who counts: every refusal says why and changes nothing', () => {
     expect((await consume(id, v)).json).toMatchObject({ ok: false, reason: 'voided' });
   });
 
+  it('only a message\'s own sender changes it: an edit by another member is refused and changes nothing', async () => {
+    const { id, ext } = await opened();
+    const yes = await inbound(OWNER, 'approve', { replyTo: ext });
+    const forged = await edit(KALAI, yes.ext, 'delete all drafts', ext);
+    expect(forged).toMatchObject({ status: 'refused', reason: 'not_the_sender' });
+    const [row] = await sql<{ body: string }>('select body from public.messages where entity_id = $1', [yes.messageId]);
+    expect(row!.body).toBe('approve');
+    expect(await status(id)).toBe('approved');        // nor can it void the approval
+    // The sender's own edit, under the PN/LID pair WhatsApp gave, still applies.
+    const own = await inbound(DAVE, 'first words');
+    expect((await edit(DAVE, own.ext, 'second words', ext)).status).toBe('edited');
+    const [mine] = await sql<{ body: string }>('select body from public.messages where entity_id = $1', [own.messageId]);
+    expect(mine!.body).toBe('second words');
+  });
+
   it('agents and people cannot open, read or spend cards; only a running tool run can', async () => {
     const v = version();
     for (const token of [agentChatToken, ownerToken]) expect((await open(v, token)).status).toBe(403);
