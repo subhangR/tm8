@@ -29,6 +29,7 @@ import { readJsonBody } from '../../http/body.js';
 import { sendWireError } from '../../http/errors.js';
 import type { IdentityResolver, RequestIdentity } from '../../http/types.js';
 import type { BridgeInboundInterceptor, BridgeInterception } from '../asks/service.js';
+import type { BridgePostApprovals } from '../post-approvals/service.js';
 import type { BridgeBrowserConversations } from '../browser-conversations.js';
 import { guardInboundFrame, type PasteGuard, type PasteKind } from '../../vault/paste-guard.js';
 import { postBridgeNotice } from '../outbox.js';
@@ -68,6 +69,12 @@ export interface BridgeRuntimeRouteOptions {
    * placeholder, its media dropped and never fetched) and is never routed.
    */
   readonly asks?: () => BridgeInboundInterceptor | undefined;
+  /**
+   * 494 post approvals, on only with TM8_BRIDGE_POST_APPROVALS. A reply quoting a
+   * campaign post card of this chat is answered before asks and commands; an edit
+   * voids an approval the edited message gave.
+   */
+  readonly postApprovals?: () => Pick<BridgePostApprovals, 'intercept' | 'edited'> | undefined;
   /** Optional default-off browser routing, admitted only from a committed inbound message. */
   readonly browserConversations?: () => BridgeBrowserConversations | undefined;
   readonly connectionAuth?: BridgeConnectionAuthPort;
@@ -208,6 +215,23 @@ export function createBridgeRuntimeRoute(o: BridgeRuntimeRouteOptions): BridgeRu
 const SHA256 = /^[0-9a-f]{64}$/;
 
 /**
+ * Two replies to the same card at once can deadlock (40P01) across the bridge and card rows; Postgres rolls one
+ * back. The transaction body starts from the frame each time, so it is run again, a few times, before the 503
+ * the runtime would retry anyway.
+ */
+async function retryDeadlock<T>(run: () => Promise<T>, attempts = 4): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await run();
+    } catch (error) {
+      const state = (error as { details?: { sqlstate?: string } })?.details?.sqlstate ?? (error as { code?: string })?.code;
+      if (state !== '40P01' || i >= attempts) throw error;
+      await new Promise((r) => setTimeout(r, 20 * i + Math.floor(Math.random() * 30)));
+    }
+  }
+}
+
+/**
  * The raw bytes a `mediaUpload` runtime sends for a `media.fetch` with
  * `upload: true`: handed to the fetch waiting on `?requestId`, answered once
  * it has stored them (or refused them). Nobody waiting (the fetch timed out,
@@ -317,6 +341,10 @@ async function inbound(
     if (guarded && guarded.kinds.length > 0 && changed.status === 'edited') {
       pasteNotice(o, changed, guarded.kinds, `${frame.externalMessageId}:edit:${frame.edit?.editedAt ?? 0}`);
     }
+    const posts = o.postApprovals?.();
+    if (posts && (changed.status === 'edited' || changed.status === 'deleted') && changed.bridgeId) {
+      void posts.edited(frame, changed.bridgeId, changed.messageId ?? null);
+    }
     return { status: changed.status === 'refused' ? 409 : 200, body: changed };
   }
   // v4: the sender's provider email links them to a member (443 §4) in this
@@ -332,8 +360,9 @@ async function inbound(
   let stored = withoutEmail;
   const hook = o.commands?.();
   const asks = o.asks?.();
+  const posts = o.postApprovals?.();
   let interception: BridgeInterception | null = null;
-  const result = await o.db.tx(claims, async (q) => {
+  const result = await retryDeadlock(() => o.db.tx(claims, async (q) => {
     if (person) await q.rpc('bridge_runtime_sender_email', [JSON.stringify(frame)]);
     stored = withoutEmail;
     interception = null;
@@ -343,15 +372,24 @@ async function inbound(
     // A bot or app (Slack `bot: true`) never runs a command (review #1505, finding 1) nor answers an ask.
     const senderId = typeof frame.sender?.externalId === 'string' && frame.sender.externalId !== '' && frame.sender.bot !== true
       ? frame.sender.externalId : null;
-    if (senderId !== null && ((hook && text.length > 0) || (asks && (text.length > 0 || hasMedia)))) {
+    // A post approval reads the sender itself (494): a bot or the number's own message is refused there, with its reason.
+    const quotes = typeof frame.replyTo?.externalMessageId === 'string' && text.length > 0;
+    if ((senderId !== null && ((hook && text.length > 0) || (asks && (text.length > 0 || hasMedia)))) || (posts && quotes)) {
       const bridgeId = await q.rpc<string | null>('bridge_runtime_bridge_for', [frame.connectionId, frame.conversationId]);
       const ctx = {
         q,
         bridgeId: bridgeId ?? '',
-        senderExternalId: senderId,
+        senderExternalId: senderId ?? '',
         replyToExternalMessageId: frame.replyTo?.externalMessageId ?? null,
       };
-      if (bridgeId && asks) {
+      if (bridgeId && posts && quotes) {
+        interception = await posts.intercept(frame, { q, bridgeId });
+        if (interception) {
+          stored = { ...stored, body: interception.body };
+          command = interception.route !== true;
+        }
+      }
+      if (bridgeId && asks && !interception && senderId !== null) {
         interception = await asks.intercept(text, { ...ctx, hasMedia });
         if (interception) {
           const i: BridgeInterception = interception;
@@ -361,13 +399,13 @@ async function inbound(
           command = true;
         }
       }
-      if (bridgeId && hook && !interception && text.length > 0) {
+      if (bridgeId && hook && !interception && senderId !== null && text.length > 0) {
         command = await hook.detect(text, ctx);
       }
     }
     if (privateInput.hidden) command = true; // Store only the placeholder, never route a refused private value.
     return q.rpc<InboundResult>('bridge_runtime_inbound', [JSON.stringify(stored), command]);
-  });
+  }));
   if (privateInput.hidden && result.status === 'stored' && result.bridgeId && result.messageId) {
     void postBridgeNotice(o.db, { bridgeId: result.bridgeId, text: PRIVATE_INPUT_NOTICE + ' Your original message may still exist with your chat provider.',
       replyToMessageId: result.messageId, idempotencyKey: `private-input:${result.messageId}` }).catch(() => o.log?.('[bridges] private-input notice failed'));

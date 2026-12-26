@@ -138,6 +138,14 @@ export const OPERATIONS = [
   { name: 'bridges.asks.open', method: 'POST', path: '/v2/bridges/:bridgeId/asks', kind: 'command', status: 'v1' },
   { name: 'bridges.asks.get', method: 'GET', path: '/v2/bridge-asks/:askId', kind: 'read', status: 'v1' },
   { name: 'bridges.asks.consume', method: 'POST', path: '/v2/bridge-asks/consume', kind: 'command', status: 'v1' },
+  // 494: a campaign post approved by a quoted WhatsApp reply. open/get/consume are for a
+  // running tool run only (SQL); the policy is set by the Buffer key's owner, by hand.
+  // Off unless TM8_BRIDGE_POST_APPROVALS=1 (501).
+  { name: 'bridges.postApprovals.open', method: 'POST', path: '/v2/bridges/:bridgeId/post-approvals', kind: 'command', status: 'v1' },
+  { name: 'bridges.postApprovals.get', method: 'GET', path: '/v2/bridge-post-approvals/:approvalId', kind: 'read', status: 'v1' },
+  { name: 'bridges.postApprovals.consume', method: 'POST', path: '/v2/bridge-post-approvals/:approvalId/consume', kind: 'command', status: 'v1' },
+  { name: 'bridges.postApprovals.policy.get', method: 'GET', path: '/v2/tools/:toolId/post-approval-policy', kind: 'read', status: 'v1' },
+  { name: 'bridges.postApprovals.policy.set', method: 'POST', path: '/v2/tools/:toolId/post-approval-policy', kind: 'command', status: 'v1', humanOnly: true },
   // D83 (432): the session a bridge lands on forks its group into a new one on the
   // same number, bridged to a new session. Not humanOnly: the owner's agentGroups
   // opt-in, the source roster and rate limits are the guards (supersedes D28 here).

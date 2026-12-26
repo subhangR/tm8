@@ -139,6 +139,7 @@ import { BridgeRuntimeHub, isBridgeRuntimeUpgrade } from './bridges/runtime/hub.
 import { bridgeGroupPort, createBridgeCommands, createBridgeKeeper } from './bridges/commands/index.js';
 import { createBridgeRuntimeRoute } from './bridges/runtime/routes.js';
 import { createBridgeAsks } from './bridges/asks/service.js';
+import { createBridgePostApprovals } from './bridges/post-approvals/service.js';
 import { createMemoryOneTimeSink } from './bridges/asks/sink.js';
 import { BridgeRuntimeSupervisor } from './bridges/runtime/supervisor.js';
 import { slackRuntimePlan } from './bridges/runtime/slack-runtime.js';
@@ -645,6 +646,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   const bridgeAsks = db && process.env.TM8_BRIDGE_ASKS === '1'
     ? createBridgeAsks({ db, sink: createMemoryOneTimeSink(), log: (line) => console.warn(line) })
     : undefined;
+  /** 494: campaign posts approved by a quoted WhatsApp reply. Off unless TM8_BRIDGE_POST_APPROVALS=1. */
+  const bridgePostApprovals = db && process.env.TM8_BRIDGE_POST_APPROVALS === '1'
+    ? createBridgePostApprovals({ db, log: (line) => console.warn(line) })
+    : undefined;
   if (bridgeAsks) {
     const sweep = setInterval(() => { void bridgeAsks.expire().catch((err) => console.warn(`[bridge asks] expire failed: ${(err as Error).message}`)); }, 60_000);
     sweep.unref();
@@ -699,6 +704,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       // The same instance as the `bridgeCommands` slot below.
       ...(bridgeCommandExecutor ? { bridgeCommands: bridgeCommandExecutor } : {}),
       ...(bridgeAsks ? { bridgeAsks } : {}),
+      ...(bridgePostApprovals ? { bridgePostApprovals } : {}),
       ...(loopExecutor && execution ? { loops: {
         executor: loopExecutor,
         unmetSetting: (claims, request) => execution.spawnService.unmetSetting(claims, request),
@@ -1117,6 +1123,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         }}:{}),
         commands: () => bridgeCommands,
         asks: () => bridgeAsks,
+        postApprovals: () => bridgePostApprovals,
         ...(seatAgentEnabled(process.env) && opts.browserConversations
           ? { browserConversations: () => opts.browserConversations } : {}),
         ...(bridgeMedia ? { media: bridgeMedia } : {}),

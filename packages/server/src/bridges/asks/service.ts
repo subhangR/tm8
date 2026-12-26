@@ -83,6 +83,11 @@ export interface BridgeInterception {
   dropMedia: boolean;
   /** Runs after the inbound transaction commits: the acknowledgement notice. */
   afterCommit(storedMessageId: string | null): Promise<void>;
+  /**
+   * 494: the message is also routed as ordinary chat (a post's "change: …" the agent
+   * acts on, or a reply that did not count). Absent: stored, never routed.
+   */
+  route?: boolean;
 }
 
 export interface BridgeAsks extends BridgeInboundInterceptor, ApprovalTokenVerifier {

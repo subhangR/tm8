@@ -99,6 +99,16 @@ type SendFrame = Extract<ServerFrame, { type: 'send' }>;
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 /** Larger images use WhatsApp's document path without imposing a bridge file ceiling. */
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
+/** What WhatsApp plays inline as a video (a campaign film); larger films go as a document to tap. */
+const VIDEO_MIMES = new Set(['video/mp4', 'video/3gpp']);
+const MAX_VIDEO_BYTES = 16 * 1024 * 1024;
+
+/** How one outbound file is sent: inline image, inline video, else a document. Pure, exported for the unit test. */
+export function outboundMediaKind(mime: string, size: number): 'image' | 'video' | 'document' {
+  if (IMAGE_MIMES.has(mime) && size <= MAX_IMAGE_BYTES) return 'image';
+  if (VIDEO_MIMES.has(mime) && size <= MAX_VIDEO_BYTES) return 'video';
+  return 'document';
+}
 
 interface RuntimeLink {
   readonly runtimeId: string;
@@ -459,7 +469,7 @@ export class BridgeRuntimeHub {
     const caption = [out.text ?? '', ...rest.map((f) => `[${f.name}: in tm8]`)].filter(Boolean).join('\n');
     delete out.text;
     return { ...out, media: {
-      kind: IMAGE_MIMES.has(file!.mime) && Number(file!.size) <= MAX_IMAGE_BYTES ? 'image' : 'document',
+      kind: outboundMediaKind(file!.mime, Number(file!.size)),
       mime: file!.mime, fileName: file!.name, caption, fileEntityId: file!.fileEntityId,
     } };
   }

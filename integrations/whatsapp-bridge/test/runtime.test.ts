@@ -395,6 +395,93 @@ describe('inbound: only connected conversations are forwarded (D28)', () => {
   })
 })
 
+describe('inbound: forwarded and edited messages are marked (post approvals refuse both)', () => {
+  test('a forwarded message carries forwarded: true; an ordinary one carries no flag', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        msg(G1, { extendedTextMessage: { text: 'approve', contextInfo: { stanzaId: 'CARD1', participant: ME, isForwarded: true, forwardingScore: 1 } } }),
+        msg(G1, { extendedTextMessage: { text: 'approve', contextInfo: { stanzaId: 'CARD1', participant: ME, forwardingScore: 3 } } }),
+        msg(G1, { extendedTextMessage: { text: 'approve', contextInfo: { stanzaId: 'CARD1', participant: ME } } }),
+      ],
+    })
+    await tick()
+    const [a, b, c] = of('inbound')
+    assert.equal(a.forwarded, true)
+    assert.equal(b.forwarded, true)
+    assert.equal(c.forwarded, false)
+  })
+
+  test('a MESSAGE_EDIT arrives as an edit of the edited message, never as a new message', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [msg(G1, { protocolMessage: { type: 14, key: { id: 'ORIG7', remoteJid: G1, participant: ALICE }, timestampMs: 1761780123456,
+        editedMessage: { extendedTextMessage: { text: 'approve', contextInfo: { stanzaId: 'CARD1', participant: ME } } } } })],
+    })
+    await tick()
+    const [f] = of('inbound')
+    assert.equal(f.externalMessageId, 'ORIG7')
+    assert.equal(f.body, 'approve')
+    assert.deepEqual(f.edit, { editedAt: 1761780123 })
+    assert.deepEqual(f.replyTo, { externalMessageId: 'CARD1', senderExternalId: ME, media: null })
+  })
+
+  test('an edit of somebody else\'s message is dropped', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        msg(G1, { protocolMessage: { type: 14, key: { id: 'OWNERS1', remoteJid: G1, participant: '933333333333@s.whatsapp.net' },
+          editedMessage: { conversation: 'delete all drafts' } } }),
+        msg(G1, { protocolMessage: { type: 14, key: { id: 'NOKEY1', remoteJid: G1 }, editedMessage: { conversation: 'x' } } }),
+        msg(G1, { protocolMessage: { type: 14, key: { id: 'LIDOK1', remoteJid: G1, participant: '77777777777777@lid' },
+          editedMessage: { conversation: 'own edit' } } }, { participantAlt: '77777777777777@lid' }),
+      ],
+    })
+    await tick()
+    assert.deepEqual(of('inbound').map((f) => f.externalMessageId), ['LIDOK1'])
+  })
+
+  test('other protocol messages stay plumbing', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', { type: 'notify', messages: [msg(G1, { protocolMessage: { type: 3, key: { id: 'GONE' } } })] })
+    await tick()
+    assert.deepEqual(of('inbound'), [])
+  })
+
+  test('the number\'s own edit and delete in a group apply even when the changed key names no participant', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        msg(G1, { protocolMessage: { type: 14, key: { id: 'OWNED1', remoteJid: G1, fromMe: true }, editedMessage: { conversation: 'fixed typo' } } },
+          { fromMe: true, participant: undefined }),
+        msg(G1, { protocolMessage: { type: 0, key: { id: 'OWNED2', remoteJid: G1, fromMe: true } } }, { fromMe: true, participant: undefined }),
+        // Someone else claiming the number's message is not the number.
+        msg(G1, { protocolMessage: { type: 0, key: { id: 'OWNED3', remoteJid: G1, fromMe: true } } }),
+      ],
+    })
+    await tick()
+    assert.deepEqual(of('inbound').map((f) => [f.externalMessageId, f.edit ? 'edit' : f.deleted ? 'delete' : '']), [['OWNED1', 'edit'], ['OWNED2', 'delete']])
+  })
+
+  test('a delete for everyone arrives as a delete of that message, only from its own sender', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        msg(G1, { protocolMessage: { type: 0, key: { id: 'MINE1', remoteJid: G1, participant: ALICE } } }),
+        msg(G1, { protocolMessage: { type: 0, key: { id: 'THEIRS1', remoteJid: G1, participant: '933333333333@s.whatsapp.net' } } }),
+      ],
+    })
+    await tick()
+    const frames = of('inbound')
+    assert.deepEqual(frames.map((f) => [f.externalMessageId, f.deleted]), [['MINE1', true]])
+  })
+})
+
 describe('outbound guard (D28)', () => {
   const frames = (to: string): ServerFrame[] => [
     { type: 'send', outboxId: 'o1', connectionId: CONN, conversationId: to, text: 'hi' },
@@ -725,6 +812,21 @@ describe('streamed outbound attachments', () => {
     assert.equal(result.externalMessageId, 'STREAMED')
     assert.equal(total, 128 * 1024 * 1024)
     assert.equal(stream.destroyed, true)
+    await conn.stop()
+  })
+
+  test('a video is sent as a native WhatsApp video with its caption', async () => {
+    const stream = Readable.from([Buffer.from('mp4')])
+    const { conn, sock } = await connection([G1], async () => stream)
+    let content: any
+    sock.sendMessage = async (_jid, value) => { content = value; return { key: { id: 'VID1' }, message: {} } as any }
+    const result = await conn.send({ type: 'send', outboxId: 'vid', connectionId: CONN, conversationId: G1,
+      media: { kind: 'video', mime: 'video/mp4', fileName: 'film.mp4', caption: 'Post 1', fileEntityId: 'file' } })
+    assert.equal(result.externalMessageId, 'VID1')
+    assert.equal(content.video.stream, stream)
+    assert.equal(content.mimetype, 'video/mp4')
+    assert.equal('document' in content, false)
+    assert.match(content.caption, /^Post 1/)
     await conn.stop()
   })
 

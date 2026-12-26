@@ -198,10 +198,15 @@ export type InboundFrame = {
    */
   thread?: { rootExternalMessageId: string } | null
   /**
-   * v4: an edit of an earlier message (Slack `message_changed`). externalMessageId names the EDITED message, `body` and
+   * v4: an edit of an earlier message (Slack `message_changed`; WhatsApp a MESSAGE_EDIT protocolMessage). externalMessageId names the EDITED message, `body` and
    * `media` are its new content. The server updates its copy; an edit is never routed as a new turn.
    */
   edit?: { /** epoch SECONDS (Slack `edited.ts`, floored). */ editedAt: number } | null
+  /**
+   * WhatsApp: the message was forwarded (contextInfo.isForwarded, or a forwardingScore above 0). Absent on older
+   * runtimes and on providers without forwarding. A forwarded message never answers a post approval.
+   */
+  forwarded?: boolean
   /**
    * v4: the message was deleted at the provider (Slack `message_deleted`). externalMessageId names it; body is ''. The
    * server tombstones its copy (Enterprise retention, design §2.3) and routes nothing.
@@ -320,7 +325,7 @@ export type ServerFrame =
    * `voice` (perUserVoice providers). Text is tm8 markdown; the Slack runtime converts it to mrkdwn and splits it at
    * about 3,500 characters, answering `sent` with the FIRST part's ts.
    */
-  | { type: 'send'; outboxId: string; connectionId: string; conversationId: string; text?: string; media?: { kind: 'image' | 'document'; mime: string; fileName: string; caption: string; data?: string; fileEntityId?: string }; poll?: { name: string; values: string[]; selectableCount: number }; replyTo?: QuoteRef; threadTs?: string; voice?: SendVoice }
+  | { type: 'send'; outboxId: string; connectionId: string; conversationId: string; text?: string; media?: { kind: 'image' | 'video' | 'document'; mime: string; fileName: string; caption: string; data?: string; fileEntityId?: string }; poll?: { name: string; values: string[]; selectableCount: number }; replyTo?: QuoteRef; threadTs?: string; voice?: SendVoice }
   | { type: 'react'; outboxId: string; connectionId: string; conversationId: string; target: QuoteRef; emoji: string }
   | { type: 'typing'; connectionId: string; conversationId: string; state: 'composing' | 'paused' }
   | { type: 'read'; connectionId: string; conversationId: string; messages: { externalMessageId: string; senderExternalId: string | null }[] }

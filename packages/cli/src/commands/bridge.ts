@@ -14,6 +14,7 @@ import {
   type BridgeMemoryProposal, type BridgeMemoryProposalListResult, type BridgeParticipant,
   type BridgeParticipantListResult, type BridgeParticipantUpdateResult, type BridgeWorkStartResult,
   type ApprovalConsumeResult, type BridgeAskView,
+  type BridgePostApprovalConsumeResult, type BridgePostApprovalPolicyView, type BridgePostApprovalView, POST_APPROVAL_POLICIES,
   BRIDGE_MEMORY_PROPOSAL_STATUSES,
 } from '@tm8/contract';
 import { requireSpace, type CliContext } from '../context.js';
@@ -635,6 +636,84 @@ async function bridgeAskConsume(cmd: CommandContext): Promise<ExitCode> {
   return consumeExit(result);
 }
 
+// 494: campaign post approvals. open/get/consume answer only a running tool run (campaign-post);
+// they are here so a tester can drive them with a tool run's token. The policy is the key owner's.
+function renderPostApproval(a: BridgePostApprovalView): string {
+  return [`${a.code} · ${a.status} · post ${a.postKey} · goes out ${a.publishAt}`,
+    ...(a.approvedByMemberId ? [`approved by ${a.approvedByMemberId} at ${a.approvedAt}`] : []),
+    ...(a.changeRequest ? [`change asked: ${a.changeRequest}`] : []),
+    ...(a.lateRequest ? [`${a.lateRequest} asked after Buffer got it, at ${a.lateRequestAt}`] : []),
+    `expires ${a.expiresAt}`].join('\n');
+}
+
+async function postInput(cmd: CommandContext): Promise<Record<string, unknown>> {
+  const source = cmd.options.value('input');
+  if (!source) throw usage('--input <@file|-> is required: {"postKey","card":{...},"fingerprint","draftId"}');
+  const parsed = await readJsonSource(source);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw usage('--input must contain an object');
+  return parsed as Record<string, unknown>;
+}
+
+async function bridgePostApprovalOpen(cmd: CommandContext): Promise<ExitCode> {
+  assertKnownOptions(cmd, ['input', 'mutation-id']); argumentsCount(cmd, 1);
+  const body = await postInput(cmd);
+  const result = await observedInvoke<BridgePostApprovalView>(client(cmd), 'bridges.postApprovals.open', {
+    params: { bridgeId: requireArg(cmd, 0, '<bridge-id>') }, body: { ...mutation(cmd), ...body },
+  });
+  cmd.out.data(result, renderPostApproval);
+  return EXIT_OK;
+}
+
+async function bridgePostApprovalGet(cmd: CommandContext): Promise<ExitCode> {
+  assertKnownOptions(cmd, []); argumentsCount(cmd, 1);
+  const result = await observedInvoke<BridgePostApprovalView>(client(cmd), 'bridges.postApprovals.get',
+    { params: { approvalId: requireArg(cmd, 0, '<approval-id>') } });
+  cmd.out.data(result, renderPostApproval);
+  return EXIT_OK;
+}
+
+async function bridgePostApprovalConsume(cmd: CommandContext): Promise<ExitCode> {
+  assertKnownOptions(cmd, ['input', 'mutation-id']); argumentsCount(cmd, 1);
+  const body = await postInput(cmd);
+  const result = await observedInvoke<BridgePostApprovalConsumeResult>(client(cmd), 'bridges.postApprovals.consume', {
+    params: { approvalId: requireArg(cmd, 0, '<approval-id>') }, body: { ...mutation(cmd), ...body },
+  });
+  cmd.out.data(result, r => r.ok ? `used once: ${r.approval.code}` : `refused: ${r.reason}`);
+  if (!result.ok) throw new CliError(`post approval refused: ${result.reason}`, EXIT_USAGE);
+  return EXIT_OK;
+}
+
+function renderPolicy(p: BridgePostApprovalPolicyView): string {
+  return [`who may approve: ${p.policy}`, `approval chat: ${p.bridgeId ?? 'none named (no card can be sent)'}`,
+    ...(p.memberIds.length ? [`named: ${p.memberIds.join(', ')}`] : []),
+    ...(p.setAt ? [`set ${p.setAt}`] : ['never set (owner_only)'])].join('\n');
+}
+
+async function bridgePostApprovalPolicy(cmd: CommandContext): Promise<ExitCode> {
+  assertKnownOptions(cmd, []); argumentsCount(cmd, 1);
+  const result = await observedInvoke<BridgePostApprovalPolicyView>(client(cmd), 'bridges.postApprovals.policy.get',
+    { params: { toolId: requireArg(cmd, 0, '<tool-id>') } });
+  cmd.out.data(result, renderPolicy);
+  return EXIT_OK;
+}
+
+async function bridgePostApprovalPolicySet(cmd: CommandContext): Promise<ExitCode> {
+  assertKnownOptions(cmd, ['policy', 'member', 'bridge', 'mutation-id']); argumentsCount(cmd, 1);
+  const bridgeId = cmd.options.value('bridge');
+  if (!bridgeId) throw usage('--bridge <bridge-id> is required: the one chat (the "Post approvals" group) cards may go to');
+  const policy = cmd.options.value('policy');
+  if (!policy || !(POST_APPROVAL_POLICIES as readonly string[]).includes(policy)) {
+    throw usage(`--policy is one of ${POST_APPROVAL_POLICIES.join(', ')}`);
+  }
+  const members = cmd.options.values('member');
+  const result = await observedInvoke<BridgePostApprovalPolicyView>(client(cmd), 'bridges.postApprovals.policy.set', {
+    params: { toolId: requireArg(cmd, 0, '<tool-id>') },
+    body: { ...mutation(cmd), policy, bridgeId, ...(members.length ? { memberIds: members } : {}) },
+  });
+  cmd.out.data(result, renderPolicy);
+  return EXIT_OK;
+}
+
 function consumeExit(r: ApprovalConsumeResult): ExitCode {
   if (!r.ok) throw new CliError(`approval refused: ${r.reason}`, EXIT_USAGE);
   return EXIT_OK;
@@ -859,6 +938,11 @@ export const BRIDGE_COMMANDS: CommandModule[] = [
   { path: ['bridge', 'ask', 'open'], run: bridgeAskOpen },
   { path: ['bridge', 'ask', 'get'], run: bridgeAskGet },
   { path: ['bridge', 'ask', 'consume'], run: bridgeAskConsume },
+  { path: ['bridge', 'post-approval', 'open'], run: bridgePostApprovalOpen },
+  { path: ['bridge', 'post-approval', 'get'], run: bridgePostApprovalGet },
+  { path: ['bridge', 'post-approval', 'consume'], run: bridgePostApprovalConsume },
+  { path: ['bridge', 'post-approval', 'policy'], run: bridgePostApprovalPolicy },
+  { path: ['bridge', 'post-approval', 'policy-set'], run: bridgePostApprovalPolicySet },
   { path: ['bridge', 'proposals'], run: bridgeProposals },
   { path: ['bridge', 'proposal', 'resolve'], run: bridgeProposalResolve },
   { path: ['bridge', 'link', 'begin'], run: bridgeLinkBegin },
