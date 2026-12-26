@@ -120,6 +120,7 @@ import { registerChatHandlers, type ChatHandlerDeps } from '../chat/handlers.js'
 import type { PasteGuard } from '../vault/paste-guard.js';
 import type { BridgeCommandHook } from '../bridges/runtime/command-hook.js';
 import type { BridgeAsks } from '../bridges/asks/service.js';
+import type { BridgePostApprovals } from '../bridges/post-approvals/service.js';
 
 export interface RegisterFacadeHandlersDeps {
   readonly tools?: ToolRuntime;
@@ -140,6 +141,8 @@ export interface RegisterFacadeHandlersDeps {
   readonly bridgeCommands?: BridgeCommandHook;
   /** L4 bridge asks; becomes `FacadeDeps.bridgeAsks`. */
   readonly bridgeAsks?: BridgeAsks;
+  /** 494 post approvals; becomes `FacadeDeps.bridgePostApprovals`. */
+  readonly bridgePostApprovals?: BridgePostApprovals;
   /**
    * Loops PR2: the executor port `loops.runNow` fires through and
    * `loops.runs.stop` stops through — the SAME instance the scheduler job
@@ -277,6 +280,7 @@ export function registerFacadeHandlers(
     remoteInvokeForwarder: deps.remoteInvokeForwarder ?? new DisabledRemoteInvokeForwarder(),
     ...(deps.bridgeCommands ? { bridgeCommands: deps.bridgeCommands } : {}),
     ...(deps.bridgeAsks ? { bridgeAsks: deps.bridgeAsks } : {}),
+    ...(deps.bridgePostApprovals ? { bridgePostApprovals: deps.bridgePostApprovals } : {}),
   };
 
   /**

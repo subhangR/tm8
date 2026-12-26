@@ -31,8 +31,11 @@ import {
   BridgeConversationCreateInputSchema, bridgeParticipantJid, type BridgeConversationCreateInput,
   type BridgeConversationCreateResult, BridgeGroupForkInputSchema, type BridgeGroupForkResult,
   BridgeAskOpenInputSchema, BridgeAskConsumeInputSchema, type ApprovalConsumeResult, type BridgeAskView,
+  BridgePostApprovalOpenInputSchema, BridgePostApprovalConsumeInputSchema, BridgePostApprovalPolicySetInputSchema,
+  type BridgePostApprovalConsumeResult, type BridgePostApprovalPolicyView, type BridgePostApprovalView,
 } from '@tm8/contract';
 import type { BridgeAsks, OpenAskInput } from './asks/service.js';
+import type { BridgePostApprovals } from './post-approvals/service.js';
 import { randomUUID } from 'node:crypto';
 import type { BridgeRuntimeLink, ConnectionAuthRelay } from './connection-auth.js';
 import type { FacadeDeps } from '../facade/deps.js';
@@ -59,6 +62,14 @@ function asksOrRefuse(asks: BridgeAsks | undefined, operation: string): BridgeAs
     throw new CollabError('not_implemented', `${operation} is off on this node: bridge asks need TM8_BRIDGE_ASKS=1`, { details: { reason: 'bridge_asks_disabled' } });
   }
   return asks;
+}
+
+function postsOrRefuse(posts: BridgePostApprovals | undefined, operation: string): BridgePostApprovals {
+  if (!posts) {
+    throw new CollabError('not_implemented', `${operation} is off on this node: post approvals need TM8_BRIDGE_POST_APPROVALS=1`,
+      { details: { reason: 'post_approvals_disabled' } });
+  }
+  return posts;
 }
 
 function routeId(ctx: RequestContext, field: 'spaceId' | 'bridgeId' | 'connectionId' | 'handoverId'): string {
@@ -752,6 +763,34 @@ export function registerBridgeHandlers(registry: HandlerRegistry, deps: FacadeDe
       claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
       return asks.consume(input.token, { taskId: input.taskId, digest: input.digest });
     },
+    // 494: campaign post approvals. open/get/consume admit a running tool run only
+    // (SQL, internal.post_approval_caller_run); the rule for who counts is SQL's too.
+    'bridges.postApprovals.open': async (ctx): Promise<{ kind: 'json'; status: number; data: BridgePostApprovalView }> => {
+      const input = BridgePostApprovalOpenInputSchema.parse(ctx.body);
+      const posts = postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.open');
+      const view = await posts.open(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), routeId(ctx, 'bridgeId'), input);
+      return { kind: 'json', status: 201, data: view };
+    },
+    'bridges.postApprovals.get': async (ctx): Promise<BridgePostApprovalView> => {
+      const id = requireUuidParam(ctx, 'approvalId');
+      return postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.get').get(claimsFor(await deps.owner(), ctx), id);
+    },
+    'bridges.postApprovals.consume': async (ctx): Promise<BridgePostApprovalConsumeResult> => {
+      const id = requireUuidParam(ctx, 'approvalId');
+      const input = BridgePostApprovalConsumeInputSchema.parse(ctx.body);
+      const posts = postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.consume');
+      return posts.consume(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), id, input);
+    },
+    'bridges.postApprovals.policy.get': async (ctx): Promise<BridgePostApprovalPolicyView> => {
+      const toolId = requireUuidParam(ctx, 'toolId');
+      return postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.policy.get').policyGet(claimsFor(await deps.owner(), ctx), toolId);
+    },
+    'bridges.postApprovals.policy.set': requireHumanSession(async (ctx): Promise<BridgePostApprovalPolicyView> => {
+      const toolId = requireUuidParam(ctx, 'toolId');
+      const input = BridgePostApprovalPolicySetInputSchema.parse(ctx.body);
+      const posts = postsOrRefuse(deps.bridgePostApprovals, 'bridges.postApprovals.policy.set');
+      return posts.policySet(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), toolId, input);
+    }, 'who may approve posts is set by the person who saved the Buffer key, at a keyboard'),
     // B3 (417, §4.6): the caller's own links. Begin and revoke are human-only
     // here and in SQL; an agent can neither mint a proof of its owner nor end one.
     'bridges.links.begin': requireHumanSession(async ctx => {
