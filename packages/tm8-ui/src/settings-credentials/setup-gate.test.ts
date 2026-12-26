@@ -8,6 +8,7 @@
  * hold. Neither is "not connected", so neither shares its test.
  */
 import { describe, expect, it } from 'vitest';
+import { mayOfferSetupOnBoot } from './setup-gate';
 import type {
   CredentialProviderName,
   CredentialsStatusView,
@@ -361,5 +362,23 @@ describe('an API-key backend borrows the binary it displaces', () => {
     );
     expect(state.hasAgent).toBe(false);
     expect(setupNudgeOf(state)).toBe('no agent tool is installed on this node');
+  });
+});
+
+describe('mayOfferSetupOnBoot — a link to one item is not interrupted (26 Dec 2026)', () => {
+  const at = (pathname: string, hash = '') => ({ pathname, hash });
+  it('lets the flow open itself on the plain app, with a mouse', () => {
+    expect(mayOfferSetupOnBoot(at('/', ''), false)).toBe(true);
+    expect(mayOfferSetupOnBoot(at('/', '#/s/sp1/home'), false)).toBe(true);
+    expect(mayOfferSetupOnBoot(at('/', '#/s/sp1/settings/connectors'), false)).toBe(true);
+  });
+  it('keeps it shut when the tab was opened on an item, as a hash or as a path link', () => {
+    expect(mayOfferSetupOnBoot(at('/', '#/s/sp1/e/01a2b16b-f284'), false)).toBe(false);
+    expect(mayOfferSetupOnBoot(at('/', '#/e/01a2b16b-f284'), false)).toBe(false);
+    expect(mayOfferSetupOnBoot(at('/s/sp1/e/01a2b16b-f284'), false)).toBe(false);
+    expect(mayOfferSetupOnBoot(at('/e/01a2b16b-f284'), false)).toBe(false);
+  });
+  it('keeps it shut on a touch screen, also when a phone asks for the desktop site', () => {
+    expect(mayOfferSetupOnBoot(at('/', ''), true)).toBe(false);
   });
 });

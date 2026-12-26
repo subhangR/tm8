@@ -1,0 +1,21 @@
+/* A form on a phone (PhoneFormBody). Only the phone page loads these rules,
+   and every one is scoped under .pform, so the computer's form is untouched. */
+.pform { display: flex; flex-direction: column; gap: var(--pn-space-3); }
+.pform__title { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 650; color: var(--pn-ink); }
+.pform__desc { font-size: 16px; line-height: 1.5; color: var(--pn-ink-2); }
+.pform .pn-prose, .pform .fq-option__label, .pform .fq-text, .pform .fq-textarea, .pform .fq-select { font-size: 16px; line-height: 1.45; }
+.pform .pn-prose code { overflow-wrap: anywhere; word-break: break-all; }
+.pform .pn-prose a { overflow-wrap: anywhere; }
+/* WCAG 2.5.5: every answer is a 44 px target; the radio itself grows too. */
+.pform .fq-option { min-height: 48px; align-items: center; padding: 10px 14px; border-radius: 10px; }
+.pform .fq-option input { width: 22px; height: 22px; margin: 0; flex: none; }
+.pform .fq-choice { gap: 8px; }
+.pform .fq-text, .pform .fq-select { min-height: 44px; }
+.pform .pn-btn { min-height: 44px; padding-inline: 16px; font-size: 16px; }
+/* Submit closes the questions as one full-width button. The page goes on
+   with Linked and Messages, so the round action button never covers it. */
+.pform { padding-bottom: 24px; }
+.pform .qn-bar--foot .qn-bar__actions { flex: 1 1 100%; }
+.pform .qn-bar--foot .qn-submit { flex: 1; justify-content: center; min-height: 48px; border-radius: 12px; border: 0; background: var(--pn-ink); color: var(--pn-card); font-weight: 600; }
+.pform .qn-bar--foot .qn-submit:disabled { opacity: 0.6; }
+.pform .qn-bar--foot .qn-bar__lead:empty { display: none; }
