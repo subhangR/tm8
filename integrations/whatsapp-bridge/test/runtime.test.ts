@@ -451,6 +451,22 @@ describe('inbound: forwarded and edited messages are marked (post approvals refu
     assert.deepEqual(of('inbound'), [])
   })
 
+  test('the number\'s own edit and delete in a group apply even when the changed key names no participant', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        msg(G1, { protocolMessage: { type: 14, key: { id: 'OWNED1', remoteJid: G1, fromMe: true }, editedMessage: { conversation: 'fixed typo' } } },
+          { fromMe: true, participant: undefined }),
+        msg(G1, { protocolMessage: { type: 0, key: { id: 'OWNED2', remoteJid: G1, fromMe: true } } }, { fromMe: true, participant: undefined }),
+        // Someone else claiming the number's message is not the number.
+        msg(G1, { protocolMessage: { type: 0, key: { id: 'OWNED3', remoteJid: G1, fromMe: true } } }),
+      ],
+    })
+    await tick()
+    assert.deepEqual(of('inbound').map((f) => [f.externalMessageId, f.edit ? 'edit' : f.deleted ? 'delete' : '']), [['OWNED1', 'edit'], ['OWNED2', 'delete']])
+  })
+
   test('a delete for everyone arrives as a delete of that message, only from its own sender', async () => {
     const { sock, of } = await connection()
     sock.ev.emit('messages.upsert', {

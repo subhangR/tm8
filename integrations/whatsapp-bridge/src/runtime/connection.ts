@@ -312,7 +312,10 @@ export class RuntimeConnection {
     // Only a message's own sender changes or deletes it: in a group the changed key names the same participant as the
     // change (PN or LID), elsewhere both are the number's own. Anything else is dropped here; the server checks again.
     const editor = [msg.key.participant, msg.key.participantAlt].filter((j): j is string => !!j).map((j) => jidNormalizedUser(j))
-    const ownChange = !!pm?.key && (isGroup ? !!pm.key.participant && editor.includes(jidNormalizedUser(pm.key.participant)) : !!pm.key.fromMe === fromMe)
+    // The number's own message changed from its own phone: both keys say fromMe (Baileys may leave participant empty).
+    const ownChange = !!pm?.key && (isGroup
+      ? (fromMe && !!pm.key.fromMe) || (!fromMe && !!pm.key.participant && editor.includes(jidNormalizedUser(pm.key.participant)))
+      : !!pm.key.fromMe === fromMe)
     if (pm?.type === T.REVOKE && pm.key?.id) {
       return ownChange ? { ...base, externalMessageId: pm.key.id, body: '', kind: 'other', deleted: true } : null
     }

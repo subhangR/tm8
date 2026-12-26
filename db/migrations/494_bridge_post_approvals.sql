@@ -736,9 +736,11 @@ begin
   if log_id is null then
     return jsonb_build_object('status', 'ignored', 'reason', 'unknown_message', 'bridgeId', b.entity_id);
   end if;
-  -- 494: only the message's own sender changes it. The frame's sender ids (and what this bridge knows
-  -- of them) must include the sender the original was stored with; otherwise nothing changes.
+  -- 494: on WhatsApp, only the message's own sender changes it. The frame's sender ids (and what this bridge
+  -- knows of them) must include the sender the original was stored with; otherwise nothing changes. Slack
+  -- enforces its own author-or-admin rule on signed events, and an app's message there has no sender at all.
   select o.external_sender_id into author from public.message_origins o where o.message_id = log_id;
+  if b.provider = 'whatsapp' then
   sender_ids := array_remove(array[p_frame #>> '{sender,externalId}', p_frame #>> '{sender,altId}'], null)
       || coalesce((select bp.alt_external_ids from public.bridge_participants bp
                     where bp.bridge_id = b.entity_id and bp.external_id = p_frame #>> '{sender,externalId}'), '{}');
@@ -746,6 +748,7 @@ begin
        select 1 from public.bridge_participants bp
         where bp.bridge_id = b.entity_id and bp.external_id = author and bp.alt_external_ids && sender_ids)) then
     return jsonb_build_object('status', 'refused', 'reason', 'not_author', 'bridgeId', b.entity_id);
+  end if;
   end if;
   -- The log copy and every routed copy of it (one batch).
   select array_agg(m.entity_id) into ids from public.messages m
