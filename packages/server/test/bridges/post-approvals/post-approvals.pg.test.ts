@@ -16,7 +16,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { postApprovalDigest, type PostCard } from '@tm8/contract';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { loadConfig } from '../../../src/http/config.js';
 import { formatToken, generateSecret, hashToken } from '../../../src/identity/crypto.js';
@@ -47,9 +47,12 @@ const DAVE_LID = '88800000000003@lid', RAHUL_PN = '919490000004@s.whatsapp.net',
 const OUTSIDER_PN = '919490000006@s.whatsapp.net', LIDONLY_LID = '88800000000007@lid';
 let seq = 0;
 
-async function sql<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
+async function sql<T = Record<string, unknown>>(text: string, params: unknown[] = [], actor = people.owner.member): Promise<T[]> {
   return database.transaction(async (c) => {
     await c.query('set local role tm8_graph_owner');
+    // Some triggers (tool bindings) record who changed a row: the owner, at a keyboard.
+    await c.query("select set_config('tm8.identity_id',$1,true),set_config('tm8.auth_kind','browser',true),set_config('tm8.actor_id',$2,true)",
+      [people.owner.identity, actor]);
     return (await c.query(text, params)).rows as T[];
   });
 }
@@ -91,10 +94,10 @@ async function deliver(messageId: string): Promise<string> {
   return ext;
 }
 
-async function opened(v: Version = version()): Promise<{ id: string; ext: string; view: any }> {
+async function opened(v: Version = version()): Promise<{ id: string; ext: string; view: any; v: Version }> {
   const r = await open(v);
   expect(r.status, JSON.stringify(r.json)).toBe(201);
-  return { id: r.json.id, ext: await deliver(r.json.noticeMessageId), view: r.json };
+  return { id: r.json.id, ext: await deliver(r.json.noticeMessageId), view: r.json, v };
 }
 
 interface Sender { externalId: string; altId?: string | null; fromMe?: boolean; bot?: boolean }
@@ -213,7 +216,7 @@ beforeAll(async () => {
   credentialId = randomUUID();
   await db.rpc(as(people.owner.identity), 'create_tool_credential',
     [credentialId, space, toolId, 'buffer_key', 'Buffer', 'hint', Buffer.alloc(32, 7), Buffer.alloc(12, 8), await toolVersion(), null, randomUUID()]);
-  await sql('update public.tool_secret_bindings set bound_by = $2 where tool_id = $1', [toolId, people.owner.member]);
+  await sql('update public.tool_secret_bindings set bound_at = now() where tool_id = $1', [toolId]);
   await sql("insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'work_session',0,$3)", [parentSession, space, persona]);
   await sql("insert into public.work_sessions(entity_id,title,status,share_mode) values($1,'Agent','running','none')", [parentSession]);
   await sql("insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'participates_in',$2)", [space, persona, parentSession]);
@@ -238,6 +241,11 @@ beforeAll(async () => {
   runtimeToken = formatToken(rt.id, secret);
   const hello = await call('POST', '/v2/bridge-runtime/hello', runtimeToken, { provider: 'whatsapp', version: 1, runtimeId: 'wa-pa', capabilities: {} });
   expect(hello.status, JSON.stringify(hello.json)).toBe(200);
+});
+
+// The outbox's per-chat rate limits (398) count the last minute; a test posts more than a chat would.
+beforeEach(async () => {
+  if (bridgeId) await sql("update public.bridge_outbox set created_at = created_at - interval '1 hour'");
 });
 
 afterAll(async () => {
@@ -279,7 +287,7 @@ describe('the happy path', () => {
     for (const [name, mime] of [['film.mp4', 'video/mp4'], ['still.png', 'image/png']] as const) {
       const id = randomUUID(), sha = createHash('sha256').update(name).digest('hex');
       await sql("insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'file',0,$3)", [id, space, people.owner.member]);
-      await sql('insert into public.files(entity_id,name,mime_type,size_bytes,storage_path,checksum_sha256) values($1,$2,$3,10,$4,$5)', [id, name, mime, `x/${id}`, sha]);
+      await sql('insert into public.files(entity_id,name,mime_type,size_bytes,storage_path,checksum_sha256) values($1,$2,$3,10,$4,$5)', [id, name, mime, `spaces/${space}/${name}`, sha]);
       files.push({ id, sha });
     }
     const v = version({ files: files.map((f) => f.sha) });
@@ -309,13 +317,13 @@ describe('who counts: every refusal says why and changes nothing', () => {
     ['a third member of the group under owner_only', KALAI, 'not_allowed', {}],
   ];
   it.each(cases)('%s', async (_name, sender, reason, o) => {
-    const { id, ext, view } = await opened();
+    const { id, ext, view, v } = await opened();
     const r = await inbound(sender, 'approve', { replyTo: ext, ...o });
     expect(r.status).toBe('stored');
     expect(r.command).toBe(false);   // routed as ordinary chat, not an approval
     expect(await status(id)).toBe('open');
     expect(await lastNotice(new RegExp(`Not counted for Post 1 \\(${view.code}\\).*\\[${reason}\\]`))).toBeTruthy();
-    expect((await consume(id, (await get(id)).json)).json).toMatchObject({ ok: false });
+    expect((await consume(id, v)).json).toMatchObject({ ok: false, reason: 'not_approved' });
   });
 
   it('a plain "approve" that quotes nothing settles nothing, even with one card open', async () => {
@@ -505,11 +513,11 @@ describe('the policy: who besides the key owner may approve', () => {
     const v = version();
     const { id, ext } = await opened(v);
     await inbound(OWNER, 'approve', { replyTo: ext });
-    await sql('update public.tool_secret_bindings set bound_by = $2 where tool_id = $1', [toolId, people.kalai.member]);
+    await sql('update public.tool_secret_bindings set bound_at = now() where tool_id = $1', [toolId], people.kalai.member);
     try {
       expect((await consume(id, v)).json).toMatchObject({ ok: false, reason: 'key_changed' });
     } finally {
-      await sql('update public.tool_secret_bindings set bound_by = $2 where tool_id = $1', [toolId, people.owner.member]);
+      await sql('update public.tool_secret_bindings set bound_at = now() where tool_id = $1', [toolId]);
     }
   });
 });
