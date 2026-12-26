@@ -167,6 +167,7 @@ import {
   readSetupDismissed,
   setupNudgeOf,
   shouldOfferSetup,
+  mayOfferSetupOnBoot,
   writeSetupDismissed,
 } from '../settings-credentials';
 import { SpaceLinksSection, spaceLinksPortFromSeam } from '../settings-space-links';
@@ -698,6 +699,10 @@ export function GateApp(props: GateAppProps = {}) {
      decided anything. It is deliberately three-valued: `false` is "read, and
      this member is finished", and only that closes the question. */
   const [setupOpen, setSetupOpen] = useState<boolean | null>(null);
+  /* Read once, from the address this tab was opened on: a link to one item, or
+     a touch screen, never gets the setup flow put over it (mayOfferSetupOnBoot). */
+  const [setupMayInterrupt] = useState(() => typeof window === 'undefined'
+    || mayOfferSetupOnBoot(window.location, window.matchMedia?.('(pointer: coarse)').matches === true));
   /* The account-menu row's sentence. Null = nothing to say (finished, or
      never read). It is refreshed when the flow closes so a member who has
      just connected everything does not keep being told they have not. */
@@ -2094,13 +2099,13 @@ export function GateApp(props: GateAppProps = {}) {
       (status) => {
         if (!live) return;
         const dismissed = readSetupDismissed(nodeKey, authAccount.handle);
-        setSetupOpen(shouldOfferSetup(status, dismissed));
+        setSetupOpen(setupMayInterrupt && shouldOfferSetup(status, dismissed));
         setSetupNudge(setupNudgeOf(credentialSetupState(status)));
       },
       () => { if (live) setSetupOpen(false); },
     );
     return () => { live = false; };
-  }, [credentialsPort, authAccount, nodeKey, setupOpen]);
+  }, [credentialsPort, authAccount, nodeKey, setupOpen, setupMayInterrupt]);
 
   /* Re-read after the flow closes, so the menu row stops nagging the moment
      the member is actually finished. Read-only: it never re-opens the dialog

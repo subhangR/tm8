@@ -222,3 +222,25 @@ export function setupNudgeOf(state: CredentialSetupState): string | null {
   if (state.git?.unavailable) return 'the GitHub CLI is not installed on this node';
   return 'GitHub not connected — agents cannot push or open PRs';
 }
+
+/** `/e/{id}` or `/s/{space}/e/{id}`, as a path or as a hash. */
+const ENTITY_ADDRESS = /^#?\/(?:s\/[^/]+\/)?e\/[^/?#]+/;
+
+/**
+ * MAY THE SETUP OPEN ITSELF ON THIS BOOT? Not when the browser was opened on
+ * one item's address, and not on a touch screen.
+ *
+ * A link to one item (a form to approve, a task) is somebody asking the reader
+ * to do ONE thing. On 26 Dec 2026 an owner opened an approval form from
+ * WhatsApp on a phone and got "Set up your agent tools" over it instead: a
+ * dialog about terminals and GitHub that nobody can finish on a phone, and that
+ * came back on every new tab because only "Later" is remembered. The flow stays
+ * one tap away in the account menu; it just no longer interrupts.
+ */
+export function mayOfferSetupOnBoot(
+  location: Pick<Location, 'pathname' | 'hash'>,
+  coarsePointer: boolean,
+): boolean {
+  if (coarsePointer) return false;
+  return !ENTITY_ADDRESS.test(location.hash) && !ENTITY_ADDRESS.test(location.pathname);
+}
