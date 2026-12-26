@@ -3,11 +3,14 @@
  *
  * RULED (user, 2026-08-14): **coarse pointer AND narrow, with a user override.**
  *
- *     shellFor({ pointer, width, height, override }) → 'mobile' | 'desktop'
- *       override ?? (pointer === 'coarse' && min(width, height) < ~500)
+ *     shellFor({ pointer, width, screenShortSide, override }) → 'mobile' | 'desktop'
+ *       override ?? (pointer === 'coarse' && (width < ~500 || screenShortSide < ~500))
  *
- * The short side, not the width (26 Dec 2026): a phone held sideways is still
- * a phone.
+ * A phone held sideways is still a phone (26 Dec 2026): the DEVICE SCREEN's
+ * short side counts too. Never the window's height: the soft keyboard shrinks
+ * it (index.html sets interactive-widget=resizes-content), and a 1024x768
+ * touch tablet typing in landscape (1024x438) flipped to the phone shell,
+ * which took the focus and closed the keyboard (PR 1700 test, B1).
  *
  * The same shape `geometry.ts` already establishes, for the same reason: the
  * decision is provable in isolation, without a DOM, and the pixel thresholds
@@ -25,7 +28,8 @@
  * WHY `pointer` AND NOT WIDTH ALONE — the consequences are deliberate (§4.4):
  *
  *   iPhone 390, coarse  → mobile
- *   iPhone sideways 844x390, coarse → mobile (the short side is 390)
+ *   iPhone sideways 844x390, coarse → mobile (its screen's short side is 390)
+ *   tablet 1024x768 typing, window 1024x438 → desktop (its screen is 768)
  *   iPad 820, coarse    → desktop   (the override is how a user disagrees)
  *   desktop @ 390, fine → desktop, descending the existing layout ladder
  *
@@ -47,13 +51,15 @@ export interface ShellForInput {
   /** Viewport width in CSS pixels. */
   readonly width: number;
   /**
-   * Viewport height in CSS pixels, when it was measured. The cut is taken on
-   * the SHORT side, so a phone turned sideways (844x390) stays a phone: it
-   * got the desktop shell before, where the attention panel covered almost
-   * the whole of a form (26 Dec 2026). A tablet's short side (768+) is above
-   * the cut either way, so DEF-041 below is unchanged.
+   * The short side of the device's SCREEN in CSS pixels
+   * (`min(screen.width, screen.height)`), when it was measured. A phone turned
+   * sideways (844x390) stays a phone: it got the desktop shell before, where
+   * the attention panel covered almost the whole of a form (26 Dec 2026).
+   * Screen, not window: the soft keyboard changes the window's height and
+   * never the screen, so typing cannot switch the shell. A tablet's short side
+   * (768+) is above the cut, so DEF-041 below is unchanged.
    */
-  readonly height?: number;
+  readonly screenShortSide?: number;
   /**
    * The user's explicit per-device choice, or `null`/`undefined` when they
    * have not chosen. When set it WINS OUTRIGHT — that is what an override is,
@@ -146,8 +152,10 @@ export const MOBILE_MAX_WIDTH = 500;
 export function shellFor(input: ShellForInput): ShellKind {
   if (input.override) return input.override;
   if (!Number.isFinite(input.width)) return 'desktop';
-  const height = input.height !== undefined && Number.isFinite(input.height) ? input.height : input.width;
-  return input.pointer === 'coarse' && Math.min(input.width, height) < MOBILE_MAX_WIDTH ? 'mobile' : 'desktop';
+  if (input.pointer !== 'coarse') return 'desktop';
+  const screenShort = input.screenShortSide;
+  const smallScreen = screenShort !== undefined && Number.isFinite(screenShort) && screenShort > 0 && screenShort < MOBILE_MAX_WIDTH;
+  return input.width < MOBILE_MAX_WIDTH || smallScreen ? 'mobile' : 'desktop';
 }
 
 /**

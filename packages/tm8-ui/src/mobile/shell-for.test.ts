@@ -26,19 +26,30 @@ describe('§4.4 — shellFor: coarse pointer AND narrow', () => {
     expect(shellFor({ pointer: 'coarse', width: 320 })).toBe('mobile');
   });
 
-  it('a phone held sideways stays a phone: the cut is on the short side', () => {
+  it('a phone held sideways stays a phone: its SCREEN\'s short side counts', () => {
     // 26 Dec 2026: an iPhone turned sideways (844x390) got the desktop shell,
     // where the attention panel covered almost the whole of a form.
-    expect(shellFor({ pointer: 'coarse', width: 844, height: 390 })).toBe('mobile');
-    expect(shellFor({ pointer: 'coarse', width: 390, height: 844 })).toBe('mobile');
+    expect(shellFor({ pointer: 'coarse', width: 844, screenShortSide: 390 })).toBe('mobile');
+    expect(shellFor({ pointer: 'coarse', width: 390, screenShortSide: 390 })).toBe('mobile');
     // A tablet either way round, and every fine-pointer window, keep the desktop.
-    expect(shellFor({ pointer: 'coarse', width: 1180, height: 820 })).toBe('desktop');
-    expect(shellFor({ pointer: 'coarse', width: 820, height: 1180 })).toBe('desktop');
-    expect(shellFor({ pointer: 'fine', width: 1440, height: 400 })).toBe('desktop');
-    expect(shellFor({ pointer: 'fine', width: 844, height: 390 })).toBe('desktop');
-    // The override still wins, and an unmeasured height falls back to the width.
-    expect(shellFor({ pointer: 'coarse', width: 844, height: 390, override: 'desktop' })).toBe('desktop');
-    expect(shellFor({ pointer: 'coarse', width: 844, height: Number.NaN })).toBe('desktop');
+    expect(shellFor({ pointer: 'coarse', width: 1180, screenShortSide: 820 })).toBe('desktop');
+    expect(shellFor({ pointer: 'coarse', width: 820, screenShortSide: 820 })).toBe('desktop');
+    expect(shellFor({ pointer: 'fine', width: 844, screenShortSide: 390 })).toBe('desktop');
+    // The override still wins; an unmeasured screen falls back to the width rule.
+    expect(shellFor({ pointer: 'coarse', width: 844, screenShortSide: 390, override: 'desktop' })).toBe('desktop');
+    expect(shellFor({ pointer: 'coarse', width: 844, screenShortSide: Number.NaN })).toBe('desktop');
+    expect(shellFor({ pointer: 'coarse', width: 844, screenShortSide: 0 })).toBe('desktop');
+  });
+
+  it('PR 1700 B1: the soft keyboard never switches the shell', () => {
+    // The keyboard shrinks the WINDOW (interactive-widget=resizes-content) but
+    // not the screen, and the window height is not an input at all.
+    // Tablet 1024x768 in landscape, keyboard up (window 1024x438): desktop.
+    expect(shellFor({ pointer: 'coarse', width: 1024, screenShortSide: 768 })).toBe('desktop');
+    // Phone portrait 390x844, keyboard up (window 390x500): mobile.
+    expect(shellFor({ pointer: 'coarse', width: 390, screenShortSide: 390 })).toBe('mobile');
+    // Phone landscape 844x390, keyboard up (window 844x150): still mobile.
+    expect(shellFor({ pointer: 'coarse', width: 844, screenShortSide: 390 })).toBe('mobile');
   });
 
   it('the threshold is exclusive: the boundary width itself is desktop', () => {
