@@ -31,8 +31,8 @@ export const PostCardSchema = z.object({
   account: Line(200),
   publishAt: z.string().datetime({ offset: true }),
   title: Line(300).nullable(),
-  /** The full post text; new lines are allowed here, nowhere else. */
-  text: z.string().max(4000).regex(/^[^\u0000-\u0009\u000b-\u001f\u007f]*$/),
+  /** The full post text. 9,000 at most: a bridge notice holds 9,990 characters (398), and the card must show all of it. */
+  text: z.string().max(9000).regex(/^[^\u0000-\u0008\u000b-\u001f\u007f]*$/),
   ai: z.boolean(),
   /** sha256 of each file in posting order (the same as in the fingerprint). */
   files: z.array(Sha256).max(4),
