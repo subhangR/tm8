@@ -1,28 +1,28 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:ea0d41cba993c9043853b002309aa3e575ab1ce37dd2ec803375fcdde711d648",
+  "catalogDigest": "sha256:f647620dc91ef811c07f053810cc3b11d4029cb41e64f461479b4203a1f1fe73",
   "catalog": {
-    "total": 459,
-    "v1": 457,
+    "total": 464,
+    "v1": 462,
     "reserved": 2,
-    "http": 457,
+    "http": 462,
     "ws": 1,
-    "registerableV1Http": 455,
+    "registerableV1Http": 460,
     "methods": {
-      "GET": 164,
-      "POST": 221,
+      "GET": 166,
+      "POST": 224,
       "PATCH": 25,
       "DELETE": 23,
       "PUT": 24,
       "WS": 2
     },
     "kinds": {
-      "read": 171,
-      "command": 286,
+      "read": 173,
+      "command": 289,
       "stream": 2
     },
-    "uniqueNames": 459,
-    "uniqueBindings": 458
+    "uniqueNames": 464,
+    "uniqueBindings": 463
   },
   "reservedOperations": [
     "search.query",
@@ -603,6 +603,41 @@
         "operation": "bridges.asks.consume",
         "method": "POST",
         "path": "/v2/bridge-asks/consume",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "bridges.postApprovals.open",
+        "method": "POST",
+        "path": "/v2/bridges/:bridgeId/post-approvals",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "bridges.postApprovals.get",
+        "method": "GET",
+        "path": "/v2/bridge-post-approvals/:approvalId",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "bridges.postApprovals.consume",
+        "method": "POST",
+        "path": "/v2/bridge-post-approvals/:approvalId/consume",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "bridges.postApprovals.policy.get",
+        "method": "GET",
+        "path": "/v2/tools/:toolId/post-approval-policy",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "bridges.postApprovals.policy.set",
+        "method": "POST",
+        "path": "/v2/tools/:toolId/post-approval-policy",
         "status": "registered",
         "source": "server-router"
       },
@@ -3617,7 +3652,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 427
+    "unimplementedV1Http": 432
   },
   "schemas": {
     "additive": {
@@ -4734,6 +4769,98 @@
           "bridges",
           "asks",
           "consume"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "bridges.postApprovals.open",
+        "noun": "bridge",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/bridges.postApprovals.open",
+        "intentTags": [
+          "bridges",
+          "post",
+          "approvals",
+          "open"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "bridges.postApprovals.get",
+        "noun": "bridge",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/bridges.postApprovals.get",
+        "intentTags": [
+          "bridges",
+          "post",
+          "approvals",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "bridges.postApprovals.consume",
+        "noun": "bridge",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/bridges.postApprovals.consume",
+        "intentTags": [
+          "bridges",
+          "post",
+          "approvals",
+          "consume"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "bridges.postApprovals.policy.get",
+        "noun": "bridge",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/bridges.postApprovals.policy.get",
+        "intentTags": [
+          "bridges",
+          "post",
+          "approvals",
+          "policy",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "bridges.postApprovals.policy.set",
+        "noun": "bridge",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/bridges.postApprovals.policy.set",
+        "intentTags": [
+          "bridges",
+          "post",
+          "approvals",
+          "policy",
+          "set"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,
