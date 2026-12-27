@@ -642,10 +642,13 @@ export function GateApp(props: GateAppProps = {}) {
   // A kind chosen after boot (or restored from storage) may never have been
   // queried — hydrate it on demand rather than rendering an empty panel that
   // looks like "this kind has no rows".
+  // Not before the space is ready: opening it starts from a clean slate, so a
+  // read sent earlier is dropped and boot sends it again (01a2af25).
   useEffect(() => {
+    if (!data.ready) return;
     data.ensureKind(kinds.leftKind);
     data.ensureKind(kinds.rightKind);
-  }, [data.ensureKind, kinds.leftKind, kinds.rightKind]);
+  }, [data.ready, data.ensureKind, kinds.leftKind, kinds.rightKind]);
 
   // A pass minted from the in-workspace sign-in must be keyed by this server's
   // ORIGIN, not the `name:<id>` fallback. Normally the registry caches the
