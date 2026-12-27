@@ -3,16 +3,15 @@
  * person can recognise. Keep every provider-specific presentation fact here:
  * callers look up an entry and never branch on an id themselves.
  *
- * Claude Code and Codex are AGENT TOOLS as well as credential providers, so
- * their marks are drawn by the shared `kit/AgentToolIcon` (the real logos) — the same
- * drawing the Sessions list and launch surfaces use. The remaining marks are
- * restrained geometry. Every stroke/fill follows `currentColor`, so the same
- * inline SVG works in both themes without an image asset or an icon-library
- * dependency.
+ * A company whose models a session can run on is drawn by the shared
+ * `kit/AgentToolIcon`, so its card and the Sessions list show one mark. The
+ * remaining marks are restrained geometry. Every stroke/fill follows
+ * `currentColor`, so the same inline SVG works in both themes without an image
+ * asset or an icon-library dependency.
  */
 import type { ComponentType, SVGProps } from 'react';
 import type { CredentialProviderName, CredentialsStatusView } from '@tm8/contract';
-import { AgentToolIcon } from '../kit/AgentToolIcon';
+import { AgentToolIcon, AntigravityLogo, DeepSeekLogo, GrokLogo, GroqLogo, KimiLogo } from '../kit/AgentToolIcon';
 
 type ProviderMark = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -46,14 +45,16 @@ const markProps = {
   focusable: 'false',
 } as const;
 
-// The two agent tools draw through the shared AgentToolIcon, at the card's size.
+// The marks shared with the Sessions list, at the card's size.
 function ClaudeCodeMark() {
-  return <AgentToolIcon tool="claude-code" size={22} />;
+  return <AgentToolIcon model={null} tool="claude-code" size={22} />;
 }
 
 function CodexMark() {
-  return <AgentToolIcon tool="codex" size={22} />;
+  return <AgentToolIcon model={null} tool="codex" size={22} />;
 }
+
+const atCardSize = (Logo: ProviderMark): ProviderMark => (props) => <Logo {...props} width={22} height={22} />;
 
 function GitHubMark(props: SVGProps<SVGSVGElement>) {
   return (
@@ -64,22 +65,6 @@ function GitHubMark(props: SVGProps<SVGSVGElement>) {
       <circle cx="17" cy="17" r="2" fill="currentColor" />
     </svg>
   );
-}
-
-function DeepSeekMark(props: SVGProps<SVGSVGElement>) {
-  return <svg {...markProps} {...props}><path d="M5 4h6a8 8 0 1 1 0 16H5zm4 4v8h2a4 4 0 1 0 0-8z" fill="currentColor" fillRule="evenodd" /></svg>;
-}
-
-function GrokMark(props: SVGProps<SVGSVGElement>) {
-  return <svg {...props} {...markProps} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-    <path d="M21 3 3 21M6 17a8 8 0 0 1 11-11M18 7a8 8 0 0 1-11 11" />
-  </svg>;
-}
-
-function AntigravityMark(props: SVGProps<SVGSVGElement>) {
-  return <svg {...props} {...markProps} stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <path d="M3 18C8 18 8 5 12 5s4 13 9 13M9 16h6" />
-  </svg>;
 }
 
 /** Keep legacy credentials readable on older nodes, outside personal setup. */
@@ -142,36 +127,6 @@ function CursorMark(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-// A crescent — Kimi/Moonshot. Drawn as one path with an even-odd bite taken out
-// of it so the shape reads at 22px without a second colour.
-function KimiMark(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg {...props} {...markProps}>
-      <path
-        d="M15.4 3.7a8.7 8.7 0 1 0 4.9 14.6A9.6 9.6 0 0 1 15.4 3.7Z"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinejoin="round"
-      />
-      <circle cx="9.6" cy="10.3" r="1.15" fill="currentColor" />
-    </svg>
-  );
-}
-
-// A bolt — Groq, whose one distinguishing claim is inference speed.
-function GroqMark(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg {...props} {...markProps}>
-      <path
-        d="M13.6 3.2 6.4 13h4.6l-1.6 7.8L17.6 11H13l.6-7.8Z"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export const CREDENTIAL_PROVIDER_PRESENTATIONS = {
   anthropic: {
     name: 'Claude Code',
@@ -216,16 +171,16 @@ export const CREDENTIAL_PROVIDER_PRESENTATIONS = {
   kimi: {
     name: 'Kimi (Moonshot AI)',
     binary: null,
-    icon: KimiMark,
+    icon: atCardSize(KimiLogo),
     needsGitCredentialStore: false,
   },
-  deepseek: { name: 'DeepSeek', binary: 'dsh', icon: DeepSeekMark, needsGitCredentialStore: false },
-  grok: { name: 'Grok', binary: null, icon: GrokMark, needsGitCredentialStore: false },
-  antigravity: { name: 'Antigravity', binary: 'agy', icon: AntigravityMark, needsGitCredentialStore: false },
+  deepseek: { name: 'DeepSeek', binary: 'dsh', icon: atCardSize(DeepSeekLogo), needsGitCredentialStore: false },
+  grok: { name: 'Grok', binary: null, icon: atCardSize(GrokLogo), needsGitCredentialStore: false },
+  antigravity: { name: 'Antigravity', binary: 'agy', icon: atCardSize(AntigravityLogo), needsGitCredentialStore: false },
   groq: {
     name: 'Groq',
     binary: null,
-    icon: GroqMark,
+    icon: atCardSize(GroqLogo),
     needsGitCredentialStore: false,
   },
 } as const satisfies Record<CredentialProviderName, CredentialProviderPresentation>;

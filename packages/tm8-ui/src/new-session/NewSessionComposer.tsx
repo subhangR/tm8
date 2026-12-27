@@ -890,7 +890,7 @@ export function NewSessionComposer({
               aria-label={`Model: ${modelLabel}`}
               onClick={stopThen(() => toggle('model'))}
             >
-              <span className="nsx-tool__glyph" aria-hidden="true"><AgentToolIcon tool={teammate?.agentTool ?? null} size={14} /></span>
+              <span className="nsx-tool__glyph" aria-hidden="true"><AgentToolIcon model={model} tool={teammate?.agentTool ?? null} size={14} /></span>
               <span>{modelLabel}</span>
             </button>
             {open === 'model' ? (
