@@ -19,6 +19,7 @@ import type {
   CredentialProviderName,
   CredentialRoutingView,
 } from '@tm8/contract';
+import { AgentToolIcon } from '../kit';
 import { CredentialsSection } from './CredentialsSection';
 import { CREDENTIAL_PROVIDER_PRESENTATIONS, presentationOf, providerBinaryLabel } from './provider-presentation';
 import { disconnectVerdictOf, verdictOf, type CredentialsPort } from './port';
@@ -117,6 +118,19 @@ describe('Supported logins and connection states', () => {
     );
     expect(screen.getByTestId('credential-connect-cursor').textContent).toBe('Reconnect');
     expect(screen.getByTestId('credential-disconnect-cursor')).toBeTruthy();
+  });
+
+  it('draws a company on its card with the mark its sessions wear', () => {
+    for (const [provider, model] of [
+      ['anthropic', 'claude-opus-5-6'], ['openai', 'gpt-6.2-sol'], ['kimi', 'kimi-k3.1-pro'],
+      ['grok', 'grok-4.7'], ['antigravity', 'gemini-4-neon-medium'], ['deepseek', 'deepseek-v4-pro'],
+    ] as const) {
+      const CardMark = CREDENTIAL_PROVIDER_PRESENTATIONS[provider].icon;
+      const card = render(<CardMark />).container.querySelector('svg')!;
+      const session = render(<AgentToolIcon model={model} tool={null} />).container.querySelector('svg')!;
+      expect(card.innerHTML, provider).toBe(session.innerHTML);
+      expect(card.getAttribute('width'), provider).toBe('22');
+    }
   });
 
   it('renders an unavailable Cursor differently from disconnected and never offers a doomed Connect', async () => {

@@ -5304,6 +5304,7 @@ export function Tile({
     const state = row.state as unknown as Record<string, unknown>;
     const recordedStatus = typeof state.status === 'string' ? state.status : 'idle';
     const agentTool = typeof state.agentTool === 'string' ? state.agentTool : null;
+    const model = typeof state.model === 'string' ? state.model : null;
     // Passed through so the tile can tell a vanilla terminal from an agent
     // whose tool was never recorded (101). Absent stays absent — see the prop.
     const sessionKind = typeof state.sessionKind === 'string' ? state.sessionKind : null;
@@ -5346,9 +5347,8 @@ export function Tile({
         agentTool={agentTool}
         sessionKind={sessionKind}
         teammate={teammate}
-        /* The model name is cut (§6). The prop stays because `MaestroSessionTile`
-           is also the EXPANDED row, and null is how that is said here. */
-        model={null}
+        /* Decides the row's icon. The model's name stays cut from the row (§6). */
+        model={model}
         status={recordedStatus}
         attention={flagged}
         attentionChip={chipView}

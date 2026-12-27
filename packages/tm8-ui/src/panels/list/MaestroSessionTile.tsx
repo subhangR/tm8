@@ -1,4 +1,4 @@
-import type { ActorSummary, EntitySummary } from '@tm8/contract';
+import { storedLaunchModel, type ActorSummary, type EntitySummary } from '@tm8/contract';
 import { useState, type ReactNode } from 'react';
 import { useMobileSurface } from '../../mobile/surface';
 import { RowLead, leadTooltip } from './RowLead';
@@ -76,6 +76,7 @@ export function MaestroSessionTile({
    * session title.
    */
   teammate?: ActorSummary | null;
+  /** Decides the icon and names it on hover. The row never prints it (§6, 2026-10-17). */
   model: string | null;
   status: string;
   attention: boolean;
@@ -186,6 +187,7 @@ export function MaestroSessionTile({
             <RowLead
               icon={
                 <AgentTile
+                  model={model}
                   tool={agentTool}
                   shell={sessionKind === 'shell'}
                   teammate={teammate ?? null}
@@ -228,6 +230,7 @@ export function MaestroSessionTile({
         </button>
         <span className="pn-st__title lp__title" title={lineTwo ? `${title} · ${lineTwo}` : `${title} · ${id}`}>
           <AgentTile
+            model={model}
             tool={agentTool}
             shell={sessionKind === 'shell'}
             teammate={teammate ?? null}
@@ -242,8 +245,6 @@ export function MaestroSessionTile({
         </span>
           </>
         )}
-
-        {model ? <span className="pn-st__model" title={model}>{model}</span> : null}
 
         {archived ? <span className="pn-st__tag">archived</span> : null}
         {attention && !archived
@@ -362,22 +363,23 @@ export function MaestroSessionTile({
  * THREE FACTS, ONE ICON: who ran it, what they ran it with, how many
  * sub-sessions it owns.
  *
- * The tool mark used to own this slot alone, so two sessions on the same tool
- * were indistinguishable at a glance no matter which teammate was driving.
- * The persona now takes the FACE; the tool marks the TOP-LEFT corner and the
+ * The company's mark used to own this slot alone, so two sessions on the same
+ * model were indistinguishable at a glance no matter which teammate was driving.
+ * The persona now takes the FACE; the mark takes the TOP-LEFT corner and the
  * sub-session count the BOTTOM-RIGHT, which is why the count no longer prints
  * beside the chevron — one number, one place.
  *
  * Corners, not stacking: an unattributed run (a shell, or a session no
- * team_member participates in) has no face to badge, so its tool mark stays
+ * team_member participates in) has no face to badge, so its mark stays
  * centred exactly as before and only the count rides the corner.
  */
-function AgentTile({ tool, shell, teammate, childCount, live, streaming, title, processDot = null }: { tool: string | null; shell?: boolean; teammate: ActorSummary | null; childCount: number; live: boolean; streaming: boolean; title: string; processDot?: SessionWord['dot'] }) {
+function AgentTile({ model, tool, shell, teammate, childCount, live, streaming, title, processDot = null }: { model: string | null; tool: string | null; shell?: boolean; teammate: ActorSummary | null; childCount: number; live: boolean; streaming: boolean; title: string; processDot?: SessionWord['dot'] }) {
   // A vanilla terminal is not an agent whose tool we failed to record, and a
   // `(tool || 'agent')` fallback would have called it one, mark and aria-label
   // alike. It gets its own mark instead.
-  const normalized = agentToolKind(tool, { shell });
-  const toolName = shell ? 'terminal' : tool || 'agent';
+  const normalized = agentToolKind({ model, tool, shell });
+  // The words say what the mark shows: "Grok 4.7", not the "codex" it runs on.
+  const runsOn = shell ? 'terminal' : storedLaunchModel(model)?.label ?? (model || tool || 'agent');
   // A shell has no persona by construction; guarding on it as well as on
   // `teammate` keeps a stray edge from dressing a terminal as an agent.
   const persona = shell ? null : teammate;
@@ -388,9 +390,9 @@ function AgentTile({ tool, shell, teammate, childCount, live, streaming, title, 
       data-agent-kind={normalized}
       data-teammate-id={persona?.id}
       data-children={childCount > 0 ? childCount : undefined}
-      aria-label={persona ? undefined : toolName}
+      aria-label={persona ? undefined : runsOn}
       title={[
-        persona ? `${persona.displayName} · ${toolName}` : null,
+        persona ? `${persona.displayName} · ${runsOn}` : runsOn,
         childCount > 0 ? `${childCount} sub-session${childCount === 1 ? '' : 's'}` : null,
         title,
       ].filter(Boolean).join(' · ')}
@@ -403,7 +405,7 @@ function AgentTile({ tool, shell, teammate, childCount, live, streaming, title, 
           actorId={persona.id}
           provenance="agent"
           label={[
-            `${persona.displayName} · ${toolName}`,
+            `${persona.displayName} · ${runsOn}`,
             childCount > 0 ? `${childCount} sub-session${childCount === 1 ? '' : 's'}` : null,
           ].filter(Boolean).join(' · ')}
           initials={persona.displayName.charAt(0)}
@@ -412,10 +414,10 @@ function AgentTile({ tool, shell, teammate, childCount, live, streaming, title, 
           className="pn-agent__avatar"
         />
       ) : null}
-      {/* Keeps `pn-agent__mark` in both shapes so the per-tool colour, live
+      {/* Keeps `pn-agent__mark` in both shapes so the mark's colour, live
           and streaming rules stay one set of selectors. */}
       <span className={`pn-agent__mark${persona ? ' pn-agent__tool' : ''}`} aria-hidden>
-        <AgentToolIcon tool={tool} shell={shell} size={persona ? 9 : 13} />
+        <AgentToolIcon model={model} tool={tool} shell={shell} size={persona ? 9 : 13} />
       </span>
       {childCount > 0 ? (
         <span className="pn-agent__kids" aria-hidden>{childCount}</span>

@@ -571,8 +571,8 @@
   }
 }
 
-/* AgentToolIcon — the one drawing of an agent tool. The logos fill with
-   currentColor; Claude takes its own orange, Codex inherits the ink around
-   it. Glyph fallbacks (gemini, hermes, terminal, unknown) size from the font. */
+/* AgentToolIcon — the one drawing of what a session runs on. The marks fill
+   with currentColor; Claude takes its own orange, the others inherit the ink
+   around them. Glyph fallbacks (terminal, unknown, …) size from the font. */
 .kit-tool { flex: 0 0 auto; display: inline-block; vertical-align: middle; line-height: 1; }
 svg.kit-tool--claude { color: var(--pn-x-claude, var(--pn-brand)); }

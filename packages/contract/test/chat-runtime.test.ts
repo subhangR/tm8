@@ -3,7 +3,7 @@ import {
   ChatCredentialIntentSchema, ChatRuntimeStateSchema, CredentialProviderNameSchema, MessagePartSchema,
   SetChatCredentialsInputSchema, SetChatModelInputSchema,
   LAUNCH_MODEL_CATALOG, chatCredentialChoice, chatCredentialProviderForModel, launchModel,
-  fitLaunchModelEffort, storedLaunchModel, withChatCredentialChoice,
+  fitLaunchModelEffort, launchModelProvider, storedLaunchModel, withChatCredentialChoice,
   type ChatCredentialIntent,
 } from '../src/index.js';
 
@@ -106,6 +106,21 @@ describe('chat configuration and public runtime boundaries', () => {
     expect(fitLaunchModelEffort('gpt-5.6-sol', 'max')).toBe('max');
     expect(fitLaunchModelEffort('grok-4.5', null)).toBeNull();
     expect(fitLaunchModelEffort('a-model-nobody-lists', 'ultra')).toBe('ultra');
+  });
+
+  it('names the company of every model, also of one it no longer lists, and never by the agent tool', () => {
+    for (const entry of LAUNCH_MODEL_CATALOG) {
+      expect(launchModelProvider(entry.model), entry.model).toBe(entry.provider);
+      // An unlisted id goes by its family, so a family may not have two companies.
+      expect(launchModelProvider(`${entry.model.split('-')[0]}-unlisted`), entry.model).toBe(entry.provider);
+    }
+    // Recorded on real sessions, and gone from the catalog.
+    expect(launchModelProvider('kimi-k2-thinking')).toBe('moonshot');
+    expect(launchModelProvider('gpt-5-codex')).toBe('openai');
+    expect(launchModelProvider('openai/gpt-oss-120b')).toBe('groq');
+    for (const unknown of ['sonnet', 'a-model-nobody-lists', '', null, undefined]) expect(launchModelProvider(unknown)).toBeNull();
+    // Showing a model is a guess. Paying for one is not.
+    expect(chatCredentialProviderForModel('kimi-k2-thinking')).toBeNull();
   });
 
   it('derives credential providers from catalog models and never accepts a client provider override', () => {

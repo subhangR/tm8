@@ -570,6 +570,39 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(slot?.querySelector('.pn-agent__kids')).toBeNull();
   });
 
+  it('takes the icon and its words from the model’s company, not from the tool that runs it', () => {
+    const fable = { id: 'tm_fable', kind: 'team_member', displayName: 'Fable', avatar: null, role: null, isAgent: true };
+    const on = (id: string, model: string, agentTool: string, teammate: typeof fable | null) => ({
+      ...sessions[0]!,
+      id,
+      title: id,
+      state: { kind: 'work_session', status: 'running', agentTool, model, shareMode: 'none', startedAt: null, exitedAt: null, teammate },
+    }) as unknown as EntitySummary;
+    const { container } = render(
+      <EntityListPanel
+        kind="work_session"
+        rowsFor={rowsFor([
+          on('ws_grok', 'grok-4.7', 'codex', fable),
+          on('ws_gpt', 'gpt-6.2-sol', 'codex', fable),
+          on('ws_kimi', 'kimi-k3.1-pro', 'claude-code', null),
+        ])}
+        ctx={ctx}
+      />,
+    );
+    const iconOf = (id: string) => container.querySelector(`[data-session-node="${id}"] [data-agent-kind]`)!;
+    // Both run on Codex. They used to wear the same mark.
+    expect(iconOf('ws_grok').querySelector('.pn-agent__tool svg[data-tool-kind="grok"]')).not.toBeNull();
+    expect(iconOf('ws_grok').querySelector('.kit-avatar')?.getAttribute('aria-label')).toBe('Fable · Grok 4.7');
+    expect(iconOf('ws_gpt').querySelector('.pn-agent__tool svg[data-tool-kind="codex"]')).not.toBeNull();
+    expect(iconOf('ws_gpt').querySelector('.kit-avatar')?.getAttribute('aria-label')).toBe('Fable · OpenAI GPT 6.2 Sol');
+    // Nobody's face on it: the mark stands alone and says the model itself, also on hover.
+    expect(iconOf('ws_kimi').querySelector('svg[data-tool-kind="kimi"]')).not.toBeNull();
+    expect(iconOf('ws_kimi').getAttribute('aria-label')).toBe('Kimi K3.1 Pro');
+    expect(iconOf('ws_kimi').getAttribute('title')).toContain('Kimi K3.1 Pro');
+    // §6 still holds: the row prints no model.
+    expect(container.textContent).not.toMatch(/Grok 4\.7|GPT 6\.2|Kimi K3/);
+  });
+
   it('carries the sub-session count as the icon’s THIRD fact, not a second copy beside the chevron', () => {
     const parent = {
       ...sessions[0]!,

@@ -1,37 +1,63 @@
-import type { SVGProps } from 'react';
+import type { ComponentType, SVGProps } from 'react';
+import { launchModelProvider, type LaunchModelCatalogEntry } from '@tm8/contract';
 
 /**
- * AgentToolIcon — THE one place an agent tool is drawn as an icon.
+ * AgentToolIcon — THE one place a session's agent is drawn as an icon.
  *
- * Every surface that marks which tool a session runs with (the Sessions list
- * tile, the launch card and composer model buttons, the credential cards)
- * renders this, so Claude and Codex look the same wherever they appear and a
- * new tool is taught to the UI once.
+ * THE ICON IS THE COMPANY OF THE MODEL, not the tool that runs it. Grok runs on Codex
+ * and Kimi on Claude Code, so a mark taken from the tool drew Grok as GPT and Kimi as
+ * Claude. The company comes from the contract's model catalog; the tool answers only
+ * when no model is on record, or one nobody knows. `model` is required for that reason:
+ * a call site cannot forget it.
+ *
+ * Every surface that marks what a session runs on (the Sessions list tile, the
+ * launch card and composer model buttons, the credential cards) renders this, so
+ * a company looks the same wherever it appears and a new one is taught to the UI once.
  *
  * Claude and Codex are their REAL marks — the Claude spark and the Codex
- * cloud-with-prompt — not the text glyphs (✳ ✦) that stood in for them, which
- * read as decoration rather than as "this ran on Claude". Tools without a mark
- * of their own keep their glyph, now from this table instead of a ternary at
- * each call site.
+ * cloud-with-prompt. The other companies have plain drawings of our own, not
+ * their logos. Tools without a mark keep a text glyph.
  *
- * Both marks fill with `currentColor`; colour stays in CSS (raw hex is banned
+ * All marks fill with `currentColor`; colour stays in CSS (raw hex is banned
  * in src/). `.kit-tool--claude` takes the Claude orange from
- * `--pn-x-claude`; Codex is monochrome and inherits the surrounding ink.
+ * `--pn-x-claude`; the others are monochrome and inherit the surrounding ink.
  */
 
-export type AgentToolKind = 'claude' | 'codex' | 'gemini' | 'hermes' | 'shell' | 'agent';
+export type AgentToolKind =
+  | 'claude' | 'codex' | 'grok' | 'kimi' | 'antigravity' | 'deepseek' | 'groq'
+  | 'gemini' | 'hermes' | 'shell' | 'agent';
 
-/** Normalises a recorded `agentTool` id (`claude-code`, `codex`, …) to an icon kind. */
-export function agentToolKind(tool: string | null | undefined, opts: { shell?: boolean } = {}): AgentToolKind {
-  if (opts.shell) return 'shell';
+/** A company added to the catalog does not compile until it has a mark here. */
+const PROVIDER_KIND: Readonly<Record<LaunchModelCatalogEntry['provider'], AgentToolKind>> = {
+  anthropic: 'claude',
+  openai: 'codex',
+  moonshot: 'kimi',
+  grok: 'grok',
+  groq: 'groq',
+  antigravity: 'antigravity',
+  deepseek: 'deepseek',
+};
+
+/** The icon kind of what a session runs on: its model's company, else its tool. */
+export function agentToolKind({ model, tool, shell }: Pick<AgentToolIconProps, 'model' | 'tool' | 'shell'>): AgentToolKind {
+  if (shell) return 'shell';
+  const provider = launchModelProvider(model);
+  if (provider) return PROVIDER_KIND[provider];
   const id = (tool || 'agent').toLowerCase();
   if (id === 'claude-code' || id === 'claude' || id === 'anthropic') return 'claude';
   if (id === 'codex' || id === 'openai') return 'codex';
-  if (id === 'gemini' || id === 'hermes') return id;
+  if (id === 'antigravity' || id === 'deepseek' || id === 'gemini' || id === 'hermes') return id;
   return 'agent';
 }
 
-const GLYPH: Readonly<Record<Exclude<AgentToolKind, 'claude' | 'codex'>, string>> = {
+const MARK: Readonly<Record<AgentToolKind, string | ComponentType<SVGProps<SVGSVGElement>>>> = {
+  claude: ClaudeLogo,
+  codex: CodexLogo,
+  grok: GrokLogo,
+  kimi: KimiLogo,
+  antigravity: AntigravityLogo,
+  deepseek: DeepSeekLogo,
+  groq: GroqLogo,
   gemini: '✧',
   hermes: '✣',
   shell: '▮',
@@ -56,7 +82,57 @@ export function CodexLogo(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/* OUR OWN DRAWINGS, heavy on purpose: a session row draws them 9px wide. */
+const drawing = { viewBox: '0 0 24 24', fill: 'none', xmlns: 'http://www.w3.org/2000/svg', 'aria-hidden': true, focusable: 'false' } as const;
+
+/** A slashed ring. */
+export function GrokLogo(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...drawing} stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" {...props}>
+      <path d="M22 2 2 22M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0" />
+    </svg>
+  );
+}
+
+/** A moon, for Moonshot. */
+export function KimiLogo(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...drawing} {...props}>
+      <path fill="currentColor" d="M12.9 2A10 10 0 1 0 21.1 16.2 9 9 0 0 1 12.9 2Z" />
+    </svg>
+  );
+}
+
+/** An arch, for Google Antigravity. */
+export function AntigravityLogo(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...drawing} stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" {...props}>
+      <path d="M2.2 19C8 19 7.4 4 12 4s4 15 9.8 15M9.4 17.6h5.2" />
+    </svg>
+  );
+}
+
+/** A lettermark. */
+export function DeepSeekLogo(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...drawing} viewBox="3 3 18 18" {...props}>
+      <path fill="currentColor" fillRule="evenodd" d="M5 4h6a8 8 0 1 1 0 16H5zm4 4v8h2a4 4 0 1 0 0-8z" />
+    </svg>
+  );
+}
+
+/** A bolt — Groq, whose one distinguishing claim is inference speed. */
+export function GroqLogo(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...drawing} viewBox="3 3 18 18" {...props}>
+      <path fill="currentColor" d="M13.6 3.2 6.4 13h4.6l-1.6 7.8L17.6 11H13l.6-7.8Z" />
+    </svg>
+  );
+}
+
 export interface AgentToolIconProps {
+  /** The recorded model id (`grok-4.7`, …), or null when unknown. It decides the mark. */
+  model: string | null | undefined;
   /** The recorded agent tool id (`claude-code`, `codex`, …), or null when unknown. */
   tool: string | null | undefined;
   /** A vanilla terminal: drawn as a terminal, not as an agent with an unknown tool. */
@@ -66,10 +142,10 @@ export interface AgentToolIconProps {
   className?: string;
 }
 
-export function AgentToolIcon({ tool, shell, size = 14, className }: AgentToolIconProps) {
-  const kind = agentToolKind(tool, { shell });
+export function AgentToolIcon({ model, tool, shell, size = 14, className }: AgentToolIconProps) {
+  const kind = agentToolKind({ model, tool, shell });
   const cls = `kit-tool kit-tool--${kind}${className ? ` ${className}` : ''}`;
-  if (kind === 'claude') return <ClaudeLogo className={cls} width={size} height={size} data-tool-kind={kind} />;
-  if (kind === 'codex') return <CodexLogo className={cls} width={size} height={size} data-tool-kind={kind} />;
-  return <span className={cls} data-tool-kind={kind} aria-hidden>{GLYPH[kind]}</span>;
+  const Mark = MARK[kind];
+  if (typeof Mark === 'string') return <span className={cls} data-tool-kind={kind} aria-hidden>{Mark}</span>;
+  return <Mark className={cls} width={size} height={size} data-tool-kind={kind} />;
 }
