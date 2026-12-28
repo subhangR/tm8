@@ -606,6 +606,42 @@ describe('commit never silently widens', () => {
 });
 
 /**
+ * PARTS OF A FILE CAN BE COMMITTED, and only this way. The server puts every path it is given in whole before it commits
+ * (`ExecutionGitService.commit`), so a file whose parts were chosen must not be among them.
+ */
+describe('a commit of parts', () => {
+  it('takes what is in and names no file, when none is ticked', async () => {
+    const h = harness([{ status: 'MM', path: 'src/a.ts' }, { status: ' M', path: 'notes.md' }]);
+    mount(h);
+    await screen.findByTestId('session-changes-files');
+    const commit = screen.getByTestId('session-changes-commit');
+    expect([commit.textContent, screen.getByTestId('session-changes-selection-count').textContent]).toEqual(['Commit what is in', '1 file is in it now.']);
+    fireEvent.change(screen.getByTestId('session-changes-commit-message'), { target: { value: 'half of it' } });
+    fireEvent.click(commit);
+    await waitFor(() => expect(h.commitCalls).toHaveLength(1));
+    expect(h.commitCalls[0]).toEqual({ message: 'half of it' });
+  });
+
+  it('says of a ticked file with parts in the commit that all of it goes in', async () => {
+    mount(harness([{ status: 'MM', path: 'src/a.ts' }]));
+    await screen.findByTestId('session-changes-files');
+    check('src/a.ts');
+    expect(screen.getByTestId('session-changes-partial-note').textContent).toBe('src/a.ts goes in whole. Untick it to commit only the parts that are in.');
+  });
+
+  it('has nothing to take when nothing is in and nothing is ticked', async () => {
+    const h = harness([{ status: ' M', path: 'notes.md' }]);
+    mount(h);
+    await screen.findByTestId('session-changes-files');
+    fireEvent.change(screen.getByTestId('session-changes-commit-message'), { target: { value: 'nothing' } });
+    const commit = screen.getByTestId('session-changes-commit');
+    expect([commit.textContent, commit.title]).toEqual(['Commit', 'Tick the files that belong in it']);
+    fireEvent.click(commit);
+    expect(h.commitCalls).toEqual([]);
+  });
+});
+
+/**
  * A CONFLICT REFUSES THE WORKTREE, NOT THE SELECTION.
  *
  * `stage`, `unstage` and `commit` each call `refuseMidMerge` server-side

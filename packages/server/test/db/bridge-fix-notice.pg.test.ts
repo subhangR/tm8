@@ -4,9 +4,9 @@
  * - A bug reported in Infra and again in Gaming is one task labelled `bug`,
  *   with two origin edges (399's authored_from -> bridge, one per group, D71)
  *   and the `pr_merged` gate.
- * - Merging the PR posts a reply under each original report (D70): signed by
- *   the bridge's teammate, through the outbox, once per (task, bridge,
- *   providerMessageId) however many events follow.
+ * - Merging the PR posts one reply in each group that reported it (D70, 496),
+ *   under the report: signed by the bridge's teammate, through the outbox, once
+ *   per (task, bridge) however many events and origin messages there are.
  * - Completing a bug that has no PR posts what was done (D72).
  *
  * A chat turn is a transaction whose `tm8.auth_session_id` is the chat's
@@ -14,7 +14,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
 import { createDb } from '../../src/db/client.js';
 import type { Db } from '../../src/db/types.js';
@@ -162,6 +162,14 @@ beforeAll(async () => {
     `select entity_id::text id from public.labels where space_id = $1 and lower(name) = 'bug'`, [spaceId]))[0]!.id;
 });
 afterAll(async () => { await db?.end(); await scratch?.destroy(); });
+
+/** Ten minutes go by: what was sent no longer counts against a group's limits (496 §3). */
+const tenMinutesLater = () => inTx(null, async c => {
+  await c.query(`update public.bridge_fix_notices set created_at = created_at - interval '11 minutes'`);
+  await c.query(`update public.bridge_outbox set created_at = created_at - interval '11 minutes'`);
+});
+// This file reports more bugs in one group than the group would hear about in ten minutes.
+beforeEach(tenMinutesLater);
 
 describe('F: one bug, two groups, one merge (§7.3 F, D24, D70, D71)', () => {
   let task = '', reportInfra = '', reportGaming = '';
@@ -519,5 +527,132 @@ describe('F follow-ups (412)', () => {
     await sweep();
     expect(await scratch.query('select 1 from public.bridge_fix_closeouts where task_id = $1', [gone.task])).toEqual([]);
     expect(await noticesFor(gone.task)).toEqual([]);
+  });
+});
+
+describe('496: one reply per task and group', () => {
+  /** A task an Infra chat turn makes from a message, and that message. */
+  async function reportIn(chat: string, bridge: string, bearer: string, title: string, ext: string): Promise<{ task: string; report: string }> {
+    const r = await report(bridge, title.toLowerCase(), ext);
+    await startTurn(chat, bridge, r, ext);
+    const task = await inTx({ bearer }, c => newTask(c, title, { bug: true }));
+    await endTurn(chat);
+    return { task, report: r };
+  }
+  const waits = (tasks: string[]) => scratch.query<{ status: string; attempts: number; last_error: string }>(
+    'select status, attempts, last_error from public.bridge_fix_pending where task_id = any($1::uuid[])', [tasks]);
+  const told = async (tasks: string[]) => (await Promise.all(tasks.map(noticesFor))).map(n => n.length);
+
+  it('a session that was sent 55 messages answers one: the last before it made the task', async () => {
+    const session = await inTx(null, async c => {
+      const id = await newEntity(c, 'work_session');
+      await c.query(`insert into public.work_sessions(entity_id, title, status, share_mode, started_at) values ($1,'Desk','running','none',now())`, [id]);
+      return id;
+    });
+    const sent: string[] = [];
+    for (let i = 1; i <= 55; i += 1) {
+      sent.push(await report(infra, `message ${i}`, `wamid.DESK${i}`));
+      await db.tx(human(), q => q.rpc('add_bridge_origin', [session, JSON.stringify({
+        bridgeId: infra, messageId: sent.at(-1), providerMessageId: `wamid.DESK${i}`, sender: {} })]));
+    }
+    const task = await inTx({ session }, c => newTask(c, 'Exports time out', { bug: true }));
+    // The task keeps all of its provenance; only the notice picks one.
+    expect((await bridgeEdges(task))[0]!.props.origins).toHaveLength(55);
+    const pr = await linkPr(task, 1001);
+    await prFacts(pr, 'merged', null);
+    const notices = await noticesFor(task);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ kind: 'merged', parent_id: sent.at(-1), reply_to: 'wamid.DESK55' });
+    await prFacts(pr, 'merged', 'passing');
+    await sweep();
+    expect(await noticesFor(task)).toHaveLength(1);
+  });
+
+  it('a second report in the same group does not move the reply or add one', async () => {
+    const { task, report: first } = await reportIn(chatInfra, infra, bearerInfra, 'Sort order wrong', 'wamid.TWICE1');
+    const again = await report(infra, 'sorting is still off', 'wamid.TWICE2');
+    await startTurn(chatInfra, infra, again, 'wamid.TWICE2');
+    await inTx({ bearer: bearerInfra }, c => post(c, task, 'Reported again.'));
+    await endTurn(chatInfra);
+    expect((await bridgeEdges(task))[0]!.props.origins).toHaveLength(2);
+    await prFacts(await linkPr(task, 1002), 'merged', null);
+    const notices = await noticesFor(task);
+    expect(notices.map(n => n.parent_id)).toEqual([first]);
+  });
+
+  it('a task made in tm8 and reported by a group later: the reply is under that first report', async () => {
+    const task = await inTx(null, c => newTask(c, 'Slow search', { bug: true }));
+    for (const ext of ['wamid.LATER1', 'wamid.LATER2']) {
+      const r = await report(gaming, 'search is slow', ext);
+      await startTurn(chatGaming, gaming, r, ext);
+      await inTx({ bearer: bearerGaming }, c => post(c, task, 'Gaming sees it too.'));
+      await endTurn(chatGaming);
+    }
+    await prFacts(await linkPr(task, 1003), 'merged', null);
+    expect((await noticesFor(task)).map(n => n.reply_to)).toEqual(['wamid.LATER1']);
+  });
+
+  it('many tasks closed at once: 6 replies in 10 minutes, the rest wait and none is lost', async () => {
+    const tasks: string[] = [];
+    for (let i = 1; i <= 8; i += 1) tasks.push((await reportIn(chatInfra, infra, bearerInfra, `Bulk ${i}`, `wamid.BULK${i}`)).task);
+    for (const t of tasks) await linkPr(t, 1004);
+    const [pr] = await scratch.query<{ id: string }>('select entity_id::text id from public.pull_requests where number = 1004');
+    await prFacts(pr!.id, 'merged', null);
+    expect((await told(tasks)).reduce((a, b) => a + b)).toBe(6);
+    // Waiting its turn is not failing: no attempt is used up and nobody is alarmed.
+    for (let i = 0; i < 6; i += 1) await sweep();
+    expect((await told(tasks)).reduce((a, b) => a + b)).toBe(6);
+    expect(await waits(tasks)).toEqual(Array(2).fill({ status: 'retrying', attempts: 1, last_error: 'rate_limited' }));
+    // Another group is not held up by a busy one.
+    const other = await reportIn(chatGaming, gaming, bearerGaming, 'Score missing', 'wamid.CALM1');
+    await prFacts(await linkPr(other.task, 1005), 'merged', null);
+    expect(await noticesFor(other.task)).toHaveLength(1);
+    await tenMinutesLater();
+    await sweep();
+    expect(await told(tasks)).toEqual(Array(8).fill(1));
+    expect(await waits(tasks)).toEqual([]);
+  });
+
+  it('the same pace for tasks closed without a pull request, and each reply still says what was done', async () => {
+    const tasks: string[] = [];
+    for (let i = 1; i <= 8; i += 1) {
+      const { task } = await reportIn(chatInfra, infra, bearerInfra, `Chore ${i}`, `wamid.CHORE${i}`);
+      await db.tx(human(), async q => q.rpc('set_task_gate', [task, await version(task), 'none', null, `f-gate-${randomUUID()}`]));
+      await db.tx(human(), async q => q.rpc('complete_task', [task, await version(task), [ownerMember], null, `f-done-${randomUUID()}`]));
+      await inTx({ session: worker }, c => post(c, task, `Did chore ${i}.`));
+      tasks.push(task);
+    }
+    expect((await told(tasks)).reduce((a, b) => a + b)).toBe(6);
+    // Two rounds of the sweep: the first opens 412's close-out window again, the second finds it over.
+    for (let round = 0; round < 2; round += 1) {
+      await sweep();
+      await tenMinutesLater();
+      await inTx(null, c => c.query(`update public.bridge_fix_closeouts set done_at = done_at - interval '11 minutes'`));
+    }
+    await sweep();
+    expect(await told(tasks)).toEqual(Array(8).fill(1));
+    expect((await Promise.all(tasks.map(noticesFor))).flat().map(n => n.body))
+      .toEqual(tasks.map((_, i) => `Done: Chore ${i + 1}. Did chore ${i + 1}.`));
+  });
+
+  it('a reply the outbox refuses because the group is busy goes out later, not never', async () => {
+    const { task } = await reportIn(chatInfra, infra, bearerInfra, 'Badge stuck', 'wamid.BUSY1');
+    // The number has sent 60 messages in the last minute (398's own limit).
+    await inTx(null, async c => {
+      const elsewhere = await newTask(c, 'Elsewhere');
+      for (let i = 0; i < 60; i += 1) {
+        await c.query(`insert into public.bridge_outbox(bridge_id, message_id, payload, connection_id, external_conversation_id)
+          values ($1, $2, '{"text":"x"}'::jsonb, $3, $4)`, [infra, await post(c, elsewhere, 'x'), connection, GROUP]);
+      }
+    });
+    const pr = await linkPr(task, 1006);
+    await prFacts(pr, 'merged', null);
+    expect(await noticesFor(task)).toEqual([]);
+    expect(await waits([task])).toEqual([{ status: 'retrying', attempts: 1, last_error: 'rate_limited' }]);
+    await tenMinutesLater();
+    await sweep();
+    const notices = await noticesFor(task);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.outbox_text).toBe('Infra Bot: Fixed: Badge stuck. Merged https://github.com/acme/app/pull/1006');
   });
 });

@@ -1667,6 +1667,7 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
           onThreadsChange={chat.onThreadsChange}
           onSelectionChange={chat.onSelectionChange}
           viewerName={props.viewerActor?.displayName}
+          viewerAvatar={props.viewerActor?.avatar}
           {...(props.viewerActor ? { viewerId: props.viewerActor.id } : {})}
           skillOptions={data.skillOptions}
           /* EVERY CHIP PUSHES THE ENTITY'S PAGE (t-chips, CONTRACT §4): a ref

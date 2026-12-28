@@ -5,6 +5,7 @@
  */
 .cv2-root .hm {
   --hm-names: 240px;   /* 1080 without it is 840 */
+  --hm-side: var(--pn-space-8);   /* the page's own margin */
   --hm-edge: var(--pn-space-4);   /* how far the plate reaches past the names */
   --hm-ends: 200px;   /* the far end of every row: its lamps on one edge, its words on the next */
   flex: 1 1 auto;
@@ -20,9 +21,9 @@
   flex-direction: column;
   gap: var(--pn-space-8);
   width: 100%;
-  max-width: calc(840px + var(--hm-names) + 2 * var(--pn-space-8));
+  max-width: calc(840px + var(--hm-names) + 2 * var(--hm-side));
   margin: 0 auto;
-  padding: var(--pn-space-4) var(--pn-space-8) var(--pn-space-8);
+  padding: var(--pn-space-4) var(--hm-side) var(--pn-space-8);
 }
 .cv2-root .hm-notices:empty { display: none; }
 .cv2-root .hm-notices,
@@ -130,16 +131,20 @@
   to { visibility: visible; }
 }
 
-/* --- A window too narrow for the wide names, and one too narrow for two edges --- */
-@media (max-width: 1023px) {
-  .cv2-root .hm { --hm-names: 190px; --hm-ends: 170px; }
+/* --- The box keeps its 840 down to a window of 1024: the names give way first, then the second edge does, and a name
+       stands over what it holds --- */
+@media (max-width: 1327px) {
+  .cv2-root .hm { --hm-names: 214px; --hm-side: var(--pn-space-5); --hm-ends: 170px; }
+  .cv2-root .hm-needs__count[data-digits='2'] { font-size: calc(var(--pn-fs-display) * 1.4); }
 }
-@media (max-width: 859px) {
+@media (max-width: 1277px) {
+  .cv2-root .hm { --hm-names: 0px; --hm-side: var(--pn-space-8); --hm-edge: 0px; --hm-ends: 200px; }
   .cv2-root .hm-part,
   .cv2-root .hm-needs__plate,
   .cv2-root .hm-needs__next { grid-template-columns: minmax(0, 1fr); }
   .cv2-root .hm-needs__plate { padding-inline-start: var(--pn-space-4); }
-  .cv2-root .hm-needs__name { padding-inline-start: 0; }
+  .cv2-root .hm-needs__plate .kit-row__lead { margin-inline-start: 0; }
+  .cv2-root .hm-ways { flex-direction: row; gap: var(--pn-space-2); padding: 0 0 var(--pn-space-1); }
 }
 
 /* --- On the phone: a name stands over what it holds ------------------------------ */

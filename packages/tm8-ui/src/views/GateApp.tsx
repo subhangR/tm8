@@ -647,10 +647,13 @@ export function GateApp(props: GateAppProps = {}) {
   // A kind chosen after boot (or restored from storage) may never have been
   // queried — hydrate it on demand rather than rendering an empty panel that
   // looks like "this kind has no rows".
+  // Not before the space is ready: opening it starts from a clean slate, so a
+  // read sent earlier is dropped and boot sends it again (01a2af25).
   useEffect(() => {
+    if (!data.ready) return;
     data.ensureKind(kinds.leftKind);
     data.ensureKind(kinds.rightKind);
-  }, [data.ensureKind, kinds.leftKind, kinds.rightKind]);
+  }, [data.ready, data.ensureKind, kinds.leftKind, kinds.rightKind]);
 
   // A pass minted from the in-workspace sign-in must be keyed by this server's
   // ORIGIN, not the `name:<id>` fallback. Normally the registry caches the
@@ -2654,11 +2657,14 @@ export function GateApp(props: GateAppProps = {}) {
   /*
    * THE LAPTOP'S ADDRESSES ON THE PHONE, which has no tabs. "Copy link" on a laptop gives `home?tab={id}`: what it names is
    * what opens, the entry on its own page, a project file the sentence that files open on a laptop. One that names nothing
-   * is Home. In place of the address and not after it, so Back does not return to one the phone cannot draw; and before
-   * the first paint, so no other screen is seen.
+   * is Home. An entry over the whole window (`?full=1`) is what each one is on a phone, and a list under Home is that list.
+   * In place of the address and not after it, so Back does not return to one the phone cannot draw; and before the first
+   * paint, so no other screen is seen.
    */
-  const phoneLanding = useMemo<NavView | null>(() => {
+  const phoneLanding = useMemo((): NavView | null => {
     if (shell !== 'mobile') return null;
+    if (navView.view === 'entity') return navView.full ? { view: 'entity', entityId: navView.entityId, origin: navView.origin, originView: navView.originView ?? null } : null;
+    if (navView.view === 'home') return navView.root?.type === 'kind' ? { view: 'kind', slug: navView.root.slug, mode: null, q: null } : null;
     let entry: EntityId | null | undefined;
     if (navView.view === 'tabs') {
       if (navView.file && !navView.tab) return { view: 'files' };

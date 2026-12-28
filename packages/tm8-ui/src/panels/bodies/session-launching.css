@@ -24,5 +24,7 @@
 
 .cv2-root .slaunch__failure p { color: var(--pn-ink); font-size: var(--pn-fs-body); white-space: pre-wrap; }
 .cv2-root .slaunch__acts { display: flex; flex-wrap: wrap; gap: var(--pn-space-2); margin-top: var(--pn-space-4); }
+/* It says its name and how it stands, so the panel's own head over it does not say both again. */
+.cv2-root[data-shell='mobile'] .pn-panel:has(.slaunch) > .pn-head { display: none; }
 .cv2-root[data-shell='mobile'] .slaunch { padding: var(--pn-space-8) var(--pn-space-4) var(--pn-space-6); }
 .cv2-root[data-shell='mobile'] .slaunch li { min-height: var(--mobile-touch-min, 44px); }

@@ -1,8 +1,8 @@
 /** WHAT THE LIST OF PULL REQUESTS AND THE PAGE OF ONE SHARE, and what the agents' pages say when there is nothing to show. */
 import { useState, type ReactNode } from 'react';
-import { shortCommit, type WorkRef, type WorkTone } from '@tm8/contract';
+import { shortCommit, type WorkTone } from '@tm8/contract';
 import { WORDS, type StateTone } from '../domain/words';
-import { Avatar, Button, EmptyState, Notice, StateMark, VectorIcon } from '../kit';
+import { Button, EmptyState, Notice, StateMark, VectorIcon } from '../kit';
 import type { Live, ReadFailure } from '../observability/reads';
 import { readAt } from '../observability/words';
 
@@ -16,12 +16,6 @@ const MARK: Readonly<Record<WorkTone, readonly string[]>> = {
 /** What moves, what asks and what broke has a colour. What is done, and what rests, has its word. */
 const TONE: Readonly<Record<WorkTone, StateTone>> = { run: 'run', info: 'run', wait: 'wait', block: 'trouble', done: 'quiet', merged: 'quiet', idle: 'quiet' };
 export const State = ({ word, tone }: { word: string; tone: WorkTone }) => <StateMark tone={TONE[tone]}>{word}</StateMark>;
-
-/** The teammate that does the work. Nobody is recorded for some agents, and then nobody is drawn. */
-export function Face({ teammate, size = 22 }: { teammate: WorkRef | null; size?: 20 | 22 }) {
-  if (teammate === null) return <span className="ab-face" style={{ width: size, height: size }} aria-hidden="true" />;
-  return <Avatar actorId={teammate.id} provenance="agent" label={teammate.title ?? 'A teammate without a name'} size={size} />;
-}
 
 /** Words that open what they name. */
 export function Door({ open, children }: { open(): void; children: ReactNode }) {
@@ -45,7 +39,7 @@ export function Marks({ label, items }: { label: string; items: readonly MarkLin
 export const Commit = ({ sha }: { sha: string }) => <code className="ab-code" title={sha}>{shortCommit(sha)}</code>;
 
 interface Fact { label: string; value: ReactNode }
-/** A few facts in one line, or one under the other where there is no room. */
+/** A few facts, one under the other: the names at the left, and what they are beside them. */
 export function Facts({ label, items }: { label: string; items: readonly (Fact | null)[] }) {
   return <dl className="ab-facts" aria-label={label}>{items.map((it) => (it ? <div key={it.label}><dt>{it.label}</dt><dd>{it.value}</dd></div> : null))}</dl>;
 }

@@ -2,9 +2,11 @@
    header it is the frame's one grey plate, and the page between them is white. */
 .cv2-root[data-shell='mobile'] .mobile-frame__header:has([data-place]) { border-bottom: 0; }
 .cv2-root[data-shell='mobile'] .mobile-frame__tabbar { border-top: 0; }
+/* Five places of one width, as long as their words fit. On a narrow phone a place is as wide as its word, and the others
+   give way, down to what a thumb needs. */
 .mobile-bar {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(max-content, 1fr));
   gap: 8px;
   margin: 0;
   padding: 4px 8px;
@@ -19,6 +21,7 @@
   gap: 3px;
   box-sizing: border-box;
   width: 100%;
+  min-width: 44px;
   height: 56px;
   padding: 0;
   border: 0;
@@ -33,11 +36,17 @@
 .mobile-bar__place[aria-current] { background: var(--kit-here); color: var(--pn-ink); font-weight: 700; }
 .mobile-bar__place:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
 .mobile-bar__icon { position: relative; display: inline-flex; }
+/* Whole, for every type tm8 has but "Interaction profiles": with that one beside another long one More would leave the edge. */
 .mobile-bar__word {
-  max-width: 100%;
+  max-width: 82px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .mobile-bar { padding-inline: 4px; }
+  .mobile-bar__place { font-size: var(--pn-fs-micro); letter-spacing: var(--pn-track-tight); }
+  .mobile-bar__word { max-width: 69px; }
 }
 .mobile-bar__count {
   position: absolute;

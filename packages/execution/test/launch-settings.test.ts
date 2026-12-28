@@ -96,6 +96,8 @@ describe('what a start could not have is said before it', () => {
       'workdir', 'A base ref (origin/main) is for a working copy of its own, and this start asks for the project folder.'],
     ['a copy of a folder that is no repository', () => {}, { projectId: 'p', workdir: { mode: 'worktree' } },
       'workdir', 'The folder of the project is no Git repository, so there can be no copy of it.'],
+    ['a copy of a project without a commit', () => { execFileSync('git', ['init', '-b', 'main', dataDir], { stdio: 'ignore' }); }, { projectId: 'p', workdir: { mode: 'worktree' } },
+      'workdir', 'The project has no commits yet, so there can be no copy of it.'],
     ['a copy from a branch that is gone', repository, { projectId: 'p', workdir: { mode: 'worktree', baseRef: 'origin/gone' } },
       'workdir', 'There is no origin/gone in the project.'],
     ['a profile that was retired', () => { graph.resolveInteractionProfile = async () => { throw Object.assign(new Error('retired'), { code: 'invariant_violation' }); }; },

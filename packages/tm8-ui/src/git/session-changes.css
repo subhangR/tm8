@@ -81,6 +81,9 @@
 /* ---- a phone: one of the two, and every press a thumb wide ---- */
 .cv2-root[data-shell='mobile'] .ch { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-12); }
 .cv2-root[data-shell='mobile'] .ch-lines { min-height: 0; padding: 0; border: 0; }
+/* One number is enough where there is little room: the line as it is now. */
+.cv2-root[data-shell='mobile'] .ch-lines .kit-diff__num:first-child { display: none; }
+.cv2-root[data-shell='mobile'] .ch-lines .kit-diff__num { width: 34px; }
 .cv2-root[data-shell='mobile'] :is(.ch-file__open, .ch-filters button, .ch-tick .ch-link, .ch-parts .ch-link) { min-height: var(--mobile-touch-min, 44px); }
 .cv2-root[data-shell='mobile'] :is(.ch-find input, .ch-message input) { height: var(--mobile-touch-min, 44px); font-size: 16px; }
 .cv2-root[data-shell='mobile'] .ch-check { width: 24px; height: 24px; margin: 10px var(--pn-space-2); }

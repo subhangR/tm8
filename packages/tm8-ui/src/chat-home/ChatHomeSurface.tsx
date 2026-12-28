@@ -99,6 +99,7 @@ export interface ChatHomeSurfaceProps {
   createKindUnavailable?: ChatHomeScreenProps['createKindUnavailable'];
   routeThreadId?: ChatHomeScreenProps['routeThreadId'];
   onThreadSelected?: ChatHomeScreenProps['onThreadSelected'];
+  onNewChat?: ChatHomeScreenProps['onNewChat'];
   /** Craft's solo conversation + the two publishes a hosted picker needs. */
   soloConversation?: ChatHomeScreenProps['soloConversation'];
   composerLayout?: ChatHomeScreenProps['composerLayout'];
@@ -113,6 +114,7 @@ export interface ChatHomeSurfaceProps {
   centerOverride?: ChatHomeScreenProps['centerOverride'];
   slots?: ChatHomeScreenProps['slots'];
   viewerName?: ChatHomeScreenProps['viewerName'];
+  viewerAvatar?: ChatHomeScreenProps['viewerAvatar'];
   viewerId?: ChatHomeScreenProps['viewerId'];
   /** Pass-through: only the box of a new chat (`NewChatBox`). */
   onlyBox?: ChatHomeScreenProps['onlyBox'];

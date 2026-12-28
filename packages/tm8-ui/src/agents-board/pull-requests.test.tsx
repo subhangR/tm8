@@ -78,8 +78,11 @@ describe('the page of one pull request', () => {
     }), { merge });
     expect((await screen.findByText('Checks failed')).textContent).toBe('Checks failed');
     expect(document.body.textContent).toContain('Checks failed on commit 5e0b3aa. Who acts now: Somebody has to pick it up. Its agent ended 1 h ago.');
+    expect(texts(screen.getByRole('list', { name: 'What is in the way' }), 'li')).toEqual(['Checks 1 of 14 checks failed on 5e0b3aa', 'Comments 1 not resolved']);
     const checks = screen.getByRole('region', { name: 'Checks' });
-    expect(texts(checks, 'li')).toEqual(['lintFailed4 min', 'testPassed4 min', 'buildSkipped4 min']);
+    // What failed is read at once. What passed is a number, with the names behind it.
+    expect(texts(checks, ':scope > ul > li')).toEqual(['lintFailed4 min']);
+    expect(texts(checks, 'details')).toEqual(['2 passedtestPassed4 minbuildSkipped4 min']);
     expect(within(checks).getByRole('link', { name: 'lint' }).getAttribute('href')).toBe('https://github.com/octo/widgets/runs/lint');
     expect(screen.getByRole('region', { name: 'Review comments' }).textContent).toContain('noor on src/map.ts:12, and the lines have changed sinceDraw a gap as a gap.3 comments1 is resolved.');
     // What stands in the way has no way past it, so no button says there is.
@@ -91,6 +94,8 @@ describe('the page of one pull request', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Merge 5e0b3aa…' }));
     expect(merge.open).toHaveBeenCalledTimes(1);
     expect(merge.onDoubt).toHaveBeenLastCalledWith(null);
+    // Ready means that nothing is in the way, and then there is no list of it.
+    expect(screen.queryByRole('list', { name: 'What is in the way' })).toBeNull();
     first.unmount();
     open(async () => page(row(1)));
     expect(await screen.findByText('Ready to merge')).toBeTruthy();
@@ -125,7 +130,7 @@ describe('the page of one pull request', () => {
     else expect(screen.getByTestId('pull-request-page').textContent).toBe('What is stored on it');
   });
 
-  it('leads to its commit, its tasks and its agent, and says what nobody records', async () => {
+  it('leads to its commit, its tasks and its agent', async () => {
     open(async () => page(row(1, { session: owner(1, { running: true, endedAt: null }) }), {
       commit: { id: ask(9).id, message: 'Draw the map\n\nWith four views.', author: 'mira', committedAt: back(30) },
     }));
@@ -135,17 +140,16 @@ describe('the page of one pull request', () => {
     expect(doors.openEntity).toHaveBeenLastCalledWith(row(1).task!.id);
     fireEvent.click(screen.getByRole('button', { name: 'Work 1' }));
     expect(doors.openEntity).toHaveBeenLastCalledWith(owner(1).id);
-    expect(document.body.textContent).toContain('Helper 1. Running.');
-    expect(document.body.textContent).toContain('Not recordedReviews by agents');
+    expect(screen.getByLabelText('The pull request').textContent).toContain('AgentWork 1 Helper 1, at workTaskTask 1 in review');
   });
 
   it('without checks it says so, and never that they passed', async () => {
     open(async () => page(row(1, { ciStatus: null, checks: { passed: 0, failed: 0, running: 0 }, headSha: HEAD, session: null, task: null, tasks: 0 })));
     expect((await screen.findByRole('region', { name: 'Checks' })).textContent).toBe('Checkstm8 has none for commit 5e0b3aa. Look at it on GitHub before you merge.');
     // None stored is not none: a 0 would say more than tm8 knows.
-    expect(screen.getByRole('region', { name: 'Review comments' }).textContent).toBe('Review commentsNone is recorded. tm8 can read them only with a GitHub login for this space.');
-    expect(document.body.textContent).toContain('No task tracks it.');
-    expect(document.body.textContent).toContain('tm8 knows no agent that it belongs to.');
+    const facts = screen.getByLabelText('The pull request').textContent;
+    expect(facts).toContain('Review commentsNone is recorded. tm8 can read them only with a GitHub login for this space.');
+    expect(facts).toContain('AgentNone is known. A person may have made it.TaskNone. tm8 reads its checks by itself once a task has it.');
     expect(document.body.textContent).not.toMatch(/passed/i);
   });
 });

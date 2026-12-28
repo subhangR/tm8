@@ -97,7 +97,10 @@
 .nsx-keys kbd { padding: 0 var(--pn-space-1); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-xs); color: var(--pn-ink); font: inherit; }
 .nsx-refusal { margin: var(--pn-space-3) var(--pn-space-1) 0; color: color-mix(in srgb, var(--pn-block) 82%, var(--pn-ink)); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); overflow-wrap: anywhere; }
 .nsx-answer { margin-top: var(--pn-space-3); }
+/* In the middle of a page of its own the box stays where it is when something is said under it: that takes no room there. */
+.cv2-root:not([data-shell='mobile']) .nsx-root:not([data-bare]) .nsx-answer { height: 0; }
 .nsx-said summary { width: fit-content; min-height: 24px; color: var(--pn-ink-3); line-height: 24px; cursor: pointer; }
+.cv2-root .kit-plate .nsx-said :is(summary, p, pre) { color: var(--kit-ask-ink); }
 .cv2-root .nsx-composer-wrap > .nsx-note { padding-inline: var(--pn-space-1); }
 
 /* ---- as a card over a task ---- */

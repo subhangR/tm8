@@ -35,10 +35,9 @@
 // size, the last stop_reason, a trailing API error) and leaves `ended_kind`
 // to the exit classifier, which has the process evidence this file lacks.
 
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import type { SessionTranscriptPage } from '@tm8/contract';
+import { conversationStream, openConversation } from './conversation-file.js';
 import {
   codexToolName,
   isCodexLine,
@@ -233,7 +232,7 @@ export async function readSessionUsage(opts: LocateTranscriptOptions): Promise<R
 
   let transcriptBytes: number;
   try {
-    transcriptBytes = (await stat(located.path)).size;
+    transcriptBytes = (await openConversation(located.path, { reach: 0 })).size;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     return {
@@ -293,7 +292,7 @@ export async function readSessionUsage(opts: LocateTranscriptOptions): Promise<R
   let codexMaxLastTurn: number | null = null;
 
   try {
-    const input = createReadStream(located.path, { encoding: 'utf8' });
+    const input = conversationStream(located.path).setEncoding('utf8');
     // crlfDelay: a record is one line; a bare `\r` inside one must not split it.
     const rl = createInterface({ input, crlfDelay: Infinity });
     let index = 0;

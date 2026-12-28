@@ -19,6 +19,7 @@ import { EntryPicker } from '../EntryPicker';
 import { CHAT_WORDS } from '../words';
 import { ComposerIcon } from './ComposerIcons';
 import { ComposerPopover } from './ComposerPopover';
+import './menu-rows.css';
 
 /** One thing that goes with the message. */
 export interface AttachedItem {

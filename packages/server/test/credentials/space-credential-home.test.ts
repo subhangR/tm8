@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as zlib from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 /*
@@ -307,7 +308,7 @@ describe('R1/R17 narrow scrub — a switch to private removes only non-owner lau
   const FAKE_STATE = '{"hasCompletedOnboarding":true,"oauthAccount":{"emailAddress":"owner@example.com"}}\n';
   const FAKE_CODEX = '{"auth_mode":"chatgpt","tokens":{"refresh_token":"fake-W10bFakeCanary7d41"}}\n';
 
-  async function put(path: string, content: string): Promise<void> {
+  async function put(path: string, content: string | Uint8Array): Promise<void> {
     await mkdir(join(path, '..'), { recursive: true });
     await writeFile(path, content);
   }
@@ -378,6 +379,26 @@ describe('R1/R17 narrow scrub — a switch to private removes only non-owner lau
     expect(await homes.scrubForeignLaunches(k, [{ workSessionId: foreign, nativeSessionId: null }])).toBe(1);
     expect((await readdir(day)).sort()).toEqual(['rollout-mention.jsonl', 'rollout-owner.jsonl']);
     expect(await readFile(join(configDir, 'auth.json'), 'utf8')).toBe(FAKE_CODEX);
+  });
+
+  it('codex: a compressed conversation goes like a plain one, and both forms of the same one go together', async () => {
+    const k = key('openai');
+    const { configDir } = await homes.ensureLive(k);
+    const owner = randomUUID();
+    const foreign = randomUUID();
+    const of = (session: string): string => [
+      JSON.stringify({ type: 'session_meta', payload: { id: randomUUID(), cwd: '/w' } }),
+      JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `<tm8_session_id>${session}</tm8_session_id>` }] } }),
+    ].join('\n');
+    const compress = (zlib as unknown as { zstdCompressSync(data: string): Buffer }).zstdCompressSync;
+    const day = join(configDir, 'sessions', '2026', '09', '26');
+    await put(join(day, 'rollout-foreign.jsonl.zst'), compress(of(foreign)));
+    await put(join(day, 'rollout-twice.jsonl'), of(foreign));
+    await put(join(day, 'rollout-twice.jsonl.zst'), compress(of(foreign)));
+    await put(join(day, 'rollout-owner.jsonl.zst'), compress(of(owner)));
+
+    expect(await homes.scrubForeignLaunches(k, [{ workSessionId: foreign, nativeSessionId: null }])).toBe(3);
+    expect(await readdir(day)).toEqual(['rollout-owner.jsonl.zst']);
   });
 
   it('a home that is absent, or a config dir that is a symlink, is a no-op', async () => {

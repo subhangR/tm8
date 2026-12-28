@@ -19,12 +19,8 @@ import { McpProvider } from '../src/mcp/context';
 import { ConnectorToggleList } from '../src/mcp/ConnectorToggleList';
 import { McpPicker } from '../src/mcp/McpPicker';
 import { AddToTurnMenu } from '../src/chat-home/composer/AddToTurnMenu';
-import {
-  CODEX_CONNECTORS_REASON,
-  ChatConnectorsSheet,
-  ConnectorsChip,
-  useChatConnectors,
-} from '../src/chat-home/composer/ChatConnectors';
+import { ChatConnectorsSheet, ConnectorsChip, useChatConnectors } from '../src/chat-home/composer/ChatConnectors';
+import { installActiveStyle } from '../src/theme/style-store';
 import type { McpAccount, McpCatalog, McpPort, McpSelection, McpServer } from '../src/mcp/port';
 // THE REAL STYLESHEETS, in the app's own order. Without the tokens every
 // `var(--pn-…)` falls back to nothing and the popovers render as transparent
@@ -109,24 +105,12 @@ function App() {
   const [readOnly, setReadOnly] = useState<McpSelection[] | undefined>([{ serverId: 'gmail' }, { serverId: 'figma' }]);
   return (
     <main>
-      <Block title="§10.4 chat — the ＋ sheet and the chip">
-        <div className="tch-composer" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <AddToTurnMenu
-            enabledSkills={[]}
-            onToggleSkill={() => {}}
-            connectors={<ChatConnectorsSheet state={chat} />}
-          />
+      <Block title="§10.4 chat — the plus menu and the chip in the box">
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <AddToTurnMenu connectors={{ value: '2 on', list: <ChatConnectorsSheet state={chat} /> }} />
           <ConnectorsChip state={chat} />
-          <span style={{ font: '13px system-ui', color: '#6b6457' }}>← open ＋, then Connectors; the chip opens the same body</span>
+          <span style={{ font: '13px system-ui' }}>Open the plus, then Connectors. The chip opens the same list.</span>
         </div>
-      </Block>
-      <Block title="§10.4 chat — G13, a Codex lane">
-        <AddToTurnMenu
-          testId="tch-add-codex"
-          enabledSkills={[]}
-          onToggleSkill={() => {}}
-          connectorsReason={CODEX_CONNECTORS_REASON}
-        />
       </Block>
       <Block title="§10.4 chat — the sheet body at full width">
         <ChatConnectorsSheet state={chat} testId="tch-connectors-wide" />
@@ -168,6 +152,8 @@ function App() {
  * `.cv2-root`, so the popovers below land inside this scope exactly as they do
  * in the app.
  */
+// The look the app has, as `main.tsx` puts it on.
+installActiveStyle();
 createRoot(document.getElementById('root')!).render(
   <div className="cv2-root">
     <McpProvider port={port}><App /></McpProvider>

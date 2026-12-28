@@ -131,6 +131,23 @@ describe('somebody else’s chat', () => {
     expect(box(view).value).toBe(TYPED);
   });
 
+  it('offers a new chat on a page that holds this one chat alone, where that page can open one', async () => {
+    const { port } = createChatHomeFixturePort([theirs, other]);
+    const onNewChat = vi.fn();
+    const page = (more: { onNewChat?: () => void }) => (
+      <ChatHomeScreen port={{ ...port, setModel: vi.fn() }} spaceId={SPACE_ID} models={MODELS} routeThreadId={CHAT} soloConversation {...more} />
+    );
+    const view = render(page({}));
+    await waitFor(() => expect(lockedBecause(view)).toContain('A new chat can start on any model.'));
+    fireEvent.click(view.getByTestId('tch-model'));
+    // A page that cannot: the words say the way on, and no button leads nowhere.
+    expect(within(view.getByTestId('tch-model-why')).queryByRole('button')).toBeNull();
+
+    view.rerender(page({ onNewChat }));
+    fireEvent.click(within(view.getByTestId('tch-model-why')).getByRole('button', { name: 'Start a new chat' }));
+    expect(onNewChat).toHaveBeenCalledTimes(1);
+  });
+
   it('found out by the press on an older server: the same lock, for this chat alone', async () => {
     const { view } = await openChat({
       setModel: refuse('not_found', 'chat not found for this identity', { sqlstate: 'P0002', httpStatus: 404 }),

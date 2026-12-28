@@ -143,7 +143,7 @@ function servedAs(canSetModel: boolean | undefined, base: ChatThreadDetail = CHA
  * actor's, which never equals the configurer's identity.
  */
 describe('who may change it', () => {
-  const REASON = 'Only the person who started this chat can change its model.';
+  const REASON = 'Only the person who started this chat can change its model. A new chat can start on any model.';
 
   it('not theirs: locked, with the reason, and nothing is sent', async () => {
     const { view, controls } = await openChat({}, MODELS, [servedAs(false)]);

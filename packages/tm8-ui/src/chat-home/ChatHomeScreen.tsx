@@ -323,6 +323,11 @@ export interface ChatHomeScreenProps {
    */
   onThreadSelected?: ((id: EntityId | null) => void) | undefined;
   /**
+   * Opens a new chat in a place of its own, on a page that holds one chat and
+   * nothing else: a tab. The way on from a chat whose model cannot be changed.
+   */
+  onNewChat?: (() => void) | undefined;
+  /**
    * SOLO MODE (Craft): this screen renders the CONVERSATION ALONE, and the
    * host draws the thread column itself — Craft puts it in a picker on the
    * chat pane's own header, because a studio that is two panes cannot afford
@@ -412,8 +417,9 @@ export interface ChatHomeScreenProps {
    * means nobody measured, not that the node has no slots).
    */
   slots?: { used: number; total: number } | undefined;
-  /** The signed-in display name, for the empty-state greeting. */
+  /** The signed-in person's name and picture. Their message carries both from the press on, not only once it is stored. */
   viewerName?: string | undefined;
+  viewerAvatar?: string | null | undefined;
   /**
    * The signed-in actor id, for byline sidedness — the viewer's identity
    * header sits left, everyone else's right. Same source as `viewerName`,
@@ -491,6 +497,7 @@ export function ChatHomeScreen({
   createKindUnavailable,
   routeThreadId,
   onThreadSelected,
+  onNewChat,
   soloConversation = false,
   composerLayout,
   coldStart = 'latest',
@@ -506,6 +513,8 @@ export function ChatHomeScreen({
   centerOverride,
   slots,
   viewerId,
+  viewerName,
+  viewerAvatar,
   jev: jevPort,
   chatDefaults,
   onlyBox,
@@ -2276,7 +2285,8 @@ export function ChatHomeScreen({
     const echo: ChatThreadDetail['turns'][number] = {
       messageId: echoId,
       role: 'user',
-      author: null,
+      author: (viewerId ? detailRef.current?.turns.find((turn) => turn.author?.id === viewerId)?.author : null)
+        ?? (viewerId && viewerName ? { id: viewerId, kind: 'member', displayName: viewerName, avatar: viewerAvatar ?? null, isAgent: false } : null),
       createdAt: new Date().toISOString(),
       body,
       parts: [],
@@ -2513,6 +2523,7 @@ export function ChatHomeScreen({
     modeOverrides, shownMode, shownTeam, shownModelId,
     mcpSelections,
     newCredential, changes.saving, effort, references, referencesByDraft, draftKey, describeModel, onlyBox,
+    viewerId, viewerName, viewerAvatar,
   ]);
   const sendRef = useRef(send);
   sendRef.current = send;
@@ -2633,8 +2644,8 @@ export function ChatHomeScreen({
   /** "Keep something with this chat" from its menu: each press opens the list above the box on it. */
   const [keepAsked, setKeepAsked] = useState(0);
   const openMenu = useCallback((what: 'model' | 'login') => setAsked((current) => ({ what, n: (current?.n ?? 0) + 1 })), []);
-  /* A host that shows one given chat and does not follow the selection (an open
-     chat's tab) cannot be led to a new one from in here. */
+  /* A host that shows one given chat, does not follow the selection and opens no
+     other page cannot be led to a new one from in here. */
   const canStartNew = !soloConversation || onSelectionChange !== undefined || onThreadSelected !== undefined;
   const doors: Doors = {
     'add-login': () => openSettings('credentials'),
@@ -2643,7 +2654,8 @@ export function ChatHomeScreen({
       'another-model': () => openMenu('model'),
       ...(!pinned || port.setCredentials ? { 'another-login': () => openMenu('login') } : {}),
     }),
-    ...(canStartNew ? { 'new-chat': () => { startNewChat(); onThreadSelected?.(null); } } : {}),
+    ...(onNewChat ? { 'new-chat': onNewChat }
+      : canStartNew ? { 'new-chat': () => { startNewChat(); onThreadSelected?.(null); } } : {}),
   };
   const close = CHAT_WORDS.close;
   const account = { maker: describeModel(shownModelId).maker, whose: whoseLogin(shownCredential, changes.lock?.kind !== 'not-yours') };

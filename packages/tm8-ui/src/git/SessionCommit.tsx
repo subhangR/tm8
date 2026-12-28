@@ -2,8 +2,10 @@
  * WHAT IS NOT COMMITTED YET, for whoever commits by hand: choose files, or parts of one, and commit them. It opens from the
  * view Changes (`SessionChangesBody`) and leads back there.
  *
- * ONE COMMIT IS MADE OF WHAT GIT HOLDS READY FOR IT, and not of what is ticked here. So a file that was put in earlier would go
- * along unseen. This says so by name before the press (`outside`), and the server refuses it as well.
+ * ONE COMMIT IS MADE OF WHAT GIT HOLDS READY FOR IT. Ticked files are put in whole on the way, so a file that was put in earlier
+ * and is not ticked would go along unseen. This says so by name before the press (`outside`), and the server refuses it as well.
+ * With nothing ticked the commit takes what is in and no more. That is the only way to commit parts of a file: until 28 December
+ * 2026 the button asked for a ticked file, the server took that one whole, and the note beside it said that it would not.
  *
  * PART OF A FILE. The numbers of the chosen parts are sent, and never their text: a text that a page could hand to git would be
  * a way to write into any file of the project. The mark of the read they were chosen in goes along (`hunkDigest`), so when the
@@ -179,6 +181,7 @@ export function SessionCommit({ seam, sessionId, live, onBack }: SessionCommitPr
   /** In the commit already, and not ticked. The server looks once more, at all of them. */
   const outside = useMemo(() => (selected.size === 0 ? [] : files.filter((f) => isStaged(f) && !selected.has(f.path)).map((f) => f.path)), [files, selected]);
   const partly = useMemo(() => chosen.filter(isPartlyStaged), [chosen]);
+  const ready = useMemo(() => files.filter(isStaged), [files]);
   /** Any of these stops all three, whatever is ticked. */
   const conflicts = useMemo(() => files.filter(isUnmerged).map((f) => f.path), [files]);
 
@@ -240,9 +243,9 @@ export function SessionCommit({ seam, sessionId, live, onBack }: SessionCommitPr
 
   const stopped = conflicts.length > 0;
   const paths = [...selected];
-  const why = stopped ? 'A merge is not finished' : selected.size === 0 ? 'Tick the files that belong in it' : message.trim() === '' ? 'Say in a few words what changed' : outside.length > 0 ? 'Something else is in the commit' : busy ? 'It is on its way' : null;
+  const why = stopped ? 'A merge is not finished' : selected.size === 0 && ready.length === 0 ? 'Tick the files that belong in it' : message.trim() === '' ? 'Say in a few words what changed' : outside.length > 0 ? 'Something else is in the commit' : busy ? 'It is on its way' : null;
   const commit = () => run('commit', async () => {
-    const done = await seam.commands.gitCommit(sessionId, { message: message.trim(), paths });
+    const done = await seam.commands.gitCommit(sessionId, { message: message.trim(), ...(paths.length > 0 ? { paths } : {}) });
     setMessage('');
     setSelected(new Set());
     return `Committed ${count(done.files.length, 'file')} on ${done.branch}, as ${done.oid.slice(0, 10)}.`;
@@ -316,14 +319,14 @@ export function SessionCommit({ seam, sessionId, live, onBack }: SessionCommitPr
             <button type="button" className="ch-link" data-testid="session-changes-unstage-outside" onClick={() => { if (!busy) void move('unstage', outside, nameOf(outside)); }}>take {outside.length === 1 ? 'it' : 'them'} out</button>.
           </p>
         ) : null}
-        {partly.length > 0 ? <p className="ch-quiet" data-testid="session-changes-partial-note">{nameOf(partly.map((f) => f.path))} {partly.length === 1 ? 'was' : 'were'} changed again after {partly.length === 1 ? 'it' : 'they'} went in. The commit has what went in.</p> : null}
+        {partly.length > 0 ? <p className="ch-quiet" data-testid="session-changes-partial-note">{nameOf(partly.map((f) => f.path))} {partly.length === 1 ? 'goes' : 'go'} in whole. Untick {partly.length === 1 ? 'it' : 'them'} to commit only the parts that are in.</p> : null}
         <label className="ch-message"><span className="kit-hidden">What changed</span>
           <input value={message} placeholder="What changed, in a few words" data-testid="session-changes-commit-message" onChange={(e) => setMessage(e.target.value)} />
         </label>
-        <Button look="primary" refused={why} data-testid="session-changes-commit" onClick={() => void commit()}>{busy === 'commit' ? 'Committing…' : selected.size === 0 ? 'Commit' : `Commit ${count(selected.size, 'file')}`}</Button>
+        <Button look="primary" refused={why} data-testid="session-changes-commit" onClick={() => void commit()}>{busy === 'commit' ? 'Committing…' : selected.size > 0 ? `Commit ${count(selected.size, 'file')}` : ready.length > 0 ? 'Commit what is in' : 'Commit'}</Button>
         {!stopped && chosen.some((f) => !isStaged(f) || isUnstaged(f)) ? <Button look="quiet" refused={busy ? 'It is on its way' : null} data-testid="session-changes-stage" onClick={() => void move('stage', paths, nameOf(paths))}>Put in</Button> : null}
         {!stopped && chosen.some(isStaged) ? <Button look="quiet" refused={busy ? 'It is on its way' : null} data-testid="session-changes-unstage" onClick={() => void move('unstage', paths, nameOf(paths))}>Take out</Button> : null}
-        <span className="ch-quiet" data-testid="session-changes-selection-count">{selected.size === 0 ? 'No file is ticked' : `${selected.size} ticked`}</span>
+        <span className="ch-quiet" data-testid="session-changes-selection-count">{selected.size > 0 ? `${selected.size} ticked` : ready.length > 0 ? isIn(ready.length) : 'No file is ticked'}</span>
       </div>
       {outcome}
     </div>

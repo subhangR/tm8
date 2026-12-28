@@ -151,10 +151,14 @@ function useWorkspacePanelHost(
   entityId: string,
   onOpenTab: (kind: string, entityId: string) => void,
 ): { host: AuxPanelHost; verbs: ReturnType<typeof useEntityVerbs> } {
-  const { gate } = useWorkspace();
+  const { gate, dispatch } = useWorkspace();
   const { onNotice, reasons, serverBaseUrl, viewerMemberId } = gate;
   const detail = data.detailOf(entityId);
   const kind = (detail?.kind ?? null) as EntityKind | null;
+  /* Only a chat's own page asks for this, so one more of its kind is a new chat. */
+  const onNewChat = useCallback(() => {
+    if (kind) dispatch({ command: 'workspace.drafts.open', args: { kind }, source: 'click' });
+  }, [dispatch, kind]);
 
   const notifyActionFailed = useCallback(
     (_verb: ActionRef, _entityId: string, error: unknown) => {
@@ -237,6 +241,7 @@ function useWorkspacePanelHost(
     attachments,
     serverBaseUrl,
     viewerMemberId,
+    onNewChat,
   };
   return { host, verbs };
 }

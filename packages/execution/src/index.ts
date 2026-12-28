@@ -118,6 +118,8 @@ export {
   type WorkSessionUsageSource,
 } from './transcript/session-usage.js';
 export { knownAgentConfigDirs } from './transcript/agent-config-dirs.js';
+// A Codex conversation lies on disk plain or compressed. Whoever looks for one, or takes one away, has to know both.
+export { isRolloutFile, readConversationHead } from './transcript/conversation-file.js';
 // What an agent and the helpers inside its session write to each other, out of the same records.
 export {
   cleanTalkText,
