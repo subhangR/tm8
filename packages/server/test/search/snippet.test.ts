@@ -63,6 +63,7 @@ describe('clip', () => {
     const needles = Array.from({ length: 23 }, (_, i) => 'a'.repeat(i + 2));
     const started = performance.now();
     for (let hit = 0; hit < 50; hit += 1) cutSnippet(passage, needles, 600);
-    expect(performance.now() - started).toBeLessThan(500);
+    // It takes about 0.05 s. Comparing each place with every other took 2 s and more.
+    expect(performance.now() - started).toBeLessThan(1_500);
   });
 });

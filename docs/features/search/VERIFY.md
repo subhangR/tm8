@@ -414,7 +414,7 @@ without its fix, except the downloads, which were checked by running them.
 | Until the first walk over old content was done, a search said "nothing in this space holds" words that were there. | The answer carries `index_incomplete`, and the MCP tool `memory_search` asks the live list of memories until then. The sentence is said only when nothing is waiting for the index and nothing is parked. |
 | A search had no limit of its own: 18 common words took 2.7 s in a Space with 82,000 passages. | No statement runs longer than 2 s, and common words are looked up only while there is time. |
 | With that limit, eight people searching for common words at once all got an error. | A look-up that is stopped takes back itself alone. Stop words are looked up only where a query has nothing else. |
-| A passage and a query made for each other took 1.9 s to cut the snippets of one page. | All words together look at 200 places in a passage. |
+| A passage and a query made for each other took 2 s and more to cut the snippets of one page. | The best place is found in one pass, in under 0.1 s. The snippets are the same: 60,000 random cases were compared. |
 | Recounting the word list of a large Space ran into the 12 s limit, lost its flag, and stopped the repair pass for the Spaces after it. | See §6. The flag stays until a recount is done, and one Space does not cost the others their turn. |
 | A text that is only a heading (`# Deploy is done`) was not in the index. | Its words are kept. |
 | The rollback files named the old migration numbers. | They name 510 and 511. |

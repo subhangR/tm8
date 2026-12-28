@@ -33,16 +33,8 @@ export function clip(text: string, max: number): string {
 
 interface Occurrence { at: number; needle: number }
 
-/**
- * As many are looked at in one passage, shared out among the words. The best
- * window is found by comparing each with every other, so with a limit for each
- * word alone, a passage and a query made for it took seconds for one page.
- */
-const MOST_OCCURRENCES = 200;
-
 function occurrences(text: string, needles: readonly string[]): Occurrence[] {
   const found: Occurrence[] = [];
-  const most = Math.ceil(MOST_OCCURRENCES / Math.max(1, needles.length));
   needles.forEach((needle, index) => {
     if (needle.length < 2) return;
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(stem(needle))}`, 'giu');
@@ -50,7 +42,7 @@ function occurrences(text: string, needles: readonly string[]): Occurrence[] {
     for (const match of text.matchAll(pattern)) {
       found.push({ at: match.index ?? 0, needle: index });
       hits += 1;
-      if (hits >= most) break;
+      if (hits >= 200) break;
     }
   });
   return found.sort((a, b) => a.at - b.at);
@@ -72,13 +64,24 @@ export function cutSnippet(body: string, needles: readonly string[], max: number
   if (found.length > 0) {
     const lead = Math.floor(max / 5);
     let best = { distinct: -1, total: -1, start: 0 };
+    // The window only moves forward, so each hit enters it once and leaves it once.
+    // Looking at all hits for each window took seconds for a passage and a query
+    // made for each other.
+    const inside = new Map<number, number>();
+    let first = 0;
+    let next = 0;
     for (const anchor of found) {
       const from = Math.max(0, Math.min(anchor.at - lead, text.length - max));
-      const to = from + max;
-      const inside = found.filter((hit) => hit.at >= from && hit.at < to);
-      const distinct = new Set(inside.map((hit) => hit.needle)).size;
-      if (distinct > best.distinct || (distinct === best.distinct && inside.length > best.total)) {
-        best = { distinct, total: inside.length, start: from };
+      for (; next < found.length && found[next]!.at < from + max; next += 1) {
+        inside.set(found[next]!.needle, (inside.get(found[next]!.needle) ?? 0) + 1);
+      }
+      for (; found[first]!.at < from; first += 1) {
+        const left = inside.get(found[first]!.needle)! - 1;
+        if (left === 0) inside.delete(found[first]!.needle);
+        else inside.set(found[first]!.needle, left);
+      }
+      if (inside.size > best.distinct || (inside.size === best.distinct && next - first > best.total)) {
+        best = { distinct: inside.size, total: next - first, start: from };
       }
     }
     start = best.start;
