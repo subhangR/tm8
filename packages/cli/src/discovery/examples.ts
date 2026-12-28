@@ -79,6 +79,11 @@ export const COMMAND_EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   'bridge ask get': ['tm8 bridge ask get <ask-id>'],
   'bridge ask consume': ['tm8 bridge ask consume --token @<file> --task <task-id> --digest <digest>'],
   'bridge link revoke': ['tm8 bridge link revoke <link-id>'],
+  'bridge post-approval open': ['tm8 bridge post-approval open <bridge-id> --input @<file>'],
+  'bridge post-approval get': ['tm8 bridge post-approval get <approval-id>'],
+  'bridge post-approval consume': ['tm8 bridge post-approval consume <approval-id> --input @<file>'],
+  'bridge post-approval policy': ['tm8 bridge post-approval policy <tool-id>'],
+  'bridge post-approval policy-set': ['tm8 bridge post-approval policy-set <tool-id> --policy owner_only --bridge <bridge-id>'],
   'label update': ['tm8 label update <label-name> --expect-version <n> --name <name>'],
   'label archive': ['tm8 label archive <label-name> --expect-version <n>'],
 
