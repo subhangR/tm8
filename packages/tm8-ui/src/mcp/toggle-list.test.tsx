@@ -63,7 +63,7 @@ describe('how a connector stands', () => {
 
   it('one that is on and cannot be opened says that the agent goes without it', () => {
     list(broken('needs_reconnect'), [{ serverId: 'wiki' }]);
-    expect(screen.getByTestId('list-row').textContent).toContain('It is on, but the agent goes without it until then.');
+    expect(screen.getByTestId('list-row').textContent).toContain('It is on here, but the agent goes without it.');
   });
 });
 

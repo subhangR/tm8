@@ -65,13 +65,19 @@ export function NeedsYouPage({ rootId, onPick, doors, band = null }: NeedsYouPag
   useEffect(() => {
     if (answers === 0) return;
     const open = (what: string) => list.current?.querySelector<HTMLElement>(`.ny-item[data-open] ${what}`);
-    (open('.ny-item__body [tabindex="-1"]') ?? open('.kit-row__in') ?? list.current)?.focus();
+    (open('.ny-item__body [tabindex="-1"]') ?? open('.kit-row__in') ?? list.current)?.focus({ preventScroll: true });
   }, [answers]);
   const address = useRef(rootId);
   address.current = rootId;
   const page = useRef<HTMLDivElement>(null);
-  /* The next one opens where the last one stood, so nothing moves. A page that is opened starts at its top. */
+  /* A page that is opened starts at its top. */
   useLayoutEffect(() => { if (page.current) page.current.scrollTop = 0; }, []);
+  /* The next one opens where the last one stood, so mostly nothing moves. Whatever opened it, an answer, a press or its
+     address: what is asked is in sight, and as far as there is room what it takes to answer it. */
+  useLayoutEffect(() => {
+    const item = open === null ? null : list.current?.querySelector('.ny-item[data-open]');
+    for (const part of [item, item?.querySelector('.kit-row')]) part?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, answers]);
 
   const pick = (id: EntityId | null) => { setClosed(id === null); onPick(id); };
   const answered = (item: EntityId, last: boolean) => {

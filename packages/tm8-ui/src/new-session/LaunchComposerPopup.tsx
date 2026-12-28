@@ -1,4 +1,4 @@
-import { CHECKING_CONNECTORS, McpPicker, usePickerGate } from '../mcp/McpPicker';
+import { CHECKING_CONNECTORS, usePickerGate } from '../mcp/McpPicker';
 import type { McpSelection } from '../mcp/port';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -551,17 +551,15 @@ export function LaunchComposerPopup({
 
   const uploading = uploads.filter((u) => u.status === 'uploading').length;
   const verdict = canLaunch(config, { projects: projectOptions, capacity });
-  /* A restored or first-frame pick WAITING on the picker's own read holds
-     Launch, but it is a wait the chip row already says, not a refusal: the
-     card does not draw it a second time (and a block for a few hundred ms). */
+  /* A pick that is still being looked up, one from a draft for example, holds
+     Start for a few hundred ms. It is no refusal, so the button alone says it. */
   const mcpWait = mcpGate.problem === CHECKING_CONNECTORS ? mcpGate.problem : null;
   const logins = useMakerLogins(spaceId);
   const forModels = useStartModels({ models: bind.models, model: bind.model, mate: teammateRows.find((t) => t.id === config.teamMemberId) ?? null, ownLogin: bind.credential === null, logins });
   const problem = useStartProblem({
     login: loginFor(logins, bind.model),
     canCreate: Boolean(onSpawn), verdict, config, capacity, hasProjects: projectOptions.length > 0, failure,
-    /* The connector picker's sentence: a pick `bind` would refuse, or an
-       explicit pick still waiting on this mount's own catalog read. */
+    /* The connectors' sentence: a pick `bind` would refuse. */
     gate: (mcpWait ? null : mcpGate.problem) ?? null,
   });
   /* The rule is the shared one (`launchBlock`); its words are of the machine, so these are ours. */
@@ -1030,7 +1028,8 @@ export function LaunchComposerPopup({
           mayDoRefused: accessLock,
           promptPlaceholder: notesPlaceholderFor(subject.kind, continuing),
           openFirst: wanted?.id ?? null,
-          refusal: refusal ?? dispatcherRefusal ?? mcpWait,
+          refusal: refusal ?? dispatcherRefusal,
+          wait: mcpWait,
           answer: nodeRefusal ? <p className="nsx-refusal" role="alert">{nodeRefusal}</p> : selection.defaultsLine?.retry ? (
             /* What it gets could not be read: what the box asks for, it offers here. */
             <p className="nsx-note" role="status" data-testid="launch-defaults-retry-line">
@@ -1040,7 +1039,7 @@ export function LaunchComposerPopup({
           ) : problem ? (
             <StartAnswer problem={problem} choose={(id) => setWanted((was) => ({ id, n: (was?.n ?? 0) + 1 }))} again={commit} />
           ) : selection.defaultsLine ? <p className="nsx-note" role="status">What it brings along has changed since you last looked.</p> : undefined,
-          connectors: <McpPicker teamMemberId={config.teamMemberId ?? undefined} targetId={subject.id} value={mcpSelections} onChange={setMcpSelections} onReady={onMcpGate} disabled={pending} layout="grid" />,
+          connectors: { teamMemberId: config.teamMemberId ?? undefined, targetId: subject.id, value: mcpSelections, onChange: setMcpSelections, onReady: onMcpGate },
           onOpenChoice: (id) => { if (id === 'dots') wantPlugins(); if (id === 'extra') selectionSources?.hydrateReferences?.(); },
           around: {
             team: {

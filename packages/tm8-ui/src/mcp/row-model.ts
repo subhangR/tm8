@@ -54,8 +54,6 @@ export interface ConnectorRow {
   tone: StateTone;
   /** This status in words, or the reason the catalog gave when it gave one. */
   text: string;
-  /** The status in a chip's width ("Connect again", "Not connected"). */
-  short: string;
   /** Whose connection it opens; empty for a connector that needs no account. */
   access: string;
   /**
@@ -167,21 +165,21 @@ function credentialStatus(server: McpServer): ConnectorStatus {
 }
 
 /**
- * Each status in words, and in a chip's width. Red is for what worked once and broke;
- * what was never connected, or waits for an admin, is nothing that went wrong.
+ * Each status in words. Red is for what worked once and broke; what was never
+ * connected, or waits for an admin, is nothing that went wrong.
  */
-const COPY: Record<ConnectorStatus, { tone: StateTone; text: string; short: string }> = {
-  ready: { tone: 'quiet', text: 'Ready', short: 'Ready' },
-  credential_required: { tone: 'quiet', text: 'Not connected', short: 'Not connected' },
-  credential_expired: { tone: 'trouble', text: 'Access has run out', short: 'Connect again' },
-  credential_revoked: { tone: 'trouble', text: 'Access was taken back', short: 'Connect again' },
-  needs_reconnect: { tone: 'trouble', text: 'Connection lost', short: 'Connect again' },
-  credential_definition_changed: { tone: 'trouble', text: 'Settings have changed', short: 'Connect again' },
-  not_approved: { tone: 'quiet', text: 'Waits for an admin', short: 'Waits for an admin' },
-  disabled: { tone: 'quiet', text: 'Switched off by an admin', short: 'Switched off' },
-  stdio_not_trusted: { tone: 'quiet', text: 'Not allowed on this server yet', short: 'Not allowed yet' },
-  server_unavailable: { tone: 'trouble', text: 'Does not answer', short: 'Does not answer' },
-  access_denied: { tone: 'quiet', text: 'Not open to you', short: 'Not open to you' },
+const COPY: Record<ConnectorStatus, { tone: StateTone; text: string }> = {
+  ready: { tone: 'quiet', text: 'Ready' },
+  credential_required: { tone: 'quiet', text: 'Not connected' },
+  credential_expired: { tone: 'trouble', text: 'Access has run out' },
+  credential_revoked: { tone: 'trouble', text: 'Access was taken back' },
+  needs_reconnect: { tone: 'trouble', text: 'Connection lost' },
+  credential_definition_changed: { tone: 'trouble', text: 'Settings have changed' },
+  not_approved: { tone: 'quiet', text: 'Waits for an admin' },
+  disabled: { tone: 'quiet', text: 'Switched off by an admin' },
+  stdio_not_trusted: { tone: 'quiet', text: 'Not allowed on this server yet' },
+  server_unavailable: { tone: 'trouble', text: 'Does not answer' },
+  access_denied: { tone: 'quiet', text: 'Not open to you' },
 };
 
 /**
@@ -284,7 +282,6 @@ export function connectorRows(
       // A catalog that named its own reason says it, rather than being
       // paraphrased into the generic line.
       text: status === 'access_denied' && server.unavailableReason ? server.unavailableReason : copy.text,
-      short: copy.short,
       access: accessOf(server, account),
       toggle: status === 'ready' || status === 'server_unavailable' || Boolean(pick),
       on: Boolean(pick),
@@ -299,7 +296,7 @@ export function connectorRows(
   });
 }
 
-/** The chip's count (§10.4): switched on AND ready. */
+/** "2 on", in a chat and at a start (§10.4): switched on AND ready. */
 export function readyCount(rows: readonly ConnectorRow[]): number {
   return rows.filter(row => row.on && row.status === 'ready').length;
 }

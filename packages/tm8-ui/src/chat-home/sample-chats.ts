@@ -46,7 +46,7 @@ export function sampleChatPort(seam: FixtureSeam, threads: readonly ChatThreadDe
   });
   const port = samplePort(basic, which);
   const answers = new Map<EntityId, ChatTurn[]>();
-  const running = new Map<EntityId, { turn: ChatTurn; timers: ReturnType<typeof setTimeout>[] }>();
+  const running = new Map<EntityId, { turn: ChatTurn; timers: ReturnType<typeof setTimeout>[]; ended: () => void }>();
   /** Chats whose model or login was changed: the account of before is not theirs any more. */
   const changed = new Set<EntityId>();
   let serial = 0;
@@ -54,12 +54,13 @@ export function sampleChatPort(seam: FixtureSeam, threads: readonly ChatThreadDe
   const agentOf = ({ config }: ChatThreadSummary): ActorSummary =>
     ({ id: config.teammateId, kind: 'team_member', displayName: config.teammateLabel, avatar: null, isAgent: true });
 
-  const answer = async (chatId: EntityId) => {
-    const { summary } = await port.readThread(chatId);
+  /** One answer, from its first moment to its end. */
+  const write = (summary: ChatThreadSummary, begunMs = 0): Promise<void> => new Promise((ended) => {
+    const { rootId: chatId } = summary;
     serial += 1;
     const turn: ChatTurn = {
       messageId: `sample-answer-${String(serial)}` as EntityId, role: 'assistant', author: agentOf(summary),
-      createdAt: new Date().toISOString(), body: PLACEHOLDER, parts: [], turnInFlight: true,
+      createdAt: new Date(Date.now() - begunMs).toISOString(), body: PLACEHOLDER, parts: [], turnInFlight: true,
     };
     answers.set(chatId, [...(answers.get(chatId) ?? []), turn]);
     const say = (part: ChatTurnItem) => {
@@ -72,6 +73,7 @@ export function sampleChatPort(seam: FixtureSeam, threads: readonly ChatThreadDe
       turn.body = turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('') || turn.body;
       running.delete(chatId);
       controls.emit({ type: 'chat.turn.done', chatId, messageId: turn.messageId, usage: {} });
+      ended();
     };
     const line = { kind: 'text' as const, itemId: 'answer/0', revision: 1, operation: 'append' as const };
     const stop = changed.has(chatId) ? null : stopOf(which);
@@ -88,7 +90,13 @@ export function sampleChatPort(seam: FixtureSeam, threads: readonly ChatThreadDe
         finish();
       }, THINKS_MS + WRITES_MS),
     ];
-    running.set(chatId, { turn, timers });
+    running.set(chatId, { turn, timers, ended });
+  });
+  /** One after the other, as a server works them off: what is sent meanwhile is answered next. */
+  const last = new Map<EntityId, Promise<void>>();
+  const answer = (summary: ChatThreadSummary, begunMs?: number) => {
+    const before = last.get(summary.rootId);
+    last.set(summary.rootId, before ? before.then(() => write(summary, begunMs)) : write(summary, begunMs));
   };
 
   const stateOf = (chatId: EntityId, state: ChatThreadSummary['state']): ChatThreadSummary['state'] =>
@@ -115,13 +123,16 @@ export function sampleChatPort(seam: FixtureSeam, threads: readonly ChatThreadDe
       ...port.startThread,
       async create(input) {
         const started = await port.startThread.create(input);
-        void answer(started.chatId);
+        answer((await port.readThread(started.chatId)).summary);
         return started;
       },
     },
     async postTurn(input) {
+      const { summary } = await port.readThread(input.chatId);
+      // The chat that is answering when the page opens goes on with that answer first.
+      if (summary.state === 'streaming' && !answers.has(input.chatId)) answer(summary, 5000);
       const posted = await port.postTurn(input);
-      void answer(input.chatId);
+      answer(summary);
       return posted;
     },
     ...(port.setModel ? {
@@ -146,6 +157,7 @@ export function sampleChatPort(seam: FixtureSeam, threads: readonly ChatThreadDe
       live.turn.body = '';
       delete live.turn.turnInFlight;
       running.delete(chatId);
+      live.ended();
     },
   };
 }

@@ -124,5 +124,4 @@
   color: var(--pn-ink-2);
   background: var(--pn-hover);
 }
-[data-theme='dark'] .join-banner { background: var(--pn-card); }
 .join-banner strong { font-weight: 600; color: var(--pn-ink); }

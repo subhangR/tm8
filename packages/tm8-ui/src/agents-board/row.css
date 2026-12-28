@@ -3,6 +3,8 @@
 .cv2-root .ag-list { container: ag / inline-size; }
 .cv2-root .ag-line { display: grid; grid-template-columns: minmax(0, 268px) minmax(0, 1fr); align-items: center; column-gap: var(--pn-space-5); }
 .cv2-root .ag-line__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pn-ink); font-weight: 500; }
+/* A pull request is named by a sentence, and what decides about it is short. */
+.cv2-root .al-part[data-group] .ag-line { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); }
 /* A pixel at the front: the lamp has a line around it. */
 .cv2-root .ag-line__says { display: flex; align-items: center; padding-inline-start: 1px; gap: var(--pn-space-2); min-width: 0; font-weight: 400; }
 /* A word without a lamp begins where the others do. */
@@ -14,7 +16,7 @@
 .cv2-root .ag-who :is(time, .ag-who__dot) { flex: none; }
 
 @container ag (max-width: 719px) {
-  .cv2-root .ag-line { grid-template-columns: minmax(0, 1fr); row-gap: 1px; }
+  .cv2-root .ag-line, .cv2-root .al-part[data-group] .ag-line { grid-template-columns: minmax(0, 1fr); row-gap: 1px; }
   .cv2-root .ag-line .kit-state[data-tone='quiet'] { padding-inline-start: 0; }
   .cv2-root .kit-row:has(.ag-line) .kit-row__in { align-items: flex-start; padding-block: var(--pn-space-2); }
   .cv2-root .kit-row__aside > .ag-who { width: auto; }

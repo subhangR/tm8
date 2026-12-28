@@ -11,6 +11,9 @@ export const MAY_DO: Readonly<Record<LaunchAccessMode, readonly [short: string, 
   fullAccess: ['Never asks', 'Does everything by itself, also what cannot be undone.'],
 };
 
+/** Nobody chose: then the server takes what is set for everybody on it, and after that what the teammate has. */
+export const AS_SET_UP = ['As set up', 'What this server has for everybody, or else the teammate. Where neither has anything, it asks when unsure.'] as const;
+
 /** Where in the project it works. */
 export const COPY: Readonly<Record<WorkdirMode, readonly [short: string, name: string, means: string]>> = {
   worktree: ['Its own copy', WORDS.ownCopy, 'Nobody else works in it. You take over from it what you want.'],

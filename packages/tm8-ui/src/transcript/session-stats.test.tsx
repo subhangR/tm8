@@ -313,7 +313,7 @@ describe('the exit facts line — D1, which had never rendered', () => {
   const NOW = Date.parse('2026-01-02T12:41:00.000Z');
 
   it('states the duration and the ending, from two recorded timestamps', () => {
-    expect(exitFactsLine({ startedAt: START, exitedAt: END, now: NOW })).toBe('ran 41m 0s · ended 2h ago');
+    expect(exitFactsLine({ startedAt: START, exitedAt: END, now: NOW })).toBe('ran 41m 0s · ended 2 h ago');
   });
 
   it('refuses to invent an ending it does not have', () => {

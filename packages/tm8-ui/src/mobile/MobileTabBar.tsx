@@ -20,8 +20,6 @@ export interface MobilePlace {
   count?: number | null;
   /** The number in words, for a screen reader. */
   says?: string;
-  /** The page on the screen says the same number in its own way: here it is only written, not called out. */
-  quiet?: boolean;
   /** It opens a layer over the page and does not leave it. */
   opens?: 'dialog';
   open(): void;
@@ -45,7 +43,7 @@ export function MobileTabBar({ places }: { places: readonly MobilePlace[] }) {
             >
               <span className="mobile-bar__icon" aria-hidden>
                 {place.icon}
-                {number ? <span className="mobile-bar__count" data-quiet={place.quiet || undefined}>{number}</span> : null}
+                {number ? <span className="mobile-bar__count">{number}</span> : null}
               </span>
               <span className="mobile-bar__word">{place.word}</span>
             </button>

@@ -22,7 +22,7 @@ describe('an agent has the word that its three sources give it', () => {
   it('works, rests, is being checked, waits for an answer, or is over', () => {
     expect(word(session(1))).toEqual(['working', 'Working']);
     expect(word(session(1, { status: 'spawning' }))).toEqual(['working', 'Starting']);
-    expect(word(session(1, idle()))).toEqual(['idle', 'Idle 11m']);
+    expect(word(session(1, idle()))).toEqual(['idle', 'Idle 11 min']);
     expect(word(session(1, { ...idle(), ask: ask(1), asks: 1 }))).toEqual(['needs-you', 'Has a question']);
     expect(word(session(1, finished))).toEqual(['done', 'Done']);
   });
@@ -39,17 +39,17 @@ describe('an agent has the word that its three sources give it', () => {
   it('has finished when its one task waits to be looked at. Of several the board does not say how the others stand, so nothing is claimed', () => {
     expect(word(session(1, { ...idle(), ...task('in_review') }))).toEqual(['needs-you', 'Has finished']);
     expect(word(session(1, { ...idle(), ...task('blocked') }))).toEqual(['needs-you', 'Is blocked']);
-    expect(word(session(1, { ...idle(), ...task('working') }))).toEqual(['idle', 'Idle 11m']);
-    expect(word(session(1, { ...idle(), ...task('in_review'), tasks: 2 }))).toEqual(['idle', 'Idle 11m']);
+    expect(word(session(1, { ...idle(), ...task('working') }))).toEqual(['idle', 'Idle 11 min']);
+    expect(word(session(1, { ...idle(), ...task('in_review'), tasks: 2 }))).toEqual(['idle', 'Idle 11 min']);
   });
 
   it('an answer is known before the board is read again: then it asks nothing any more', () => {
     const asks = session(1, { ...idle(), ask: ask(1), asks: 1 });
     expect(word(asks, { asks: new Set([ask(1).id]) })[1]).toBe('Has a question');
-    expect(word(asks, { asks: new Set() })[1]).toBe('Idle 11m');
+    expect(word(asks, { asks: new Set() })[1]).toBe('Idle 11 min');
     // A question for somebody else is not the reader's, and a request to merge is no question of the agent.
-    expect(word(session(1, { ...idle(), ask: ask(1, { person: OTHER }), asks: 1 }))[1]).toBe('Idle 11m');
-    expect(word(session(1, { ...idle(), ask: ask(1, { toMerge: true }), asks: 1 }))[1]).toBe('Idle 11m');
+    expect(word(session(1, { ...idle(), ask: ask(1, { person: OTHER }), asks: 1 }))[1]).toBe('Idle 11 min');
+    expect(word(session(1, { ...idle(), ask: ask(1, { toMerge: true }), asks: 1 }))[1]).toBe('Idle 11 min');
   });
 });
 
@@ -109,7 +109,7 @@ describe('a row', () => {
     expect(words(session(1, { ...idle(), ask: ask(1, { person: OTHER }), asks: 1 }))).toEqual(['Idle', 'Waits for Noor']);
     expect(words(session(1, { ...idle(), ask: ask(1, { person: null }), asks: 1 }))).toEqual(['Idle', 'Waits for anybody here']);
     expect(words(quiet, { records: [record(quiet, ME, { bootPhaseAt: back(12) })] })[1]).toMatch(/^Started again at \d\d:\d\d$/);
-    expect(words(quiet, { records: [record(quiet, ME, { stoppedBy: 'provider_limit', limitEndsAt: back(1) })] })).toEqual(['Idle', 'The account works again. Should it go on?']);
+    expect(words(quiet, { records: [record(quiet, ME, { stoppedBy: 'provider_limit', limitEndsAt: back(1) })] })).toEqual(['Account works again', 'It waits to be told to go on.']);
   });
 
   it('says what one that is over left behind', () => {

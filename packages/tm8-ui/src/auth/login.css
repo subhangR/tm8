@@ -3,7 +3,6 @@
    this one is signed in to inside the app. Colours are the look's own tokens. */
 
 .auth-door { container: auth-door / size; flex: 1; min-height: 0; color: var(--pn-ink); font-family: var(--pn-ui); font-size: 16px; line-height: 1.4; letter-spacing: -0.006em; --door-fill: var(--pn-hover); --door-top: max(10px, env(safe-area-inset-top)); }
-[data-theme='dark'] .auth-door { --door-fill: var(--pn-card); }
 /* Without weight of their own, so that every class below wins. */
 :where(.auth-door) :where(h1, p) { margin: 0; }
 :where(.auth-door) :where(button, input) { appearance: none; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }

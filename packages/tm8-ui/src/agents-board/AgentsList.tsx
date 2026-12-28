@@ -14,7 +14,9 @@ import { STATE_TONE, sessionRowWord } from '../domain/session-outcome';
 import { WORDS } from '../domain/words';
 import { Button, EmptyState, ListHeading, Row, Rows } from '../kit';
 import { count, dayName, instant } from '../observability/words';
+import { eachOf, useAct } from './AgentNeeds';
 import { dayAndTime, dayWord, daysOf, findIn, rowWords, type Agent } from './agents';
+import { Ending } from './Ending';
 import { listsOf, type AgentLists } from './lists';
 import type { LastLook } from './last-looked';
 import type { Doing, FoundAgent } from './port';
@@ -82,9 +84,9 @@ function Needs({ items }: { items: Parameters<typeof NeedsYouList>[0]['items'] }
   const { requests } = useDoors();
   const [open, setOpen] = useState<EntityId | null>(null);
   return (
-    <section className="al-part" aria-label={WORDS.needsYou}>
-      <ListHeading count={items.length}>{WORDS.needsYou}</ListHeading>
-      <NeedsYouList label={WORDS.needsYou} items={items} open={open} onOpen={setOpen} doors={requests} onAnswered={(item, last) => { if (last && open === item) setOpen(null); }} />
+    <section className="al-part" aria-label={WORDS.agentsNeedYou}>
+      <ListHeading count={items.length}>{WORDS.agentsNeedYou}</ListHeading>
+      <NeedsYouList label={WORDS.agentsNeedYou} items={items} open={open} onOpen={setOpen} doors={requests} onAnswered={(item, last) => { if (last && open === item) setOpen(null); }} />
     </section>
   );
 }
@@ -121,15 +123,16 @@ function Working({ agents, doing, now }: { agents: readonly Agent[]; doing: Read
 const More = ({ all, n, first, press }: { all: boolean; n: number; first: number; press(): void }) =>
   <Button look="quiet" className="al-more" aria-expanded={all} onClick={press}>{all ? `Show the first ${first}` : `Show all ${n.toLocaleString('en')}`}</Button>;
 
-function Ended({ lists: { ended, endedCount, broken, brokenCount }, since, look, now, onlyBroken }: { lists: AgentLists; since: string; look: LastLook; now: number; onlyBroken: boolean }) {
+function Ended({ lists: { ended, endedCount, faults, faultsCount }, since, look, now, onlyBroken }: { lists: AgentLists; since: string; look: LastLook; now: number; onlyBroken: boolean }) {
   const [only, setOnly] = useState(onlyBroken);
   const [all, setAll] = useState(onlyBroken);
-  const [agents, total] = only ? [broken, brokenCount ?? broken.length] : [ended, endedCount];
+  const [agents, total] = only ? [faults, faultsCount ?? faults.length] : [ended, endedCount];
   const fresh = look.first || only ? 0 : agents.filter((a) => a.since > look.at).length;
   return (
     <section className="al-part ag-list" aria-label={only ? BROKE : WORDS.ended}>
-      <ListHeading count={only ? brokenCount : total} door={only ? { label: 'All that ended', onOpen: () => { setOnly(false); setAll(false); } } : broken.length > 0 ? { label: 'Only what broke', onOpen: () => { setOnly(true); setAll(true); } } : null}>{only ? BROKE : WORDS.ended}</ListHeading>
+      <ListHeading count={only ? faultsCount : total} door={only ? { label: 'All that ended', onOpen: () => { setOnly(false); setAll(false); } } : faults.length > 0 ? { label: 'Only what broke', onOpen: () => { setOnly(true); setAll(true); } } : null}>{only ? BROKE : WORDS.ended}</ListHeading>
       {fresh > 0 ? <p className="al-quiet">{fresh} since you last looked, {dayAndTime(look.at, now)}</p> : null}
+      {only && agents.length > 1 ? <LetGo agents={agents} /> : null}
       {agents.length === 0 ? <EmptyState>{only ? 'Nothing that broke is left.' : 'No agent has ended in the last days.'}</EmptyState>
         : !all ? <Rows label={WORDS.ended}>{agents.slice(0, ENDED).map((agent) => <AgentRow key={agent.id} agent={agent} now={now} />)}</Rows>
         : daysOf(agents).map((day) => (
@@ -141,6 +144,19 @@ function Ended({ lists: { ended, endedCount, broken, brokenCount }, since, look,
       {agents.length > ENDED ? <More all={all} n={agents.length} first={ENDED} press={() => setAll(!all)} /> : null}
       {all && !only && total > agents.length ? <p className="al-quiet">{total.toLocaleString('en')} ended since {dayName(since.slice(0, 10))}, and the last {agents.length} are here. The search finds the others.</p> : null}
     </section>
+  );
+}
+
+/** All that broke, for whoever wants none of it any more: one by one that is a press on each page. */
+function LetGo({ agents }: { agents: readonly Agent[] }) {
+  const { acts } = useNeedsYou();
+  const { busy, problem, run } = useAct();
+  if (!acts) return null;
+  return (
+    <div className="al-letgo">
+      <Ending agents={agents} busy={busy} onEnd={(all) => void run('end', eachOf(all, ({ id }) => acts.letGo(id)))} />
+      {problem ? <p className="an-problem" role="alert">{problem}</p> : null}
+    </div>
   );
 }
 

@@ -29,7 +29,7 @@ describe('the agents in a narrow column', () => {
     await show([
       session(1), session(2, { ...idle, title: 'The sale', ask: ask(2, { words: 'Which colour?', entityId: session(2).id }), asks: 1 }), session(3, { ...cutOff, title: 'Import' }), session(4, finished), session(5, idle),
     ]);
-    expect(lines('Needs you').map(([name, word]) => [name, word])).toEqual(expect.arrayContaining([['Import', 'Crashed']]));
+    expect(lines('Agents that need you').map(([name, word]) => [name, word])).toEqual(expect.arrayContaining([['Import', 'Crashed']]));
     expect(lines('Working').find(([name]) => name === 'Work 1')).toEqual(['Work 1', '3 h']);
     expect(lines('Working').find(([name]) => name === 'Work 5')).toEqual(['Work 5', 'Idle', '11 min']);
     expect(lines('Ended')).toEqual([['Work 4', '2 h']]);
@@ -41,7 +41,7 @@ describe('the agents in a narrow column', () => {
     await show([session(1), session(2, gone), session(3, gone)]);
     fireEvent.click(within(part('Working')).getByText('Work 1'));
     expect(go.openAgent).toHaveBeenLastCalledWith(session(1).id);
-    fireEvent.click(within(part('Needs you')).getByText('2 agents'));
+    fireEvent.click(within(part('Agents that need you')).getByText('2 agents'));
     expect(go.openItem).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Start an agent' }));
     expect(go.startAgent).toHaveBeenCalledTimes(1);

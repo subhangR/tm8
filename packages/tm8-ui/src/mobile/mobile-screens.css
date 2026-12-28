@@ -1624,20 +1624,6 @@
   outline-offset: -2px;
 }
 
-/* THE ACTIONS BUTTON CLEARS THE SESSION COMPOSER. On Transcript the composer
-   is the last thing on the page, and the entity FAB's resting spot (12px off
-   the bottom-right) is its Send button. Lift the FAB one dock higher: the dock
-   measures 88px at rest in the immersive row and 104px with details shown.
-   While the field is being edited the FAB steps aside entirely, because the
-   field may grow past that and actions are not what a typing thumb wants. The
-   Terminal surface already carries the FAB in its key row. */
-.cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content[data-surface='transcript'] .tr-surface__foot) .efab {
-  --efab-base: calc(var(--mobile-safe-bottom, 0px) + 104px + var(--pn-space-2));
-}
-.cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content .tr-surface__foot:focus-within) .efab {
-  display: none;
-}
-
 /* The session input is a compact command row until it is being edited.
    Attachments/errors keep a full-width row above it. */
 .cv2-root[data-shell='mobile'] .pn-work-session-content[data-immersive='true'] .tr-surface__foot {

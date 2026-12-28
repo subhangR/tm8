@@ -254,11 +254,11 @@ describe('the fixture thread — one row per entity per run, each write drawn ex
     const [, second, third] = view.getAllByTestId('turn');
     const moved = rowsIn(second!).find((row) => row.dataset.mark === 'moved')!;
     expect(titleOf(moved)).toBe('Docker socket lifecycle');
-    expect(moved.getAttribute('title')).toBe('From to do to working');
+    expect(moved.getAttribute('title')).toBe('From “To do” to “In progress”');
     // The thread later finished it: every row for it now says done.
     expect(stateOf(moved)).toBe('Done');
     const done = rowsIn(third!).find((row) => row.dataset.mark === 'moved')!;
-    expect(done.getAttribute('title')).toBe('From working to done');
+    expect(done.getAttribute('title')).toBe('From “In progress” to “Done”');
     expect(within(done).getByTestId('chat-receipt-state').dataset.status).toBe('done');
   });
 
@@ -348,7 +348,7 @@ describe('the screenshot case — a task and the worker spawned on it', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STATUS_NOW_TICK_MS);
     });
-    expect(stateOf(row())).toBe('Working');
+    expect(stateOf(row())).toBe('In progress');
 
     // The worker finishes the task and completes. Its verdict changes, and the
     // task is read once more — not stuck on what it was at the write.

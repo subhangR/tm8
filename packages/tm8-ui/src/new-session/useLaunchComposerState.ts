@@ -55,7 +55,7 @@ export interface LaunchComposerState {
     | 'teammates' | 'teammateId' | 'onPickTeammate'
     | 'models' | 'model' | 'onPickModel'
     | 'effort' | 'onEffortChange'
-    | 'accessMode' | 'onAccessModeChange'
+    | 'accessMode' | 'accessAsSetUp' | 'onAccessModeChange'
     | 'credentialProviderLabel' | 'credential' | 'onCredentialChange'
     | 'harnessApplies' | 'harnessSurface' | 'onHarnessChange'
     | 'installedPlugins' | 'installedPluginsNote' | 'pluginSkillCounts' | 'plugins' | 'onPluginsChange'
@@ -346,6 +346,7 @@ export function useLaunchComposerState(args: {
       effort: effortPinned,
       onEffortChange: setEffort,
       accessMode,
+      accessAsSetUp: args.initialAccessMode === null,
       onAccessModeChange: setAccessMode,
       credentialProviderLabel,
       credential: credentialKey ? credential : null,

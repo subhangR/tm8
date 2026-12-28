@@ -80,5 +80,5 @@ export { MessagesDoorProvider, useMessagesDoor, type MessagesDoor } from './mess
 export { MobileSheet } from './MobileSheet';
 export type { MobileSheetProps } from './MobileSheet';
 
-export { EntityFab } from './EntityFab';
-export type { EntityFabItem, EntityFabProps } from './EntityFab';
+export { EntityMore } from './EntityMore';
+export type { EntityMoreItem, EntityMoreProps } from './EntityMore';

@@ -45,7 +45,7 @@
  */
 import type { EntitySummary, StatusCategory, Workflow, WorkflowState } from '@tm8/contract';
 import type { ActionRef, KindConfig, QueryFilter } from '../domain';
-import { CATEGORY_DEFAULT_STATUS } from '../domain';
+import { CATEGORY_DEFAULT_STATUS, TASK_GROUP_WORDS, taskStateWord } from '../domain';
 import type { PillTone } from '../kit';
 
 // ---------------------------------------------------------------------------
@@ -61,10 +61,10 @@ export interface CategorySpec {
 /** The closed union in its ruled reading order. Labels match the global
  * default workflow's display-named states (migration 149's seed). */
 export const CATEGORY_SPECS: readonly CategorySpec[] = [
-  { key: 'to_do', label: 'To Do', tone: 'idle' },
-  { key: 'in_progress', label: 'In Progress', tone: 'run' },
-  { key: 'done', label: 'Done', tone: 'run' },
-  { key: 'cancelled', label: 'Cancelled', tone: 'idle' },
+  { key: 'to_do', label: TASK_GROUP_WORDS.to_do, tone: 'idle' },
+  { key: 'in_progress', label: TASK_GROUP_WORDS.in_progress, tone: 'run' },
+  { key: 'done', label: TASK_GROUP_WORDS.done, tone: 'run' },
+  { key: 'cancelled', label: TASK_GROUP_WORDS.cancelled, tone: 'idle' },
 ];
 
 const CATEGORY_SPEC_OF = new Map(CATEGORY_SPECS.map((s) => [s.key, s] as const));
@@ -247,7 +247,8 @@ export function planFor(
             };
       columns.push({
         key: state.id,
-        label: state.name,
+        /* tm8's own states in the words of every list; one that a space made has the name it was given. */
+        label: optionIds.has(state.name) ? taskStateWord(state.name).word : workflow.spaceId === null ? TASK_GROUP_WORDS[state.category] : state.name,
         tone: spec?.tone ?? 'idle',
         category: state.category,
         filter,

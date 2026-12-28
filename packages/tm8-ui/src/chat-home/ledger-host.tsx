@@ -85,10 +85,8 @@ export function kindLabel(kind: string | undefined): string {
 }
 
 /** A status value in the registry's words for that kind (`in_review` →
- *  `in review`), the same words its status pill uses everywhere else. An open
- *  task is said the way the board says it. */
+ *  "In review"), the same words its status pill uses everywhere else. */
 export function statusWord(kind: string | undefined, value: string): string {
-  if (value === 'open' && kind === 'task') return 'to do';
   const labels = kind ? getKind(kind).panel.statusPill?.labels : undefined;
   return labels?.[value] ?? value.replace(/_/g, ' ');
 }

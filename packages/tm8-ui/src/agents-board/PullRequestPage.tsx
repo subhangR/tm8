@@ -8,13 +8,15 @@
  */
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { groupOf, pullRequestState, shortCommit, type PullRequestCheck, type PullRequestPage as Page, type PullRequestThread } from '@tm8/contract';
+import { taskStateWord } from '../domain/words';
 import { Button, StateMark } from '../kit';
 import { absTime, useNow } from '../kit/time';
-import { when } from '../observability/words';
+import { instant, when } from '../observability/words';
+import { past } from './agents';
 import { Commit, Door, Facts, Marks, Stale, State, useFirst, waitingFor } from './parts';
 import type { WorkBoardPort } from './port';
 import { pullRequestRead, useWork } from './reads';
-import { agoOf, checkTook, checkWord, lastAsked, mergeDoubt, needsOf, nextMove, pullLine, storyOf } from './words';
+import { PULL_TONE, checkTook, checkWord, lastAsked, mergeDoubt, needsOf, nextMove, storyOf } from './words';
 import './agents-board.css';
 
 /** The merge confirmation of the panel around the page. */
@@ -76,16 +78,16 @@ function Read({ page, now, onOpenEntity, onMerge }: { page: Page; now: number; o
   return (
     <>
       <header className="ab-pr__head">
-        <p className="ab-pr__state"><StateMark tone={pullLine(pr, now).tone}>{state.word}</StateMark></p>
+        <p className="ab-pr__state"><StateMark tone={PULL_TONE[state.key]}>{state.word}</StateMark></p>
         {/* When it is ready, the sentence has said already that a person merges it. */}
         <p className="ab-pr__why">{state.why}{open && group !== 'merge' ? <> <b data-person={move.person || undefined}>Who acts now: {move.text}</b></> : null}</p>
         {inTheWay.length > 0 ? <Marks label="What is in the way" items={inTheWay} /> : null}
         {mergeable && onMerge ? <Button look="primary" onClick={onMerge}>{`Merge${pr.headSha ? ` ${shortCommit(pr.headSha)}` : ''}…`}</Button> : null}
         <Facts label="The pull request" items={[
           { label: 'Agent', value: pr.session === null ? 'None is known. A person may have made it.'
-            : <>{named(pr.session, 'An agent without a name')} <span className="ab-quiet">{[pr.session.teammate?.title, pr.session.endedAt ? `ended ${agoOf(pr.session.endedAt, now)}` : 'at work'].filter(Boolean).join(', ')}</span></> },
+            : <>{named(pr.session, 'An agent without a name')} <span className="ab-quiet">{[pr.session.teammate?.title, pr.session.endedAt ? `ended ${past(instant(pr.session.endedAt), now)}` : 'working'].filter(Boolean).join(', ')}</span></> },
           { label: tasks.length > 1 ? 'Tasks' : 'Task', value: tasks.length === 0 ? 'None. tm8 reads its checks by itself once a task has it.'
-            : tasks.map((t, i) => <span key={t.id}>{i > 0 ? ', ' : ''}{named(t, 'A task without a title')} <span className="ab-quiet">{TASK_WORD[t.status] ?? t.status.replace(/_/g, ' ')}</span></span>) },
+            : tasks.map((t, i) => <span key={t.id}>{i > 0 ? ', ' : ''}{named(t, 'A task without a title')} <span className="ab-quiet">{taskStateWord(t.status).word}</span></span>) },
           { label: 'On GitHub', value: <><Out href={pr.url}>{`${pr.repository} #${pr.number}`}</Out> <span className="ab-quiet" title={pr.lastPolledAt ? absTime(pr.lastPolledAt) : undefined}>{pr.lastPolledAt ? 'read ' : ''}{lastAsked(pr, now).text}</span></> },
           pr.headRef ? { label: 'Branch', value: <><code className="ab-code">{pr.headRef}</code>{pr.baseRef ? <> into <code className="ab-code">{pr.baseRef}</code></> : null}</> } : null,
           pr.headSha ? { label: 'Newest commit', value: <><Commit sha={pr.headSha} />{commit ? <> {named({ id: commit.id, title: commit.message.split('\n', 1)[0] || null }, 'Open the commit')}</> : null}</> } : null,
@@ -98,7 +100,6 @@ function Read({ page, now, onOpenEntity, onMerge }: { page: Page; now: number; o
     </>
   );
 }
-const TASK_WORD: Readonly<Record<string, string>> = { open: 'to do', pulled: 'taken', working: 'in progress', in_review: 'in review', done: 'done', blocked: 'blocked', cancelled: 'cancelled' };
 
 /** What failed and what still runs stands here by name. Those that passed are a number, and their names one press away. */
 function Checks({ pr, checks }: { pr: Page['pullRequest']; checks: Page['checks'] }) {

@@ -73,7 +73,7 @@ const mine: SessionWordContext = { now: NOW, viewerId: ME, startedBy: ME };
 const ended = (over: Record<string, unknown> = {}) => session({ status: 'failed', exitedAt: ago(5 * MIN), ...over });
 const inReview = [claim({ status: 'in_review' })];
 
-describe('the twenty-one cases, each in one of five states', () => {
+describe('the twenty-two cases, each in one of five states', () => {
   /**
    * EVERY CASE OF `SessionCase`: how it comes about, its state, its word. The
    * map is keyed by the type, so a case that is added does not compile until it
@@ -88,6 +88,7 @@ describe('the twenty-one cases, each in one of five states', () => {
     waiting: [session({ status: 'idle' }), 'live', { ...ctx, waiting: true }, 'needs-you', 'Has a question'],
     ready: [session({ status: 'idle' }), 'live', { ...ctx, claims: inReview }, 'needs-you', 'Has finished'],
     limit: [session({ status: 'idle', stoppedBy: 'provider_limit', limitEndsAt: ago(-3 * DAY) }), 'live', ctx, 'needs-you', 'Account used up'],
+    limit_over: [session({ status: 'idle', stoppedBy: 'provider_limit', limitEndsAt: ago(HOUR) }), 'live', ctx, 'needs-you', 'Account works again'],
     cut_off: [session({ status: 'idle', stoppedBy: 'restart', cameBackAt: ago(4 * MIN) }), 'live', ctx, 'needs-you', 'Cut off by a restart'],
     crashed: [ended({ endedKind: 'out_of_memory' }), 'not-running', mine, 'needs-you', 'Crashed: out of memory'],
     credential: [ended({ endedKind: 'credential_revoked' }), 'not-running', mine, 'needs-you', 'Login disconnected'],
@@ -96,8 +97,8 @@ describe('the twenty-one cases, each in one of five states', () => {
     finished_not_closed: [ended({ status: 'exited', endedKind: 'exited_clean' }), 'not-running', { ...mine, claims: inReview }, 'needs-you', 'Has finished'],
     failed_start: [ended(), 'not-running', mine, 'needs-you', 'Did not start'],
     failed_resume: [ended({ endedKind: 'out_of_memory', endedReason: `${RESUME_FAILED_PREFIX}no such file` }), 'not-running', mine, 'needs-you', 'Did not start again'],
-    idle: [session({ status: 'idle' }), 'live', { ...ctx, claims: [claim()], activityAt: ago(5 * MIN) }, 'idle', 'Idle 5m'],
-    idle_no_tasks: [session({ status: 'idle' }), 'live', { ...ctx, claims: [], activityAt: ago(3 * HOUR) }, 'idle', 'Idle 3h'],
+    idle: [session({ status: 'idle' }), 'live', { ...ctx, claims: [claim()], activityAt: ago(5 * MIN) }, 'idle', 'Idle 5 min'],
+    idle_no_tasks: [session({ status: 'idle' }), 'live', { ...ctx, claims: [], activityAt: ago(3 * HOUR) }, 'idle', 'Idle 3 h'],
     stale: [session(), 'stale', ctx, 'idle', 'Checking'],
     unverified: [session(), 'unknown', ctx, 'idle', 'Checking'],
     finished_open: [session({ outcome: 'completed' }), 'live', ctx, 'done', 'Done'],
@@ -113,8 +114,8 @@ describe('the twenty-one cases, each in one of five states', () => {
     expect([w.case, w.state, w.word]).toEqual([id, is, word]);
   });
 
-  it('are twenty-one: the nineteen of before, the account that is used up, and the one a restart cut off', () => {
-    expect(all).toHaveLength(21);
+  it('are twenty-two: the nineteen of before, an account that is used up and one that works again, and the one a restart cut off', () => {
+    expect(all).toHaveLength(22);
     expect([...new Set(all.map((one) => AGENT_STATE_WORDS[wordOf(one).state].word))].sort()).toEqual(['Did not finish', 'Done', 'Idle', 'Needs you', 'Working']);
   });
 
@@ -230,9 +231,32 @@ describe('the account is used up', () => {
     expect([w.word, w.reason]).toEqual(['Account used up', 'The Claude account is used up. The provider did not say until when.']);
   });
 
-  it('is idle again once the limit has ended, and asks whether it should go on', () => {
-    const w = sessionRowWord(refused({ limitEndsAt: ago(MIN) }), 'live', { ...ctx, claims: [claim()], activityAt: ago(14 * HOUR) })!;
-    expect([w.case, w.state, w.word, w.reason, w.press]).toEqual(['idle', 'idle', 'Idle 14h', 'The account works again. Should it go on?', 'go-on']);
+  describe('once the limit has ended', () => {
+    // 27 December 2026: the account of three agents worked again, they rested at their prompts, and no list said so.
+    const over = (hours: number, more: Record<string, unknown> = {}) => refused({ limitEndsAt: ago(hours * HOUR), ...more });
+    const rests = { ...ctx, claims: [claim()], activityAt: ago(9 * DAY) };
+
+    it('needs the person behind it: it does not go on by itself, and it is not idle', () => {
+      const w = sessionRowWord(over(1), 'live', rests)!;
+      expect([w.case, w.state, w.word, w.tone, w.reason, w.press]).toEqual(['limit_over', 'needs-you', 'Account works again', 'wait', 'It waits to be told to go on.', 'go-on']);
+    });
+
+    it('asks nobody else, and nobody any more after seven days; whoever opens it can still tell it to go on', () => {
+      const at = (hours: number, startedFor: string | null) => sessionRowWord(over(hours), 'live', { ...rests, viewerId: ME, startedBy: 'a-teammate', startedFor })!;
+      expect([at(1, ME), at(1, OTHER), at(1, null), at(7 * 24, ME), at(7 * 24 + 1, ME)].map(({ state }) => state)).toEqual(['needs-you', 'idle', 'idle', 'needs-you', 'idle']);
+      expect([at(1, OTHER), at(7 * 24 + 1, ME)].map(({ word, tone, press }) => [word, tone, press])).toEqual([['Account works again', 'idle', 'go-on'], ['Account works again', 'idle', 'go-on']]);
+    });
+
+    it('is over as soon as it moves, as it is dismissed or as its work is handed in, and a question of it comes first', () => {
+      const at = (more: Record<string, unknown>, how: Parameters<typeof sessionRowWord>[2] = rests) => sessionRowWord(over(1, more), 'live', how)!.case;
+      expect([at({ status: 'running' }), at({ outcome: 'stopped' }), at({}, { ...rests, claims: [claim({ status: 'in_review' })] }), at({}, { ...rests, waiting: true })]).toEqual(['working', 'stopped_closing', 'ready', 'waiting']);
+    });
+
+    it('one whose process went meanwhile is asked about as any other that ended, from the end of the limit on', () => {
+      const gone = { status: 'exited', endedKind: 'crashed', exitedAt: ago(9 * DAY) };
+      const at = (hours: number) => sessionRowWord(over(hours, gone), 'not-running', mine)!;
+      expect([at(1), at(7 * 24 + 1)].map(({ word, state, press }) => [word, state, press])).toEqual([['Crashed', 'needs-you', 'again'], ['Crashed', 'unfinished', null]]);
+    });
   });
 
   it('of one whose process is gone: by its end while that is known, and else as any other that broke', () => {
@@ -347,21 +371,21 @@ describe('the word, and what stands with it', () => {
 
   it('stopped says by whom where the name is known, and never a made-up one', () => {
     const stopped = session({ outcome: 'stopped', status: 'exited', outcomeBy: 'm-subhang', outcomeAt: ago(3 * HOUR), outcomeNote: 'Not needed' });
-    expect(sessionLineTwo(stopped, 'not-running', { ...ctx, actorName: () => 'Subhang' })).toBe('Stopped by Subhang 3h ago: Not needed');
-    expect(sessionLineTwo(stopped, 'not-running', { ...ctx, actorName: () => undefined })).toBe('Stopped 3h ago: Not needed');
-    expect(sessionLineTwo({ ...stopped, outcomeSource: 'backfill', outcomeNote: null }, 'not-running', { ...ctx, actorName: () => 'Subhang' })).toBe('Stopped 3h ago');
+    expect(sessionLineTwo(stopped, 'not-running', { ...ctx, actorName: () => 'Subhang' })).toBe('Stopped by Subhang 3 h ago: Not needed');
+    expect(sessionLineTwo(stopped, 'not-running', { ...ctx, actorName: () => undefined })).toBe('Stopped 3 h ago: Not needed');
+    expect(sessionLineTwo({ ...stopped, outcomeSource: 'backfill', outcomeNote: null }, 'not-running', { ...ctx, actorName: () => 'Subhang' })).toBe('Stopped 3 h ago');
     expect(sessionRowWord(session({ outcome: 'stopped' }), 'live', ctx)!.reason).toBe('It is still closing.');
   });
 
   it.each([
-    [{ endedKind: 'out_of_memory' }, 'Crashed: out of memory', 'Crashed 5m ago: out of memory'],
-    [{ endedKind: 'server_restart' }, 'Ended by a restart', 'Ended by a restart 5m ago'],
-    [{ endedKind: 'runtime_lost' }, 'Crashed: its machine is gone', 'Crashed 5m ago: its machine is gone'],
-    [{ endedKind: 'container_stopped' }, 'Ended: its container stopped', 'Ended 5m ago: its container stopped'],
-    [{ endedKind: 'unknown' }, 'Crashed', 'Crashed 5m ago'],
-    [{ endedKind: 'something_new' }, 'Crashed', 'Crashed 5m ago'],
-    [{ endedKind: 'lost' }, 'Lost', 'Lost 5m ago'],
-    [{}, 'Did not start', 'Did not start 5m ago'],
+    [{ endedKind: 'out_of_memory' }, 'Crashed: out of memory', 'Crashed 5 min ago: out of memory'],
+    [{ endedKind: 'server_restart' }, 'Ended by a restart', 'Ended by a restart 5 min ago'],
+    [{ endedKind: 'runtime_lost' }, 'Crashed: its machine is gone', 'Crashed 5 min ago: its machine is gone'],
+    [{ endedKind: 'container_stopped' }, 'Ended: its container stopped', 'Ended 5 min ago: its container stopped'],
+    [{ endedKind: 'unknown' }, 'Crashed', 'Crashed 5 min ago'],
+    [{ endedKind: 'something_new' }, 'Crashed', 'Crashed 5 min ago'],
+    [{ endedKind: 'lost' }, 'Lost', 'Lost 5 min ago'],
+    [{}, 'Did not start', 'Did not start 5 min ago'],
   ])('%j reads "%s"', (over, word, line) => {
     const s = ended({ ...over, endedReason: 'agent process exited with code 137 (credential containment)' });
     expect(sessionHeadline(s, 'not-running', ctx)).toBe(word);

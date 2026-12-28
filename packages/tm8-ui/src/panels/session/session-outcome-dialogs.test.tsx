@@ -39,7 +39,7 @@ describe('close it as done', () => {
     expect(view.getByTestId('session-receipt-latest').textContent).toContain('Done: A merged, B in review.');
     const claims = view.getAllByTestId('session-claim').map((li) => li.getAttribute('data-claim-status'));
     expect(claims).toEqual(['working', 'in_review']);
-    expect(view.getAllByTestId('session-claim').map((li) => li.textContent)).toEqual(['Task Aat work', 'Task Bwaits to be looked at']);
+    expect(view.getAllByTestId('session-claim').map((li) => li.textContent)).toEqual(['Task AIn progress', 'Task BIn review']);
     expect(retiredWordsIn(view.container.textContent!)).toEqual([]);
   });
 
@@ -147,7 +147,7 @@ describe('stop it, while its work is open', () => {
     await settle();
     const dialog = view.getByTestId('session-terminate-dialog');
     expect(dialog.textContent).toContain('Its work is still openFix the login bug');
-    expect(view.getAllByTestId('session-claim').map((li) => li.textContent)).toEqual(['Task Aat work', 'Task Bwaits to be looked at']);
+    expect(view.getAllByTestId('session-claim').map((li) => li.textContent)).toEqual(['Task AIn progress', 'Task BIn review']);
     expect(dialog.textContent).toContain('Stopped, it lets go of these tasks, and they stay open. You can start it again later.');
     expect(retiredWordsIn(dialog.textContent!)).toEqual([]);
   });

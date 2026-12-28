@@ -3,6 +3,9 @@
  * and a button that helps. What tm8 knows beforehand (no free place, a used-up account, no login) is said before the press;
  * what only the server knows is said after it, with the words still in the box.
  *
+ * What stands in the way is told with a red lamp, and never on the plate: the box asks nothing, and a page has one plate for
+ * what waits for the person. `note`: it starts all the same.
+ *
  * `stops`: nothing would come of a press. Where tm8 is not sure, as with a limit it only heard of from another agent, the
  * press stays possible.
  */
@@ -21,7 +24,7 @@ export type StartProblemId = 'no-login' | 'no-place' | 'no-project' | 'used-up' 
 type Help = 'model' | 'login' | 'connect' | 'agents' | 'projects' | 'again';
 export interface StartProblem {
   id: StartProblemId;
-  tone: 'trouble' | 'wait' | 'note';
+  tone: 'trouble' | 'note';
   title: string;
   /** Why, and what is safe. */
   text: string;
@@ -51,7 +54,7 @@ export function useStartProblem({ canCreate, verdict, config, capacity, hasProje
   return useMemo(() => {
     const account = accountNameOf(model) ?? (config.agentToolId ? CREDENTIAL_PROVIDER_LABEL[AGENT_CREDENTIAL_PROVIDER[config.agentToolId] as keyof typeof CREDENTIAL_PROVIDER_LABEL] : null) ?? null;
     const full = (): StartProblem => ({
-      id: 'no-place', tone: 'wait', title: capacity ? `All ${capacity.slotsTotal} places for agents are taken` : 'Every place for an agent is taken',
+      id: 'no-place', tone: 'trouble', title: capacity && capacity.slotsTotal > 0 ? `All ${capacity.slotsTotal} places for agents are taken` : 'Every place for an agent is taken',
       text: 'This server runs only so many at once. A place is free as soon as one ends, or when you stop one.', helps: ['agents'], stops: true,
     });
     if (failure) {
@@ -62,16 +65,16 @@ export function useStartProblem({ canCreate, verdict, config, capacity, hasProje
         return { id: 'no-login', tone: 'trouble', title: account ? `There is no ${account} login to start it with` : 'There is no login to start it with', text: `Connect one, or take a model you have a login for.${left(failure)}`, helps: ['connect', 'model'], stops: false, said };
       }
       if (isLaunchTimeout(failure.error)) {
-        return { id: 'no-answer', tone: 'wait', title: 'The server did not answer in time', text: 'The agent may have started all the same. Look among the agents before you start it a second time.', helps: ['agents', 'again'], stops: false, said };
+        return { id: 'no-answer', tone: 'trouble', title: 'The server did not answer in time', text: `The agent may have started all the same. Look among the agents before you start it a second time.${left(failure)}`, helps: ['agents', 'again'], stops: false, said };
       }
       if (code === 'forbidden') return { id: 'not-allowed', tone: 'trouble', title: 'You may not start an agent here', text: `Somebody who runs this space can let you.${left(failure)}`, helps: [], stops: false, said };
       return { id: 'refused', tone: 'trouble', title: 'It did not start', text: `${said ? `${said.replace(/([^.!?])$/, '$1.')}` : 'The server gave no reason.'}${left(failure)}`, helps: ['again'], stops: false };
     }
     if (!canCreate) return { id: 'not-allowed', tone: 'trouble', title: 'This server cannot start an agent from here', text: 'It is older than this app, or this page has no way to it.', helps: [], stops: true };
-    if (gate) return { id: 'choice', tone: 'wait', title: gate, text: '', helps: [], stops: true };
+    if (gate) return { id: 'choice', tone: 'trouble', title: gate, text: '', helps: [], stops: true };
     if (!verdict.ok) {
       if (capacity && capacity.slotsFree <= 0) return full();
-      return { id: 'choice', tone: 'wait', title: 'One choice is missing', text: verdict.reason, helps: ['model'], stops: true };
+      return { id: 'choice', tone: 'trouble', title: 'One choice is missing', text: verdict.reason, helps: ['model'], stops: true };
     }
     if (login === 'none') {
       return { id: 'no-login', tone: 'trouble', title: account ? `There is no ${account} login to start it with` : 'There is no login to start it with', text: 'You have none, this space has none, and the one of this server is not for this space.', helps: ['connect', 'model'], stops: true };
@@ -82,7 +85,7 @@ export function useStartProblem({ canCreate, verdict, config, capacity, hasProje
     const ends = Object.values(config.credentialSources ?? {}).some(Boolean) ? undefined : usedUp.get(accountNameOf(model) ?? '');
     if (ends !== undefined) {
       return {
-        id: 'used-up', tone: 'wait', title: `The ${account ?? 'provider'} account is used up${ends ? ` until ${ends}` : ''}`,
+        id: 'used-up', tone: 'trouble', title: `The ${account ?? 'provider'} account is used up${ends ? ` until ${ends}` : ''}`,
         text: `An agent on ${modelName(model) ?? 'this model'} would stop at its first step.`, helps: ['model', 'login'], stops: false,
       };
     }

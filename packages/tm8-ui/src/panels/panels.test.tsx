@@ -132,7 +132,7 @@ describe('EntityDetailPanel — the fixed anatomy', () => {
       // ORDER IS THE ASSERTION, not just membership: Connections BEFORE
       // Discussion (user ruling 2026-08-19), and no fourth tab — Activity was
       // removed in the same ruling and a `toEqual` is what keeps it removed.
-      expect(labels).toEqual([getKind(kind).label, 'Connections', 'Messages']);
+      expect(labels).toEqual([getKind(kind).label, 'Links', 'Messages']);
     },
   );
 
@@ -459,7 +459,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       const { getByRole } = render(
         <EntityListPanel kind="task" rowsFor={bandedRowsFor([taskGuideLines])} ctx={ctx} />,
       );
-      expect(getByRole('tab', { selected: true }).textContent).toContain('To Do');
+      expect(getByRole('tab', { selected: true }).textContent).toContain('To do');
     });
   });
 
@@ -691,7 +691,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       expect(
         panel.getAllByRole('tab').map((t) => (t.textContent ?? '').replace(/\s*\d+\+?$/, '')),
         `${kind} tabs`,
-      ).toEqual(['To Do', 'In Progress', 'Done', 'Cancelled']);
+      ).toEqual(['To do', 'In progress', 'Done', 'Cancelled']);
       panel.unmount();
     }
     // Spec D1 §5.3 (owner decision, 6 Oct): sessions have their OWN row,
@@ -801,7 +801,8 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     // — an attention flag must not re-root a child, whether or not it is drawn.
     expandTree(view.container);
     const nested = view.getByTestId('list-tile-children');
-    expect(nested.textContent).toContain(child.title);
+    /* Its title is an id, and no list shows one. */
+    expect(nested.textContent).toContain('A task without a name');
   });
 
   it('#16: child stories nest under their parent — only roots sit at the top level', () => {
@@ -855,7 +856,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(tile.getAttribute('data-streaming')).toBe('false');
     expect(tile.querySelector('.pn-agent--live')).toBeNull();
     expect(tile.querySelector('.pn-agent--streaming')).toBeNull();
-    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('node restarted');
+    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('the server was started again');
   });
 
   it('merges liveness and streaming into the subtle agent character', () => {
@@ -965,7 +966,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     const tile = getAllByTestId('list-tile')[0]!;
     expect(tile.getAttribute('data-streaming')).toBe('false');
     expect(tile.querySelector('.pn-agent--live')).toBeNull();
-    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('unverified');
+    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('has not confirmed');
   });
 
   it('SPEC D1 §5.3: the header "N working" IS the Running tab count, stale rows included', () => {
@@ -1187,7 +1188,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     );
     fireEvent.click(getByTestId('filter-trigger'));
     fireEvent.click(getByRole('menuitemcheckbox', { name: /Blocked/ }));
-    fireEvent.click(getByRole('menuitemcheckbox', { name: /^Open$/ }));
+    fireEvent.click(getByRole('menuitemcheckbox', { name: /^To do$/ }));
 
     // Assert SOME query carried the union — not "the last one". The last call
     // is now a tier-count query (D41 counts each tier by querying it), so a
@@ -1485,7 +1486,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     );
     const tile = getAllByTestId('list-tile')[0]!;
     expect(tile.querySelector('.pn-agent--live')).toBeNull();
-    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('node restarted');
+    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('the server was started again');
   });
 
   it('R5 #2: in-panel search narrows rows client-side, and says WHY when nothing matches', () => {
@@ -2008,7 +2009,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
 
     expect(header.contains(actions)).toBe(false);
     expect(toolbar.contains(tabs)).toBe(true);
-    for (const label of ['Task', 'Connections', 'Messages']) {
+    for (const label of ['Task', 'Links', 'Messages']) {
       expect(tabs.textContent).toContain(label);
     }
     expect(toolbar.contains(actions)).toBe(true);
@@ -2055,7 +2056,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(header.textContent).toContain(detail.title);
     expect(header.contains(actions)).toBe(false);
     expect(toolbar.contains(tabs)).toBe(true);
-    for (const label of ['Agent', 'Connections', 'Messages']) {
+    for (const label of ['Agent', 'Links', 'Messages']) {
       expect(tabs.textContent).toContain(label);
     }
     expect(toolbar.contains(actions)).toBe(true);

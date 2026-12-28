@@ -48,9 +48,11 @@ import { Avatar, BootLoader, VectorIcon } from '../kit';
 import type { Theme } from '../theme/useTheme';
 import { isUnbuiltViewRef } from './view-ref-screens';
 import {
-  barTypes, CHANNEL_KIND, CHATS_ROOT_LIST_KIND, getKind, isAgentType, KindIcon, PHONE_BAR_TYPES, PHONE_INSTEAD, placeName, slugOfKind, VIEW_ART, WORDS,
+  barTypes, CHANNEL_KIND, CHATS_ROOT_LIST_KIND, getKind, isAgentType, KindIcon, PHONE_BAR_TYPES, PHONE_INSTEAD, placeholderNameFor, placeName, slugOfKind,
+  typeWords, VIEW_ART, WORDS,
   type KindArt,
 } from '../domain';
+import { creatableKind, createdIdOf, newEntityInput, placeholderTitleFor } from '../authoring';
 import { getRailStore } from '../tab-workspace/runtime/railStore';
 import { RAIL_BELL_ART } from '../tab-workspace/view/railArt';
 import { screenKeyOf, screenStackStore, useScreenStack } from '../stores/screenStackStore';
@@ -533,6 +535,12 @@ export function MobileShell(props: MobileShellProps) {
     activeTarget?.type === 'kind' && screenStack.selected ? { type: 'kind', ref: activeTarget.ref }
       : framed && addressed ? { type: 'kind', ref: CHATS_ROOT_LIST_KIND } : upTarget;
   const overHome = chatting ? props.home !== undefined && !(framed && addressed) : backStep === 'home' && !framed;
+  /* Up from an agent is the agents' own page, as their place on the bar is, and not the list of the type behind it. */
+  const stepUp = (to: MenuTarget) => {
+    if (to.type !== 'kind' || !isAgentType(to.ref) || !props.agentsBoard) return props.onReplace?.(to);
+    screenStackStore.getState().clear(screenKeyOf.kind(to.ref));
+    navStore.setState((s) => ({ view: { view: 'agents', page: 'list' }, history: 'replace', revision: s.revision + 1 }));
+  };
   const chevron: { label: string; run: () => void } | null =
     atHome
       ? null
@@ -541,7 +549,7 @@ export function MobileShell(props: MobileShellProps) {
         : overHome && props.onReplace
           ? { label: 'Back to Home', run: () => props.onReplace?.(HOME) }
           : upList && props.onReplace
-            ? { label: `Up to ${getKind(upList.ref).labelPlural}`, run: () => props.onReplace?.(upList) }
+            ? { label: `Up to ${getKind(upList.ref).labelPlural}`, run: () => stepUp(upList) }
             : (props.placed?.up ?? null);
   const showUp = chevron !== null || Boolean(screenStack.selected) || Boolean(upTarget && props.onStepUp);
   const goBack = chevron?.run ?? null;
@@ -598,6 +606,8 @@ export function MobileShell(props: MobileShellProps) {
    * always-present full-frame overlay costs nothing.
    */
   const [sheetHost, setSheetHost] = useState<HTMLDivElement | null>(null);
+  /* The right end of the header, for the same reasons in state and handed down as an element. */
+  const [headerHost, setHeaderHost] = useState<HTMLSpanElement | null>(null);
 
   /*
    * ── PUSH AND POP FEEL LIKE PUSH AND POP (t-nav) ─────────────────────────
@@ -905,7 +915,6 @@ export function MobileShell(props: MobileShellProps) {
     {
       id: 'needs-you', word: WORDS.needsYou, icon: <VectorIcon paths={RAIL_BELL_ART} size={22} />,
       count: needsYou.ready ? needsYouCount : null, says: needsYouCount === 1 ? '1 thing waits for you' : `${needsYouCount} things wait for you`,
-      quiet: atHome,
       current: props.placed?.route.view === 'needsYou',
       open: () => {
         resetScreenStacks();
@@ -1004,6 +1013,8 @@ export function MobileShell(props: MobileShellProps) {
           button — the mine count — opening the same list as a sheet. Renders
           nothing when no request is open or no attention module is mounted. */}
       {framed ? null : <AttentionHeaderButton expanded={attentionOpen} onOpen={() => setAttentionOpen(true)} />}
+      {/* More, of the entry that is open: the page of the entry puts it here (`EntityMore`). */}
+      {inside && !chatNow ? <span ref={setHeaderHost} className="mobile-header__more" /> : null}
       {/* A chat's own Messages and Links. A new one has none yet, and no address to have them at. */}
       {framed && chatNow ? (
         <button type="button" className="mobile-header__new" aria-haspopup="dialog" aria-expanded={chatMore === chatNow} data-testid="mobile-chat-more" onClick={() => setChatMore(chatNow)}>
@@ -1060,7 +1071,7 @@ export function MobileShell(props: MobileShellProps) {
           sits outside — a boundary that took the sheet host down with the
           screen would leave the next screen unable to open one at all. */}
       <CatchBoundary label="mobile-view">
-        <MobileSurfaceProvider sheetHost={sheetHost} up={upForScreen}>
+        <MobileSurfaceProvider sheetHost={sheetHost} headerHost={headerHost} up={upForScreen}>
           {screenFor(props, {
             soloConversation: true,
             home: atHome ? props.home : undefined,
@@ -1195,6 +1206,16 @@ export function MobileShell(props: MobileShellProps) {
               } : undefined}
               onNewChat={() => {
                 openAfterNew(openNewChat);
+                setNewOpen(false);
+              }}
+              /* What the ＋ of a list does: the entry is there at once, under a name to write over, and open. */
+              onMake={async (kind) => {
+                const config = getKind(kind);
+                const made = await data.seam.commands.createEntity(newEntityInput(spaceId, creatableKind(kind)!, placeholderNameFor(config, placeholderTitleFor(config.label)), null));
+                data.reconcileCommand(made);
+                const id = createdIdOf(made);
+                if (id === null) throw new Error(`the ${typeWords(config).one.toLowerCase()} was made, but not which one it is. You find it in its list.`);
+                openAfterNew(() => openEntityOnPhone(navigateTo, id, kind));
                 setNewOpen(false);
               }}
             />

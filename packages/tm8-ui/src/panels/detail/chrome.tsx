@@ -74,7 +74,7 @@ export type PanelTab = 'content' | 'connections' | 'discussion';
  */
 export const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'content', label: 'Content' },
-  { id: 'connections', label: 'Connections' },
+  { id: 'connections', label: 'Links' },
   /* USER RULING 2026-09-26: the tab is named for what it lists. The id stays
      `discussion` — it is the route codec's vocabulary (`routes/types.ts`) and
      every host's aux target; only the word on the tab changes. */
@@ -580,7 +580,7 @@ export function ActionBar({
  * Three facts, and every consumer needs all three: `opensSheet` and `opensFlow`
  * decide what a press DOES, and all three together decide whether the verb is
  * refused at all. They were computed inline in `ActionButton` and were correct
- * there; they are lifted because the FAB asks the identical question about the
+ * there; they are lifted because the phone's More asks the identical question about the
  * identical verb, and two independent answers to "can this be pressed" is how
  * two surfaces start disagreeing about the same entity.
  */
@@ -635,7 +635,7 @@ export function actionWiring(
  *   3. Otherwise live.
  *
  * `null` means live. Nothing here decides PRESENTATION — the bar draws a
- * `DisabledIconControl`, the phone FAB draws a dimmed row with a caption — so
+ * `DisabledIconControl`, the phone's More a row that says why — so
  * the two surfaces can look different while being unable to disagree about
  * whether the verb can be pressed, or about why not.
  */
@@ -684,7 +684,7 @@ function ActionButton({
    * flow test is on the flow's PRESENCE rather than on `'launch'` — the
    * registry says which verbs stop for a surface before they commit, and this
    * only honours it. Both derivations moved into `actionWiring` above, verbatim,
-   * so the FAB cannot answer either question differently; the reasons they are
+   * so the phone's More cannot answer either question differently; the reasons they are
    * written the way they are live in that function's docblock.
    */
   const wiring = actionWiring(ref_, onAction != null, {
@@ -903,14 +903,13 @@ function PhonePanelBar({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------------------
 
 /**
- * ONE ROW OF THE PHONE'S FLOATING ACTION MENU, produced here and drawn by
- * `EntityFab`.
+ * ONE ROW OF THE PHONE'S "MORE", produced here and drawn by `EntityMore`.
  *
  * DECLARED BY THE PRODUCER, not imported from the consumer, and that is a
  * layering decision worth one sentence: the panel's chrome knows what verbs an
  * entity has; the phone shell knows how to draw a menu. Data flows one way, so
  * the dependency points one way, and `panels/` does not reach into `mobile/` for
- * a type. The field names match `EntityFabItem`'s exactly and TypeScript is
+ * a type. The field names match `EntityMoreItem`'s exactly and TypeScript is
  * structural, so this is assignable to it without either side importing the
  * other.
  */
@@ -918,14 +917,12 @@ export interface PanelMenuItem {
   /** Action ref or tab id — opaque to the menu, which never interprets it. */
   readonly id: string;
   readonly label: string;
-  readonly glyph?: ReactNode;
-  /** A count beside the label. `0` is a measured answer and renders. */
+  /** A count beside the label. `0` is a measured answer. */
   readonly count?: number;
   /**
-   * Present ⇒ REFUSED: the row is drawn dimmed and non-activating, and sorts to
-   * the top of the menu. The string is NOT drawn — `EntityFab` carries it for
-   * assistive technology only (owner ruling 2026-08-20). It is still required,
-   * because a refusal with no reason recorded anywhere is a dead control.
+   * Present ⇒ REFUSED: the row cannot be pressed, stands under those that can,
+   * and says this sentence. It is required, because a refusal with no reason
+   * recorded anywhere is a dead control.
    */
   readonly reason?: string;
   readonly onSelect?: () => void;
@@ -1054,8 +1051,7 @@ export function panelMenuItems(input: PanelMenuInput): PanelMenuItem[] {
       const count = input.primaryCounts?.[ref];
       return {
         id: ref,
-        label: def.label,
-        ...(def.icon ? { glyph: actionGlyph(def) } : {}),
+        label: def.says ?? def.label,
         ...(typeof count === 'number' ? { count } : {}),
         ...(reason
           ? { reason: captionOf(reason) }

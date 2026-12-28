@@ -362,7 +362,8 @@ function WorkflowRow({
                    on the label so the whole chip is the tooltip target now that
                    it is one, and on the input because a disabled checkbox is
                    where a reader looks for why it is disabled. */
-                const why = `${status.label} is structural — every workflow must keep open, working and done`;
+                const kept = structural.map(({ label }) => label);
+                const why = `${status.label} is structural — every workflow must keep ${kept.slice(0, -1).join(', ')} and ${kept.at(-1)}`;
                 return (
                   <label
                     key={status.id}

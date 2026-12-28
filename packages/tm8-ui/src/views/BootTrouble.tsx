@@ -32,10 +32,10 @@ export function BootTrouble({ error, code, spaces, spaceId, onOpenSpace, onCreat
     return (
       <NoScreen
         testId="welcome-no-spaces"
-        title="Create your first space"
+        title={onCreateSpace ? 'Create your first space' : 'This server has no space yet'}
         text={onCreateSpace
           ? 'A space holds your tasks, docs and agents, and the people you share them with. With a project folder connected, agents keep their files there; you can connect one later too.'
-          : 'This server has no space yet, and one cannot be created from here.'}
+          : 'A space holds the tasks, the docs and the agents. Whoever looks after this server can make the first one, and it opens here.'}
         door={onCreateSpace ? { label: 'Create a space', run: onCreateSpace, look: 'primary' } : null}
       />
     );

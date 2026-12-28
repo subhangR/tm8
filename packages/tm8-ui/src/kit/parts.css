@@ -30,11 +30,25 @@
      or the row a person is in. */
   --kit-point: var(--pn-active);
   --kit-here: color-mix(in srgb, var(--pn-active) 91%, var(--pn-ink-4));
+  /* THE COLUMN OF A PAGE, so that a press on the bar does not move the words: what it holds at the most, its margin, and
+     how far its words stand in, so that a plate can reach past them. Centred while there is room, and at the left edge
+     where there is not. */
+  --kit-page: 1080px;
+  --kit-page-side: var(--pn-space-8);
+  --kit-page-in: var(--pn-space-4);
+}
+@media (max-width: 1327px) {
+  .cv2-root { --kit-page-side: var(--pn-space-5); }
+}
+@media (max-width: 1277px) {
+  .cv2-root { --kit-page-side: var(--pn-space-8); --kit-page-in: 0px; }
 }
 .cv2-root[data-shell='mobile'] {
   --kit-ctl: var(--mobile-touch-min, 44px);
   --kit-row: 48px;
   --kit-row-2: 60px;
+  --kit-page-side: var(--pn-space-4);
+  --kit-page-in: 0px;
 }
 
 .cv2-root .kit-hidden {

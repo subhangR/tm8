@@ -212,7 +212,10 @@
 .fr-top .tws-mode-switcher-slot::before { content: none; }
 
 /* A list stands open and nothing from it does: one line, where the first line of an entry would be. */
-.fr-nothing { padding: var(--pn-space-8); }
+/* A list is open and nothing from it: as wide as the chat box, and where the box of an open chat stands. */
+.fr-nothing { box-sizing: border-box; height: 100%; overflow-y: auto; padding: var(--pn-space-8) var(--pn-space-4); }
+.fr-nothing__col { display: flex; flex-direction: column; gap: var(--pn-space-8); max-width: 840px; margin: 0 auto; }
+.fr-nothing__new { align-self: flex-start; }
 
 /* ----------------------------------------------------------------- the bar */
 .cv2-root .fr-bar.tws-rail {
@@ -289,7 +292,8 @@
   font: 700 var(--pn-fs-sm) / 24px var(--pn-ui);
   text-align: center;
 }
-.fr-place__count[data-quiet] { background: none; color: var(--pn-ink); }
+/* One yellow at a time: while the plate of what waits is on the screen, whichever page it is, the number is only written. */
+.fr-root:has(.kit-plate) .fr-place__count { background: none; color: var(--pn-ink); }
 .fr-bar .tws-rail-pop-anchor { width: 100%; }
 
 /* The person, at the foot. */

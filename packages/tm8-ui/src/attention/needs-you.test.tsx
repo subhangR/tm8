@@ -209,6 +209,26 @@ describe('an answer', () => {
     expect(screen.getByTestId('attention-toast').textContent).toContain('Undo');
   });
 
+  /* Focus alone brought the field to the upper edge of the page, and the question stood above it, out of sight. */
+  it('whatever opens an item, the item is brought into sight, and last of all its question', async () => {
+    const shown: string[] = [];
+    const into = vi.fn(function (this: Element) { shown.push(`${this.closest<HTMLElement>('[data-testid="needs-you-item"]')!.dataset.id} ${this.classList.contains('kit-row') ? 'question' : 'item'}`); });
+    Element.prototype.scrollIntoView = into as never;
+    try {
+      await mount([mine({ entityId: 'task-1', reason: 'First?' }), mine({ entityId: 'task-2', reason: 'Second?', createdAt: '2026-12-23T09:10:00Z' }), mine({ entityId: 'task-3', reason: 'Third?', createdAt: '2026-12-23T09:20:00Z' })]);
+      const [first, second, third] = listed();
+      shown.length = 0;
+      readIt();
+      await press(card(asked()[0]!), 'Close without an answer');
+      expect([opened(), [...new Set(shown)], shown.at(-1)]).toEqual([[second], [`${second} item`, `${second} question`], `${second} question`]);
+      shown.length = 0;
+      fireEvent.click(line(third!));
+      expect(shown).toEqual([`${third} item`, `${third} question`]);
+      expect(first).not.toBe(second);
+      expect(into.mock.calls.every(([how]) => (how as unknown as ScrollIntoViewOptions).block === 'nearest')).toBe(true);
+    } finally { delete (Element.prototype as Partial<Element>).scrollIntoView; }
+  });
+
   it('the next one is the one that stood under it, and after the last one the first that is left', async () => {
     await mount([mine({ entityId: 'a', reason: 'One?', level: 'urgent' }), mine({ entityId: 'b', reason: 'Two?', level: 'high' }), mine({ entityId: 'c', reason: 'Three?' })]);
     await go('b');

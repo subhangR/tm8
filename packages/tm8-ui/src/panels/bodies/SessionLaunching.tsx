@@ -12,6 +12,10 @@
  * node has answered, and the session's work view draws it while the session
  * boots — so the moment the tab becomes the session's, the viewer sees the
  * same page carry on, not a second one replacing it.
+ *
+ * AND THE SAME HEAD AS THE PAGE THAT FOLLOWS (`agents-board/AgentProgress`):
+ * its name, how it stands and for how long, and who does it on what, in one
+ * column of the same width. Only what is under it changes when it works.
  */
 import { useEffect, useState } from 'react';
 import {
@@ -30,6 +34,7 @@ import {
 } from '../../launch-handoff';
 import { Button, StateMark, VectorIcon } from '../../kit';
 import type { StateTone } from '../../domain/words';
+import '../../agents-board/agent-progress.css';
 import './session-launching.css';
 
 const STANDS: Record<Exclude<LaunchPageState, 'live'>, readonly [word: string, tone: StateTone]> = {
@@ -120,38 +125,43 @@ export function useSessionLaunching(boot: BootingSession | null): { page: Launch
 
 const ART = { done: ['M3.5 8.5l3 3 6-7'], failed: ['M4.5 4.5l7 7', 'M11.5 4.5l-7 7'] } as const;
 
-export function SessionLaunching({ model }: { model: LaunchPageModel }) {
+/** `named`: nothing above it says what it is called. */
+export function SessionLaunching({ model, named = true }: { model: LaunchPageModel; named?: boolean }) {
   const actions = useLaunchPageHost();
   const running = model.state === 'starting' || model.state === 'checking' || model.state === 'reconnecting' || model.state === 'booting';
   const elapsed = useElapsed(model.startedAt, running);
   const [word, tone] = STANDS[model.state === 'live' ? 'booting' : model.state];
   const { launchId, failure } = model;
   const act = actions && launchId ? { ...actions, launchId } : null;
+  /* It begins with a name, which stands as somebody wrote it. Without one it begins with a word of ours. */
+  const line = model.facts.join(', ').replace(/^(?:on|in|its|no) /, (word) => word.charAt(0).toUpperCase() + word.slice(1));
 
   return (
-    <section className="slaunch" data-testid="session-launching" data-state={model.state} aria-busy={running} aria-label={`${word}: ${model.title}`}>
-      <div className="slaunch__in">
-        <header>
-          <span role="status"><StateMark tone={tone}>{word}</StateMark></span>
-          {running ? <span className="slaunch__clock" data-testid="session-launching-clock" aria-label={`For ${formatElapsed(elapsed)}`}>{formatElapsed(elapsed)}</span> : null}
+    <section className="ap slaunch" data-testid="session-launching" data-state={model.state} aria-busy={running} aria-label={`${word}: ${model.title}`}>
+      <div className="ap__in">
+        {named ? <h1 className="ap-name">{model.title}</h1> : null}
+        <header className="ap-standing">
+          <p className="ap-standing__state">
+            <span role="status"><StateMark tone={tone}>{word}</StateMark></span>
+            {running ? <span className="slaunch__clock">for <span data-testid="session-launching-clock">{formatElapsed(elapsed)}</span></span> : null}
+          </p>
+          {line ? <p className="ap-quiet" data-testid="session-launching-line">{line}.</p> : null}
         </header>
-        <h2>{model.title}</h2>
-        {model.facts.length > 0 ? <p data-testid="session-launching-line">{model.facts.join(', ')}</p> : null}
 
         <ol aria-label="How far it is">
           {model.phases.map((row) => (
             <li key={row.id} data-mark={row.mark} data-testid={`session-launching-phase-${row.id}`}>
               <span className="slaunch__mark" aria-hidden="true">{row.mark === 'done' || row.mark === 'failed' ? <VectorIcon paths={ART[row.mark]} size={14} strokeWidth={1.8} /> : null}</span>
               <span className="slaunch__says">{row.says}</span>
-              {row.id === 'admitted' && row.mark === 'done' && model.admittedMs !== null ? <span className="slaunch__clock">{formatElapsed(model.admittedMs)}</span> : null}
+              {row.id === 'admitted' && row.mark === 'done' && model.admittedMs !== null ? <span className="slaunch__took">{formatElapsed(model.admittedMs)}</span> : null}
               <span className="kit-hidden">{`, ${MARK_WORDS[row.mark]}`}</span>
             </li>
           ))}
         </ol>
 
-        {model.state === 'reconnecting' ? <p data-testid="session-launching-reconnecting">Finding out how far its start is.</p> : null}
+        {model.state === 'reconnecting' ? <p className="ap-quiet" data-testid="session-launching-reconnecting">Finding out how far its start is.</p> : null}
         {model.state === 'checking' ? (
-          <p data-testid="session-launching-checking">The server did not answer in time. tm8 looks whether the agent started, so that it does not start twice.</p>
+          <p className="ap-quiet" data-testid="session-launching-checking">The server did not answer in time. tm8 looks whether the agent started, so that it does not start twice.</p>
         ) : null}
 
         {failure ? (

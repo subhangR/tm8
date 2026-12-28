@@ -18,7 +18,7 @@ import {
 import { useStore } from 'zustand';
 import type { EntityId, EntityKind, ExecutionSpawnInput } from '@tm8/contract';
 import { EditEntityDialog } from '../../authoring';
-import { getKind, KindIcon, type ActionRef } from '../../domain';
+import { getKind, KindIcon, sessionRowWord, STATE_TONE, type ActionRef, type StateTone } from '../../domain';
 import { attachmentsFor } from '../../files/port';
 import type { ControlHost, EmbeddedChrome } from '../../panels';
 import type { PanelTab } from '../../panels/detail/chrome';
@@ -695,28 +695,28 @@ export function EntityPeek({
 // Live status for the strip (Spec A §15) — from live data, never the body
 // ---------------------------------------------------------------------------
 
-export type TabLiveStatus = 'running' | 'error' | null;
+/** It works, it asks, it broke. Null: it rests, or tm8 does not know how it stands, and neither has a lamp. */
+export type TabLiveStatus = 'running' | 'asks' | 'error' | null;
 
-const RUNNING_STATUSES: ReadonlySet<string> = new Set(['spawning', 'running']);
-const ERROR_STATUSES: ReadonlySet<string> = new Set(['failed']);
+const LAMP: Readonly<Record<StateTone, TabLiveStatus>> = { run: 'running', wait: 'asks', trouble: 'error', quiet: null };
 
 /**
- * Running / error for a tab, from the live entity stream (the domain store's
+ * The lamp of a tab, from the live entity stream (the domain store's
  * summaries and details, which events keep current) and session liveness.
  * Works for unmounted tabs. Drafts and the chooser have no live status.
+ *
+ * How an agent stands is read where every other screen reads it
+ * (`domain/session-outcome.ts`) and never off its raw status: a record goes on
+ * saying "running" about an agent that tm8 no longer finds.
  */
 export function useTabLiveStatus(tab: TabRecord | null | undefined): TabLiveStatus {
   const { gate } = useWorkspace();
   const data = gate.data;
   const entityId = tab?.type === 'entity' ? (tab.entityId as EntityId) : null;
-  const status = useStore(data.domain.store, (s) => {
-    if (!entityId) return null;
-    const row = s.entities[entityId] ?? s.details[entityId];
-    const state = row?.state as { status?: unknown } | undefined;
-    return typeof state?.status === 'string' ? state.status : null;
-  });
-  if (!entityId) return null;
-  if (status !== null && ERROR_STATUSES.has(status)) return 'error';
-  if (data.livenessOf(entityId) === 'live' || (status !== null && RUNNING_STATUSES.has(status))) return 'running';
-  return null;
+  const row = useStore(data.domain.store, (s) => (entityId ? s.entities[entityId] ?? s.details[entityId] : undefined));
+  if (!entityId || !row) return null;
+  const agent = sessionRowWord(row.state, data.livenessOf(entityId), { activityAt: row.activityAt, viewerId: gate.viewerMemberId, startedBy: row.createdBy?.id });
+  if (agent) return LAMP[STATE_TONE[agent.tone]];
+  const { status } = row.state as { status?: unknown };
+  return status === 'failed' ? 'error' : status === 'running' ? 'running' : null;
 }

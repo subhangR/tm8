@@ -16,7 +16,7 @@ import './live-turn-status.css';
  * frozen screen. This row sits directly under the last turn and always says
  * what is happening, since when, and how long it has been quiet:
  *
- *   ◌ Thinking…  Read 3 tasks            step 7 · 1m 12s · last step 40s ago
+ *   ◌ Thinking…  Read 3 tasks            step 7 · 1 min 12 s · last step 40 s ago
  *
  * The words come from `live-turn-status-model.ts`; this file only draws them,
  * ticks the clock, and keeps the status region from being chatty.

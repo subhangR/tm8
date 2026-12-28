@@ -1,19 +1,12 @@
-/* AN AGENT ON ITS WAY (prefix slaunch): `SessionLaunching.tsx`. One column in the middle of the page. What is behind has a tick,
-   what is being done turns, what is to come is pale, and every step also says it in words. Buttons and the state are the kit's. */
-.cv2-root .slaunch {
-  box-sizing: border-box; display: flex; justify-content: center; align-items: flex-start; width: 100%; height: 100%; min-height: 0; overflow: auto; padding: 10vh var(--pn-space-6) var(--pn-space-6);
-  background: var(--pn-x-page-bg); color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui);
-}
-.cv2-root .slaunch__in { box-sizing: border-box; width: 100%; max-width: 480px; }
-.cv2-root .slaunch :where(h2, p, ol) { margin: 0; padding: 0; list-style: none; }
-.cv2-root .slaunch header { display: flex; align-items: center; justify-content: space-between; gap: var(--pn-space-3); margin-bottom: var(--pn-space-3); }
-.cv2-root .slaunch h2 { font: 700 var(--pn-fs-h2) / var(--pn-lh-snug) var(--pn-ui); overflow-wrap: anywhere; }
-.cv2-root .slaunch p { margin-top: var(--pn-space-1); color: var(--pn-ink-3); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-body); overflow-wrap: anywhere; }
-.cv2-root .slaunch__clock { flex: none; color: var(--pn-ink-3); font-size: var(--pn-fs-sm); font-variant-numeric: tabular-nums; }
+/* AN AGENT ON ITS WAY (prefix slaunch): `SessionLaunching.tsx`. Its column and its head are those of the page that follows
+   (`agents-board/agent-progress.css`). Here are the steps: what is behind has a tick, what is being done turns, what is to
+   come is pale, and every step also says it in words. */
+.cv2-root .slaunch__clock { font-variant-numeric: tabular-nums; }
 
-.cv2-root .slaunch ol { margin-block: var(--pn-space-5); }
+.cv2-root .slaunch ol { max-width: 480px; margin: var(--pn-space-5) 0; padding: 0; list-style: none; font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); }
 .cv2-root .slaunch li { display: flex; align-items: center; gap: var(--pn-space-3); min-height: 36px; color: var(--pn-ink-4); }
 .cv2-root .slaunch__says { flex: 1; min-width: 0; }
+.cv2-root .slaunch__took { flex: none; color: var(--pn-ink-3); font-size: var(--pn-fs-sm); font-variant-numeric: tabular-nums; }
 .cv2-root .slaunch__mark { display: grid; flex: none; place-items: center; width: 16px; height: 16px; }
 .cv2-root .slaunch li[data-mark='done'] { color: var(--pn-ink-2); }
 .cv2-root .slaunch li[data-mark='active'] { color: var(--pn-ink); font-weight: 500; }
@@ -22,9 +15,8 @@
 @keyframes slaunch-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .cv2-root .slaunch li[data-mark='active'] .slaunch__mark { animation: none; } }
 
-.cv2-root .slaunch__failure p { color: var(--pn-ink); font-size: var(--pn-fs-body); white-space: pre-wrap; }
+.cv2-root .slaunch__failure p { margin: 0; color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cv2-root .slaunch__acts { display: flex; flex-wrap: wrap; gap: var(--pn-space-2); margin-top: var(--pn-space-4); }
 /* It says its name and how it stands, so the panel's own head over it does not say both again. */
 .cv2-root[data-shell='mobile'] .pn-panel:has(.slaunch) > .pn-head { display: none; }
-.cv2-root[data-shell='mobile'] .slaunch { padding: var(--pn-space-8) var(--pn-space-4) var(--pn-space-6); }
 .cv2-root[data-shell='mobile'] .slaunch li { min-height: var(--mobile-touch-min, 44px); }

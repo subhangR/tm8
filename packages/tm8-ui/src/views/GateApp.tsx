@@ -3278,9 +3278,11 @@ export function GateApp(props: GateAppProps = {}) {
         : navView.view === 'agents' ? AGENTS_TITLE[navView.page]
           : navView.view === 'kind' ? kindBySlug(navView.slug)?.labelPlural
             : undefined) ??
-    (activeGroupId ? VIEW_GROUP_LABEL[activeGroupId] ?? activeGroup?.label : undefined) ??
+    /* "Work" is the classic layouts' name for their first mode. In the frame no page is called that. */
+    (activeGroupId && !(framed && activeGroupId === WORKSPACE_TABS_TAB_ID) ? VIEW_GROUP_LABEL[activeGroupId] ?? activeGroup?.label : undefined) ??
     (activeTarget?.type === 'view' ? FRAME_VIEW_TITLE[activeTarget.ref] : undefined) ??
-    'tm8';
+    (activeTarget?.type === 'kind' ? getKind(activeTarget.ref).labelPlural : activeTarget?.type === 'entity' ? getKind(activeTarget.kind).labelPlural : undefined) ??
+    (framed && !activeTarget ? 'Not found' : 'tm8');
   const goToWork = () => navStore.getState().navigate(WORK_VIEW);
   const menuRailEl = railConfig ? (
     <MenuRail

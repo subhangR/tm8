@@ -14,7 +14,7 @@
  * An agent whose account is used up, and one that a restart cut off, sit at
  * their prompts and look idle, so that fact is read before the process is.
  *
- * From these come twenty-one CASES, and each has ONE of five states, a word, a
+ * From these come twenty-two CASES, and each has ONE of five states, a word, a
  * reason and at most one thing to press. All of it is derived HERE, so the
  * lists, the agent's page, the start screen, a task's runs and Needs you cannot
  * disagree about the same agent. Nothing in this file reads a seam or a clock
@@ -286,6 +286,8 @@ export type SessionCase =
   | 'failed_resume'
   /** The provider refuses more work until the limit ends. */
   | 'limit'
+  /** That limit has ended, and nobody told it to go on. */
+  | 'limit_over'
   /** A restart cut it off in the middle of a step; it is back, and nobody told it to go on. */
   | 'cut_off';
 
@@ -469,12 +471,14 @@ export function startedAgainAt(rec: Pick<SessionRecord, 'startedAt' | 'bootPhase
  * reader something: they started it, and it ended in the last
  * `BROKEN_NEEDS_YOU_DAYS`. (The third, that nobody dismissed it, is the
  * outcome: a dismissed one is `stopped`.) What is not known is not claimed.
+ * One whose account was used up could not go on before the limit ended, so its
+ * days begin there.
  */
 function endedAsksReader(rec: SessionRecord, ctx: SessionWordContext, now: number): boolean {
   if (ctx.viewerId == null || !theirs(ctx) || ctx.replaced) return false;
-  const endedAt = Date.parse(rec.exitedAt ?? ctx.activityAt ?? '');
-  return Number.isFinite(endedAt) && now - endedAt <= BROKEN_NEEDS_YOU_DAYS * DAY_MS;
+  return isLately(Math.max(Date.parse(rec.exitedAt ?? ctx.activityAt ?? ''), rec.stoppedBy === 'provider_limit' && limitIsOver(rec, now) ? Date.parse(rec.limitEndsAt!) : 0), now);
 }
+const isLately = (at: number, now: number): boolean => Number.isFinite(at) && now - at <= BROKEN_NEEDS_YOU_DAYS * DAY_MS;
 
 type Look = readonly [tone: SessionTone, icon: SessionIcon, dot: SessionDot];
 const LOOK = {
@@ -580,6 +584,12 @@ export function sessionRowWord(
       return word('ready', theirs(ctx) ? 'needs-you' : 'idle', blocked ? 'Is blocked' : 'Has finished', LOOK.asks,
         blocked ? 'A task of it is blocked, and it waits at its prompt.' : 'Its work waits to be looked at.', 'look');
     }
+    /* The limit that stopped it has ended, and nobody has told it to go on. It
+       would stand still for ever, and on 27 December 2026 three did while every
+       list called them idle. So it asks, as long as one that broke does. */
+    if (rec.status === 'idle' && rec.stoppedBy === 'provider_limit') {
+      return word('limit_over', outside && isLately(Date.parse(rec.limitEndsAt!), now) ? 'needs-you' : 'idle', 'Account works again', LOOK.asks, 'It waits to be told to go on.', 'go-on');
+    }
     // Idle: its process runs, and nothing has moved in its terminal for a
     // while. That it has finished a turn is not known: one that a restart cut
     // off looks the same (28 December 2026). It is not working, and drawing it
@@ -588,8 +598,6 @@ export function sessionRowWord(
     if (rec.status === 'idle') {
       const age = ageLabel(ctx.activityAt ?? null, now);
       const text = age ? `Idle ${age}` : 'Idle';
-      // The limit it was stopped by has ended, and nobody has told it to go on.
-      if (rec.stoppedBy === 'provider_limit') return word('idle', 'idle', text, LOOK.rests, 'The account works again. Should it go on?', 'go-on');
       const again = startedAgainAt(rec);
       const quiet = again
         ? `It was started again ${atWords(again, now)}, and its terminal is quiet.`

@@ -66,6 +66,8 @@
 .nsx-opt__tick { flex: none; width: 16px; padding-top: 2px; }
 .nsx-part__value { display: inline-flex; align-items: center; gap: var(--pn-space-1); min-width: 0; color: var(--pn-ink-3); font-size: var(--pn-fs-sm); text-align: right; }
 .nsx-part__in { padding: 0 0 var(--pn-space-2) var(--pn-space-3); }
+/* The list of connectors has no edge of its own. It stands on the two edges of the options. */
+.nsx-part__in .mcp-toggles { padding-inline: var(--pn-space-3); }
 
 .nsx-name { display: flex; flex-direction: column; gap: var(--pn-space-1); padding: var(--pn-space-2) var(--pn-space-3); color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); }
 .nsx-name input, .nsx-reads__find {
@@ -100,7 +102,6 @@
 /* In the middle of a page of its own the box stays where it is when something is said under it: that takes no room there. */
 .cv2-root:not([data-shell='mobile']) .nsx-root:not([data-bare]) .nsx-answer { height: 0; }
 .nsx-said summary { width: fit-content; min-height: 24px; color: var(--pn-ink-3); line-height: 24px; cursor: pointer; }
-.cv2-root .kit-plate .nsx-said :is(summary, p, pre) { color: var(--kit-ask-ink); }
 .cv2-root .nsx-composer-wrap > .nsx-note { padding-inline: var(--pn-space-1); }
 
 /* ---- as a card over a task ---- */
@@ -148,7 +149,7 @@
 .nsx-sheet__name > span:last-child { color: var(--pn-ink); text-align: right; }
 .nsx-sheet :is(.nsx-opt, .nsx-part) { min-height: var(--pn-space-12); padding-inline: 0; }
 .nsx-sheet .nsx-opt { align-items: center; }
-.nsx-sheet :is(.nsx-name, .nsx-reads) { padding-inline: 0; }
+.nsx-sheet :is(.nsx-name, .nsx-reads, .mcp-toggles) { padding-inline: 0; }
 .cv2-root[data-shell='mobile'] :is(.nsx-name input, .nsx-reads__find, .nsx-reads__file, .nsx-check) { min-height: var(--mobile-touch-min, 44px); }
 /* Under the frame's sheets (30, mobile.css): the choices open over the card. */
 .cv2-root[data-shell='mobile'] .nsx-popup { z-index: 29; place-items: end stretch; padding: 0; }

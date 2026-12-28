@@ -16,7 +16,8 @@
  * stylesheet, so every size is zero there.
  *
  * On every page: the size, one row of controls under the field, nothing past the box's edges.
- * On the phone also 44 by 44 for each control, down to a screen of 320.
+ * On the phone also 44 by 44 for each control and 8 between them, down to a screen of 320. The chat
+ * it opens is answering, so with a line in the field Stop and Send stand there side by side.
  */
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -90,6 +91,9 @@ function measure() {
     small: [...card.querySelectorAll('button, textarea, select')].filter(shown)
       .map((el) => ({ name: name(el), w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) }))
       .filter(({ w, h }) => w < 44 || h < 44),
+    near: [...card.querySelectorAll('.ri-card__foot button')].filter(shown)
+      .map((el) => ({ name: name(el), at: el.getBoundingClientRect() })).sort((a, b) => a.at.left - b.at.left)
+      .flatMap((one, i, all) => (i > 0 && one.at.left - all[i - 1].at.right < 7.5 ? [`${all[i - 1].name} and ${one.name}`] : [])),
   };
 }
 
@@ -102,6 +106,7 @@ function faults(found, page) {
     ...(found.rows !== 1 ? [`${found.rows} rows under the field`] : []),
     ...(found.past.length ? [`past its edge: ${found.past.join(', ')}`] : []),
     ...(phone && found.small.length ? [`under 44: ${found.small.map(({ name, w, h }) => `${name} (${w} by ${h})`).join(', ')}`] : []),
+    ...(phone && found.near.length ? [`less than 8 between ${found.near.join('; ')}`] : []),
   ];
 }
 

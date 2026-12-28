@@ -256,8 +256,8 @@ function linkWord(type: string): string {
 }
 
 function moveTitle(kind: string | undefined, move: { from: string | null; to: string }): string {
-  const to = statusWord(kind, move.to);
-  return move.from !== null ? `From ${statusWord(kind, move.from)} to ${to}` : `Now ${to}`;
+  const state = (value: string) => `“${capital(statusWord(kind, value))}”`;
+  return move.from !== null ? `From ${state(move.from)} to ${state(move.to)}` : `Now ${state(move.to)}`;
 }
 
 /** What an entry stands at is a quiet word; only what holds the work up has a colour. */

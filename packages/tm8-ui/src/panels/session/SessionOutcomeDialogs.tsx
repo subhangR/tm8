@@ -12,7 +12,7 @@
  * Presentation over a port: the host (`usePanelPrimaries`) reads the facts and performs the commands.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { activeClaims, blockingClaims, WORDS, type SessionClaim } from '../../domain';
+import { activeClaims, blockingClaims, taskStateWord, WORDS, type SessionClaim } from '../../domain';
 import { Button } from '../../kit';
 import './session-outcome.css';
 
@@ -53,8 +53,6 @@ const REFUSED: Readonly<Record<string, string>> = {
 const sentence = ({ reason, message }: SessionRefusal): string => (reason ? REFUSED[reason] : undefined) ?? message;
 const ON_ITS_WAY = 'It is on its way';
 
-const TASK_WORD: Readonly<Record<string, string>> = { working: 'at work', waiting: 'waits for an answer', blocked: 'is blocked', in_review: 'waits to be looked at' };
-
 function Tasks({ claims, onHandOff, onOpenTask, testId }: {
   claims: readonly SessionClaim[]; onHandOff?: ((taskId: string, note: string) => Promise<unknown>) | undefined; onOpenTask?: ((taskId: string) => void) | undefined; testId: string;
 }) {
@@ -74,7 +72,7 @@ function Tasks({ claims, onHandOff, onOpenTask, testId }: {
       {claims.map((c) => (
         <li key={c.taskId} className="so-dialog__claim" data-testid="session-claim" data-claim-status={c.status}>
           <span className="so-dialog__claimtitle">{c.title}</span>
-          <span className="so-dialog__muted">{TASK_WORD[c.status] ?? c.status}</span>
+          <span className="so-dialog__muted">{taskStateWord(c.status).word}</span>
           {blocking.has(c.taskId) && handing !== c.taskId ? (
             <span className="so-dialog__claimacts">
               {onHandOff ? <Button onClick={() => { setHanding(c.taskId); setNote(''); setFailure(null); }}>Hand over</Button> : null}

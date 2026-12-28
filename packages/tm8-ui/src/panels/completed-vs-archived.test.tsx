@@ -321,7 +321,7 @@ describe('C2 — an ARCHIVED row is dimmed, and dimming is the only mark left', 
       <EntityListPanel kind="task" rowsFor={rowsForOf(ROWS)} ctx={ctx} />,
     );
     archiveFilter(view, 'Archived only');
-    tab(view, 'To Do');
+    tab(view, 'To do');
 
     const tile = tileOf(view.container, 'Archived but never started');
     expect(isStruck(tile), 'archived is not completed').toBe(false);

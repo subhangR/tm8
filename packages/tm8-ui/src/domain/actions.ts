@@ -620,14 +620,17 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
   // ANY MEMBER WHO CAN SPAWN may run a task (owner, launch card v3 answers
   // 01a0df30): the server gates `execution.spawn`, not an edit right on the
   // subject — the card never writes onto the task, so `canEdit` is not asked.
-  run: launching(
-    define(
-      'run',
-      'Run',
-      '▶',
-      (ctx) => opGate(ctx, 'execution.spawn') ?? AVAILABLE,
+  run: {
+    ...launching(
+      define(
+        'run',
+        'Run',
+        '▶',
+        (ctx) => opGate(ctx, 'execution.spawn') ?? AVAILABLE,
+      ),
     ),
-  ),
+    says: WORDS.startAgent,
+  },
 
   coordinate: launching(
     define(
@@ -905,6 +908,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
        chat mark, the same array the kind, the rail and the ActionStrip draw.
        `icon` stays as the text fallback for string-only surfaces. */
     art: KIND_ART.chat,
+    says: 'Chat about it',
     ...define(
       'chat-about',
       /* "Chat", not "Chat about this" (design 01a0da4e §3.2): the verb now sits

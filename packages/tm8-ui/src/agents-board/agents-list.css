@@ -1,5 +1,4 @@
 /* THE AGENTS (prefix al-): one column, three lists. Sizes and colours of the rows are the kit's. */
-.ab-page .ab-page__in { max-width: 1024px; margin: 0 auto; padding-top: var(--pn-space-8); }
 .cv2-root .al-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-3) var(--pn-space-4); margin-bottom: var(--pn-space-8); }
 /* The band over the page, and the phone's header, name it. */
 .cv2-root .al-find { flex: 1 1 auto; }
@@ -8,17 +7,20 @@
   color: var(--pn-ink); font: 400 var(--pn-fs-sm) / 1.2 var(--pn-ui);
 }
 .cv2-root .al-find input::placeholder { color: var(--pn-ink-3); opacity: 1; }
+/* The browser draws it blue. */
+.cv2-root .al-find input::-webkit-search-cancel-button { filter: grayscale(1); }
 .cv2-root .al-find input:focus { border-color: var(--pn-brand); }
 
 .cv2-root .al-part { margin-bottom: var(--pn-space-8); }
 .cv2-root .al-part > .kit-listhead { margin-bottom: var(--pn-space-1); }
 .cv2-root .al-more { margin: var(--pn-space-2) 0 0 calc(var(--pn-space-3) * -1); }
 .cv2-root .al-quiet { margin: 0 0 var(--pn-space-2); color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); }
+.cv2-root .al-letgo { display: flex; flex-direction: column; gap: var(--pn-space-2); max-width: 760px; margin: var(--pn-space-2) 0 var(--pn-space-4); }
+.cv2-root .al-letgo > p { margin: 0; }
 .cv2-root .al-day + .al-day { margin-top: var(--pn-space-5); }
 .cv2-root .al-day h3 { margin: 0 0 var(--pn-space-1); color: var(--pn-ink-2); font: 500 var(--pn-fs-sm) / 32px var(--pn-ui); }
 .cv2-root .al-pulls { margin: 0; color: var(--pn-ink-3); font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); }
 
-.cv2-root[data-shell='mobile'] .ab-page .ab-page__in { padding-top: var(--pn-space-4); }
 .cv2-root[data-shell='mobile'] .al-top { margin-bottom: var(--pn-space-5); flex-wrap: nowrap; gap: var(--pn-space-2); }
 .cv2-root[data-shell='mobile'] .al-find { flex: 1 1 0; min-width: 0; }
 .cv2-root[data-shell='mobile'] .al-find input { width: 100%; height: var(--mobile-touch-min, 44px); font-size: 16px; }

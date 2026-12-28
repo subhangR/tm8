@@ -30,7 +30,8 @@ import { sideSectionOfSubview } from './sideSection';
 import { getPlaceStore } from '../runtime/placeStore';
 import { isPinnedRailEnabled } from './navigatorFlag';
 import { StartSurface } from './StartSurface';
-import { NamedEntryPage, NothingOpen, WorkHome } from './WorkHome';
+import { NothingOpen } from './NothingOpen';
+import { NamedEntryPage, WorkHome } from './WorkHome';
 import './content.css';
 
 export function ContentHost() {

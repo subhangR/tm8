@@ -31,7 +31,9 @@ describe('the lists', () => {
   it('hold each agent once: what broke and is the reader’s to answer needs them, and is in no other list and no other number', () => {
     const got = lists(some());
     expect([got.needs.map(({ about }) => about), names(got.working), names(got.ended), names(got.broken)]).toEqual([['Mine'], ['Work 1', 'Work 6'], ['Of Noor', 'Of a teammate', 'Work 5'], ['Of Noor', 'Of a teammate']]);
-    expect([got.endedCount, got.brokenCount]).toEqual([3, 2]);
+    expect(got.endedCount).toBe(3);
+    // Whoever asks for what broke, and nothing else, gets all of it.
+    expect([names(got.faults), got.faultsCount]).toEqual([['Of Noor', 'Mine', 'Of a teammate'], 3]);
   });
 
   it('what broke is every end that is a fault, also one with its work still open', () => {
@@ -50,6 +52,6 @@ describe('the lists', () => {
 
   it('when more have ended than the board has rows for, that number stands, and how many of them broke is not known', () => {
     const got = lists(some(), 340);
-    expect([got.endedCount, got.brokenCount, names(got.broken)]).toEqual([339, null, ['Of Noor', 'Of a teammate']]);
+    expect([got.endedCount, got.faultsCount, names(got.broken)]).toEqual([339, null, ['Of Noor', 'Of a teammate']]);
   });
 });

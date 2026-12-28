@@ -243,7 +243,15 @@ describe('what it is asked to do', () => {
 describe('the choices', () => {
   it('what it may do is as the teammate is set up, and nothing is sent of it until somebody chooses', async () => {
     const view = renderPopup();
-    expect(view.getByTestId('nsx-perm').textContent).toBe('Asks as usual');
+    expect(view.getByTestId('nsx-perm').textContent).toBe('As set up');
+    fireEvent.click(view.getByTestId('nsx-perm'));
+    const answers = () => within(view.getByTestId('nsx-perm-menu')).getAllByRole('menuitemradio');
+    expect(answers().map((one) => [one.querySelector('.nsx-opt__name')!.textContent, one.getAttribute('aria-checked')])).toEqual([['As set up', 'true'], ['Asks when unsure', 'false'], ['Asks first', 'false'], ['Never asks', 'false']]);
+    // Whoever tried another one comes back to it.
+    fireEvent.click(answers()[2]!);
+    expect(view.getByTestId('nsx-perm').textContent).toBe('Asks first');
+    fireEvent.click(view.getByTestId('nsx-perm'));
+    fireEvent.click(answers()[0]!);
     expect((await view.spawn()).accessMode).toBeUndefined();
   });
 

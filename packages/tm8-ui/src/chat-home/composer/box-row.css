@@ -97,10 +97,19 @@
 @container (max-width: 460px) {
   .tch-composer :is(.tch-settings__who, .tch-settings__does, .tch-connectors-chip) { display: none; }
   .tch-settings__one { display: inline; }
-  /* Two buttons at the end, Stop and Send: the way of working keeps its sign, and the model its name. */
-  .tch-composer:has(.tch-send[data-beside]) .tch-settings__one { display: none; }
+  /* Two buttons at the end, Stop and Send: the model's name gives the room. */
+  .tch-composer:has(.tch-send[data-beside]) .tch-model__family { display: none; }
   /* While a change is saved the name keeps the room the arrow had. */
   .tch-composer .tch-pop__sub[data-saving] + .tch-pick__caret { display: none; }
+}
+
+@container (max-width: 340px) {
+  .tch-composer:has(.tch-send[data-beside]) .tch-pick--model .tch-pick__caret { display: none; }
+}
+/* On the smallest phone the model steps back for as long as both stand there: what can be done
+   goes before what was chosen. It is back as soon as the field is empty or the answer is there. */
+@container (max-width: 310px) {
+  .tch-composer:has(.tch-send[data-beside]) .tch-pick--model { display: none; }
 }
 
 /* --- under a thumb ---------------------------------------------------------- */

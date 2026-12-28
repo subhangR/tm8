@@ -57,7 +57,7 @@ function Item({ item, open, above, doors, unsent, onToggle, onAnswered }: {
   const { busy, problem, run } = useAct();
   const body = useId();
   const at = now || Date.now();
-  const atOnce = acts && (item.kind === 'restart' ? eachOf(item.agents, acts.goOn) : item.kind === 'broken' && item.agents[0]?.word.press === 'again' && item.agents.length === 1 ? () => acts.again(item.agents[0]!.id) : null);
+  const atOnce = acts && (item.kind === 'go-on' ? eachOf(item.agents, acts.goOn) : item.kind === 'broken' && item.agents[0]?.word.press === 'again' && item.agents.length === 1 ? () => acts.again(item.agents[0]!.id) : null);
   return (
     <li className="ny-item" data-open={open || undefined} data-testid="needs-you-item" data-id={item.id} data-kind={item.kind}>
       <div className={open ? 'kit-row kit-plate ny-plate' : 'kit-row'} data-first={open || undefined}>

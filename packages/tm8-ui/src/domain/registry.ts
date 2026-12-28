@@ -50,6 +50,7 @@ import { CONTAINER_CAPABILITY_REASONS } from './actions';
 import type { SessionLiveness } from '../data/seam';
 import { SESSION_TABS, sessionNeedsAttentionOf } from './session-outcome';
 import { storyTileProgress, taskTileProgress } from './progress';
+import { TASK_GROUP_WORDS, TASK_STATE_WORDS, taskStateWord } from './words';
 
 /** WLT §2.1 reserved words — never a kind slug. */
 export const RESERVED_SLUGS: readonly string[] = [
@@ -107,12 +108,12 @@ const statusFilter: FilterSpec = {
   label: 'Status',
   multi: true,
   options: [
-    { id: 'open', label: 'Open', filter: { status: ['open'], category: ['to_do'] } },
-    { id: 'pulled', label: 'Pulled', filter: { status: ['pulled'], category: ['to_do'] } },
-    { id: 'working', label: 'Working', filter: { status: ['working'], category: ['in_progress'] } },
+    { id: 'open', label: taskStateWord('open').word, filter: { status: ['open'], category: ['to_do'] } },
+    { id: 'pulled', label: taskStateWord('pulled').word, filter: { status: ['pulled'], category: ['to_do'] } },
+    { id: 'working', label: taskStateWord('working').word, filter: { status: ['working'], category: ['in_progress'] } },
     {
       id: 'in_review',
-      label: 'In review',
+      label: taskStateWord('in_review').word,
       filter: { status: ['in_review'], category: ['in_progress'] },
     },
     { id: 'blocked', label: 'Blocked', filter: { status: ['blocked'], category: ['in_progress'] } },
@@ -540,10 +541,10 @@ function baseList(
  * cannot be a tab.
  */
 const CATEGORY_TABS: readonly StatusCategoryTab[] = [
-  { id: 'to_do', label: 'To Do', filter: { category: ['to_do'], deleted: 'exclude' } },
+  { id: 'to_do', label: TASK_GROUP_WORDS.to_do, filter: { category: ['to_do'], deleted: 'exclude' } },
   {
     id: 'in_progress',
-    label: 'In Progress',
+    label: TASK_GROUP_WORDS.in_progress,
     filter: { category: ['in_progress'], deleted: 'exclude' },
   },
   { id: 'done', label: 'Done', filter: { category: ['done'], deleted: 'exclude' } },
@@ -611,8 +612,7 @@ const sessionLiveTreatment = (live: SessionLiveness): LiveTreatment => {
         tone: 'wait',
         dot: null,
         attachable: false,
-        reason:
-          'The record says this session is running, but the node has no live PTY for it — the node restarted since it started. Its terminal cannot be reattached.',
+        reason: 'Its record says that it runs, and tm8 does not find it: the server was started again since. Its terminal cannot be opened any more.',
       };
     case 'not-running':
       return {
@@ -625,7 +625,7 @@ const sessionLiveTreatment = (live: SessionLiveness): LiveTreatment => {
         tone: 'idle',
         dot: null,
         attachable: false,
-        reason: 'This session is not running — there is no terminal to attach to.',
+        reason: 'This agent is not running, so it has no terminal to open.',
       };
     case 'unknown':
     default:
@@ -637,8 +637,7 @@ const sessionLiveTreatment = (live: SessionLiveness): LiveTreatment => {
         tone: 'idle',
         dot: null,
         attachable: false,
-        reason:
-          'No fresh liveness snapshot from this node: the record claims running, and that claim is unverified. Unverified is never shown as live.',
+        reason: 'Its record says that it runs. tm8 has not confirmed that yet, so it does not say so.',
       };
   }
 };
@@ -852,7 +851,7 @@ const ROWS: readonly KindConfig[] = [
           done: 'idle',
           cancelled: 'idle',
         },
-        labels: { in_review: 'in review' },
+        labels: Object.fromEntries(Object.entries(TASK_STATE_WORDS).map(([state, { word }]) => [state, word])),
       },
     },
     palette: { createLabel: 'New task', primaryAction: 'run' },

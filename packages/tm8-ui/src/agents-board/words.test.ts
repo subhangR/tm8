@@ -16,11 +16,11 @@ describe('a pull request', () => {
     const lines = (some: Parameters<typeof pull>[1]) => needsOf(pull(1, some), NOW).map((n) => `${n.head}: ${n.text} (${n.tone})`);
     expect(lines({})).toEqual(['Checks: 14 of 14 checks passed on 5e0b3aa (run)', 'Conflicts: None with main (run)']);
     expect(lines({ ...failing, mergeState: 'conflicted', openThreads: 2 })).toEqual([
-      'Checks: 1 of 14 checks failed on 5e0b3aa (block)', 'Conflicts: With main (block)', 'Comments: 2 not resolved (wait)',
+      'Checks: 1 of 14 checks failed on 5e0b3aa (block)', 'Conflicts: With main (block)', 'Comments: 2 not resolved (idle)',
     ]);
     expect(lines({ ciStatus: null, checks: { passed: 0, failed: 0, running: 0 }, mergeState: null })).toEqual(['Checks: No result on 5e0b3aa (idle)', 'Conflicts: Not known (idle)']);
-    expect(lines({ heldByGitHub: 'blocked' })).toContain('GitHub: says that something it requires is missing, often a review (info)');
-    expect(lines({ heldByGitHub: 'behind' })).toContain('GitHub: says that its branch is behind the branch it merges into, and has to be brought up to date first (info)');
+    expect(lines({ heldByGitHub: 'blocked' })).toContain('GitHub: says that something it requires is missing, often a review (idle)');
+    expect(lines({ heldByGitHub: 'behind' })).toContain('GitHub: says that its branch is behind the branch it merges into, and has to be brought up to date first (idle)');
     // GitHub calls it blocked while a required check fails, too. The check already says that.
     expect(lines({ ...failing, heldByGitHub: 'blocked' })).toHaveLength(2);
   });
@@ -61,12 +61,12 @@ describe('a pull request', () => {
   ] as const)('says whose move it is: %s', (_, pr, text, person) => { expect(nextMove(pr, NOW)).toEqual({ text, person }); });
 
   it.each([
-    ['ready', {}, '14 of 14 checks passed', null, 'wait'],
+    ['ready', {}, '14 of 14 checks passed', null, 'run'],
     ['failed, and its agent runs', { ...failing, session: owner(1, { running: true, endedAt: null }) }, '1 of 14 checks failed', 'its agent is on it', 'trouble'],
     ['failed, and its agent ended', failing, '1 of 14 checks failed', 'its agent has ended', 'trouble'],
     ['conflicts, and nobody knows an agent for it', { mergeState: 'conflicted', session: null }, 'Conflicts with main', 'no agent is known for it', 'trouble'],
     ['checks that run', checking, '5 of 14 checks still run', null, 'run'],
-    ['GitHub holds it back', { heldByGitHub: 'behind' }, 'Held back', 'GitHub says that its branch is behind the branch it merges into, and has to be brought up to date first', 'wait'],
+    ['GitHub holds it back', { heldByGitHub: 'behind' }, 'Held back', 'GitHub says that its branch is behind the branch it merges into, and has to be brought up to date first', 'quiet'],
     ['never read', neverRead, 'Not read yet', 'GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.', 'quiet'],
     ['a draft', { state: 'draft' }, 'Draft', '14 of 14 checks passed', 'quiet'],
     ['merged', { ...merged, settledAt: back(90) }, 'Merged', null, 'quiet'],

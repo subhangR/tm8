@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { KindIcon } from '../../domain';
+import { KindIcon, TASK_GROUP_WORDS } from '../../domain';
 import { MembershipPicker } from '../../panels/bodies/MembershipBlock';
 import { DOCUMENT_KIND, STORY_KIND, TASK_KIND, pct, since, statusWord, toneOf, type StoryNode } from '../model';
 import type { StoryBlockProps } from '../props';
@@ -306,8 +306,8 @@ export function StoryTree(props: StoryBlockProps & { onLaunch: (id: string) => v
       <button type="button" className="stc-btn stc-btn--ghost syt-filter-toggle" aria-expanded={filtersOpen} aria-controls={`${uid}-filters`} onClick={() => setFiltersOpen(!filtersOpen)}>Filters{filter.status || filter.scope || sort !== 'hierarchy' ? ' · active' : ''}</button>
       <div className="syt-filter-fields" id={`${uid}-filters`}>
       <select aria-label="Filter status" value={filter.status} onChange={e => updateFilter({ status: e.target.value })}>
-        <option value="">All statuses</option><option value="blocked">Blocked</option><option value="in_progress">In progress</option>
-        <option value="to_do">To do</option><option value="done">Done</option><option value="cancelled">Cancelled</option>
+        <option value="">All statuses</option><option value="blocked">Blocked</option><option value="in_progress">{TASK_GROUP_WORDS.in_progress}</option>
+        <option value="to_do">{TASK_GROUP_WORDS.to_do}</option><option value="done">{TASK_GROUP_WORDS.done}</option><option value="cancelled">{TASK_GROUP_WORDS.cancelled}</option>
       </select>
       <select aria-label="Filter branch" value={filter.scope} onChange={e => updateFilter({ scope: e.target.value })}>
         <option value="">All branches</option>

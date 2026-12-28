@@ -213,10 +213,6 @@
   border-radius: calc(var(--pn-r-lg) + var(--pn-space-1));
   box-shadow: var(--pn-sh-sm);
 }
-.cv2-root[data-theme='dark']:not([data-shell='mobile']) .ri-card,
-[data-theme='dark'] .cv2-root:not([data-shell='mobile']) .ri-card {
-  border-color: transparent;
-}
 .cv2-root:not([data-shell='mobile']) .ri-card:focus-within { border-color: var(--pn-line-2); }
 .cv2-root:not([data-shell='mobile']) .ri-card > .ri-attachments { flex: 0 0 100%; padding: calc(var(--pn-space-1) / 2) calc(var(--pn-space-1) / 2) var(--pn-space-1); }
 .cv2-root:not([data-shell='mobile']) .ri-card > .ri-host { flex: 0 0 100%; min-width: 0; }

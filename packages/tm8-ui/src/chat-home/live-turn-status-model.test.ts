@@ -83,13 +83,13 @@ const thinking = (): ChatTurnPart => ({ seq: (seq += 1), kind: 'thinking', text:
 
 describe('formatClock (D3)', () => {
   it.each([
-    [0, '0s'],
-    [999, '0s'],
-    [59_999, '59s'],
-    [60_000, '1m 00s'],
-    [72_000, '1m 12s'],
-    [65 * 60_000 + 30_000, '1h 05m'],
-    [-5_000, '0s'],
+    [0, '0 s'],
+    [999, '0 s'],
+    [59_999, '59 s'],
+    [60_000, '1 min 00 s'],
+    [72_000, '1 min 12 s'],
+    [65 * 60_000 + 30_000, '1 h 05 min'],
+    [-5_000, '0 s'],
   ])('%i ms reads %s', (ms, expected) => {
     expect(formatClock(ms)).toBe(expected);
   });
@@ -107,7 +107,7 @@ describe('the phase copy (D2 as amended by D16)', () => {
   it('waiting is Thinking, timed from the send', () => {
     const view = liveTurnView(turn({ phase: 'waiting', lastFrameAt: null }), [], T0 + 12 * S);
     expect(view.now).toBe('Thinking');
-    expect(view.meta).toBe('12s');
+    expect(view.meta).toBe('12 s');
     expect(view.aside).toBeNull();
   });
 
@@ -115,7 +115,7 @@ describe('the phase copy (D2 as amended by D16)', () => {
     const view = liveTurnView(turn(), [...call('a', 'read.get')], T0 + 2 * S);
     expect(view.now).toBe('Doing read.get');
     expect(view.aside).toBeNull();
-    expect(view.meta).toBe('2s');
+    expect(view.meta).toBe('2 s');
   });
 
   it('a running step’s one human fact (a title) sits muted beside it', () => {
@@ -164,7 +164,7 @@ describe('the phase copy (D2 as amended by D16)', () => {
     const view = liveTurnView(turn({ lastFrameAt: T0 + 3 * S }), parts, T0 + 40 * S);
     expect(view.now).toBe('Thinking');
     expect(view.aside).toBe('Did read.get');
-    expect(view.meta).toBe('40s, last step 37s ago');
+    expect(view.meta).toBe('40 s, last step 37 s ago');
   });
 
   it('a settled run of steps that fold together is ONE counted aside', () => {
@@ -215,7 +215,7 @@ describe('the ended phases are frozen', () => {
     const early = liveTurnView(stopped, parts, T0 + 80 * S);
     const late = liveTurnView(stopped, parts, T0 + 900 * S);
     expect(early.now).toBe('Stopped');
-    expect(early.aside).toBe('after 3 steps, 1m 12s');
+    expect(early.aside).toBe('after 3 steps, 1 min 12 s');
     expect(early.glyph).toBe('none');
     expect(early.ticking).toBe(false);
     expect(early.meta).toBe('');
@@ -225,7 +225,7 @@ describe('the ended phases are frozen', () => {
 
   it('stopped without endedAt freezes at the last frame, never at the ticker', () => {
     const view = liveTurnView(turn({ phase: 'stopped', lastFrameAt: T0 + 5 * S }), [], T0 + 600 * S);
-    expect(view.aside).toBe('after 5s');
+    expect(view.aside).toBe('after 5 s');
   });
 
   /** How an answer ended stands under it (`TurnEnd`); this line never repeats it. */
@@ -236,7 +236,7 @@ describe('the ended phases are frozen', () => {
       parts,
       T0 + 60 * S,
     );
-    expect(view.aside).toBe('after 1 step, 5s');
+    expect(view.aside).toBe('after 1 step, 5 s');
     expect(view.glyph).toBe('none');
     expect(JSON.stringify(view)).not.toContain('Provider refused');
   });
@@ -245,15 +245,15 @@ describe('the ended phases are frozen', () => {
 describe('the meta line and the silence clock (D3)', () => {
   it('says since when the last step is, before any step had a name', () => {
     const view = liveTurnView(turn({ lastFrameAt: T0 + 2 * S }), [thinking()], T0 + 8 * S);
-    expect(view.meta).toBe('8s, last step 6s ago');
+    expect(view.meta).toBe('8 s, last step 6 s ago');
   });
 
   it('omits the silence under 5s — a stream that is plainly alive', () => {
     const at = T0 + 20 * S;
     const view = liveTurnView(turn({ lastFrameAt: at - (QUIET_SHOW_MS - 1) }), [...call('a', 'x.y', 'completed')], at);
-    expect(view.meta).toBe('20s');
+    expect(view.meta).toBe('20 s');
     const shown = liveTurnView(turn({ lastFrameAt: at - QUIET_SHOW_MS }), [...call('a', 'x.y', 'completed')], at);
-    expect(shown.meta).toBe('20s, last step 5s ago');
+    expect(shown.meta).toBe('20 s, last step 5 s ago');
   });
 
   it('is calm under 90s of silence and escalates in TONE and wording past it', () => {
@@ -262,13 +262,13 @@ describe('the meta line and the silence clock (D3)', () => {
     expect(calm.quiet).toBe('calm');
     const long = liveTurnView(turn(), parts, T0 + 100 * S);
     expect(long.quiet).toBe('long');
-    expect(long.meta).toBe('Still working, 1m 40s since the last step');
+    expect(long.meta).toBe('Still working, 1 min 40 s since the last step');
   });
 
   it('a long wait with no part yet escalates too, without inventing a step', () => {
     const view = liveTurnView(turn({ phase: 'waiting', lastFrameAt: null }), [], T0 + 95 * S);
     expect(view.quiet).toBe('long');
-    expect(view.meta).toBe('Still working, 1m 35s');
+    expect(view.meta).toBe('Still working, 1 min 35 s');
   });
 
   it('never escalates a frozen turn', () => {
@@ -281,7 +281,7 @@ describe('the announcement (D16.5)', () => {
   it('is the now words — never the clock', () => {
     const view = liveTurnView(turn({ lastFrameAt: T0 }), [...call('a', 'x.y', 'completed')], T0 + 40 * S);
     expect(view.announcement).toBe('Thinking');
-    expect(view.announcement).not.toMatch(/\d+s/);
+    expect(view.announcement).not.toMatch(/\d+ s\b/);
   });
 
   /** Constant for the whole silence, so the throttle says it exactly once. */
@@ -289,13 +289,13 @@ describe('the announcement (D16.5)', () => {
     const parts = [...call('a', 'x.y', 'completed')];
     const at100 = liveTurnView(turn(), parts, T0 + 100 * S);
     const at300 = liveTurnView(turn(), parts, T0 + 300 * S);
-    expect(at100.announcement).toBe('Still working, 1m 30s since the last step');
+    expect(at100.announcement).toBe('Still working, 1 min 30 s since the last step');
     expect(at300.announcement).toBe(at100.announcement);
     expect(announcementKey(at100)).not.toBe(announcementKey(liveTurnView(turn(), parts, T0)));
   });
 
   it('an ended turn announces its summary', () => {
     const view = liveTurnView(turn({ phase: 'stopped', endedAt: T0 + 12 * S }), [...call('a', 'x.y', 'completed')], T0);
-    expect(view.announcement).toBe('Stopped after 1 step, 12s');
+    expect(view.announcement).toBe('Stopped after 1 step, 12 s');
   });
 });

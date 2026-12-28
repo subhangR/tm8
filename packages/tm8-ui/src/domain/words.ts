@@ -111,12 +111,43 @@ export const AGENT_STATE_WORDS: Readonly<Record<ShownState, { readonly word: str
 };
 
 // ---------------------------------------------------------------------------
+// The states of a task
+// ---------------------------------------------------------------------------
+
+/**
+ * WHERE A TASK STANDS, in every list, on every page, in the chat and on the phone. "Working" is an agent's word: a task at
+ * work is in progress, whoever works on it. Only what stops it is coloured.
+ */
+export const TASK_STATE_WORDS: Readonly<Record<string, { readonly word: string; readonly tone: StateTone }>> = {
+  open: { word: 'To do', tone: 'quiet' },
+  /** Somebody has it, and has not begun. */
+  pulled: { word: 'Picked up', tone: 'quiet' },
+  working: { word: 'In progress', tone: 'quiet' },
+  in_review: { word: 'In review', tone: 'quiet' },
+  blocked: { word: 'Blocked', tone: 'trouble' },
+  done: { word: 'Done', tone: 'quiet' },
+  cancelled: { word: 'Cancelled', tone: 'quiet' },
+};
+
+/** The four groups the lists have as tabs, and the boards as columns. */
+export const TASK_GROUP_WORDS = { to_do: 'To do', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' } as const;
+
+/** A space may have states of its own: they are shown by their own name. None at all is a task nobody has begun. */
+export function taskStateWord(status: string | null | undefined): { readonly word: string; readonly tone: StateTone } {
+  if (!status) return TASK_STATE_WORDS.open!;
+  const own = status.replace(/[_-]+/g, ' ');
+  return TASK_STATE_WORDS[status] ?? { word: own.charAt(0).toUpperCase() + own.slice(1), tone: 'quiet' };
+}
+
+// ---------------------------------------------------------------------------
 // Words more than one screen says
 // ---------------------------------------------------------------------------
 
 export const WORDS = {
   home: 'Home',
   needsYou: 'Needs you',
+  /** The list of the agents' page. "Needs you" alone is the place on the bar, which holds more than agents. */
+  agentsNeedYou: 'Agents that need you',
   agents: 'Agents',
   more: 'More',
   search: 'Search',

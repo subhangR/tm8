@@ -37,8 +37,8 @@ it('opens the one card for the task that is open, and after the start the page o
   const row = await waitFor(() => screen.getAllByTestId('phone-list-row')[0]!);
   fireEvent.click(row);
   await screen.findByTestId('entity-detail-panel');
-  fireEvent.click(screen.getByTestId('entity-fab'));
-  fireEvent.click((await screen.findByRole('menu')).querySelector<HTMLElement>('[data-fab-item="run"]')!);
+  fireEvent.click(screen.getByTestId('entity-more'));
+  fireEvent.click(within(await screen.findByTestId('entity-more-run')).getByRole('button'));
 
   const card = await screen.findByTestId('run-card');
   expect(screen.queryByTestId('launch-sheet')).toBeNull();

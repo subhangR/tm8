@@ -49,8 +49,8 @@ describe('native MCP picker', () => {
     expect(screen.getByRole('link', { name: 'Connect Calendar' }).getAttribute('href')).toContain('/settings/connectors');
   });
   it('hides controls without attachment permission', async () => {
-    const data = catalog(); data.canAttach = false; const port = fixture(data); render(<Picker port={port} />);
-    await waitFor(() => expect(port.catalog).toHaveBeenCalled()); expect(screen.queryByRole('switch')).toBeNull();
+    const data = catalog(); data.canAttach = false; render(<Picker port={fixture(data)} />);
+    await screen.findByTestId('mcp-picker-closed'); expect(screen.queryByRole('switch')).toBeNull();
   });
   /*
    * G15 / §5.3 (S22). An UNRESOLVED DEFAULT IS THE SERVER'S TO SKIP.
@@ -90,15 +90,6 @@ describe('native MCP picker', () => {
     // The old behaviour sent `[{serverId:'open'}]` — a list the user never
     // chose, which would ALSO have pinned the thread or session to it.
     expect(onChange).not.toHaveBeenCalled();
-  });
-  it('renders nothing and stays ready when no connectors are registered', async () => {
-    const data = catalog(); data.servers = []; const port = fixture(data), onReady = vi.fn(); render(<Picker port={port} onReady={onReady} />);
-    await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true, null));
-    expect(document.body.textContent).toBe(''); expect(screen.queryByRole('group')).toBeNull();
-  });
-  it('does not show a loading placeholder', async () => {
-    const port = fixture(); port.catalog = vi.fn(() => new Promise<McpCatalog>(() => {})); render(<Picker port={port} />);
-    await waitFor(() => expect(port.catalog).toHaveBeenCalled()); expect(document.body.textContent).toBe('');
   });
   it('does not expose an upstream secret-bearing error or block the launch on it', async () => {
     const port = fixture(); port.catalog = vi.fn().mockRejectedValue(new Error('token=secret-value')); const onReady = vi.fn(); render(<Picker port={port} onReady={onReady} />);

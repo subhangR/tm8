@@ -126,7 +126,7 @@ describe('§5.3 Running tab layout', () => {
     const signal = within(tile).getByTestId('session-row-signal');
     expect(signal.textContent).toContain('Done');
     expect(signal.querySelector('[data-session-icon]')?.getAttribute('data-session-icon')).toBe('check');
-    // #1123 removed the "Completed 12m ago · receipt" line and 01a1469f removed
+    // #1123 removed the "Completed 12 min ago · receipt" line and 01a1469f removed
     // line 2 entirely: the mark and the row's own clock say it.
     expect(within(tile).queryByTestId('session-row-line2')).toBeNull();
     expect(within(tile).getByTestId('session-process-dot').getAttribute('data-dot')).toBe('grey');
@@ -177,13 +177,13 @@ describe('§5.3 Interrupted tab layout (§5.3.1 cases 4, 5)', () => {
          · `word.reason` is the mark's tooltip when the case HAS one (this one
            does not — it is null here, which is why the mark's title is the
            word itself);
-         · `sessionLineTwo` — "Crashed 5m ago: out of memory" — is the §5.2
+         · `sessionLineTwo` — "Crashed 5 min ago: out of memory" — is the §5.2
            sentence, and it rides the ROW's title now that line 2 is gone. */
     expect(crashed.textContent).toContain('Crashed');
     expect(crashed.querySelector('[data-signal]')?.getAttribute('title')).toBe('This server ran out of memory while it worked.');
     expect(crashed.querySelector('[data-signal]')?.getAttribute('data-signal')).toBe('outcome');
     expect(within(tile).queryByTestId('session-row-line2')).toBeNull();
-    expect(tile.querySelector('.pn-st__title')?.getAttribute('title')).toContain('Crashed 5m ago: out of memory');
+    expect(tile.querySelector('.pn-st__title')?.getAttribute('title')).toContain('Crashed 5 min ago: out of memory');
     expect(within(tile).getByTestId('session-process-dot').getAttribute('data-dot')).toBe('red');
     const verbs = [...tile.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'));
     expect(verbs).toEqual(expect.arrayContaining(['resume', 'complete-session', 'dismiss-session']));
@@ -193,14 +193,14 @@ describe('§5.3 Interrupted tab layout (§5.3.1 cases 4, 5)', () => {
 });
 
 describe('§5.3 Completed and Stopped tabs', () => {
-  it('Stopped rows read "Stopped by Subhang 3h ago" and offer Resume only', () => {
+  it('Stopped rows read "Stopped by Subhang 3 h ago" and offer Resume only', () => {
     const view = mount({ onResume: vi.fn() });
     fireEvent.click(view.getByRole('tab', { name: /Stopped/ }));
     const tile = view.container.querySelector(`[data-session-node="${stopped.id}"]`) as HTMLElement;
     /* §5.2's sentence left the row with line 2 (ruling 2026-10-17) and is
        reachable on the title, where a hover still answers "who stopped it". */
     expect(within(tile).queryByTestId('session-row-line2')).toBeNull();
-    expect(tile.querySelector('.pn-st__title')?.getAttribute('title')).toContain('Stopped by Subhang 3h ago');
+    expect(tile.querySelector('.pn-st__title')?.getAttribute('title')).toContain('Stopped by Subhang 3 h ago');
     const verbs = [...tile.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'));
     expect(verbs).toContain('resume');
     expect(verbs).not.toContain('complete-session');

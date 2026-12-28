@@ -24,4 +24,21 @@ describe('the sample chats', () => {
     await port.postTurn({ chatId, body: 'And the price list?', clientMutationId: 'sent' });
     expect(authors(await port.readThread(chatId)).at(-1)).toBe(me);
   });
+
+  it('an answer that is being written goes on when the next message is sent, and that one is answered after it', async () => {
+    vi.useFakeTimers();
+    const port = sampleChatPort(createFixtureSeam(), SAMPLE_THREADS, null);
+    // The chat that is answering when the page opens.
+    const chatId = SAMPLE_THREADS.find(({ summary }) => summary.state === 'streaming')!.summary.rootId;
+    const before = (await port.readThread(chatId)).turns.length;
+    const now = async () => (await port.readThread(chatId)).turns.slice(before)
+      .map((turn) => (turn.role === 'user' ? turn.body : turn.turnInFlight ? 'is written' : 'is done'));
+    await port.postTurn({ chatId, body: 'And the price list?', clientMutationId: 'one' });
+    expect(await now()).toEqual(['is written', 'And the price list?']);
+    await vi.advanceTimersByTimeAsync(1700);
+    expect(await now()).toEqual(['is done', 'And the price list?', 'is written']);
+    await vi.advanceTimersByTimeAsync(1700);
+    expect(await now()).toEqual(['is done', 'And the price list?', 'is done']);
+    expect((await port.readThread(chatId)).summary.state).toBe('idle');
+  });
 });

@@ -43,13 +43,12 @@ function keep(place: string | null, kept: Kept): void {
   }
 }
 
-export function Box({ data, doors }: { data: GateData; doors: HomeDoors }) {
-  const id = useId();
-  const { spaceId } = data;
+/** What is typed and not sent, and what it is to become. */
+function useKept(data: GateData): readonly [Kept, (next: Partial<Kept>) => void] {
   const who = data.viewerActor?.id;
-  const place = who ? `tm8.home.draft:${spaceId}:${who}` : null;
+  const place = who ? `tm8.home.draft:${data.spaceId}:${who}` : null;
   const [kept, setKept] = useState(() => read(place));
-  /* Who looks can be known a moment after Home is there. What they kept comes back then, unless they have begun already. */
+  /* Who looks can be known a moment after the box is there. What they kept comes back then, unless they have begun already. */
   useEffect(() => {
     setKept((was) => {
       if (!was.text) return read(place);
@@ -57,10 +56,6 @@ export function Box({ data, doors }: { data: GateData; doors: HomeDoors }) {
       return was;
     });
   }, [place]);
-  /* The keyboard goes into the box only when a person has just chosen a way, never because Home opened. */
-  const [chosen, setChosen] = useState(false);
-  const words = useRef<HTMLDivElement>(null);
-  const { oneSurface: phone } = useMobileSurface();
   const change = useCallback((next: Partial<Kept>) => {
     setKept((was) => {
       const now = { ...was, ...next };
@@ -68,6 +63,44 @@ export function Box({ data, doors }: { data: GateData; doors: HomeDoors }) {
       return now;
     });
   }, [place]);
+  return [kept, change];
+}
+
+/**
+ * THE BOX OF A NEW CHAT BY ITSELF, for the page of the chats while none is open. It has the words of the box on Home: they
+ * are one box at two places, and what was typed at one stands at the other.
+ */
+export function NewChat({ data, autoFocus = false, onStarted }: { data: GateData; autoFocus?: boolean; onStarted(chat: EntityId): void }) {
+  const [{ text }, change] = useKept(data);
+  const setText = useCallback((next: string) => change({ text: next }), [change]);
+  const started = useCallback((chat: EntityId) => {
+    change({ text: '' });
+    onStarted(chat);
+  }, [change, onStarted]);
+  return (
+    <NewChatBox
+      seam={data.seam}
+      spaceId={data.spaceId}
+      nodeKey={data.nodeKey}
+      skillOptions={data.skillOptions}
+      viewerName={data.viewerActor?.displayName}
+      viewerId={data.viewerActor?.id}
+      text={text}
+      onTextChange={setText}
+      autoFocus={autoFocus}
+      onStarted={started}
+    />
+  );
+}
+
+export function Box({ data, doors }: { data: GateData; doors: HomeDoors }) {
+  const id = useId();
+  const { spaceId } = data;
+  const [kept, change] = useKept(data);
+  /* The keyboard goes into the box only when a person has just chosen a way, never because Home opened. */
+  const [chosen, setChosen] = useState(false);
+  const words = useRef<HTMLDivElement>(null);
+  const { oneSurface: phone } = useMobileSurface();
   const setText = useCallback((text: string) => change({ text }), [change]);
   const choose = (way: Way) => {
     setChosen(true);

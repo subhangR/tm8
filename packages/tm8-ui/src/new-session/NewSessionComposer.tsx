@@ -22,14 +22,16 @@ import {
 import type { ModelChoice } from '../chat-home/composer/composer-model';
 import { ModelEffortPicker } from '../chat-home/composer/ModelEffortPicker';
 import type { ChatModelOption } from '../chat-home/types';
+import { CHAT_WORDS } from '../chat-home/words';
 import type { ShortListRow } from '../domain/model-catalog';
 import { WORDS } from '../domain/words';
 import { Avatar, Button, VectorIcon } from '../kit';
+import { McpPicker, type ConnectorPick } from '../mcp/McpPicker';
 import { MobileSheet, useMobileSurface } from '../mobile';
 import { useDismissable } from '../panels/useDismissable';
 import { TITLE_MAX } from './prompt-title';
 import { LAUNCH_KEYS } from '../keyboard';
-import { COPY, MAY_DO } from './start-words';
+import { AS_SET_UP, COPY, MAY_DO } from './start-words';
 import { LAUNCH_HINTS, focusMenuChoice, isTextField, launchActionFor, moveMenuFocus } from './launch-keys';
 
 /**
@@ -94,6 +96,8 @@ export interface NewSessionComposerProps {
    * refused WITH A REASON rather than greyed out silently.
    */
   refusal?: string | null;
+  /** What holds Start for a moment and is no refusal. Only the button says it. */
+  wait?: string | null;
   /**
    * A previous attempt's reason, shown under the card WITHOUT withholding
    * Start: trying again is the point of keeping it.
@@ -143,8 +147,11 @@ export interface NewSessionComposerProps {
   effort: LaunchModelEffort | null;
   onEffortChange(next: LaunchModelEffort | null): void;
 
+  /** `null`: nobody chose, and nothing is sent of it. */
   accessMode: LaunchAccessMode | null;
-  onAccessModeChange(next: LaunchAccessMode): void;
+  /** Here that can stay so: the menu has it as an answer. */
+  accessAsSetUp?: boolean;
+  onAccessModeChange(next: LaunchAccessMode | null): void;
 
   /** The vendor whose login "More" chooses. `null`: there is no choice, and the row says why. */
   credentialProviderLabel: string | null;
@@ -166,8 +173,8 @@ export interface NewSessionComposerProps {
   /** `null` is the teammate's list; an array is this launch's exact pick. */
   plugins?: readonly string[] | null;
   onPluginsChange?(next: readonly string[] | null): void;
-  /** §10.5: the picker of the connectors this start gives it. Absent ⇒ no such row. */
-  connectors?: ReactNode;
+  /** §10.5: the connectors this start gives it. The box asks how they stand also while their list is folded away. Absent ⇒ no such row. */
+  connectors?: ConnectorPick & { onReady(ready: boolean, problem: string | null): void };
 
   mode: LaunchMode;
   onModeChange(next: LaunchMode): void;
@@ -250,9 +257,9 @@ export function Option({ on, name, means, refused, lead, title, testId, many = f
 }
 
 export function NewSessionComposer({
-  draft, onDraftChange, onSubmit, busy, requirePrompt = true, promptPlaceholder = 'What should it do?', onDismissRequest, refusal, notice, answer, derivedTitle, title, onTitleChange,
+  draft, onDraftChange, onSubmit, busy, requirePrompt = true, promptPlaceholder = 'What should it do?', onDismissRequest, refusal, wait = null, notice, answer, derivedTitle, title, onTitleChange,
   workdirs, workdirId, onPickWorkdir, workdirMode, onWorkdirModeChange, workdirChoosable = true, teammates, teammateId, sameAsBefore = false, onPickTeammate, models, modelChoices, shortModels, onOpenModelSettings, model, onPickModel,
-  effort, onEffortChange, accessMode, onAccessModeChange, credentialProviderLabel, credential, onCredentialChange, harnessApplies = false, harnessSurface = null, onHarnessChange,
+  effort, onEffortChange, accessMode, accessAsSetUp = false, onAccessModeChange, credentialProviderLabel, credential, onCredentialChange, harnessApplies = false, harnessSurface = null, onHarnessChange,
   connectors, installedPlugins = null, installedPluginsNote = null, pluginSkillCounts = null, plugins = null, onPluginsChange, mode, onModeChange, skillOptions, attach, autoFocus, besideChat = false, openFirst = null,
   around = {}, extra = null, ways = TWO_WAYS, mayDoRefused = null, onOpenChoice,
 }: NewSessionComposerProps) {
@@ -271,6 +278,7 @@ export function NewSessionComposer({
   const modelByKey = useRef(false);
   useEffect(() => { if (openFirst === 'model' && !oneButton) askForModel((n) => n + 1); }, [openFirst, oneButton]);
   const [sub, setSub] = useState<SubName | null>(openFirst === 'login' ? 'cred' : null);
+  const [connectorsOn, setConnectorsOn] = useState<number | null>(null);
   const close = () => { setOpen(null); setSub(null); setSheet(false); };
   /* Somebody has begun: with a letter, or with Escape in the empty field. It is over when they go somewhere else and left nothing in it. */
   const [begun, setBegun] = useState(openFirst !== null);
@@ -340,7 +348,7 @@ export function NewSessionComposer({
        that misfires mid-word is worse here, because the result is a process
        — and makes Return a newline on a phone, where Start is the button. */
     onSend: () => {
-      if (!busy && !refusal && !(requirePrompt && draft.trim() === '')) onSubmit();
+      if (!busy && !refusal && !wait && !(requirePrompt && draft.trim() === '')) onSubmit();
     },
   });
   const attachments = rich.attachments!;
@@ -353,8 +361,8 @@ export function NewSessionComposer({
   }, []);
   const resting = besideChat && !begun && draft === '' && !busy && attachments.staged.length === 0;
   const wordless = requirePrompt && draft.trim() === '';
-  const blocked = busy || Boolean(refusal) || attachments.blocked || wordless;
-  const whyBlocked = busy ? 'It is starting' : refusal ?? (attachments.blocked ? 'A file is still on its way' : wordless ? 'Write what it should do first' : null);
+  const blocked = busy || Boolean(refusal ?? wait) || attachments.blocked || wordless;
+  const whyBlocked = busy ? 'It is starting' : refusal ?? wait ?? (attachments.blocked ? 'A file is still on its way' : wordless ? 'Write what it should do first' : null);
 
   /* ---------------------------------------------------------------- choices */
 
@@ -404,8 +412,8 @@ export function NewSessionComposer({
         {ways.map((id) => <Option key={id} on={mode === id} name={WAYS[id]![0]} means={WAYS[id]![1]} press={() => onModeChange(id)} />)}
       </Part>
       {connectors ? (
-        <Part id="connectors" name="Connectors" value="" open={sub === 'connectors'} onToggle={setSub} testId="nsx-connectors-row">
-          <div data-testid="nsx-connectors-menu">{connectors}<p className="nsx-note" role="note">The connectors of your own Claude app are not among them. An agent gets the ones that are chosen here.</p></div>
+        <Part id="connectors" name="Connectors" value={connectorsOn === null ? '' : CHAT_WORDS.on(connectorsOn)} open={sub === 'connectors'} onToggle={setSub} testId="nsx-connectors-row">
+          <div data-testid="nsx-connectors-menu"><McpPicker {...connectors} onReady={undefined} disabled={busy} /><p className="nsx-note" role="note">The connectors of your own Claude app are not among them. An agent gets the ones that are chosen here.</p></div>
         </Part>
       ) : null}
       <Part id="harness" name="What it loads" value={LOADS.find((o) => o.value === harnessSurface)?.label ?? ''} open={sub === 'harness'} onToggle={setSub} testId="nsx-harness-row" refused={loadsEnabled ? null : otherTool}>
@@ -454,8 +462,13 @@ export function NewSessionComposer({
       options: (done: () => void) => (['worktree', 'project'] as const).map((id) => <Option key={id} on={workdirMode === id} name={COPY[id][1]} means={COPY[id][2]} press={() => { onWorkdirModeChange(id); done(); }} />),
     }] : []),
     {
-      id: 'perm', name: WORDS.mayDo, value: mayDoRefused ? MAY_DO.fullAccess[0] : accessMode ? MAY_DO[accessMode][0] : 'Asks as usual', testId: 'nsx-perm', menuTestId: 'nsx-perm-menu', key: LAUNCH_KEYS.permission, refused: mayDoRefused,
-      options: (done) => MAY_DO_OPTIONS.map((id) => <Option key={id} on={accessMode === id} name={MAY_DO[id][0]} means={MAY_DO[id][1]} press={() => { onAccessModeChange(id); done(); }} />),
+      id: 'perm', name: WORDS.mayDo, value: mayDoRefused ? MAY_DO.fullAccess[0] : accessMode ? MAY_DO[accessMode][0] : AS_SET_UP[0], testId: 'nsx-perm', menuTestId: 'nsx-perm-menu', key: LAUNCH_KEYS.permission, refused: mayDoRefused,
+      options: (done) => (
+        <>
+          {accessAsSetUp ? <Option on={accessMode === null} name={AS_SET_UP[0]} means={AS_SET_UP[1]} press={() => { onAccessModeChange(null); done(); }} /> : null}
+          {MAY_DO_OPTIONS.map((id) => <Option key={id} on={accessMode === id} name={MAY_DO[id][0]} means={MAY_DO[id][1]} press={() => { onAccessModeChange(id); done(); }} />)}
+        </>
+      ),
     },
     ...(extra ? [extra] : []),
     { id: 'dots', name: 'More', value: 'More', testId: 'nsx-dots', menuTestId: 'nsx-dots-menu', key: LAUNCH_KEYS.options, options: more },
@@ -609,6 +622,8 @@ export function NewSessionComposer({
 
   return (
     <div className="nsx-composer-wrap" data-surface={oneSurface ? 'phone' : undefined}>
+      {/* Draws nothing. The list is there only while its row is open, and Start has to know at any time whether a pick can be sent. */}
+      {connectors ? <McpPicker {...connectors} headless onCount={setConnectorsOn} /> : null}
       {/* A press on the empty box closes its menus. Not a keyboard surface: Escape does the same job. */}
       <div
         className={besideChat ? 'nsx-beside' : 'nsx-composer'}

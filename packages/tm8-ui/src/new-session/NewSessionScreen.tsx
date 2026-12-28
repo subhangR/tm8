@@ -1,4 +1,4 @@
-import { McpPicker, usePickerGate } from '../mcp/McpPicker';
+import { CHECKING_CONNECTORS, usePickerGate } from '../mcp/McpPicker';
 import type { McpSelection } from '../mcp/port';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -186,9 +186,11 @@ export function NewSessionScreen({
   const logins = useMakerLogins(spaceId);
   const mate = launch.teammates.find((t) => t.id === config.teamMemberId) ?? null;
   const forModels = useStartModels({ models: bind.models, model: bind.model, mate, ownLogin: bind.credential === null, logins });
+  /* A pick that is still being looked up holds Start and says why there. It is no refusal. */
+  const mcpWait = mcpGate.problem === CHECKING_CONNECTORS ? mcpGate.problem : null;
   const verdict = useMemo(() => canLaunch(config, { projects: projectOptions, capacity: launch.capacity }), [config, projectOptions, launch.capacity]);
   const problem = useStartProblem({
-    canCreate: commands !== null, verdict, config, capacity: launch.capacity, hasProjects: projectOptions.length > 0, failure, gate: mcpGate.problem ?? null, login: loginFor(logins, bind.model),
+    canCreate: commands !== null, verdict, config, capacity: launch.capacity, hasProjects: projectOptions.length > 0, failure, gate: mcpWait ? null : mcpGate.problem, login: loginFor(logins, bind.model),
   });
 
   /* The typed title wins; the derived one fills in. Whoever goes on with a job keeps its name. */
@@ -298,16 +300,7 @@ export function NewSessionScreen({
           onOpenModelSettings={() => navStore.getState().navigate({ view: 'settings', section: 'models' })}
           key={openChoice ? `choice-${openChoice.id}-${openChoice.n}` : 'box'}
           openFirst={openChoice?.id ?? null}
-          connectors={(
-            <McpPicker
-              teamMemberId={config.teamMemberId ?? undefined}
-              value={mcpSelections}
-              onChange={setMcpSelections}
-              onReady={onMcpGate}
-              disabled={transitioning}
-              layout="grid"
-            />
-          )}
+          connectors={{ teamMemberId: config.teamMemberId ?? undefined, value: mcpSelections, onChange: setMcpSelections, onReady: onMcpGate }}
           draft={draft}
           onDraftChange={(next) => {
             setDraft(next);
@@ -317,6 +310,7 @@ export function NewSessionScreen({
           sameAsBefore={goesOn.length > 0 && wanted === null}
           busy={transitioning}
           refusal={refused}
+          wait={mcpWait}
           answer={problem ? <StartAnswer problem={problem} choose={(id) => setOpenChoice((was) => ({ id, n: (was?.n ?? 0) + 1 }))} again={() => { void start(); }} />
             : slow ? <p className="nsx-note" role="status">It is still starting. The copy of a large project takes a moment.</p> : null}
           derivedTitle={derived}

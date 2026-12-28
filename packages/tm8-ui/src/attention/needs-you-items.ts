@@ -4,8 +4,8 @@
  *
  * It holds, in this order:
  *   1. what somebody asks of them: every open request with their name on it, the most urgent first;
- *   2. what stopped their agents from outside, a used-up account or a restart. One item for one such event, with its
- *      agents in it: they need one answer, not one each;
+ *   2. what stopped their agents from outside, a used-up account or a restart, and those that wait to be told to go on when
+ *      that is over. One item for one such event, with its agents in it: they need one answer, not one each;
  *   3. finished work that waits to be looked at;
  *   4. their agents that broke in the last seven days, and that nobody dismissed and nothing replaced.
  *
@@ -20,7 +20,8 @@ import type { StateTone } from '../domain/words';
 import { count, instant } from '../observability/words';
 import { askerOf, isActionable, type AttentionQueueRow } from './attention-selectors';
 
-export type NeedsYouKind = 'question' | 'account' | 'restart' | 'finished' | 'broken';
+/** `go-on`: what stopped them is over, a restart or a limit, and they wait to be told so. */
+export type NeedsYouKind = 'question' | 'account' | 'go-on' | 'finished' | 'broken';
 
 export interface NeedsYouItem {
   /** Its place in the address of the page: `#/s/{space}/needs-you/{id}`. */
@@ -69,6 +70,8 @@ function sharedBy({ id, name, session, word, record }: Agent): string {
   const kept = sessionRecordOf(record?.state);
   switch (word.case) {
     case 'limit': return `limit ${accountNameOf(session.model)} ${kept?.limitEndsAt}`;
+    // One word to all of them, whenever the limit of each ended.
+    case 'limit_over': return `works again ${accountNameOf(session.model)}`;
     case 'cut_off': return 'cut off';
     case 'credential': return `login ${accountNameOf(session.model)}`;
     case 'crashed': return session.endedKind === 'server_restart' ? 'restart' : `name ${name}`;
@@ -77,8 +80,8 @@ function sharedBy({ id, name, session, word, record }: Agent): string {
   }
 }
 
-const KIND: Readonly<Partial<Record<Agent['word']['case'], NeedsYouKind>>> = { limit: 'account', cut_off: 'restart', ready: 'finished', finished_not_closed: 'finished' };
-const ORDER: readonly NeedsYouKind[] = ['question', 'account', 'restart', 'finished', 'broken'];
+const KIND: Readonly<Partial<Record<Agent['word']['case'], NeedsYouKind>>> = { limit: 'account', limit_over: 'go-on', cut_off: 'go-on', ready: 'finished', finished_not_closed: 'finished' };
+const ORDER: readonly NeedsYouKind[] = ['question', 'account', 'go-on', 'finished', 'broken'];
 
 function agentItem(agents: readonly Agent[], now: number): NeedsYouItem {
   const [last] = agents as [Agent, ...Agent[]];
@@ -91,6 +94,7 @@ function agentItem(agents: readonly Agent[], now: number): NeedsYouItem {
     if (!several) return agents.length > 1 ? `${agents.length} times. ${word.reason ?? ''}`.trim() : word.reason ?? word.word;
     switch (word.case) {
       case 'limit': return `The ${account ?? 'provider'} account is used up${kept?.limitEndsAt ? ` until ${limitEndWords(kept.limitEndsAt, now)}` : ', and the provider did not say until when'}.`;
+      case 'limit_over': return 'They wait to be told to go on.';
       case 'cut_off': return `They came back${kept?.cameBackAt ? ` ${atWords(kept.cameBackAt, now)}` : ''} and wait to be told to go on.`;
       case 'credential': return `The ${account ?? 'provider'} login they worked with ${session.endedKind === 'credential_revoked' ? 'was disconnected' : 'was refused'}.`;
       default: return 'tm8 was restarted while they worked.';
@@ -99,7 +103,7 @@ function agentItem(agents: readonly Agent[], now: number): NeedsYouItem {
   const press = AGENT_PRESS_WORD[word.press!];
   const said = says();
   /* The word has said what broke. What is left to say is what several share, a limit's end, and what finished work left behind. */
-  const rest = several || word.case === 'limit' || word.case === 'cut_off' ? said : agents.length > 1 ? `${agents.length} times` : leftBehind(session, now);
+  const rest = several || word.case === 'limit' || word.press === 'go-on' ? said : agents.length > 1 ? `${agents.length} times` : leftBehind(session, now);
   return {
     id: last.id as EntityId, kind: KIND[word.case] ?? 'broken', about: several ? count(names.size, 'agent') : last.name, word: word.word, says: said, rest, tone: STATE_TONE[word.tone],
     press: several ? press.replace(' it ', ' them ') : press, at: new Date(Math.min(...agents.map(({ since }) => since))).toISOString(),

@@ -128,9 +128,9 @@ describe('a plain tool call draws its ledger line and nothing else', () => {
 
     const row = view.getByTestId('chat-receipt-row');
     expect(row.dataset.mark).toBe('moved');
-    expect(within(row).getByTestId('chat-receipt-state').textContent).toBe('Working');
+    expect(within(row).getByTestId('chat-receipt-state').textContent).toBe('In progress');
     // An invented left side would be a lie about history; absence is honest.
-    expect(row.getAttribute('title')).toBe('Now working');
+    expect(row.getAttribute('title')).toBe('Now “In progress”');
   });
 
   it('fills the from-side when the entity was read earlier in the same fold', () => {
@@ -145,7 +145,7 @@ describe('a plain tool call draws its ledger line and nothing else', () => {
       ),
     ];
     const view = render(<TurnParts parts={parts} />);
-    expect(view.getByTestId('chat-receipt-row').getAttribute('title')).toBe('From working to done');
+    expect(view.getByTestId('chat-receipt-row').getAttribute('title')).toBe('From “In progress” to “Done”');
   });
 
   it('draws no LEDGER line when the calls touched nothing — only a counted step', () => {

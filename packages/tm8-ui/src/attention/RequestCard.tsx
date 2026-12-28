@@ -34,6 +34,8 @@ export interface RequestCardProps {
   gone: boolean;
   /** It stands on the page of this session, which asks. Then who asks is above it already, and what it asks about is not. */
   onPageOf?: string;
+  /** On that page: since when it waits. Not where the line above has just said it. */
+  dated?: boolean;
   /** The agents of the line it unfolds under. Of those the line has said the name. */
   within?: readonly string[];
   /** Where the question stands: on the page's plate, as the one thing to do; under a line that has said it already; or in the text, beside others. */
@@ -49,7 +51,7 @@ export interface RequestCardProps {
 export const LEVEL = { urgent: 'Urgent', high: 'High priority', normal: null, fyi: null } as const;
 const ON_ITS_WAY = 'It is on its way';
 
-export function RequestCard({ request, noun, above, gone, onPageOf, within = [], head = 'plain', doors, about, onWriting, onAnswered }: RequestCardProps) {
+export function RequestCard({ request, noun, above, gone, onPageOf, dated = true, within = [], head = 'plain', doors, about, onWriting, onAnswered }: RequestCardProps) {
   const { oneSurface } = useMobileSurface();
   const {
     api, nameOf, session, pinned, asks, acts, question, words, box, field, note, write, cancel, busy, problem, changed, writing, openNote, readAgain, putAway, settle, form,
@@ -85,7 +87,7 @@ export function RequestCard({ request, noun, above, gone, onPageOf, within = [],
     LEVEL[levelOf(request)] && !gone && head !== 'said' ? <span key="level" className="ny-ask__level" data-level={levelOf(request)}>{LEVEL[levelOf(request)]}</span> : null,
     gone ? <span key="gone">Settled</span> : others && acts ? <span key="others">Waits for {others}</span> : null,
     inSession,
-    onPageOf ? <Timestamp key="at" at={request.createdAt} prefix="Asked" /> : null,
+    onPageOf && dated ? <Timestamp key="at" at={request.createdAt} prefix="Asked" /> : null,
     onPageOf && pinned.id !== onPageOf && pinned.label ? <span key="on">About the {pinned.label.toLowerCase()} <Door onOpen={() => doors.openEntity(pinned.id, pinned.kind)}>{pinned.title}</Door></span> : null,
     ...names.map(({ id, title: name, kind, label }) => <span key={id}>About the {label!.toLowerCase()} <Door onOpen={() => doors.openEntity(id, kind)}>{name}</Door></span>),
   ].filter(Boolean);

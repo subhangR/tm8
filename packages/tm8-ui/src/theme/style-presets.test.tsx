@@ -109,7 +109,8 @@ describe('light, dark and match system', () => {
     expect(state.followOs).toBe(true);
     expect(state.current.ref).toBe('builtin:native-light');
     expect(state.dark?.ref).toBe('builtin:native-dark');
-    expect(screen.getByTestId('style-pair-note').textContent).toBe('Light: Blue Light. Dark: Blue Dark.');
+    /* A set is a light and a dark one by itself, and says nothing about it. */
+    expect(screen.queryByTestId('style-pair-note')).toBeNull();
   });
 
   it('a preset swatch picks one half, or the pair when matching the system', async () => {

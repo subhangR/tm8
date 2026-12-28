@@ -40,5 +40,5 @@ export type { NeedsYouPageProps } from './NeedsYouPage';
 export { useAnswer } from './use-answer';
 export { RequestCard } from './RequestCard';
 export type { NeedsYouDoors } from './RequestCard';
-export { AttentionTopSegment } from './AttentionTopSegment';
+export { AttentionTopSegment, waitingWords } from './AttentionTopSegment';
 export type { AttentionTopSegmentProps } from './AttentionTopSegment';

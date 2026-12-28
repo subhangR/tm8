@@ -52,7 +52,7 @@ export function AgentsColumn({ openId, openAgent, openItem, openAll, startAgent,
           : !lists ? <EmptyState>Loading the agents</EmptyState>
             : lists.needs.length + lists.working.length + lists.ended.length === 0 ? <EmptyState>No agent is here yet.</EmptyState> : (
               <>
-                <Part name={WORDS.needsYou} count={lists.needs.length} all={lists.needs} first={NEEDS} open={(item) => item.agents.some(({ id }) => id === openId)}>
+                <Part name={WORDS.agentsNeedYou} count={lists.needs.length} all={lists.needs} first={NEEDS} open={(item) => item.agents.some(({ id }) => id === openId)}>
                   {(item) => <Item key={item.id} item={item} now={now} openId={openId} openAgent={openAgent} openItem={openItem} />}
                 </Part>
                 <Part name={WORDS.working} count={lists.working.length} all={lists.working} first={WORKING} open={({ id }) => id === openId}>

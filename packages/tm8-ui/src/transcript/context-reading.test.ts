@@ -33,7 +33,7 @@ describe('formatContext — one reading, no transcript', () => {
       used: '48k',
       percent: '24%',
       cache: '80%',
-      age: '8s ago',
+      age: '8 s ago',
       lastKnown: false,
     });
     expect(reading.details).toContainEqual({ term: 'Capacity', value: '200,000 tokens (reported by provider)' });

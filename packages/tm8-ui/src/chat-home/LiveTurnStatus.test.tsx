@@ -80,7 +80,7 @@ describe('each phase', () => {
     const { container } = render(<LiveTurnStatus turn={turn({ phase: 'waiting', lastFrameAt: null })} parts={[]} />);
     expect(row(container).dataset.testid).toBe('chat-thinking');
     expect(text(container, 'chat-live-now')).toBe('Thinking');
-    expect(text(container, 'chat-live-meta')).toBe('14s');
+    expect(text(container, 'chat-live-meta')).toBe('14 s');
   });
 
   it('streaming, a step running: its present tense, and a different test id', () => {
@@ -93,7 +93,7 @@ describe('each phase', () => {
     expect(text(container, 'chat-live-now')).toBe(`${words.active}`);
     // The agent's own description of the command rides muted beside it.
     expect(text(container, 'chat-live-aside')).toBe(words.detail);
-    expect(text(container, 'chat-live-meta')).toBe('0s');
+    expect(text(container, 'chat-live-meta')).toBe('0 s');
   });
 
   it('streaming, a create running: the title is in the sentence', () => {
@@ -124,7 +124,7 @@ describe('each phase', () => {
     );
     expect(container.querySelector('[data-testid="ribbon-mark"]')).toBeNull();
     expect(text(container, 'chat-live-now')).toBe('Stopped');
-    expect(text(container, 'chat-live-aside')).toBe('after 2 steps, 1m 12s');
+    expect(text(container, 'chat-live-aside')).toBe('after 2 steps, 1 min 12 s');
     expect(text(container, 'chat-live-meta')).toBeNull();
     const before = container.textContent;
     act(() => {
@@ -153,15 +153,15 @@ describe('each phase', () => {
 describe('the clock', () => {
   it('ticks once a second and shows the silence only from 5s (D3)', () => {
     const { container } = render(<LiveTurnStatus turn={turn()} parts={bash('b1', true)} />);
-    expect(text(container, 'chat-live-meta')).toBe('0s');
+    expect(text(container, 'chat-live-meta')).toBe('0 s');
     act(() => {
       vi.advanceTimersByTime(4 * S);
     });
-    expect(text(container, 'chat-live-meta')).toBe('4s');
+    expect(text(container, 'chat-live-meta')).toBe('4 s');
     act(() => {
       vi.advanceTimersByTime(S);
     });
-    expect(text(container, 'chat-live-meta')).toBe('5s, last step 5s ago');
+    expect(text(container, 'chat-live-meta')).toBe('5 s, last step 5 s ago');
   });
 
   it('turns calm into "still working" past 90s, in the wait tone, never an error one', () => {
@@ -171,7 +171,7 @@ describe('the clock', () => {
       vi.advanceTimersByTime(100 * S);
     });
     expect(row(container).dataset.quiet).toBe('long');
-    expect(text(container, 'chat-live-meta')).toBe('Still working, 1m 40s since the last step');
+    expect(text(container, 'chat-live-meta')).toBe('Still working, 1 min 40 s since the last step');
   });
 });
 
@@ -227,7 +227,7 @@ describe('a11y — one status region, and it is not chatty (D4 / D16.5)', () => 
       });
       if (spoken() !== last) said.push((last = spoken()) ?? '');
     }
-    expect(said).toEqual(['Still working, 1m 30s since the last step']);
+    expect(said).toEqual(['Still working, 1 min 30 s since the last step']);
   });
 });
 

@@ -62,7 +62,7 @@ export {
 export { Timestamp, type TimestampProps } from './Timestamp';
 export {
   CLOCK_TICK_MS, RELATIVE_WINDOW_MS,
-  absTime, clockTime, dayLabel, dayStart, elapsed, parseInstant, relTime,
+  absTime, age, ago, clockTime, dayLabel, dayStart, elapsed, parseInstant, relTime,
   listTime, shortDate, useNow, weekdayDate,
 } from './time';
 export {

@@ -32,7 +32,7 @@ describe('what needs this person', () => {
       [session(4, idle(800)), limitedUntil(back(-3 * DAY))], session(5, { ...cutOff, endedKind: 'out_of_memory', endedAt: back(20), title: 'The photos' }), session(6), session(7, finished),
     );
     const got = items(queue(asked({ entityId: 'task-1', reason: 'Which colour?' })), all);
-    expect(got.map(({ kind, about }) => [kind, about])).toEqual([['question', null], ['account', 'Work 4'], ['restart', 'Work 3'], ['finished', 'The texts'], ['broken', 'The photos'], ['broken', 'The import']]);
+    expect(got.map(({ kind, about }) => [kind, about])).toEqual([['question', null], ['account', 'Work 4'], ['go-on', 'Work 3'], ['finished', 'The texts'], ['broken', 'The photos'], ['broken', 'The import']]);
     expect(got.map(({ press }) => press)).toEqual(['Answer', 'What helps', 'Tell it to go on', 'Look at it', 'Start again', 'Start again']);
   });
 
@@ -71,8 +71,16 @@ describe('what needs this person', () => {
       expect(got.map(({ says }) => says)).toEqual(['The Claude account is used up, and the provider did not say until when.']);
     });
 
-    it('is gone when the limit has ended', () => {
-      expect(items([], agents([session(1, idle()), limitedUntil(back(1))]))).toEqual([]);
+    it('when the limit has ended they wait to be told to go on: one thing for all on that account, since the first could', () => {
+      const got = items([], agents([session(1, idle(800)), limitedUntil(back(1))], [session(2, idle(700)), limitedUntil(back(30), MATE)], [session(3, { ...idle(700), model: 'gpt-6.3-astra' }), limitedUntil(back(30))]));
+      expect(got.map(({ kind, about, word, rest, press, at }) => [kind, about, word, rest, press, at])).toEqual([
+        ['go-on', '2 agents', 'Account works again', 'They wait to be told to go on.', 'Tell them to go on', back(30)],
+        ['go-on', 'Work 3', 'Account works again', 'It waits to be told to go on.', 'Tell it to go on', back(30)],
+      ]);
+    });
+
+    it('and that is asked for seven days, and never of other people', () => {
+      expect(items([], agents([session(1, idle()), limitedUntil(back(7 * DAY + 1))], [session(2, idle()), limitedUntil(back(1), OTHER)]))).toEqual([]);
     });
 
     it('refused again after that, it is a new thing with its new end', () => {

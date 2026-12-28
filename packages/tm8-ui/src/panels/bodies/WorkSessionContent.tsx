@@ -4,8 +4,7 @@ import type { WorkSessionInteractionProfileProjection } from '@tm8/contract';
 import { CONTENT_SURFACES, type ContentSurface } from '../../routes';
 import { SURFACE_ART, SURFACE_LABEL } from '../../domain';
 import { VectorIcon } from '../../kit';
-import { useMessagesDoor, useMobileSurface } from '../../mobile';
-import { DisabledIconControl } from '../honesty/DisabledWithReason';
+import { useMobileSurface } from '../../mobile';
 import { useDismissable } from '../useDismissable';
 import { isDarkSurface, reportShownSurface, useShownSurface } from './sessionSurfaceShown';
 import { SessionLaunching, useSessionLaunching } from './SessionLaunching';
@@ -35,54 +34,17 @@ const labelOf = (view: AgentView): string => (view === 'progress' ? PROGRESS_LAB
 const artOf = (view: AgentView): readonly string[] => (view === 'progress' ? PROGRESS_ART : SURFACE_ART[view]);
 
 /**
- * WHAT A PHONE OFFERS, AND — SEPARATELY — WHAT IT REFUSES.
+ * WHAT A PHONE OFFERS: four views, as words in one row. The others have no arrangement for a screen this narrow. The row
+ * does not name them (until 28 December 2026 a grey line there did, and nobody could press it), but whoever comes by a link
+ * to one, or left it open on a computer, is told by name why it is not here.
  *
- * Six surfaces at 390px is the "do not ship them squashed" case: five chips in
- * a 30px bar already measured 22px tall and helped push the panel's own control
- * cluster off the right edge (DEF-001, DEF-029), and Changes makes six.
- * Narrowing them all until they fit would produce six surfaces that are each
- * unusable rather than two that work.
+ * Changes was among them and is not any more: a phone shows its list, or the lines of one file with a way back, and never
+ * the two beside each other (`SessionChangesBody`).
  *
- * CHANGES WAS ONE OF THE REFUSALS AND IS NOT ANY MORE. Its reason was that
- * reviewing means reading a diff and holding a selection across several files,
- * and a 390px column can only do one of those at a time. That reason was right
- * about the SPLIT and wrong about the SELECTION: a selection is state, and it
- * survives a screen it is not currently drawn on. So the surface stopped
- * trying to show both panes at once — on the phone it is the file list, or one
- * full-width diff with a control back to the list, and never a 390px column cut
- * in two. `SessionChangesBody` forks on `oneSurface` for it, the same way
- * `ReaderSurface` forks for the editor. Three chips fit the bar the five that
- * were measured did not.
- *
- * THE REFUSAL WAS RETIRED BY BUILDING THE ARRANGEMENT, not by deciding the
- * reason had stopped mattering. The other three still have no arrangement, so
- * they are still refused, by name.
- *
- * SO THE PHONE OFFERS THREE AND SAYS SO ABOUT THE OTHER THREE. Dropping them
- * silently is not the cheaper honest option — it is the DEF-003 pathology, the
- * one this program has already paid for: the phone had no account menu and
- * every tap census scored those screens as PASSING, because absence measures as
- * health and no instrument can see a thing that is not there. A surface removed
- * without a word is a surface nobody can report missing.
- *
- * THE THREE REFUSALS, each with its own reason rather than one blanket
- * sentence — a refusal that does not say WHY is a shrug:
- *
- *   git      Already ruled DEFER for the phone at the route level, and the note
- *            with that ruling is the useful half: the git facts a phone reader
- *            needs already live in entity detail. The surface itself is a
- *            worktree rail — status, diff, and the checkpoint / rollback /
- *            commit / merge verbs — which is a desktop arrangement, and a diff
- *            read at 390px is a diff misread.
- *   debug    The CLI journal: a wide monospace log for diagnosing an agent. It
- *            wraps into unreadability at this width, and nothing about it is a
- *            phone task.
- *   graph    The `graph` route is REFUSED FOREVER by owner ruling. A graph
- *            canvas reached through a tab instead of an address is the same
- *            refused arrangement arriving by a side door, and shipping it here
- *            would make the route's refusal card the thing that is lying.
- *
- * Each one is `wontfix-on-phone` and is STATED on screen, never merely absent.
+ *   git      Status, lines and the verbs of a worktree stand beside each other. What the agent changed is under Changes.
+ *   debug    A log as wide as a terminal, which wraps into something nobody can read.
+ *   graph    The page `graph` is refused on a phone for good, and a view here would be the same page by a side door.
+ *   context  A long list in three columns.
  */
 const PHONE_SURFACES: readonly AgentView[] = ['progress', 'transcript', 'terminal', 'changes'];
 
@@ -104,8 +66,6 @@ const STRIP_PINNED: readonly AgentView[] = ['progress', 'terminal', 'transcript'
 
 /** Four panes: the views kept behind the tab. */
 const MORE_VIEWS_ART = ['M3 3h4v4H3z', 'M9 3h4v4H9z', 'M3 9h4v4H3z', 'M9 9h4v4H9z'] as const;
-
-const PHONE_REFUSED_LIST = (Object.keys(PHONE_REFUSED) as ContentSurface[]).map((s) => SURFACE_LABEL[s]).join(', ');
 
 /**
  * A viewer whose last click on this session was the retired Chat chip has
@@ -198,9 +158,8 @@ export interface WorkSessionContentProps {
    */
   switchSlot?: HTMLElement | null;
   /**
-   * The phone's pending-forms banner, drawn directly under the surface row.
-   * The row is the page's top bar there (immersive hides the frame header),
-   * so a banner the panel drew above it read as sitting under the bar. Off
+   * The phone's pending-forms banner, drawn directly under the surface row,
+   * so that the row stands under the page's header like on every view. Off
    * the phone the panel keeps drawing it itself and this is ignored.
    */
   belowSwitch?: ReactNode;
@@ -213,10 +172,6 @@ export interface WorkSessionContentProps {
    */
   boot?: BootingSession | null;
 }
-
-/** The header's chevron and a speech bubble, on `VectorIcon`'s 16x16 grid. */
-const UP_ART = ['M10.4 3.6 5.6 8l4.8 4.4'];
-const MESSAGES_ART = ['M2.5 4.2c0-.9.7-1.7 1.7-1.7h7.6c.9 0 1.7.8 1.7 1.7v5.1c0 .9-.8 1.7-1.7 1.7H7l-3 2.5V11h.2c-1 0-1.7-.8-1.7-1.7Z'];
 
 /**
  * The work-session Content switch owns presentation only: which chip is
@@ -260,16 +215,14 @@ export function WorkSessionContent({
    * chose the shell this body is rendering inside. Off the phone this is
    * `false` and every branch it guards is unreachable by construction.
    */
-  const { oneSurface, up } = useMobileSurface();
-  const messagesDoor = useMessagesDoor();
-  const [immersive, setImmersive] = useState(true);
+  const { oneSurface } = useMobileSurface();
 
   // The offered surfaces, in fixed order. On a desktop Terminal is first and is
   // the default; every other surface is always offered, and nothing is gated —
   // the last gate was Chat's immutable pin, and it went with Chat.
   //
-  // THE PHONE OFFERS THREE, TRANSCRIPT FIRST. See PHONE_SURFACES above for why
-  // three are refused rather than narrowed, and PHONE_REFUSED for each reason.
+  // The phone offers four: PHONE_SURFACES above says why, and PHONE_REFUSED
+  // has the reason for each of the others.
   const hasProgress = progress !== undefined && progress !== null;
   const surfaces = useMemo<AgentView[]>(
     () => (oneSurface ? [...PHONE_SURFACES] : ['progress', 'terminal', 'transcript', 'changes', 'git', 'debug', 'graph', 'context'] as AgentView[])
@@ -478,16 +431,11 @@ export function WorkSessionContent({
          shorthand, so `getByRole('tab', { name: 'Git' })` keeps working and a
          screen reader hears the word exactly as it did before. */
       aria-label={labelOf(s)}
-      title={ridesPanelBar || oneSurface ? labelOf(s) : undefined}
+      title={ridesPanelBar ? labelOf(s) : undefined}
       onClick={() => select(s)}
       onKeyDown={onTabKeyDown}
     >
-      {ridesPanelBar ? <VectorIcon paths={artOf(s)} size={14} /> : (
-        <>
-          {oneSurface && <VectorIcon paths={artOf(s)} size={16} />}
-          <span>{labelOf(s)}</span>
-        </>
-      )}
+      {ridesPanelBar ? <VectorIcon paths={artOf(s)} size={14} /> : labelOf(s)}
     </button>
   ));
   if (moreSurfaces.length > 0) {
@@ -504,141 +452,19 @@ export function WorkSessionContent({
     );
   }
 
-  /*
-   * THE PHONE'S ROW IS A ROW CONTAINING A TABLIST, not a tablist doing duty as
-   * a row — and that is a semantics decision, not a markup preference.
-   *
-   * The refusal marker has to sit in this row: it is the answer to "where did
-   * Git, Debug and Graph go", and the row is where the reader is looking when
-   * they ask. But `role="tablist"` promises that its children are TABS, and the
-   * marker is a `DisabledIconControl` carrying `role="button"`. Put inside, it
-   * would be a non-tab child of a tablist — a screen reader is told there is a
-   * fourth thing in the tab set, walks to it, and finds something it cannot
-   * select. That is the same "control that cannot perform" the shell contract
-   * bans in pixels, arriving through the accessibility tree instead.
-   *
-   * So the ROW takes `.pn-surface-switch` (the styling, the height, the
-   * hairline) and an inner element takes the tablist role. The desktop keeps
-   * exactly the markup it had — one element that is both — because it has no
-   * marker to place and no reason to grow a wrapper.
-   */
+  /* The way back and everything that can be done with the agent are in the page's header on a phone, as on every other
+     entry. So its row has the views and nothing else, and all three arrangements are one list of tabs. */
   const switchEl = showSwitch ? (
-    oneSurface ? (
-      <div className="pn-surface-switch" data-arrangement="phone-row">
-        <button
-          type="button"
-          className="pn-session-details-toggle"
-          aria-label={immersive ? 'Show details and navigation' : 'Fill the screen'}
-          aria-expanded={!immersive}
-          onClick={() => setImmersive((value) => !value)}
-        >
-          <VectorIcon paths={immersive ? ['M2 4h12M2 8h12M2 12h12'] : ['M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4']} size={18} />
-        </button>
-        {/* THE HEADER'S ‹, REDRAWN HERE. Immersive hides the frame header so
-            the terminal keeps its height, and a pushed page without ‹ is a
-            page the reader can only leave by a gesture they may not know
-            (CONTRACT §5). Same action and label as the header's, beside the
-            ☰ exactly as it sits there. With details shown, the header is
-            back and carries its own. */}
-        {immersive && up ? (
-          <button
-            type="button"
-            className="pn-session-up"
-            aria-label={up.label}
-            data-testid="session-up"
-            onClick={up.run}
-          >
-            <VectorIcon paths={UP_ART} size={20} strokeWidth={1.6} />
-          </button>
-        ) : null}
-        <div
-          className="pn-surface-switch__tabs"
-          role="tablist"
-          aria-label="Views of this agent"
-          data-testid="work-session-surface-switch"
-        >
-          {tabs}
-        </div>
-        {/* THE MESSAGES SECTION AS A DOOR (CONTRACT §5 ruling 8). Below the
-            body is under the composer dock on this page; a section above the
-            dock would take ~140px of a 520px screen from the terminal for
-            good. One 44px button with the count opens the Discussion sheet,
-            the same one "View all" opens, from either mode. */}
-        {messagesDoor ? (
-          <button
-            type="button"
-            className="pn-session-messages"
-            aria-label={messagesDoor.count > 0 ? `Messages, ${messagesDoor.count}` : 'Messages'}
-            data-testid="session-messages-open"
-            onClick={messagesDoor.open}
-          >
-            <VectorIcon paths={MESSAGES_ART} size={18} strokeWidth={1.5} />
-            {messagesDoor.count > 0 ? (
-              <span className="pn-session-messages__n" aria-hidden>
-                {messagesDoor.count > 99 ? '99+' : messagesDoor.count}
-              </span>
-            ) : null}
-          </button>
-        ) : null}
-        {/*
-          THE FOUR THAT ARE NOT HERE, SAID OUT LOUD.
-
-          ONE control rather than four: four separate refusals would be four
-          things a thumb can find and none of them can perform, which is the
-          furniture this program keeps removing. `DisabledIconControl` is the
-          app-wide honesty form, so it carries its reason.
-
-          ── AND IT IS A REAL TAP TARGET. THIS COMMENT USED TO SAY IT IS NOT. ──
-          The removed clause read: "per RULE R2 a disabled element is correctly
-          excluded from the 44px tap bar, because there is nothing to tap and a
-          size assertion on it would be meaningless." The second half is false
-          BECAUSE the first half is true:
-
-            DisabledWithReason.tsx:67-79   role="button" · tabIndex={0}
-                                           {...tip.triggerProps}
-            useReasonDisclosure.ts:65      triggerProps = { onClick: toggle, … }
-
-          THE TAP IS HOW THE REASON OPENS. It is not hover-driven, so it works on
-          a coarse pointer — which is why this component was chosen — and it is
-          the ONLY route to learning why Git, Debug and Graph are gone.
-
-          MEASURED, Case A `c7c09a38`: 116 x 22. Under the floor, and invisible
-          to every census by construction: `aria-disabled` puts it in
-          `tapTargetsInert`, which no headline reads. The better-behaved the
-          refusal, the more invisible its geometry.
-
-          R2 IS NOT WRONG AND IS NOT BEING ARGUED WITH. A disabled control has
-          nothing to PERFORM. What this one has is a DISCLOSURE, and that is a
-          different question the rule was never asked.
-
-          NOT SIZED HERE: `hon-disabled--tooltip` paints nothing at rest
-          (`kit.css` — `border: 0`, `background: transparent`), so a 44px floor
-          would produce an invisible 44px target over a 22px visible one. It is
-          a member of the affordance class escalated against the dated ruling in
-          `panels.css:54-60`, and one lane must not restyle a shared honesty
-          primitive while that is open.
-        */}
-        <span className="pn-surface-switch__refused" data-testid="work-session-surface-refused-marker">
-          <DisabledIconControl
-            label={`${PHONE_REFUSED_LIST}: on a computer`}
-            reason={{ cause: `${PHONE_REFUSED_LIST} need a wide screen`, remedy: 'open this agent on a computer' }}
-          >
-            {PHONE_REFUSED_LIST}
-          </DisabledIconControl>
-        </span>
-      </div>
-    ) : (
-      <div
-        className={ridesPanelBar ? 'pn-surface-switch pn-surface-switch--bar' : 'pn-surface-switch'}
-        role="tablist"
-        aria-orientation={inStrip ? 'vertical' : 'horizontal'}
-        aria-label="Views of this agent"
-        data-testid="work-session-surface-switch"
-        data-arrangement={ridesPanelBar ? 'panel-bar' : 'own-row'}
-      >
-        {tabs}
-      </div>
-    )
+    <div
+      className={ridesPanelBar ? 'pn-surface-switch pn-surface-switch--bar' : 'pn-surface-switch'}
+      role="tablist"
+      aria-orientation={inStrip ? 'vertical' : 'horizontal'}
+      aria-label="Views of this agent"
+      data-testid="work-session-surface-switch"
+      data-arrangement={oneSurface ? 'phone-row' : ridesPanelBar ? 'panel-bar' : 'own-row'}
+    >
+      {tabs}
+    </div>
   ) : null;
 
   /* Below every hook, so the surfaces keep their state across the boot: none
@@ -647,7 +473,8 @@ export function WorkSessionContent({
   if (launching) {
     return (
       <div className="pn-work-session-content" data-testid="work-session-content" data-surface="launching">
-        <SessionLaunching model={launching} />
+        {/* On a laptop the band over the page has its name. */}
+        <SessionLaunching model={launching} named={oneSurface || switchSlot === null} />
       </div>
     );
   }
@@ -657,7 +484,6 @@ export function WorkSessionContent({
       className="pn-work-session-content"
       data-testid="work-session-content"
       data-surface={surface}
-      data-immersive={oneSurface && immersive}
       /* The instrument's witness for WHICH arrangement it photographed. Two
          fields rather than one boolean: `data-surface` says what is showing,
          this says which set of surfaces was on offer to show it. */

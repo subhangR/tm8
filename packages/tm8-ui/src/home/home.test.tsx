@@ -19,7 +19,6 @@ import { sessionExited, sessionFailed, sessionLive, sessionStale, taskQueued } f
 import type { GateData } from '../views/useGateData';
 import { Home } from './Home';
 import { SetupNotice } from './SetupNotice';
-import { taskStands } from './Tasks';
 
 interface BoxProps { text: string; onTextChange(text: string): void; autoFocus?: boolean; bare?: boolean; onStarted?(id: EntityId): void; onSessionReady?(id: EntityId): void }
 const boxes = vi.hoisted(() => ({ chat: null as unknown, agent: null as unknown }));
@@ -250,10 +249,6 @@ describe('the tasks', () => {
     expect(part('Tasks').getByRole('button', { name: 'See all' })).toBeTruthy();
   });
 
-  it('a space’s own word for a status is said as it is, without its underscores', () => {
-    expect(taskStands('waiting_for_print')).toEqual(['Waiting for print', 'quiet']);
-    expect(taskStands(undefined)).toEqual(['To do', 'quiet']);
-  });
 });
 
 describe('the agents, as their own page has them', () => {

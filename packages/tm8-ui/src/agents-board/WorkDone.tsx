@@ -11,7 +11,7 @@ import { sessionRecordOf } from '../domain/session-outcome';
 import { count, instant } from '../observability/words';
 import { useSessionTranscript } from '../transcript/useSessionTranscript';
 import { past, pullName, type Agent } from './agents';
-import { checksLine } from './words';
+import { PULL_TONE, checksLine } from './words';
 import './work-done.css';
 
 /** One read, asked again when `again` changes. Undefined while it is on its way, null when there is nothing or it failed. */
@@ -92,16 +92,15 @@ export function Changes({ diff, open }: { diff: SessionGitDiff; open?: (() => vo
   );
 }
 
-const PULL_TONE = { done: 'run', merged: 'quiet', run: 'run', wait: 'wait', block: 'trouble', info: 'quiet', idle: 'quiet' } as const;
 export function PullRequests({ pulls, now, open }: { pulls: readonly WorkPullRequest[]; now: number; open(id: string): void }) {
   return (
     <ul className="wd-pulls">
       {pulls.map((pull) => {
-        const { word, tone, why } = pullRequestState(pull, now);
+        const { key, word, why } = pullRequestState(pull, now);
         return (
           <li key={pull.id}>
             <button type="button" className="wd-door" onClick={() => open(pull.id)}>{pullName(pull)}</button>
-            <StateMark tone={PULL_TONE[tone]}>{word}</StateMark>
+            <StateMark tone={PULL_TONE[key]}>{word}</StateMark>
             <span className="wd-quiet">{checksLine(pull) ?? why}</span>
           </li>
         );

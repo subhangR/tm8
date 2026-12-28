@@ -32,15 +32,15 @@ const JOBS = [
 ];
 
 /** Tasks as a week leaves them: one just touched, one that is stuck, some that rest. */
-const TASKS: readonly [title: string, status: string, minutes: number][] = [
-  ['Prices for Austria on the start page', 'working', 4],
-  ['Answer the three open questions about refunds', 'in_review', 35],
-  ['Contrast of the new buttons', 'blocked', 130],
-  ['Help page for invoices', 'done', 300],
-  ['Move the photo archive', 'open', 1_600],
-  ['Wishes for February', 'open', 4_400],
-  ['Certificate of the shop', 'done', 8_700],
-  ['Old product names in the search', 'cancelled', 13_000],
+const TASKS: readonly [title: string, status: string, category: EntitySummary['category'], minutes: number][] = [
+  ['Prices for Austria on the start page', 'working', 'in_progress', 4],
+  ['Answer the three open questions about refunds', 'in_review', 'in_progress', 35],
+  ['Contrast of the new buttons', 'blocked', 'in_progress', 130],
+  ['Help page for invoices', 'done', 'done', 300],
+  ['Move the photo archive', 'open', 'to_do', 1_600],
+  ['Wishes for February', 'open', 'to_do', 4_400],
+  ['Certificate of the shop', 'done', 'done', 8_700],
+  ['Old product names in the search', 'cancelled', 'cancelled', 13_000],
 ];
 
 export function addSampleHome(
@@ -78,10 +78,10 @@ export function addSampleHome(
     ...JOBS.slice(0, 4).map((title, i) => add(sessionLive, i, title, i * 3 + 1, i === 2 ? { status: 'idle' } : {})),
     ...[add(sessionLive, 4, JOBS[4]!, 0, { status: 'spawning' })],
   ]);
-  TASKS.forEach(([title, status, minutes], i) => {
+  TASKS.forEach(([title, status, category, minutes], i) => {
     const id = `task-home-${i}` as EntityId;
     world.summaries.set(id, {
-      ...taskQueued, id, title, parentId: null, createdBy: i % 3 ? ada : noor, activityAt: at(minutes), updatedAt: at(minutes),
+      ...taskQueued, id, title, category, parentId: null, createdBy: i % 3 ? ada : noor, activityAt: at(minutes), updatedAt: at(minutes),
       state: { ...taskQueued.state, status } as EntitySummary['state'],
     });
   });

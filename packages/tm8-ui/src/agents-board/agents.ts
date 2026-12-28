@@ -6,17 +6,16 @@
  */
 import { groupOf, leadPullRequest, type AgentsBoard, type BoardSession, type EntitySummary, type PullRequestGroupId, type WorkPullRequest } from '@tm8/contract';
 import { agentListOf, atWords, sessionRecordOf, sessionRowWord, startedAgainAt, type AgentListId, type SessionClaim, type SessionWord } from '../domain/session-outcome';
-import { ageAgo, clockTime, dayLabel, dayStart, weekdayDate } from '../kit/time';
-import { count, instant, lasted, modelName } from '../observability/words';
+import { age, ago, clockTime, dayLabel, dayStart, weekdayDate } from '../kit/time';
+import { count, instant, modelName } from '../observability/words';
 import type { Doing } from './port';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 
-/** "35 min", "6 h", "3 days": the largest unit says enough. */
-export const roughly = (ms: number): string => (ms < MINUTE ? 'just now' : ms < HOUR ? lasted(ms) : ms < 2 * DAY ? `${Math.floor(ms / HOUR)} h` : count(Math.floor(ms / DAY), 'day'));
-export const past = (at: number, now: number): string => (now - at < MINUTE ? 'just now' : ageAgo(roughly(now - at)));
+/** "35 min", "6 h", "3 days", as the whole app writes an age. */
+export const roughly = age;
+export const past = (at: number, now: number): string => ago(now - at);
 /** "Today", "Yesterday", "Fri 18 Dec". */
 export function dayWord(at: number, now: number): string {
   const label = dayLabel(at, now);
@@ -120,7 +119,8 @@ export function agentsOf({ board, live }: AgentsRead, { recordOf, viewerId, asks
       },
     )!;
     const list = agentListOf(word.state);
-    const since = word.case === 'waiting' ? instant(ask!.at) : word.state === 'working' ? instant(startedAt) : isOver(session) ? overAt(session) : instant(statusSince);
+    const limitEnded = word.case === 'limit_over' ? sessionRecordOf(record?.state)?.limitEndsAt : null;
+    const since = word.case === 'waiting' ? instant(ask!.at) : limitEnded ? instant(limitEnded) : word.state === 'working' ? instant(startedAt) : isOver(session) ? overAt(session) : instant(statusSince);
     return { id: session.id, name: nameOf(session), session, word, list, since, record, replaced: taken };
   });
 }
@@ -154,11 +154,11 @@ export function rowWords({ session: s, word, record }: Agent, now: number, known
   switch (word.case) {
     case 'working': return { word: known?.step?.words ?? 'Working', rest: known?.helpers ? count(known.helpers, 'helper') : null };
     case 'waiting': return { word: word.word, rest: s.ask!.words };
-    case 'limit': case 'cut_off': return { word: word.word, rest: word.reason };
+    case 'limit': case 'limit_over': case 'cut_off': return { word: word.word, rest: word.reason };
     case 'idle': case 'idle_no_tasks': {
       const kept = sessionRecordOf(record?.state);
       const again = kept && startedAgainAt(kept);
-      return { word: 'Idle', rest: word.press === 'go-on' ? word.reason : waitsFor(s) ?? (again ? `Started again ${atWords(again, now)}` : null) };
+      return { word: 'Idle', rest: waitsFor(s) ?? (again ? `Started again ${atWords(again, now)}` : null) };
     }
     case 'starting': case 'stale': case 'unverified': return { word: word.word, rest: null };
     default: return { word: word.word, rest: leftBehind(s, now) };

@@ -20,7 +20,7 @@ import {
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { useLiveTitle } from '../../doc-edit';
-import { getKind, KindIcon, type ActionContext } from '../../domain';
+import { getKind, KindIcon, plainName, type ActionContext } from '../../domain';
 import { NOTICE_TTL_MS } from '../../shell';
 import { build, defaultRoute } from '../../routes';
 import type { SpaceId } from '@tm8/contract';
@@ -59,12 +59,13 @@ export function tabTitle(tab: TabRecord, entityTitle?: string | null): string {
   return entityTitle?.trim() || getKindAdapter(tab.kind).noun;
 }
 
-export type TabState = 'unsaved' | 'running' | 'error' | 'deleted' | 'unavailable' | null;
+export type TabState = 'unsaved' | 'running' | 'asks' | 'error' | 'deleted' | 'unavailable' | null;
 
 const STATE_LABEL: Record<Exclude<TabState, null>, string> = {
   unsaved: 'Unsaved changes',
-  running: 'Running',
-  error: 'Error',
+  running: 'Working',
+  asks: 'Needs you',
+  error: 'Something went wrong',
   deleted: 'Deleted',
   unavailable: 'Unavailable',
 };
@@ -112,7 +113,7 @@ export function useTabFacts(tab: TabRecord): {
     useShallow((s) => {
       if (!entityId) return { title: null, deleted: false, known: false };
       const row = s.entities[entityId] ?? s.details[entityId];
-      return { title: row?.title ?? null, deleted: Boolean(row?.deletedAt), known: row !== undefined };
+      return { title: row?.title ? plainName(row) : null, deleted: Boolean(row?.deletedAt), known: row !== undefined };
     }),
   );
   // The title being typed wins over the saved one: the tab follows the keys.

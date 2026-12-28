@@ -69,6 +69,8 @@ export function ModelEffortPicker(props: ModelEffortPickerProps) {
   const stops = effortAvailability(selected).stops;
   const word = saving ? CHAT_WORDS.saving : effort && stops.includes(effort) ? effortWord(effort) : null;
   const locked = Boolean(disabled && disabledReason);
+  /** Where Stop stands beside Send on a phone this word gives its room: "Opus 5" says enough there. */
+  const family = name.startsWith('Claude ') ? 'Claude ' : '';
 
   return (
     <ComposerPopover
@@ -87,7 +89,7 @@ export function ModelEffortPicker(props: ModelEffortPickerProps) {
       searchable
       {...(request !== undefined ? { request } : {})}
       trigger={<>
-        <span className="tch-pop__value">{name}</span>
+        <span className="tch-pop__value">{family ? <span className="tch-model__family">{family}</span> : null}{name.slice(family.length)}</span>
         {word ? <span className="tch-pop__sub" data-saving={saving || undefined}>{word}</span> : null}
         <ComposerIcon name={locked ? 'lock' : 'chevronDown'} size={14} className="tch-pick__caret" />
       </>}

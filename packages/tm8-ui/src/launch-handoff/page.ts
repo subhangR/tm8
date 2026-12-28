@@ -129,28 +129,30 @@ function effortName(effort: string): string {
 }
 
 const accessName = (access: string): string => MAY_DO[access as LaunchAccessMode]?.[0] ?? '';
+/** In the middle of a line. */
+const inside = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1);
 
 function recordFacts(record: LaunchRecord): string[] {
   const { teammate, model, effort, accessMode, workdir } = record.launch;
   const lane = workdir.kind === 'scratch'
-    ? WORDS.noProject
+    ? inside(WORDS.noProject)
     : workdir.mode === 'worktree'
-      ? workdir.baseRef ? `Its own copy, from ${workdir.baseRef}` : 'Its own copy'
-      : 'The shared folder';
+      ? workdir.baseRef ? `its own copy, from ${workdir.baseRef}` : 'its own copy'
+      : 'in the shared folder';
   return [
     teammate?.name ?? null,
-    model ? modelName(model) : null,
-    effort ? effortName(effort) : null,
-    accessMode ? accessName(accessMode) : null,
+    model ? `on ${modelName(model)}` : null,
+    effort ? inside(effortName(effort)) : null,
+    accessMode ? inside(accessName(accessMode)) : null,
     lane,
   ].filter((fact): fact is string => fact !== null && fact.length > 0);
 }
 
 function sessionFacts(session: BootingSession): string[] {
   const lane = session.workdirMode === 'worktree'
-    ? 'Its own copy'
-    : session.workdirMode === 'scratch' ? WORDS.noProject : session.workdirMode === 'project' ? 'The shared folder' : null;
-  return [session.teammate, session.model ? modelName(session.model) : null, lane]
+    ? 'its own copy'
+    : session.workdirMode === 'scratch' ? inside(WORDS.noProject) : session.workdirMode === 'project' ? 'in the shared folder' : null;
+  return [session.teammate, session.model ? `on ${modelName(session.model)}` : null, lane]
     .filter((fact): fact is string => fact !== null && fact.length > 0);
 }
 

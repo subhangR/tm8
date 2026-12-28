@@ -115,7 +115,7 @@
 .tch-made__by { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--pn-ink-3); text-overflow: ellipsis; white-space: nowrap; }
 .tch-made__facts { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--pn-space-4); min-width: 0; }
 .tch-made__facts > .kit-state { flex: none; }
-.tch-made__age { flex: none; min-width: 6ch; color: var(--pn-ink-3); font-variant-numeric: tabular-nums; text-align: right; }
+.tch-made__age { flex: none; min-width: 8ch; color: var(--pn-ink-3); font-variant-numeric: tabular-nums; text-align: right; }
 /* A list with something to press at the end of a row keeps that place in every row: the ages stand in one column. */
 .tch-made__act { display: flex; flex: none; justify-content: flex-end; }
 .tch-made__act:empty { margin-inline-start: calc(var(--pn-space-3) * -1); }

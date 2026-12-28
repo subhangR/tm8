@@ -299,10 +299,10 @@ export {
 export { DRAWER_TREE_KINDS, drawerTreeKinds, isDrawerChatKind } from './drawer-trees';
 
 /* The words every screen uses, and the places: the bar, More, and the door of each screen (28 December 2026). */
-export { AGENT_STATE_WORDS, AGENT_TYPE, WORDS, WORD_TABLE, oldNamesOf, retiredWordsIn, typeWords } from './words';
+export { AGENT_STATE_WORDS, AGENT_TYPE, TASK_GROUP_WORDS, TASK_STATE_WORDS, taskStateWord, WORDS, WORD_TABLE, oldNamesOf, retiredWordsIn, typeWords } from './words';
 export { idsIn, plainName, plainSentence } from './plain-names';
 export type { ShownState, StateTone, TypeWords, WordRow } from './words';
-export { AGENT_LIST_NAME, BAR_TYPES, TASK_TYPE, MORE_SCREENS, PHONE_BAR_TYPES, PHONE_INSTEAD, SCREEN_DOORS, barTypes, isAgentType, moreTypes, placeName } from './places';
+export { AGENT_LIST_NAME, BAR_TYPES, TASK_TYPE, MORE_SCREENS, PHONE_BAR_TYPES, PHONE_INSTEAD, PHONE_NEW_TYPES, SCREEN_DOORS, barTypes, isAgentType, moreTypes, placeName } from './places';
 export type { Door, PlaceScreen, ScreenDoor, TypeGroup } from './places';
 
 /**

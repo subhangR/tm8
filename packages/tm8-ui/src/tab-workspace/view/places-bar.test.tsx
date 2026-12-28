@@ -3,6 +3,8 @@
  * THE BAR AND MORE: six places at most, each with its word, and every type and screen that is not on the bar one press
  * further. "Change the bar" writes the person's pins and lets four stand there.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AttentionApiProvider, type AttentionApi } from '../../attention';
@@ -69,14 +71,14 @@ describe('the bar', () => {
     expect(words().filter((word) => /\d/.test(word ?? ''))).toEqual(['Needs you3']);
   });
 
-  it('does not call out the number on Home, where the plate says it, and does with an entry on the screen', () => {
-    const number = () => screen.getByTestId('place-needs-you').querySelector('.fr-place__count')!;
-    mount({ attention: waiting(3), frame: { atHome: true } });
-    expect(number().hasAttribute('data-quiet')).toBe(true);
-    cleanup();
-    mount({ attention: waiting(3), frame: { currentKind: 'task' } });
-    expect(number().hasAttribute('data-quiet')).toBe(false);
-  });
+  it.each([['the laptop', './frame.css', '.fr-root:has(.kit-plate) .fr-place__count'], ['the phone', '../../mobile/mobile-tabbar.css', '.mobile-frame:has(.kit-plate) .mobile-bar__count']])(
+    'calls its number out on %s, but not beside the plate that says it: one yellow at a time, on every page',
+    (_, sheet, rule) => {
+      const css = readFileSync(fileURLToPath(new URL(sheet, import.meta.url)), 'utf8');
+      expect(css).toContain(`${rule} { background: `);
+      expect(css).toMatch(/count \{[^}]*background: var\(--kit-ask\)/);
+    },
+  );
 
   it.each([['nothing waits', waiting(0)], ['it is not known yet', waiting(3, { status: 'loading' })], ['it is not known who looks', waiting(3, { viewerId: null })]])(
     'shows no number when %s',

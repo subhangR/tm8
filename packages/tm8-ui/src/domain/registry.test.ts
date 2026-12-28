@@ -499,8 +499,8 @@ describe('the WLT §3 survival list ↔ ListConfig field matrix (LLD §15.1)', (
       if (OWN_TAB_KINDS.includes(row.kind)) continue;
       expect(row.list.categories?.map((t) => t.id), `${row.kind}`).toEqual(FOUR);
       expect(row.list.categories?.map((t) => t.label)).toEqual([
-        'To Do',
-        'In Progress',
+        'To do',
+        'In progress',
         'Done',
         'Cancelled',
       ]);

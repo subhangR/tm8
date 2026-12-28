@@ -29,6 +29,8 @@ export const TASK_TYPE = 'task';
 export const BAR_TYPES = 4;
 /** On a phone Home, Needs you and More leave room for two. */
 export const PHONE_BAR_TYPES = 2;
+/** What the phone's New makes beside an agent and a chat. A terminal and a drawing need more room than it has. */
+export const PHONE_NEW_TYPES = ['task', 'doc'] as const satisfies readonly EntityKind[];
 
 /** The types on the bar, in the person's own order. */
 export function barTypes(pins: readonly string[], room: number = BAR_TYPES): KindConfig[] {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ageOf,
   kindsOf,
   madeStatusOf,
   madeWords,
@@ -109,14 +108,6 @@ describe('madeStatusOf', () => {
 });
 
 describe('row text', () => {
-  it('ages quietly and never negatively', () => {
-    const now = Date.parse('2026-10-17T12:00:00.000Z');
-    expect(ageOf('2026-10-17T11:42:00.000Z', now)).toBe('18 min');
-    expect(ageOf('2026-10-17T09:00:00.000Z', now)).toBe('3 h');
-    expect(ageOf('2026-10-15T12:00:00.000Z', now)).toBe('2 d');
-    expect(ageOf('2026-10-17T12:05:00.000Z', now)).toBe('now');
-  });
-
   it('names a session by teammate and model label', () => {
     const s = madeSummary({
       id: id(9), kind: 'work_session',

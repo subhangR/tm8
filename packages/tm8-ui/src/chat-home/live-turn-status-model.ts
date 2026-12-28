@@ -59,9 +59,9 @@ export interface LiveTurnView {
   /** The bold sentence: what the agent is doing now. */
   now: string;
   /** Muted beside it: the settled step during a silence, or the frozen
-   *  "after 7 steps, 1m 12s" of a stopped / failed turn. */
+   *  "after 7 steps, 1 min 12 s" of a stopped / failed turn. */
   aside: string | null;
-  /** `aria-hidden`: "1m 12s, last step 40s ago". */
+  /** `aria-hidden`: "1 min 12 s, last step 40 s ago". */
   meta: string;
   /** `long` once silence passes `QUIET_LONG_MS` — a tone, not an alarm. */
   quiet: 'calm' | 'long';
@@ -87,16 +87,16 @@ export function isTicking(phase: TurnInProgress['phase']): boolean {
 }
 
 /**
- * `8s`, `1m 12s`, `1m 05s`, `1h 02m` — D3's clock. Seconds are floored, and a
- * negative span (a client clock that ran behind a server `createdAt`) reads
- * as `0s` rather than as nonsense.
+ * `8 s`, `1 min 12 s`, `1 min 05 s`, `1 h 02 min` — D3's clock, in the units the
+ * kit writes an age in. Seconds are floored, and a negative span (a client clock
+ * that ran behind a server `createdAt`) reads as `0 s` rather than as nonsense.
  */
 export function formatClock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
-  if (total < 60) return `${total}s`;
+  if (total < 60) return `${total} s`;
   const minutes = Math.floor(total / 60);
-  if (minutes < 60) return `${minutes}m ${String(total % 60).padStart(2, '0')}s`;
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+  if (minutes < 60) return `${minutes} min ${String(total % 60).padStart(2, '0')} s`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
 }
 
 function stepsWord(count: number): string {
@@ -248,8 +248,8 @@ export function liveTurnView(
 }
 
 /**
- * How long it has been: "1m 12s", and from five seconds of silence on "1m 12s, last
- * step 40s ago". Past `QUIET_LONG_MS` it says first what a person wants to know: still
+ * How long it has been: "1 min 12 s", and from five seconds of silence on "1 min 12 s,
+ * last step 40 s ago". Past `QUIET_LONG_MS` it says first what a person wants to know: still
  * working. While sending there is nothing to time yet. How many steps it took stands
  * over the steps themselves.
  */

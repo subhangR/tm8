@@ -140,7 +140,7 @@ describe('the page of one pull request', () => {
     expect(doors.openEntity).toHaveBeenLastCalledWith(row(1).task!.id);
     fireEvent.click(screen.getByRole('button', { name: 'Work 1' }));
     expect(doors.openEntity).toHaveBeenLastCalledWith(owner(1).id);
-    expect(screen.getByLabelText('The pull request').textContent).toContain('AgentWork 1 Helper 1, at workTaskTask 1 in review');
+    expect(screen.getByLabelText('The pull request').textContent).toContain('AgentWork 1 Helper 1, workingTaskTask 1 In review');
   });
 
   it('without checks it says so, and never that they passed', async () => {

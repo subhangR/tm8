@@ -115,13 +115,8 @@ function App() {
       <Block title="§10.4 chat — the sheet body at full width">
         <ChatConnectorsSheet state={chat} testId="tch-connectors-wide" />
       </Block>
-      <Block title="§10.5 launch — the collapsed summary and the grid">
-        <McpPicker
-          value={launch}
-          onChange={setLaunch}
-          layout="grid"
-          notice="Full restores plugins and skills, not your Claude connectors. Connectors come from this list."
-        />
+      <Block title="§10.5 launch — what the start's row opens">
+        <McpPicker value={launch} onChange={setLaunch} />
       </Block>
       <Block title="§10.6 debug — the read-only record">
         <div className="pn-debug">

@@ -32,14 +32,12 @@ function shown(count: number | null | undefined): string | null {
   return count > 99 ? '99+' : String(count);
 }
 
-function Place({ icon, word, count, says, quiet = false, current, onOpen, testId }: {
+function Place({ icon, word, count, says, current, onOpen, testId }: {
   icon: ReactNode;
   word: string;
   count?: number | null | undefined;
   /** The number in words, for a screen reader and the tooltip: "3 wait for you". */
   says?: string | undefined;
-  /** The page on the screen says the same number in its own way: here it is only written, not called out. */
-  quiet?: boolean;
   current: boolean;
   onOpen(): void;
   testId: string;
@@ -58,7 +56,7 @@ function Place({ icon, word, count, says, quiet = false, current, onOpen, testId
       >
         <span className="fr-place__icon" aria-hidden>{icon}</span>
         <span className="fr-place__word">{word}</span>
-        {number ? <span className="fr-place__count" data-quiet={quiet || undefined} aria-hidden>{number}</span> : null}
+        {number ? <span className="fr-place__count" aria-hidden>{number}</span> : null}
       </button>
     </li>
   );
@@ -90,7 +88,6 @@ export function PlacesBar() {
           word={WORDS.needsYou}
           count={waiting}
           says={waiting === 1 ? '1 thing waits for you' : `${waiting} things wait for you`}
-          quiet={atHome}
           current={gate.atNeedsYou === true}
           onOpen={() => gate.navigateView({ view: 'needsYou' })}
           testId="place-needs-you"

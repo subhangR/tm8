@@ -162,14 +162,6 @@ test('all bottom controls send keys, consume modifiers, scroll history, and open
   await page.getByRole('button', { name: /Larger text/ }).click();
   await expect.poll(() => page.evaluate(() => window.term.options.fontSize)).toBe(13);
   await page.getByRole('button', { name: /Terminal settings/ }).click();
-  await expect(page.locator('.term-mod__actions .efab__trigger')).toBeVisible();
-  await page.getByRole('button', { name: 'Session actions', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Session details', exact: true }).click();
-  expect(await last()).toBe('details');
-  await page.getByRole('tab', { name: 'Transcript', exact: true }).click();
-  await expect(page.locator('.efab > .efab__trigger')).toBeVisible();
-  await page.getByRole('tab', { name: 'Terminal', exact: true }).click();
-  await expect(page.locator('.term-mod__actions .efab__trigger')).toBeVisible();
   await page.evaluate(() => window.setLive(false));
   for (const name of ['Control', 'Alt', 'Escape', 'Tab', 'Left arrow', 'Down arrow', 'Up arrow', 'Right arrow']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();

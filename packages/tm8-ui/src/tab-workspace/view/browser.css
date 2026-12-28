@@ -284,6 +284,8 @@
    falls back to marks (Subhang 2026-10-17: "threshold even lower"). */
 .cv2-root .tws-browser :where(.lp:not([data-labelled])) > .lp__head--stack ~ .lp__tierrow:not([data-marks]) {
   gap: 0;
+  /* The first word stands under the name of the list, and the fill of an open tab goes round it. */
+  margin-inline-start: var(--pn-space-1);
 }
 /* EVEN SPACING, WITH A DIVIDER (Subhang 2026-10-17: "improve spacing between
    the statuses"). Each status is its own padded segment and a hairline sits
@@ -292,9 +294,6 @@
 .cv2-root .tws-browser :where(.lp:not([data-labelled])) > .lp__head--stack ~ .lp__tierrow:not([data-marks]) .lp__tab {
   padding: 0 var(--pn-space-2);
   gap: 5px;
-}
-.cv2-root .tws-browser :where(.lp:not([data-labelled])) > .lp__head--stack ~ .lp__tierrow:not([data-marks]) .lp__tab:first-child {
-  padding-left: 0;
 }
 /* An alerting count (sessions' Interrupted) is WHITE on its red pill in both
    themes — the column's muted count ink must not reach it. */
@@ -874,16 +873,17 @@
   border-radius: 6px;
 }
 
-/* Workflow lists keep the category and count together at every panel width. */
-.cv2-root .tws-browser .lp[data-labelled] .lp__head {
+/* IN THE FRAME, a list of any type is written in the sizes of what stands around it: its name as large as the title of a
+   page, a row as large as a word of the bar, and nothing below the second size. */
+.fr-root .tws-browser .lp .lp__head {
   margin: var(--pn-space-2) var(--pn-space-3);
   flex-wrap: wrap;
 }
-.cv2-root .tws-browser .lp[data-labelled] .lp__headtitle {
+.fr-root .tws-browser .lp .lp__headtitle {
   font-size: var(--pn-fs-title);
   letter-spacing: var(--pn-track-tight);
 }
-.cv2-root .tws-browser .lp[data-labelled] .lp__funnel {
+.fr-root .tws-browser .lp .lp__funnel {
   width: auto;
   height: 32px;
   padding-inline: var(--pn-space-2);
@@ -891,22 +891,61 @@
   font-weight: 500;
   color: var(--pn-ink-2);
 }
-.cv2-root .tws-browser .lp[data-labelled] .lp__funnel .lp__chip-count {
+.fr-root .tws-browser .lp .lp__funnel .lp__chip-count {
   display: inline-flex;
   background: var(--pn-ink);
   color: var(--pn-card);
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
 }
-.cv2-root .tws-browser .lp[data-labelled] .lp__filtermenu :is(.t-eyebrow, .lp__filtergroup) {
+.fr-root .tws-browser .lp .lp__filtermenu :is(.t-eyebrow, .lp__filtergroup) {
   color: var(--pn-ink-2);
   font: 600 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui);
   letter-spacing: normal;
   text-transform: none;
 }
-.cv2-root .tws-browser .lp[data-labelled] .lp__filtermenu button:focus-visible {
+.fr-root .tws-browser .lp .lp__filtermenu button:focus-visible {
   outline: 2px solid var(--pn-brand-2);
   outline-offset: -2px;
 }
+.fr-root .tws-browser .lp :is(.lp__tab, .lp__tab-count) {
+  font-size: var(--pn-fs-sm);
+}
+.fr-root .tws-browser .lp .lp__body {
+  padding-inline-end: var(--pn-space-3);
+}
+.fr-root .tws-browser .lp :is(.lp__tile-main, .pn-st__main) {
+  min-height: 38px;
+}
+.fr-root .tws-browser .lp :is(.lp__title, .pn-st__titleText) {
+  font-size: var(--pn-fs-body);
+  font-weight: 500;
+}
+.fr-root .tws-browser .lp :is(.lp__upcrumb, .lp__time) {
+  color: var(--pn-ink-2);
+  font: 500 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui);
+}
+.fr-root .tws-browser .lp .lp__upcrumb {
+  min-height: 24px;
+}
+/* The name has the first line to itself, with the time. What else is said of a row stands under it, as in the tasks' list. */
+.fr-root .tws-browser .lp .lp__tile-main > .lp__row1 {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.fr-root .tws-browser .lp .lp__tile-main > .lp__row1::after {
+  content: '';
+  order: 1;
+  flex: 0 0 100%;
+}
+.fr-root .tws-browser .lp .lp__row1 > :is(.lp__upcrumb, .lp__badges) {
+  order: 2;
+}
+.fr-root .tws-browser .lp .lp__row1 > .lp__upcrumb,
+.fr-root .tws-browser .lp .lp__row1:not(:has(> .lp__upcrumb)) > .lp__badges {
+  margin-inline-start: calc(18px + var(--pn-space-2));
+}
+
+/* The tasks' list keeps the category and count together at every panel width. */
 .cv2-root .tws-browser .lp[data-labelled] .lp__tierrow {
   container: workflow-tabs / inline-size;
   display: grid;
@@ -936,7 +975,6 @@
   overflow-wrap: anywhere;
 }
 .cv2-root .tws-browser .lp[data-labelled] .lp__tab-count {
-  font-size: var(--pn-fs-micro);
   color: inherit;
 }
 .cv2-root .tws-browser .lp[data-labelled] .lp__tab:hover {
@@ -968,13 +1006,6 @@
 .cv2-root .tws-browser .lp[data-labelled] .lp__body {
   padding-inline: var(--pn-space-3);
 }
-.cv2-root .tws-browser .lp[data-labelled] :is(.lp__upcrumb, .lp__time) {
-  color: var(--pn-ink-2);
-  font: 500 var(--pn-fs-micro) / var(--pn-lh-snug) var(--pn-ui);
-}
-.cv2-root .tws-browser .lp[data-labelled] .lp__upcrumb {
-  min-height: 24px;
-}
 .cv2-root .tws-browser .lp[data-labelled] .pn-tt {
   border-radius: var(--pn-r-md);
 }
@@ -1002,8 +1033,11 @@
    keeps its line breaks when navigating by mouse or keyboard. */
 @media (hover: hover) and (pointer: fine) {
   .cv2-root .tws-browser .lp[data-labelled] .pn-tt .lp__time {
-    width: 48px;
+    width: 60px;
     text-align: end;
+  }
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt .lp__rowmenu {
+    margin-inline-start: 12px;
   }
   .cv2-root .tws-browser .lp[data-labelled] .pn-tt[data-details='open'] .lp__rowmenu {
     display: inline-flex;
@@ -1012,7 +1046,7 @@
     display: none;
   }
 }
-.cv2-root .tws-browser .lp[data-labelled] .pn-tt--active:not(.pn-tt--attention),
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt--active,
 .cv2-root .tws-browser .lp[data-labelled] .pn-tt--active .pn-tt__actions {
   background: var(--pn-active);
 }

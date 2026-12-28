@@ -11,6 +11,10 @@
 .cv2-root .an-ask.kit-plate .kit-btn:hover { background: var(--kit-ask-hover); }
 .cv2-root .an-ask.kit-plate .kit-btn--primary, .cv2-root .an-ask.kit-plate .kit-btn--primary:hover { background: var(--kit-ask-ink); color: var(--kit-ask); }
 .cv2-root .an-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-2); }
+.cv2-root .an-ending { display: flex; flex-direction: column; gap: var(--pn-space-3); }
+.cv2-root .an-ending > * { margin: 0; }
+/* What the other buttons do is not said while they are not there. */
+.cv2-root :is(.an-ending, .an-ask:has(> .an-ending)) ~ .wd-quiet { display: none; }
 .cv2-root .an-problem { color: color-mix(in srgb, var(--pn-block) 82%, var(--pn-ink)); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); overflow-wrap: anywhere; }
 
 .cv2-root .an-those { padding: 0; list-style: none; }
@@ -28,8 +32,9 @@
 .cv2-root .an-behind summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs); }
 .cv2-root .an-behind > p { max-width: 72ch; padding-top: var(--pn-space-1); overflow-wrap: anywhere; }
 
-.cv2-root[data-shell='mobile'] .an-keys { gap: var(--pn-space-2); }
+.cv2-root[data-shell='mobile'] .an-keys { gap: var(--pn-space-2) var(--pn-space-4); }
 .cv2-root[data-shell='mobile'] .an-keys > .kit-btn { flex: 1 1 auto; }
+.cv2-root[data-shell='mobile'] .an-keys > .kit-btn--quiet { flex: none; padding-inline: 0; }
 .cv2-root[data-shell='mobile'] .an-form textarea { font-size: 16px; }
 .cv2-root[data-shell='mobile'] .an-behind summary { min-height: var(--mobile-touch-min, 44px); line-height: var(--mobile-touch-min, 44px); }
 .cv2-root[data-shell='mobile'] .an-those .wd-door { min-height: var(--mobile-touch-min, 44px); }

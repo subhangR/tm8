@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import type { EntityId, EntitySummary } from '@tm8/contract';
 import { KindIcon, getKind } from '../../domain';
 import { AGENT_TYPE, typeWords } from '../../domain/words';
-import { Button, StateMark } from '../../kit';
+import { age, Button, StateMark } from '../../kit';
 import { useMobileSurface } from '../../mobile';
 import { ComposerIcon } from '../composer/ComposerIcons';
 import { ComposerSelect } from '../ComposerSelect';
@@ -30,7 +30,6 @@ import { Details } from '../ChatNotice';
 import { MADE_WORDS } from '../words';
 import type { ChatTurn } from '../types';
 import {
-  ageOf,
   kindsOf,
   madeStatusOf,
   madeWords,
@@ -231,7 +230,7 @@ export function CreatedHereStrip({
             {list && list.length > 0 && !isOpen ? <span className="tch-made__under">{MADE_WORDS.under(list.length)}</span> : null}
             {detail ? <span className="tch-made__by" data-testid={tag ? 'created-here-tagged' : undefined}>{detail}</span> : null}
             {status.word ? <StateMark tone={status.tone}>{status.word}</StateMark> : null}
-            <time className="tch-made__age" dateTime={item.createdAt}>{ageOf(item.createdAt, nowMs)}</time>
+            <time className="tch-made__age" dateTime={item.createdAt}>{age(nowMs - Date.parse(item.createdAt))}</time>
           </span>
           <span className="tch-made__act">
             {isAgent && (reader.peek || reader.message || reader.stop) ? (

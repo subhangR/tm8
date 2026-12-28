@@ -177,7 +177,7 @@ describe('the page model', () => {
     expect(launchPageModel(record, null)).toMatchObject({
       state: 'starting',
       title: 'Fix the flaky login test',
-      facts: ['Opus 5.5 1M Teammate', 'Claude Opus 5', 'Max effort', 'Never asks', 'Its own copy, from main'],
+      facts: ['Opus 5.5 1M Teammate', 'on Claude Opus 5', 'max effort', 'never asks', 'its own copy, from main'],
       startedAt: 1_000,
       failure: null,
       launchId: 'mut-1',
@@ -210,7 +210,7 @@ describe('the page model', () => {
   it('a session opened without its press still draws from its own facts', () => {
     expect(launchPageModel(null, session())).toMatchObject({
       state: 'booting',
-      facts: ['Opus 5.5 1M Teammate', 'Claude Opus 5', 'Its own copy'],
+      facts: ['Opus 5.5 1M Teammate', 'on Claude Opus 5', 'its own copy'],
       startedAt: Date.parse('2026-10-28T19:00:00.000Z'),
       launchId: null,
     });

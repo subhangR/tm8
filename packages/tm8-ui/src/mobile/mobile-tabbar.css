@@ -62,7 +62,10 @@
   text-align: center;
   white-space: nowrap;
 }
-.mobile-bar__count[data-quiet] { background: var(--pn-active); color: var(--pn-ink); }
+/* One yellow at a time: while the plate of what waits is on the page, the number is only written. */
+.mobile-frame:has(.kit-plate) .mobile-bar__count { background: var(--pn-active); color: var(--pn-ink); }
+/* What was just done can be taken back for a moment. It stands over the bar and not on it. */
+.cv2-root[data-shell='mobile']:has(.mobile-bar) .att-toast { bottom: calc(var(--mobile-safe-bottom, env(safe-area-inset-bottom, 0px)) + 64px + var(--pn-space-2)); }
 /* What is typed needs the height, and nobody goes elsewhere in the middle of a word. */
 .mobile-frame[data-keyboard='up'] .mobile-frame__tabbar { display: none; }
 
@@ -89,3 +92,6 @@
 
 /* The header names the conversation, so its page does not. */
 .mobile-frame:has(.mobile-header[data-names='conversation']) .pn-panel:has(.tch-composer) .pn-head { display: none; }
+/* The first view of an agent begins with its name and how it stands, large. The small head says both again, over it. The
+   agent's other views have only the small one. */
+.cv2-root[data-shell='mobile'] .pn-panel:has(.pn-work-session-content:is([data-surface='progress'], [data-surface='launching']), .slaunch) .pn-head { display: none; }

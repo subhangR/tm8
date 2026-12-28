@@ -65,7 +65,7 @@ describe('the transcript always says what the agent is doing', () => {
     const row = await view.findByTestId('chat-live-turn');
     expect(row.dataset.phase).toBe('streaming');
     expect(now(view)).toBe(describeToolStep('Bash', BASH_ARGS).active);
-    expect(view.getByTestId('chat-live-meta').textContent).toMatch(/^\d+s$/);
+    expect(view.getByTestId('chat-live-meta').textContent).toMatch(/^\d+ s$/);
 
     // The step settles: the model is thinking, and the step it finished is named.
     await emit({ kind: 'tool_result', toolCallId: 'b1', content: 'built' });

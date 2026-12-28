@@ -10,7 +10,7 @@
  * `ready` is false until it is known who looks and what waits. Before that the count is no count, and nobody shows it. When
  * the agents cannot be read, what was asked is still there, and it is what the count is about.
  */
-import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { AgentsBoard } from '@tm8/contract';
 import { agentActs, type ActsSeam, type AgentActs } from '../agents-board/acts';
 import type { Agent } from '../agents-board/agents';
@@ -37,11 +37,13 @@ export interface NeedsYou {
   /** What can be done about them. Null where the shell has no such commands. */
   acts: AgentActs | null;
   source: AgentSource | null;
+  /** What somebody wrote to an agent and has not sent yet, by the agent. It stays while they look at something else. */
+  unsent: Map<string, string>;
   /** Asks for all of it again, at once: this person has just changed something. */
   refresh(): void;
 }
 
-const NOTHING: NeedsYou = { count: 0, items: [], ready: false, lists: null, agents: null, now: 0, acts: null, source: null, refresh: () => undefined };
+const NOTHING: NeedsYou = { count: 0, items: [], ready: false, lists: null, agents: null, now: 0, acts: null, source: null, unsent: new Map(), refresh: () => undefined };
 
 function makeStore() {
   let value = NOTHING;
@@ -78,13 +80,15 @@ export function NeedsYouProvider({ seam, spaceId, children }: { seam: AgentSourc
 
 function usePublish(store: Store, seam: AgentSource, api: AttentionApi, { agents, board, known, now, readAgain }: { agents: readonly Agent[] | null; board: AgentsBoard | null; known: boolean; now: number; readAgain: (() => void) | null }) {
   const acts = useMemo(() => agentActs(seam), [seam]);
+  const unsent = useRef(new Map<string, string>()).current;
   /* The parts and not the whole of it, which is new with every event of the Space. */
   const { status, viewerId, queue, refresh } = api;
+  useEffect(() => () => unsent.clear(), [unsent, viewerId]);
   const next = useMemo<NeedsYou>(() => {
     const ready = status === 'ready' && viewerId !== null && known;
     const items = ready ? needsYouItems(queue('mine'), agents, now) : [];
-    return { count: items.length, items, ready, lists: ready && agents && board ? listsOf(agents, items, board) : null, agents, now, acts, source: seam, refresh: () => { refresh(); readAgain?.(); } };
-  }, [status, viewerId, queue, refresh, agents, board, known, now, acts, seam, readAgain]);
+    return { count: items.length, items, ready, lists: ready && agents && board ? listsOf(agents, items, board) : null, agents, now, acts, source: seam, unsent, refresh: () => { refresh(); readAgain?.(); } };
+  }, [status, viewerId, queue, refresh, agents, board, known, now, acts, seam, unsent, readAgain]);
   useLayoutEffect(() => store.set(next), [store, next]);
 }
 

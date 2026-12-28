@@ -9,6 +9,7 @@ import { READ_MS } from '../attention/use-read';
 import { retiredWordsIn } from '../domain/words';
 import { takeStartRequest } from '../new-session/start-request';
 import type { AgentsPage } from '../routes/types';
+import { acceptDoes } from './AgentNeeds';
 import { AgentsScreen } from './AgentsScreen';
 import { workReads } from './reads';
 import type { WorkDoors } from './view';
@@ -48,6 +49,7 @@ async function show(sessions: BoardSession[], { page = 'list', sessionId, answer
   await act(async () => {});
   return { ...view, port, more, fake, commands: fake.seam.commands as unknown as typeof commands & { postMessage: ReturnType<typeof vi.fn> }, count };
 }
+const NEEDS = 'Agents that need you';
 const part = (name: string) => screen.getByRole('region', { name });
 const has = (name: string) => screen.queryByRole('region', { name }) !== null;
 /** The lines of a list: job, how it stands, what follows, whose, and since when. */
@@ -64,17 +66,17 @@ describe('the agents stand in three lists, one line each', () => {
   it('who needs the reader, who works, and who has ended', async () => {
     const requests = [req({ entityId: session(2).id, assigneeId: ME.id as EntityId, reason: 'Which colour?', createdAt: back(40), id: ask(2).id })];
     const { count } = await show(some(), { requests });
-    expect(lines(part('Needs you'))).toEqual([['The sale', 'Asks', 'Which colour?', 'Agent', '40 min'], ['Work 4', 'Crashed', 'Helper 4', '2 days']]);
+    expect(lines(part(NEEDS))).toEqual([['The sale', 'Asks', 'Which colour?', 'Agent', '40 min'], ['Work 4', 'Crashed', 'Helper 4', '2 days']]);
     expect(lines(part('Working'))).toEqual([['Work 1', 'Working', 'Helper 1', '3 h'], ['Work 5', 'Idle', 'Helper 5', '40 min']]);
     expect(lines(part('Ended'))).toEqual([['Work 3', 'Done', 'Its pull request needs a fix', 'Helper 3', '2 h']]);
-    expect(part('Needs you').querySelector('h2')!.textContent).toBe('Needs you 2');
+    expect(part(NEEDS).querySelector('h2')!.textContent).toBe('Agents that need you 2');
     // The number on the bar is the number of this list.
     expect(count.now).toBe(2);
   });
 
   it('nobody needs the reader: there is no list for it', async () => {
     await show([session(1), session(2, finished)]);
-    expect([has('Needs you'), has('Working'), has('Ended')]).toEqual([false, true, true]);
+    expect([has(NEEDS), has('Working'), has('Ended')]).toEqual([false, true, true]);
   });
 
   it('the step that each takes comes when it is known, and nobody waits for it', async () => {
@@ -169,7 +171,7 @@ describe('the records that the board leaves out', () => {
     const more = vi.fn(async () => { throw new Error('the server is busy'); });
     const { count } = await show([session(1, { ...cutOff, endedKind: 'out_of_memory' }), session(2)], { answers: { more } });
     expect(more).toHaveBeenCalled();
-    expect([has('Needs you'), count.now]).toEqual([false, 0]);
+    expect([has(NEEDS), count.now]).toEqual([false, 0]);
     expect(lines(part('Ended'))).toEqual([['Work 1', 'Crashed: out of memory', 'Helper 1', '30 min']]);
     expect(lines(part('Working'))[0]![0]).toBe('Work 2');
   });
@@ -179,7 +181,7 @@ describe('the records that the board leaves out', () => {
     const { port, count } = await show([quiet]);
     expect(lines(part('Working'))[0]![1]).toBe('Idle');
     await act(async () => { port.agent(record(quiet, MATE, { stoppedBy: 'provider_limit', limitEndsAt: back(-DAY) })); });
-    expect(lines(part('Needs you'))[0]!.slice(0, 2)).toEqual(['Work 1', 'Account used up']);
+    expect(lines(part(NEEDS))[0]!.slice(0, 2)).toEqual(['Work 1', 'Account used up']);
     expect(count.now).toBe(1);
   });
 });
@@ -189,8 +191,8 @@ describe('what needs the reader is done where it stands', () => {
 
   it('one press tells all that a restart cut off to go on, and first to look at what they left behind', async () => {
     const { commands } = await show([session(1, idle()), session(2, idle())], { records: restarted });
-    expect(lines(part('Needs you'))[0]!.slice(0, 2)).toEqual(['2 agents', 'Cut off by a restart']);
-    await act(async () => { press(part('Needs you'), /^Tell them to go on/); });
+    expect(lines(part(NEEDS))[0]!.slice(0, 2)).toEqual(['2 agents', 'Cut off by a restart']);
+    await act(async () => { press(part(NEEDS), /^Tell them to go on/); });
     expect(commands.postMessage.mock.calls.map(([input]) => input.anchorIds)).toEqual([[session(1).id], [session(2).id]]);
     const said = commands.postMessage.mock.calls[0]![0].body as string;
     expect(said.indexOf('First look at what is on disk')).toBeGreaterThan(0);
@@ -199,7 +201,7 @@ describe('what needs the reader is done where it stands', () => {
 
   it('one press starts a broken one again, and tells it the same', async () => {
     const { commands } = await show([session(1, cutOff)]);
-    await act(async () => { press(part('Needs you'), /^Start again/); });
+    await act(async () => { press(part(NEEDS), /^Start again/); });
     expect(commands.resume).toHaveBeenCalledWith(session(1).id, expect.anything());
     expect(commands.postMessage).toHaveBeenCalledWith(expect.objectContaining({ anchorIds: [session(1).id], body: expect.stringContaining('First look at what is on disk') }));
   });
@@ -207,21 +209,21 @@ describe('what needs the reader is done where it stands', () => {
   it('what the server says against it stands beside the button', async () => {
     const { commands } = await show([session(1, cutOff)]);
     commands.resume.mockRejectedValueOnce(new Error('The folder of this agent is gone.'));
-    await act(async () => { press(part('Needs you'), /^Start again/); });
-    expect(within(part('Needs you')).getByRole('alert').textContent).toBe('The folder of this agent is gone.');
+    await act(async () => { press(part(NEEDS), /^Start again/); });
+    expect(within(part(NEEDS)).getByRole('alert').textContent).toBe('The folder of this agent is gone.');
     expect(commands.postMessage).not.toHaveBeenCalled();
   });
 
   it('a question is answered in the list', async () => {
     const requests = [req({ entityId: session(1).id, assigneeId: ME.id as EntityId, reason: 'Which colour?', createdAt: back(40), id: 'r1' })];
     const { fake, count } = await show([session(1, { ...idle(), ask: ask(1, { id: 'r1' }), asks: 1 })].map((s) => ({ ...s, ask: { ...s.ask!, id: 'r1' } })), { requests, answers: { board: async () => ({ ...board([session(1, idle())]), sessions: [{ ...session(1, idle()), ask: { ...ask(1), id: 'r1' }, asks: 1 }] }) } });
-    press(part('Needs you'), /^Answer/);
+    press(part(NEEDS), /^Answer/);
     vi.setSystemTime(NOW + READ_MS);
-    fireEvent.change(within(part('Needs you')).getByRole('textbox'), { target: { value: 'blue' } });
-    await act(async () => { press(part('Needs you'), 'Send the answer'); });
+    fireEvent.change(within(part(NEEDS)).getByRole('textbox'), { target: { value: 'blue' } });
+    await act(async () => { press(part(NEEDS), 'Send the answer'); });
     expect(fake.resolveAttention).toHaveBeenCalledWith(session(1).id, expect.objectContaining({ resolutionNote: 'blue' }));
     await waitFor(() => expect(count.now).toBe(0));
-    expect(has('Needs you')).toBe(false);
+    expect(has(NEEDS)).toBe(false);
   });
 });
 
@@ -237,8 +239,8 @@ describe('finished work is looked at and answered in one place', () => {
       gitDiff: vi.fn(async () => ({ available: true, stat: { filesChanged: 1, additions: 12, deletions: 2 }, files: [{ path: 'src/map.ts', additions: 12, deletions: 2 }] })),
       entity: vi.fn(async () => ({ id: TASK.id, title: TASK.title, state: { kind: 'task' }, content: { kind: 'task', description: '', acceptanceCriteria: [{ id: 'ac1', text: 'A gap is drawn as a gap', done: true }, { id: 'ac2', text: 'It prints', done: false }] } })),
     } });
-    press(part('Needs you'), /^Look at it/);
-    await within(part('Needs you')).findByText('The map is drawn, with every gap as a gap.');
+    press(part(NEEDS), /^Look at it/);
+    await within(part(NEEDS)).findByText('The map is drawn, with every gap as a gap.');
     return got;
   };
 
@@ -250,9 +252,23 @@ describe('finished work is looked at and answered in one place', () => {
     expect([commands.complete, commands.completeSession, commands.work, commands.postMessage].map((command) => command.mock.calls.length)).toEqual([0, 0, 0, 0]);
   });
 
+  it('says before the press what Accept does, and that a pull request stays as it is', async () => {
+    await look();
+    expect(screen.getByTestId('look-at-work').textContent).toContain('Accept marks its task as done and closes the agent.');
+    const pulls = (n: number) => Array.from({ length: n }, (_, i) => row(i + 1));
+    const does = (some: Partial<BoardSession>) => acceptDoes({ session: { ...done, ...some } });
+    expect([
+      does({ pullRequests: pulls(1) }), does({ pullRequests: pulls(2) }), does({ pullRequests: [row(1, { state: 'merged' })] }), does({ tasks: 3 }), does({ tasks: 0, task: null }),
+      does({ status: 'exited', endedAt: back(5) }), does({ task: { ...TASK, status: 'done' } }),
+    ]).toEqual([
+      'Accept marks its task as done and closes the agent. Pull request #1 stays open.', 'Accept marks its task as done and closes the agent. Its pull requests stay open.', 'Accept marks its task as done and closes the agent.',
+      'Accept marks the tasks it handed in as done and closes the agent.', 'Accept closes the agent.', 'Accept marks its task and the agent as done.', 'Accept closes the agent.',
+    ]);
+  });
+
   it('accepted with one press: its task is done, by the teammate who did it, and so is the agent', async () => {
     const { commands } = await look();
-    await act(async () => { press(part('Needs you'), 'Accept'); });
+    await act(async () => { press(part(NEEDS), 'Accept'); });
     expect(commands.complete).toHaveBeenCalledWith(TASK.id, expect.objectContaining({ expectedVersion: 7, completerIds: [done.teammate!.id] }));
     expect(commands.completeSession).toHaveBeenCalledWith(done.id, expect.objectContaining({ closeProcess: true }));
     expect(commands.complete.mock.invocationCallOrder[0]).toBeLessThan(commands.completeSession.mock.invocationCallOrder[0]!);
@@ -262,39 +278,58 @@ describe('finished work is looked at and answered in one place', () => {
     const { commands } = await look();
     commands.completeSession.mockRejectedValueOnce(Object.assign(new Error('no receipt'), { details: { reason: 'receipt_required' } }));
     commands.postMessage.mockResolvedValueOnce({ messages: [{ id: 'm-1' }] });
-    await act(async () => { press(part('Needs you'), 'Accept'); });
+    await act(async () => { press(part(NEEDS), 'Accept'); });
     expect(commands.postMessage).toHaveBeenCalledWith(expect.objectContaining({ anchorIds: [done.id], body: 'Accepted.' }));
     expect(commands.completeSession).toHaveBeenLastCalledWith(done.id, expect.objectContaining({ receiptMessageId: 'm-1' }));
   });
 
   it('sent back with what is missing: the agent is told first, and then its task is at work again', async () => {
     const { commands } = await look();
-    press(part('Needs you'), 'Send back');
-    press(part('Needs you'), 'Send back');
-    expect(within(part('Needs you')).getByRole('alert').textContent).toBe('Say what is missing, so that the agent knows what to do.');
-    fireEvent.change(within(part('Needs you')).getByLabelText('What is missing?'), { target: { value: ' It does not print. ' } });
-    await act(async () => { press(part('Needs you'), 'Send back'); });
+    press(part(NEEDS), 'Send back');
+    press(part(NEEDS), 'Send back');
+    expect(within(part(NEEDS)).getByRole('alert').textContent).toBe('Say what is missing, so that the agent knows what to do.');
+    fireEvent.change(within(part(NEEDS)).getByLabelText('What is missing?'), { target: { value: ' It does not print. ' } });
+    await act(async () => { press(part(NEEDS), 'Send back'); });
     expect(commands.postMessage).toHaveBeenCalledWith(expect.objectContaining({ anchorIds: [done.id], body: 'It does not print.' }));
     expect(commands.work).toHaveBeenCalledWith(TASK.id, expect.objectContaining({ status: 'working' }));
     expect(commands.postMessage.mock.invocationCallOrder[0]).toBeLessThan(commands.work.mock.invocationCallOrder[0]!);
     expect([commands.complete, commands.completeSession, commands.resume].map((command) => command.mock.calls.length)).toEqual([0, 0, 0]);
   });
 
+  it('what was begun stays after Cancel and while something else is open, until it is sent', async () => {
+    const { commands } = await look();
+    const field = () => within(part(NEEDS)).queryByLabelText('What is missing?') as HTMLTextAreaElement | null;
+    press(part(NEEDS), 'Send back');
+    fireEvent.change(field()!, { target: { value: 'It does not print.' } });
+    press(part(NEEDS), 'Cancel');
+    expect(field()).toBeNull();
+    press(part(NEEDS), 'Send back');
+    expect(field()!.value).toBe('It does not print.');
+    open(part(NEEDS), /The map/);
+    expect(field()).toBeNull();
+    open(part(NEEDS), /The map/);
+    expect(field()!.value).toBe('It does not print.');
+    await act(async () => { press(part(NEEDS), 'Send back'); });
+    expect(commands.postMessage).toHaveBeenCalledWith(expect.objectContaining({ body: 'It does not print.' }));
+    open(part(NEEDS), /The map/);
+    expect(field()).toBeNull();
+  });
+
   it('when the agent cannot be told, its task stays where it is, the words stay in the field, and it says why', async () => {
     const { commands } = await look();
     commands.postMessage.mockRejectedValueOnce(new Error('The server is busy.'));
-    press(part('Needs you'), 'Send back');
-    fireEvent.change(within(part('Needs you')).getByLabelText('What is missing?'), { target: { value: 'It does not print.' } });
-    await act(async () => { press(part('Needs you'), 'Send back'); });
-    expect(within(part('Needs you')).getByRole('alert').textContent).toBe('The server is busy.');
-    expect([commands.work.mock.calls.length, (within(part('Needs you')).getByLabelText('What is missing?') as HTMLTextAreaElement).value]).toEqual([0, 'It does not print.']);
+    press(part(NEEDS), 'Send back');
+    fireEvent.change(within(part(NEEDS)).getByLabelText('What is missing?'), { target: { value: 'It does not print.' } });
+    await act(async () => { press(part(NEEDS), 'Send back'); });
+    expect(within(part(NEEDS)).getByRole('alert').textContent).toBe('The server is busy.');
+    expect([commands.work.mock.calls.length, (within(part(NEEDS)).getByLabelText('What is missing?') as HTMLTextAreaElement).value]).toEqual([0, 'It does not print.']);
   });
 });
 
 describe('a used-up account is one thing to answer, for all agents on it', () => {
   const limited = (s: BoardSession) => record(s, ME, { stoppedBy: 'provider_limit', limitEndsAt: back(-3 * DAY), stoppedSaid: 'You’ve hit your weekly limit · resets Dec 25' });
   const three = () => [1, 2, 3].map((n) => session(n, { ...idle(), task: { id: row(n).task!.id, title: `Task ${n}`, status: 'working' }, tasks: 1 }));
-  const answer = async () => { const got = await show(three(), { records: limited }); press(part('Needs you'), /^What helps/); return got; };
+  const answer = async () => { const got = await show(three(), { records: limited }); press(part(NEEDS), /^What helps/); return got; };
 
   it('says until when, names them, and has what the provider said one press away', async () => {
     await answer();
@@ -306,34 +341,81 @@ describe('a used-up account is one thing to answer, for all agents on it', () =>
 
   it('another model: the start box opens for all of them, each with its task and its teammate', async () => {
     await answer();
-    press(part('Needs you'), 'Go on with another model');
+    press(part(NEEDS), 'Go on with another model');
     expect(doors.requests.openView).toHaveBeenLastCalledWith({ view: 'newSession' });
     const asked = takeStartRequest()!;
     expect([asked.open, asked.from.map(({ id, taskId, teamMemberId }) => [id, taskId, teamMemberId])]).toEqual(['model', three().map((s) => [s.id, s.task!.id, s.teammate!.id])]);
   });
 
-  it('or all are stopped with one press, and the first that cannot be is named', async () => {
+  it('or all are stopped: that is asked once more in its place, and "Keep them" stops none', async () => {
+    const { commands } = await answer();
+    press(part(NEEDS), 'Stop all 3');
+    const group = within(part(NEEDS)).getByRole('group', { name: /^Stop 3 agents\?/ });
+    expect(group.textContent).toBe('Stop 3 agents? They let go of their tasks, which stay open, and can be started again later.Stop all 3Keep them');
+    // The keyboard stands on the answer that changes nothing.
+    expect(document.activeElement!.textContent).toBe('Keep them');
+    press(group, 'Keep them');
+    expect(document.activeElement!.textContent).toBe('Stop all 3');
+    press(part(NEEDS), 'Stop all 3');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(within(part(NEEDS)).queryByRole('group', { name: /^Stop/ })).toBeNull();
+    expect(commands.terminate).not.toHaveBeenCalled();
+  });
+
+  it('one that cannot be stopped is named, and does not keep the others from it', async () => {
     const { commands } = await answer();
     commands.terminate.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('It is gone.'));
-    await act(async () => { press(part('Needs you'), 'Stop all 3'); });
-    expect(commands.terminate.mock.calls.map(([id]) => id)).toEqual([session(1).id, session(2).id]);
-    expect(within(part('Needs you')).getByRole('alert').textContent).toBe('Work 2: It is gone. (1 of 3 are done)');
+    press(part(NEEDS), 'Stop all 3');
+    await act(async () => { press(part(NEEDS), 'Stop all 3'); });
+    expect(commands.terminate.mock.calls.map(([id]) => id)).toEqual([session(1).id, session(2).id, session(3).id]);
+    expect(within(part(NEEDS)).getByRole('alert').textContent).toBe('1 of 3 did not. Work 2: It is gone.');
+  });
+});
+
+/* 27 December 2026: three agents stood still long after their account worked again, and every list called them idle. */
+describe('when the limit of an account has ended', () => {
+  const over = (s: BoardSession) => record(s, MATE, { stoppedBy: 'provider_limit', limitEndsAt: back(25) });
+
+  it('those that it stopped need the person behind them, as one thing, and one press tells them to go on', async () => {
+    const { commands, count } = await show([session(1, idle()), session(2, idle()), session(3)], { records: over });
+    expect(lines(part(NEEDS))).toEqual([['2 agents', 'Account works again', 'They wait to be told to go on.', '25 min']]);
+    expect([count.now, lines(part('Working')).map(([name]) => name)]).toEqual([1, ['Work 3']]);
+    await act(async () => { press(part(NEEDS), /^Tell them to go on/); });
+    expect(commands.postMessage.mock.calls.map(([input]) => [input.anchorIds, (input.body as string).split(',')[0]])).toEqual([[[session(1).id], 'The account you work on was used up'], [[session(2).id], 'The account you work on was used up']]);
+  });
+
+  it('or lets them go, and it says what happened to them', async () => {
+    await show([session(1, idle()), session(2, idle())], { records: over });
+    open(part(NEEDS), /2 agents/);
+    expect(screen.getByTestId('go-on').querySelector('.an-words')!.textContent).toBe('The Claude account works again. They wait to be told to go on.');
+    press(part(NEEDS), 'Stop all 2');
+    expect(within(part(NEEDS)).getByRole('group', { name: /^Stop 2 agents\?/ })).toBeTruthy();
   });
 });
 
 describe('a broken one', () => {
-  const broke = async (some: Partial<BoardSession> = {}) => { const got = await show([session(1, { ...cutOff, ...some })]); open(part('Needs you'), /Work 1/); return got; };
+  const broke = async (some: Partial<BoardSession> = {}) => { const got = await show([session(1, { ...cutOff, ...some })]); open(part(NEEDS), /Work 1/); return got; };
 
   it('is let go when nobody wants its work any more', async () => {
     const { commands } = await broke();
-    await act(async () => { press(part('Needs you'), 'Let it go'); });
+    await act(async () => { press(part(NEEDS), 'Let it go'); });
     expect(commands.terminate).toHaveBeenCalledWith(session(1).id, expect.objectContaining({ outcome: 'stop' }));
     expect(commands.resume).not.toHaveBeenCalled();
   });
 
+  it('alone it is let go with one press, and several only after one question', async () => {
+    const loop = [1, 2, 3].map((n) => session(n, { ...cutOff, title: 'Price watch', endedAt: back(n * DAY) }));
+    const { commands } = await show(loop);
+    open(part(NEEDS), /Price watch/);
+    press(part(NEEDS), 'Let all 3 go');
+    expect(commands.terminate).not.toHaveBeenCalled();
+    await act(async () => { press(within(part(NEEDS)).getByRole('group'), 'Let all 3 go'); });
+    expect(commands.terminate).toHaveBeenCalledTimes(3);
+  });
+
   it('whose login was disconnected leads to the logins', async () => {
     await broke({ endedKind: 'credential_revoked' });
-    press(part('Needs you'), 'Connect a login');
+    press(part(NEEDS), 'Connect a login');
     expect(doors.requests.openView).toHaveBeenLastCalledWith({ view: 'settings', section: 'credentials' });
   });
 });
@@ -379,6 +461,18 @@ describe('every address of the agents still opens something', () => {
     expect([lines(part('Ended')).length, part('Ended').querySelector('h2')!.textContent]).toEqual([5, 'Ended 10']);
     press(part('Ended'), 'Only what broke');
     expect(lines(part('What broke'))).toHaveLength(9);
+  });
+
+  it('what broke is let go all at once, after one question, also what stands in the list above', async () => {
+    const some = [session(1, { ...cutOff, endedAt: back(30) }), session(2, { ...cutOff, endedAt: back(40) }), session(20, finished)];
+    const { commands } = await show(some, { records: (s) => record(s, s.id === session(2).id ? OTHER : ME) });
+    expect([lines(part(NEEDS)).map(([name]) => name), part('Ended').querySelector('h2')!.textContent]).toEqual([['Work 1'], 'Ended 2']);
+    press(part('Ended'), 'Only what broke');
+    expect([part('What broke').querySelector('h2')!.textContent, lines(part('What broke')).map(([name]) => name)]).toEqual(['What broke 2', ['Work 1', 'Work 2']]);
+    press(part('What broke'), 'Let all 2 go');
+    expect(within(part('What broke')).getByRole('group').textContent).toBe('Let 2 agents go? They count as stopped then, and nobody is asked about them any more.Let all 2 goKeep them');
+    await act(async () => { press(within(part('What broke')).getByRole('group'), 'Let all 2 go'); });
+    expect(commands.terminate.mock.calls.map(([id, input]) => [id, (input as { outcome: string }).outcome])).toEqual([[session(1).id, 'stop'], [session(2).id, 'stop']]);
   });
 
   it('one agent at its address: its name, how far it is, and the way to its terminal', async () => {

@@ -102,10 +102,11 @@ function Standing({ agent, now, doors }: { agent: Agent; now: number; doors: Nee
   const kept = sessionRecordOf(record?.state);
   const again = kept && startedAgainAt(kept);
   const starter = record?.createdBy;
-  const took = roughly(overAt(s) - instant(s.startedAt));
+  /* What never began to work has no time that it worked. */
+  const took = word.case === 'failed_start' || word.case === 'failed_resume' ? null : roughly(overAt(s) - instant(s.startedAt));
   const rests = word.case === 'idle' || word.case === 'idle_no_tasks';
   const long = (at: number) => (now - at < 60_000 ? 'for a moment' : `for ${roughly(now - at)}`);
-  const since = isOver(s) ? `${past(overAt(s), now)}${took === 'just now' ? '' : `, after ${took}`}` : word.state === 'working' ? long(instant(s.startedAt)) : rests ? long(agent.since) : past(agent.since, now);
+  const since = isOver(s) ? `${past(overAt(s), now)}${took === null || took === 'just now' ? '' : `, after ${took}`}` : word.state === 'working' ? long(instant(s.startedAt)) : rests ? long(agent.since) : past(agent.since, now);
   const quiet = !isOver(s) && word.state === 'idle' && word.press === null;
   return (
     <header className="ap-standing">
@@ -129,12 +130,13 @@ function Needs({ agent, now, doors }: { agent: Agent; now: number; doors: NeedsY
   const readNames = api?.readNames;
   useEffect(() => { if (about) readNames?.(about.split(' ')); }, [about, readNames]);
   /* What it needs is offered to everybody who opens its page: whoever may not do it hears so from the server. */
+  const waits = agent.word.case === 'waiting' ? agent.session.ask?.id : null;
   const helps = agent.word.press !== null || ['limit', 'cut_off', 'ready', 'finished_not_closed', 'crashed', 'credential', 'lost', 'ended', 'failed_start', 'failed_resume'].includes(agent.word.case);
   if (asked.length === 0 && !helps) return null;
   return (
     <section className="ap-needs" aria-label="What it needs">
       {asked.map((request, n) => (
-        <RequestCard key={request.id} request={request} noun="agent" above={asked.slice(0, n).map(({ id }) => id).join()} head={n === 0 ? 'plate' : 'plain'} gone={false} onPageOf={agent.id} doors={doors} onWriting={() => setWriting((n) => n + 1)} onAnswered={() => undefined} />
+        <RequestCard key={request.id} request={request} noun="agent" above={asked.slice(0, n).map(({ id }) => id).join()} head={n === 0 ? 'plate' : 'plain'} gone={false} onPageOf={agent.id} dated={request.id !== waits} doors={doors} onWriting={() => setWriting((n) => n + 1)} onAnswered={() => undefined} />
       ))}
       {asked.length > 1 ? <CloseAll requests={asked} /> : null}
       {asked.length === 0 ? <AgentNeeds agents={[agent]} now={now} doors={doors} onItsPage /> : null}

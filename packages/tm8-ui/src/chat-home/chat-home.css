@@ -318,7 +318,7 @@
   padding: var(--pn-space-3);
   overflow-x: auto;
   border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
+  background: var(--pn-surface);
   color: var(--pn-ink-2);
   font: 400 var(--pn-fs-mono) / 1.5 var(--pn-mono);
 }

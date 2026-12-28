@@ -31,6 +31,7 @@ describe('the chat box on a screen of 1440', () => {
 
 describe('the same box on Home', () => {
   const home = read('../../home/home.css');
+  const kit = read('../../kit/parts.css');
   const tokens = read('../../styles/tokens.css');
   /** What a stylesheet says a length is at a width of the window: the last block that holds there. */
   const at = (css: string, name: string, width: number): number => {
@@ -43,8 +44,8 @@ describe('the same box on Home', () => {
   };
 
   it.each([1440, 1366, 1328, 1327, 1280, 1278, 1277, 1180, 1179, 1024])('is 840 wide in a window of %i', (width) => {
-    const page = width - at(frame, '--fr-bar-w', width) - 2 * at(home, '--hm-side', width) - at(home, '--hm-names', width);
-    expect(home).toContain('max-width: calc(840px + var(--hm-names) + 2 * var(--hm-side))');
+    const page = width - at(frame, '--fr-bar-w', width) - 2 * at(kit, '--kit-page-side', width) - at(home, '--hm-names', width);
+    expect(home).toContain('max-width: calc(840px + var(--hm-names) + 2 * var(--kit-page-side))');
     expect(Math.min(840, page)).toBe(840);
   });
 });

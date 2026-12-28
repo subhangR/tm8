@@ -52,7 +52,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActorSummary } from '@tm8/contract';
 import { Avatar, VectorIcon } from '../kit';
-import { VIEW_ART } from '../domain/kind-art';
+import { KIND_ART, VIEW_ART } from '../domain/kind-art';
 import { WORDS } from '../domain/words';
 import { useTheme, type Theme } from '../theme/useTheme';
 import { useAuthActions } from './gate-context';
@@ -318,7 +318,7 @@ export function AccountMenu({
               <button type="button" className="auth-menu__row auth-menu__row--live"
                 onClick={() => { close(); onOpenSpaceAdmin(); }}>
                 <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
-                  <VectorIcon paths={VIEW_ART.settings} size={15} />
+                  <VectorIcon paths={KIND_ART.member} size={15} />
                 </span>
                 Space admin
               </button>
@@ -327,7 +327,7 @@ export function AccountMenu({
               <button type="button" className="auth-menu__row auth-menu__row--live"
                 onClick={() => { close(); onOpenNodeAdmin(); }}>
                 <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
-                  <VectorIcon paths={VIEW_ART.settings} size={15} />
+                  <VectorIcon paths={KIND_ART.server} size={15} />
                 </span>
                 {WORDS.thisServer}
               </button>

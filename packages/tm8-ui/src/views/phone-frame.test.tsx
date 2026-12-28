@@ -126,7 +126,7 @@ describe('the phone’s frame', () => {
   it.each(['home/chat/ent-chat-launch', 'e/ent-chat-launch?origin=chats'])('a chat has its Messages and Links behind More, and no round button over it: %s', async (path) => {
     const target = await open(path);
     await waitFor(() => expect(title()).toBe('Plan the launch sequence'));
-    expect(document.querySelector('.efab')).toBeNull();
+    expect(screen.queryByTestId('entity-more')).toBeNull();
     await press('mobile-chat-more');
     const sheet = within(await screen.findByTestId('chat-more'));
     await waitFor(() => expect(sheet.getByTestId('chat-more-messages').textContent).toMatch(/^Messages\d+$/));
@@ -198,5 +198,32 @@ describe('the phone’s frame', () => {
     expect(screen.queryByTestId('mobile-unrouted')).toBeNull();
     expect(screen.queryByTestId('mobile-not-on-phone')).toBeNull();
     expect(screen.getByTestId('mobile-bar')).toBeTruthy();
+  });
+});
+
+describe('New, on the phone', () => {
+  const make = async (type: string) => {
+    await press('mobile-new');
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId(`mobile-new-${type}`)).getByRole('button'));
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+  };
+
+  it('makes what is made every day: an agent, a chat, a task, a doc', async () => {
+    await open('home');
+    await press('mobile-new');
+    const sheet = within(screen.getByRole('dialog'));
+    expect(sheet.getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Start an agent', 'New chat', 'New task', 'New doc']);
+  });
+
+  it.each(['task', 'doc'])('a %s is there at once and open, under a name to write over, with Home behind it', async (type) => {
+    const target = await open('home');
+    await make(type);
+    expect(target.getHash()).toMatch(new RegExp(`^${at('e/')}`));
+    expect(screen.queryByTestId('home')).toBeNull();
+    expect(screen.queryByTestId('mobile-new-task')).toBeNull();
+    await press('mobile-header-back');
+    expect(target.getHash()).toBe(at('home'));
   });
 });

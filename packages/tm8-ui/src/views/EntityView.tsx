@@ -70,10 +70,11 @@ import {
   useMemoryWorkingSet,
   useNewTask,
 } from '../authoring';
+import { PhoneMore } from './PhoneMore';
 import { useEntityVerbs } from './useEntityVerbs';
 import { screenKeyOf, useScreenStack } from '../stores/screenStackStore';
 import { navStore } from '../stores/navStore';
-import { EntityFab, MessagesDoorProvider, MobileSheet, useMobileSurface, type MessagesDoor } from '../mobile';
+import { MessagesDoorProvider, MobileSheet, useMobileSurface, type MessagesDoor } from '../mobile';
 import { PhoneEntityList, openedFromList } from '../mobile-lists';
 import { MESSAGES_ON_PAGE, PhoneEntityPage, PhoneMessages, hasPhoneScreen } from '../mobile-pages';
 import { phoneBodyFor } from '../bridges/phone';
@@ -879,6 +880,7 @@ export function EntityView(props: EntityViewProps) {
   const detailPanel = genericPage ?? (selectedId ? (
     <EntityDetailPanel
       {...(phoneMessages ? { beforeLinked: phoneMessages } : {})}
+      omitConnectors={oneSurface}
       detail={detail ?? null}
       serverBaseUrl={props.serverBaseUrl}
       loading={!detail}
@@ -1229,6 +1231,7 @@ export function EntityView(props: EntityViewProps) {
             pageStateOf: data.pageStateOf(kind),
             loadMore: data.loadMore(kind),
           })}
+          livenessOf={data.livenessOf}
           {...(data.countsFor(kind)?.total !== undefined ? { total: data.countsFor(kind)!.total } : {})}
           {...(data.viewerActor?.id ? { viewerActorId: data.viewerActor.id } : {})}
           {...(props.pick !== undefined ? { pick: props.pick } : {})}
@@ -1343,32 +1346,19 @@ export function EntityView(props: EntityViewProps) {
           the same `createFlow`, so there is still one create path. */}
 
       {/*
-        ── THE ENTITY'S OWN FAB — what the phone's tab row became ────────────
-
-        User ruling 2026-08-20. The panel bar cost ~90px of a 844px screen to
-        carry two navigational tabs and the kind's primary verbs; the tabs are
-        gone on this shell and their contents are here.
-
-        MOUNTED AT THE VIEW ROOT, BESIDE THE CREATE FAB, and that is the same
-        positioning argument `.ev-fab` records: the layer is `position: absolute`
-        against `.ev-root`, never `fixed`, because the frame SHRINKS by
-        `--mobile-keyboard-inset` and a fixed control stays where the viewport
-        was — under the soft keyboard. Mounting it inside the panel would have
-        resolved that `inset: 0` against a scrolling body instead.
-
-        IT CANNOT CO-EXIST WITH THE CREATE FAB. That one is gated
-        `!selectedId` and this one on `selectedId`: the list and the entity are
-        two different screens on this shell, never both.
+        ── MORE, in the phone's header: what a laptop has in the strip beside the tab ──
 
         WHAT IT CONTAINS IS `panelMenuItems`' ANSWER and nothing this file
         decides — registry data, the same refusal precedence the desktop action
         bar asks, and the same counts the desktop tab strip is given. No kind is
         named here and no action id is (§15.2).
+
+        Not of a chat: the frame has that one itself, the same on both of its addresses (`ChatMore`).
       */}
-      {/* Not over a chat: there it lay on what the page has at that spot, and the same chat under Home has none. */}
       {oneSurface && selectedId && detail && getKind(detail.kind).panel.conversation !== 'chat-thread' ? (
-        <EntityFab
-          label={`${getKind(detail.kind).label} actions`}
+        <PhoneMore
+          connectorsOf={getKind(detail.kind).mcpEquipment ? selectedId : null}
+          label={getKind(detail.kind).label}
           items={panelMenuItems({
             config: getKind(detail.kind),
             /* Filled from the detail, so Terminate can see that a session has

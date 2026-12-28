@@ -145,18 +145,6 @@ export function passesFilter(status: MadeStatus, filter: MadeFilter): boolean {
   return status.mark === 'done' || status.closed;
 }
 
-/** "18 min", "3 h", "2 d": the row's quiet age. Never negative. */
-export function ageOf(iso: string, now: number): string {
-  const ms = Math.max(0, now - Date.parse(iso));
-  const minutes = Math.floor(ms / 60_000);
-  if (!Number.isFinite(minutes)) return '';
-  if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h`;
-  return `${Math.floor(hours / 24)} d`;
-}
-
 /** "Forge on Opus 5.5" for an agent; nothing for any other type. */
 export function sessionByline(summary: EntitySummary, modelLabel: (model: string) => string): string | null {
   if (summary.kind !== 'work_session') return null;
