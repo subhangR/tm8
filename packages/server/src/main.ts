@@ -78,6 +78,7 @@ import { createBridgeFixSweepJob } from './scheduler/jobs/bridge-fix-sweep.js';
 import { createBridgeMemoryProposalExpiryJob } from './scheduler/jobs/bridge-memory-proposal-expiry.js';
 import { DbSpaceCredentialStore } from './credentials/space-credential-store.js';
 import { createEventSubjectBackfillJob } from './scheduler/jobs/event-subject-backfill.js';
+import { createRetentionSweeps } from './scheduler/jobs/retention-sweeps.js';
 import { createSkillScanCleanupJob } from './scheduler/jobs/skill-scan-cleanup.js';
 import { createClipboardStore } from './files/clipboard-store.js';
 import { createLoopbackOwnerResolver } from './identity/loopback.js';
@@ -1440,12 +1441,22 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     // Loops (§4.4) join the same runner when this node has an execution block.
     // NO SIDECAR IS PASSED, deliberately: attaching one would register the
     // daily `pg_dump` and silently begin taking backups on nodes that have
-    // never taken one — that decision belongs to whoever owns backups. The
-    // retention jobs registered alongside are the W1 stubs (each reports
-    // `skipped` and touches nothing).
-    scheduler = createDefaultScheduler(
-      loopExecutor ? { loops: { db, port: loopExecutor } } : {},
-    );
+    // never taken one — that decision belongs to whoever owns backups. Of the
+    // retention jobs registered alongside, two trim (499); the others are stubs.
+    scheduler = createDefaultScheduler({
+      retention: {
+        sweeps: createRetentionSweeps({
+          db,
+          ...(config.eventRetentionDays !== undefined ? { eventDays: config.eventRetentionDays } : {}),
+          ...(config.versionRetentionDays !== undefined ? { versionDays: config.versionRetentionDays } : {}),
+          claims: async () => {
+            const o = await owner();
+            return { identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId: 'retention' };
+          },
+        }),
+      },
+      ...(loopExecutor ? { loops: { db, port: loopExecutor } } : {}),
+    });
     // 306 (P0e): the tracking jobs span EVERY space. They run as the node's
     // owner, who is a member of its own spaces only, so before 306 every PR
     // linked anywhere else was never polled. `backgroundJob` is the claim the
