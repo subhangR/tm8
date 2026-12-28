@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { PgDb } from '../../src/db/client.js';
 import { scanSkills } from '../../src/skills/scanner.js';
 import { skillScanStore } from '../../src/skills/service.js';
+import { createSkillScanCleanupJob } from '../../src/scheduler/jobs/skill-scan-cleanup.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 300_000 });
 let database: W1ScratchDatabase;
@@ -111,7 +112,8 @@ it('restores a soft-deleted reference when its file is scanned again, keeping it
   const after = (await database.query<{ id: string; version: number; deleted: boolean; missing: boolean }>(
     'select e.id, e.version, e.deleted_at is not null as deleted, s.missing from public.skills s join public.entities e on e.id=s.entity_id where s.space_id=$1 and s.source_path=$2', [spaceId, path]))[0]!;
   expect(after).toMatchObject({ id, deleted: false, missing: false });
-  expect(after.version).toBeGreaterThan(deleted.version);
+  // As with `tm8 entity restore`: back as it was, and what it says is no new version (498).
+  expect(after.version).toBe(deleted.version);
   expect(await database.query("select id from public.activity where entity_id=$1 and verb='restored'", [id])).toHaveLength(1);
   expect(await database.query("select id from public.edges where dst_id=$1 and type='equips'", [id])).toHaveLength(1);
   // A repeat scan of a live reference does not restore again.
@@ -154,4 +156,76 @@ it('restores a rescanned child skill as a root when its parent stays soft-delete
   const moved = await database.query<{ summary: Record<string, unknown> }>("select summary from public.activity where entity_id=$1 and verb='moved' and summary->>'scan'='true'", [childId]);
   expect(moved).toHaveLength(1);
   expect(moved[0]!.summary).toEqual({ fromParentId: parentId, toParentId: null, scan: true });
+});
+const NOTHING_NEW = '{"kind":"skill","scan":true}';
+/** One skill on disk, scanned once. `scan` reads it again; `traces` counts what tm8 has written about it. */
+async function scannedSkill(name: string) {
+  const dir = join(root, 'alone', name, '.agents/skills', name); await mkdir(dir, { recursive: true });
+  const path = join(dir, 'SKILL.md');
+  const write = (description: string) => writeFile(path, `---\nname: ${name}\ndescription: ${description}\n---\nBODY`);
+  await write('First');
+  const claims = { identityId, actorId: memberId };
+  const context = { roots: { projects: [{ id: randomUUID(), workingDir: join(root, 'alone', name) }], homes: [], codexAdminDir: join(root, 'admin') }, store: skillScanStore(db, claims, spaceId) };
+  const scan = async () => expect((await scanSkills(context)).errors).toEqual([]);
+  await scan();
+  const id = (await database.query<{ entity_id: string }>('select entity_id from public.skills where space_id=$1 and source_path=$2', [spaceId, path]))[0]!.entity_id;
+  const traces = async () => (await database.query<{ version: number; versions: number; activity: number; events: number; seen: Date }>(
+    `select e.version, s.last_seen_at as seen,
+       (select count(*)::int from public.entity_versions v where v.entity_id=e.id) versions,
+       (select count(*)::int from public.activity a where a.entity_id=e.id) activity,
+       (select count(*)::int from public.workspace_events w where w.subject_ids @> array[e.id]) events
+       from public.entities e join public.skills s on s.entity_id=e.id where e.id=$1`, [id]))[0]!;
+  return { id, scan, write, traces };
+}
+it('writes nothing but the time when a scan finds the file unchanged (498)', async () => {
+  const skill = await scannedSkill('untouched');
+  const before = await skill.traces();
+  await skill.scan(); await skill.scan();
+  const { seen, ...after } = await skill.traces();
+  expect(after).toEqual({ version: before.version, versions: before.versions, activity: before.activity, events: before.events });
+  expect(seen.getTime()).toBeGreaterThan(before.seen.getTime());
+  await skill.write('Second'); await skill.scan();
+  const changed = await skill.traces();
+  expect(changed.version).toBe(before.version + 1);
+  expect(changed.activity).toBe(before.activity + 1);
+  expect(changed.events).toBeGreaterThan(before.events);
+});
+it('cleans what the scans before 498 left, and keeps the newest version, every change and every kept version', async () => {
+  const skill = await scannedSkill('left-behind');
+  const nodeAdmin = { identityId, nodeAdmin: true };
+  await database.query("insert into public.accounts(id,identity_id,username,is_node_admin) values($1,$2,'scanner-owner',true)", [randomUUID(), identityId]);
+  const cleanup = () => createSkillScanCleanupJob({ db, claims: async () => nodeAdmin, batchSize: 3 });
+  const context = { name: 'cleanup', firedAt: new Date(), logger: console as never, signal: new AbortController().signal };
+  await cleanup().run(context); // The skills of the tests above.
+  const first = (await skill.traces()).version;
+  // What one scan wrote before 498, in one transaction and at one time. 11 scans; the 5th found a change, the 8th is kept, the 10th brought it back.
+  for (let n = 1; n <= 11; n += 1) {
+    const at = new Date(Date.UTC(2026, 0, 1, 0, 10 * n)).toISOString();
+    await database.transaction(async q => {
+      await q.query('set local role tm8_graph_owner');
+      await q.query(`insert into public.entity_versions(entity_id,version,snapshot,changed_by,changed_at,kept)
+        select $1,$2,jsonb_set(jsonb_set(jsonb_set(snapshot,'{entity,version}',to_jsonb($2::int)),'{content,last_seen_at}',to_jsonb($3::text)),'{content,description}',to_jsonb($4::text)),$5,$3::timestamptz,$6
+          from public.entity_versions where entity_id=$1 and version=$7`, [skill.id, first + n, at, n < 5 ? 'First' : 'Second', memberId, n === 8, first]);
+      for (const summary of n === 10 ? [NOTHING_NEW, '{"kind":"skill","scan":true,"back":true}'] : [NOTHING_NEW]) {
+        await q.query("insert into public.activity(space_id,entity_id,actor_id,verb,summary,created_at) values($1,$2,$3,'updated',$4,$5)", [spaceId, skill.id, memberId, summary, at]);
+      }
+      await q.query("update public.workspace_events set occurred_at=$2 where subject_ids @> array[$1::uuid] and occurred_at=now()", [skill.id, at]);
+      await q.query("insert into public.workspace_events(space_id,seq,event_type,payload,occurred_at) select $1,internal.next_event_seq($1),'entity.upsert',to_jsonb(e),$3 from public.entities e where e.id=$2", [spaceId, skill.id, at]);
+    });
+  }
+  const other = await database.query('select id from public.workspace_events where not subject_ids @> array[$1::uuid] order by id', [skill.id]);
+  const newest = (await database.query<{ seq: string }>('select max(seq) seq from public.workspace_events where space_id=$1', [spaceId]))[0]!.seq;
+  await expect(db.rpc({ identityId: 'outsider' }, 'clean_skill_scan_leftovers', [null, 3])).rejects.toThrow();
+  const job = cleanup();
+  expect(await job.run(context)).toMatchObject({ detail: { versions: 8, activity: 7, events: 14, finished: true } });
+  const versions = await database.query<{ n: number; at: Date }>('select version-$2 n, changed_at at from public.entity_versions where entity_id=$1 order by version', [skill.id, first]);
+  // As created, the change (the time it came), the kept one, the newest.
+  expect(versions.map(v => v.n)).toEqual([0, 5, 8, 11]);
+  const left = await database.query<{ n: number; k: number }>("select extract(epoch from created_at - '2026-01-01T00:00:00Z')::int/600 n, count(*)::int k from public.activity where entity_id=$1 and verb='updated' group by 1 order by 1", [skill.id]);
+  expect(left).toEqual([{ n: 5, k: 1 }, { n: 8, k: 1 }, { n: 10, k: 2 }, { n: 11, k: 1 }]);
+  expect(await database.query('select id from public.workspace_events where not subject_ids @> array[$1::uuid] order by id', [skill.id])).toEqual(other);
+  expect((await database.query<{ seq: string }>('select max(seq) seq from public.workspace_events where space_id=$1', [spaceId]))[0]!.seq).toBe(newest);
+  expect(await job.run(context)).toEqual({ skipped: true, reason: 'every skill is clean' });
+  // A new pass, as after a restart, finds nothing.
+  expect(await cleanup().run(context)).toMatchObject({ affected: 0, detail: { finished: true } });
 });
