@@ -520,10 +520,13 @@ lay_out() { # <commit>: its files and its build, in the place tm8 starts from
   rok "server + CLI built"
 
   # Search's local model program (services/embed): a standalone npm package the
-  # bun install above does not fill. OPTIONAL — without it, or without its
-  # models, search answers with keywords alone, so nothing here stops a deploy.
+  # bun install above does not fill. Installed, with its two models (about 60 MB
+  # from huggingface.co, checked against models.json), only when the env file
+  # asks for it: TM8_SEARCH_MODELS=on. Without it search answers with keywords
+  # alone, so nothing here stops a deploy.
   # --ignore-scripts: ONNX Runtime's install script only fetches GPU libraries.
-  if [[ -f "$DIR/services/embed/package-lock.json" ]] && ! grep -q '^TM8_EMBED_BIN=' "$ENVFILE"; then
+  if grep -qiE "^TM8_SEARCH_MODELS=[\"']?(1|true|yes|on)[\"']?[[:space:]]*$" "$ENVFILE" \
+     && [[ -f "$DIR/services/embed/package-lock.json" ]] && ! grep -q '^TM8_EMBED_BIN=' "$ENVFILE"; then
     if runuser -u tm8 -- bash -lc "cd '$DIR/services/embed' && umask 022 && npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null" 9>&-; then
       rok "search model program dependencies installed"
       SEARCH_MODELS="$(sed -n 's/^TM8_SEARCH_MODELS_DIR=//p' "$ENVFILE" | tail -1)"

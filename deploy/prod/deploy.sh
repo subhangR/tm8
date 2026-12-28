@@ -384,12 +384,13 @@ if tm8_is_on "${TM8_SLACK_RUNTIME:-}" && [[ -f "$SLACK_PKG/package-lock.json" ]]
 fi
 
 # Search's local model program (services/embed) is a standalone npm package
-# too. It is OPTIONAL: without it, or without its models, search answers with
-# keywords alone, so nothing here stops a deploy. `TM8_EMBED_BIN` set (to
-# another program, or to nothing to turn local models off) skips it.
+# too. Installed, with its two models (about 60 MB from huggingface.co, each
+# file checked against the checksum in models.json), only when this machine asks
+# for it: TM8_SEARCH_MODELS=on in the environment of this script and the server.
+# Without it search answers with keywords alone, so nothing here stops a deploy.
 # --ignore-scripts: ONNX Runtime's install script only fetches GPU libraries.
 EMBED_PKG="$SRC/services/embed"
-if [[ -f "$EMBED_PKG/package-lock.json" && -z "${TM8_EMBED_BIN+x}" ]]; then
+if tm8_is_on "${TM8_SEARCH_MODELS:-}" && [[ -f "$EMBED_PKG/package-lock.json" && -z "${TM8_EMBED_BIN+x}" ]]; then
   if [[ ! -f "$EMBED_PKG/node_modules/.package-lock.json" || "$EMBED_PKG/package-lock.json" -nt "$EMBED_PKG/node_modules/.package-lock.json" ]]; then
     info "npm ci in services/embed (search's local model program) …"
     (cd "$EMBED_PKG" && PATH="$(dirname "$TM8_NODE_BIN"):$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null) \

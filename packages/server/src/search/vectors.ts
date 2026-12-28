@@ -340,8 +340,8 @@ function executable(path: string): boolean {
 /**
  * The model host to run, or `null` when there is none or it is turned off.
  *
- * `TM8_EMBED_BIN` set to a path uses that program; set but empty turns local
- * models off. Unset, the program is looked for on PATH and in
+ * `null` in the config is none, a path is that program. `undefined` (the node
+ * asked for local models and named no program) looks on PATH and in
  * `$HOME/.local/bin`, then in this checkout (`services/embed`), where it counts
  * only once its dependencies are installed.
  */
@@ -393,6 +393,16 @@ export function embedCommand(
     }
   }
   return { command: program, args: [] };
+}
+
+/**
+ * What the model program gets of the server's environment: where things are, and
+ * its own settings. Not the rest. That holds the database's address and keys,
+ * and a program that runs downloaded models has no use for them.
+ */
+export function embedEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const kept = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'LD_LIBRARY_PATH', 'TM8_EMBED_MODEL', 'TM8_RERANK_MODEL'];
+  return Object.fromEntries(kept.flatMap((name) => (env[name] === undefined ? [] : [[name, env[name]]])));
 }
 
 /** The arguments the server starts the model host with. */

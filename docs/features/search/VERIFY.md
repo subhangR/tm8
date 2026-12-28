@@ -24,16 +24,17 @@ Search works at three levels, and a result says which one answered
 
 1. **Keywords.** Always on. Needs nothing beyond Postgres and the two contrib
    modules tm8 already uses.
-2. **Keywords and vectors.** On when the database has pgvector, the model
-   program is installed and the embedding model's files are present.
+2. **Keywords and vectors.** On when somebody asked for it
+   (`TM8_SEARCH_MODELS=on`), the database has pgvector, the model program is
+   installed and the embedding model's files are present.
 3. **With the reranker.** On when the reranker's files are present too.
 
 A node missing any of these still answers at the level below.
 
 ## 2. Turning the model-backed levels on
 
-A fresh `install.sh` run does all of this unless it is given `--no-vectors`.
-On a node that already exists:
+Off by default: updating tm8 downloads and starts nothing. A fresh
+`install.sh --search-models` does all of this. On a node that already exists:
 
 ```
 # 1. pgvector, from the system's packages (Debian and Ubuntu shown)
@@ -49,8 +50,13 @@ services/embed/bin/tm8-embed pull --models "$TM8_DATA_DIR/models"
 # 4. a self-test with the real models
 services/embed/bin/tm8-embed check --models "$TM8_DATA_DIR/models"
 
-# 5. restart the server
+# 5. TM8_SEARCH_MODELS=on in the server's environment, then restart the server
 ```
+
+With that setting the deploy scripts do steps 2 and 3 themselves. The files come
+from one pinned commit each, and a file whose checksum is not the one in
+`services/embed/models.json` is not installed. The program gets no secrets: the
+server passes it paths and its own settings, not the rest of its environment.
 
 After the restart the server starts the model program, creates the vector
 column for the model's size, and embeds what is already indexed in the
@@ -62,7 +68,8 @@ Settings, all optional:
 | Setting | Meaning | Default |
 |---|---|---|
 | `TM8_SEARCH_INDEXER` | `off` stops indexing; queries still serve the index that exists | on |
-| `TM8_EMBED_BIN` | the model program; empty turns local models off | the bundled `tm8-embed` |
+| `TM8_SEARCH_MODELS` | `on` uses the local models | off |
+| `TM8_EMBED_BIN` | another model program than the bundled `tm8-embed`; empty means none | |
 | `TM8_SEARCH_MODELS_DIR` | where model files live | `$TM8_DATA_DIR/models` |
 | `TM8_SEARCH_EMBED_THREADS` | CPU threads for the model program | 2 |
 | `TM8_SEARCH_BUDGET_MS` | time one search may spend | 800 |

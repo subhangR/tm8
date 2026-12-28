@@ -82,7 +82,7 @@ import { createSearchIndexerJob, createSearchMaintenanceJob, type EmbedStage } f
 import { readSearchConfig } from './search/config.js';
 import { ModelHost } from './search/model-host.js';
 import { createSearchCapabilities } from './search/query.js';
-import { embedCommand, embedProgramArgs, findEmbedProgram, VectorRuntime } from './search/vectors.js';
+import { embedCommand, embedEnvironment, embedProgramArgs, findEmbedProgram, VectorRuntime } from './search/vectors.js';
 import { createClipboardStore } from './files/clipboard-store.js';
 import { createLoopbackOwnerResolver } from './identity/loopback.js';
 import { sessionIssuedHere } from './identity/pg-auth.js';
@@ -1608,10 +1608,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         const o = await owner();
         return { identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId };
       };
-      // Local vectors and reranking (DESIGN.md §9, §10): only where the model
-      // host program is installed. It loads its models in the background;
-      // until it is ready, and whenever it is not, search answers with
-      // keywords. `TM8_EMBED_BIN=` (set, empty) turns this off.
+      // Local vectors and reranking (DESIGN.md §9, §10): only where somebody
+      // asked for them (`TM8_SEARCH_MODELS=on`) and the model host program is
+      // installed. It loads its models in the background; until it is ready,
+      // and whenever it is not, search answers with keywords.
       let embed: EmbedStage | undefined;
       const embedProgram = findEmbedProgram(searchConfig, process.env, REPO_ROOT);
       if (embedProgram) {
@@ -1624,6 +1624,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         const modelHost = new ModelHost({
           command: start.command,
           args: [...start.args, ...embedProgramArgs(searchConfig)],
+          env: embedEnvironment(),
           logger: searchLog,
           // A host with no model files yet fails the same way every time:
           // retry quickly after a crash, rarely after many failures in a row.

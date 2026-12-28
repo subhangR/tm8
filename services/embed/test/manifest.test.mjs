@@ -18,6 +18,9 @@ test('the built-in manifest is valid and names a default of each kind', () => {
   for (const model of Object.values(manifest.models)) {
     assert.match(model.repo, /^[\w.-]+\/[\w.-]+$/);
     assert.ok(model.onnx in model.files);
+    // What is downloaded is decided here and reviewed here, not by whoever changes the model's page.
+    assert.match(model.revision, /^[0-9a-f]{40}$/, `${model.name} is pinned to a commit`);
+    for (const [path, file] of Object.entries(model.files)) assert.match(file.sha256 ?? '', /^[0-9a-f]{64}$/, `${model.name}: ${path} has a checksum`);
   }
 });
 

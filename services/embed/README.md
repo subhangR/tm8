@@ -14,7 +14,7 @@ text that uses different words for the same thing. The design is in
 
 ## Set up
 
-`install.sh` does this for you. By hand:
+`install.sh --search-models` does this for you. By hand:
 
 ```sh
 cd services/embed
@@ -26,11 +26,12 @@ bin/tm8-embed check --models ~/.tm8/models  # load them and run them once
 `--ignore-scripts` skips ONNX Runtime's install script, whose only job is to
 fetch GPU libraries this program does not use.
 
-The server looks for `tm8-embed` on `PATH`, in `~/.local/bin`, then in this
-directory of its own checkout once the dependencies above are installed.
+The server uses it only with `TM8_SEARCH_MODELS=on` in its environment. It then
+looks for `tm8-embed` on `PATH`, in `~/.local/bin`, then in this directory of its
+own checkout once the dependencies above are installed.
 `TM8_EMBED_BIN=/path/to/program` names one outright; `TM8_EMBED_BIN=` (set and
-empty) turns local models off. The models directory is `TM8_SEARCH_MODELS_DIR`,
-by default `<TM8_DATA_DIR>/models`.
+empty) means none. The models directory is `TM8_SEARCH_MODELS_DIR`, by default
+`<TM8_DATA_DIR>/models`.
 
 The database needs the pgvector extension for vector search. Without it the
 embedding model is not used, and the reranker still is.

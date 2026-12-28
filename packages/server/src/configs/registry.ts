@@ -264,7 +264,8 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_GITHUB_TOKEN', group: 'Keys', summary: 'GitHub token PR tracking prefers over GITHUB_TOKEN / GH_TOKEN.', default: null, definedIn: 'packages/server/src/tracking/github.ts', secret: true },
   // ── Search ────────────────────────────────────────────────────────────
   { name: 'TM8_SEARCH_INDEXER', group: 'Search', summary: 'off stops the search indexer. Queries still answer from the index that exists, which then goes stale.', default: 'on', definedIn: SEARCH },
-  { name: 'TM8_EMBED_BIN', group: 'Search', summary: 'The local model program search uses for vectors and reranking. Unset uses the bundled tm8-embed when it is present; empty turns local models off and search stays keyword-only.', default: null, definedIn: SEARCH },
+  { name: 'TM8_SEARCH_MODELS', group: 'Search', summary: 'on lets search use two small local models, for meaning and for order: the deploy scripts then install their program and files, and the server starts it. Otherwise nothing is downloaded or started, and search answers with keywords.', default: 'off', definedIn: SEARCH },
+  { name: 'TM8_EMBED_BIN', group: 'Search', summary: 'A local model program to use in place of the bundled tm8-embed. Empty means none, also with TM8_SEARCH_MODELS=on.', default: null, definedIn: SEARCH },
   { name: 'TM8_SEARCH_MODELS_DIR', group: 'Search', summary: 'Directory holding the verified model files. Models are never downloaded while answering a search.', default: '<TM8_DATA_DIR>/models', definedIn: SEARCH },
   { name: 'TM8_SEARCH_EMBED_THREADS', group: 'Search', summary: 'CPU threads the local model program may use, so indexing cannot starve agent sessions.', default: '2', definedIn: SEARCH },
   { name: 'TM8_SEARCH_BUDGET_MS', group: 'Search', summary: 'Milliseconds one search request may spend. Keyword search always runs; vectors and reranking are skipped when they would not fit.', default: '800', definedIn: SEARCH },

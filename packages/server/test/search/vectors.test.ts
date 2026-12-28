@@ -5,7 +5,8 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { embedProgramArgs, embedCommand, findEmbedProgram, passageText, VectorCache, type ClaimedChunk } from '../../src/search/vectors.js';
+import { readSearchConfig } from '../../src/search/config.js';
+import { embedEnvironment, embedProgramArgs, embedCommand, findEmbedProgram, passageText, VectorCache, type ClaimedChunk } from '../../src/search/vectors.js';
 
 const chunk = (over: Partial<ClaimedChunk>): ClaimedChunk => ({
   chunkId: 1, kind: 'doc', title: '', header: '', heading: '', body: '', anchorTitle: null, ...over,
@@ -60,6 +61,23 @@ describe('finding the model program', () => {
     chmodSync(path, 0o755);
     return path;
   };
+
+  it('is off until the node asks for local models, so an update downloads and starts nothing', () => {
+    const bin = join(root, 'asked');
+    const path = program(bin);
+    const found = (env: NodeJS.ProcessEnv): string | null => findEmbedProgram(readSearchConfig(env, '/data'), { PATH: bin });
+    expect(found({})).toBeNull();
+    expect(found({ TM8_SEARCH_MODELS: 'off' })).toBeNull();
+    expect(found({ TM8_SEARCH_MODELS: 'on' })).toBe(path);
+    expect(found({ TM8_SEARCH_MODELS: 'on', TM8_EMBED_BIN: '' })).toBeNull();
+    expect(found({ TM8_EMBED_BIN: path })).toBe(path);
+  });
+
+  it('gets paths and its own settings, never the database address or a key', () => {
+    expect(embedEnvironment({
+      PATH: '/bin', HOME: '/home/x', TM8_EMBED_MODEL: 'm', TM8_DATABASE_URL: 'postgres://secret', ANTHROPIC_API_KEY: 'k', TM8_SETUP_TOKEN: 't',
+    })).toEqual({ PATH: '/bin', HOME: '/home/x', TM8_EMBED_MODEL: 'm' });
+  });
 
   it('is off when the knob is set but empty, whatever is installed', () => {
     const bin = join(root, 'off');

@@ -15,9 +15,9 @@
 #   ./install.sh --adopt-cluster        reuse a Postgres on the slot's port that this
 #                                        installer did not create (it refuses otherwise)
 #   ./install.sh --no-backup            skip the pg_dump taken before a re-run migrates
-#   ./install.sh --no-vectors           skip search's local models (pgvector, the model
-#                                        program and its ~60 MB of models); search then
-#                                        answers with keywords alone
+#   ./install.sh --search-models        let search use two small local models too: installs
+#                                        pgvector, the model program and its files (~60 MB
+#                                        from huggingface.co). Without it: keywords alone
 #
 # WHAT THIS FIXES
 #
@@ -123,10 +123,10 @@ CONFIGURE_HBA=""     # "" = only when we created the cluster; 1 = always; 0 = ne
 ADOPT_CLUSTER=0
 DO_BACKUP=1
 # Search's local models: pgvector in the database, the model program
-# (services/embed) and its model files. All optional: search answers with
-# keywords alone without any of them, so every step below warns and never
-# stops the install.
-DO_VECTORS=1
+# (services/embed) and its model files. Only on request (--search-models, or an
+# env file that says TM8_SEARCH_MODELS=on). Search answers with keywords alone
+# without them, so every step below warns and never stops the install.
+DO_VECTORS=0
 PORT_OVERRIDE=""
 PG_PORT_OVERRIDE=""
 MODE=install
@@ -148,7 +148,7 @@ while [[ $# -gt 0 ]]; do
     --pg-port=*)    PG_PORT_OVERRIDE="${1#*=}" ;;
     --adopt-cluster) ADOPT_CLUSTER=1 ;;
     --no-backup)    DO_BACKUP=0 ;;
-    --no-vectors)   DO_VECTORS=0 ;;
+    --search-models) DO_VECTORS=1 ;;
     --configure-pg-hba)    CONFIGURE_HBA=1 ;;
     --no-configure-pg-hba) CONFIGURE_HBA=0 ;;
     --status)       MODE=status ;;
@@ -489,6 +489,11 @@ TM8_SESSION_CAP=unlimited
 #   refused with \`Host "localhost:PORT" is not this node\`.
 TM8_IDEMPOTENCY_ENABLED=0
 TM8_PREVIEW_ENABLED=0
+
+# Search with two small models that run on this machine, for meaning and for
+# order. Off: search answers with keywords. ./install.sh --search-models installs
+# what they need and sets this.
+$( (( DO_VECTORS )) || printf '#' )TM8_SEARCH_MODELS=on
 ENVFILE
   if [[ "$SLOT" == prod ]]; then render_shared_node_block; fi
 }
@@ -1488,8 +1493,10 @@ fi
 # program does not use. WARN, never block: without it search uses keywords.
 EMBED_DIR="$TM8_ENV_CHECKOUT/services/embed"
 EMBED_READY=0
+search_models_on() { grep -qiE "^TM8_SEARCH_MODELS=[\"']?(1|true|yes|on)[\"']?[[:space:]]*$" "$TM8_ENV_ENVFILE" 2>/dev/null; }
+search_models_on && DO_VECTORS=1
 if (( ! DO_VECTORS )); then
-  dim "search model program skipped (--no-vectors)"
+  dim "search answers with keywords (--search-models adds two small local models)"
 elif [[ ! -f "$EMBED_DIR/package-lock.json" ]]; then
   dim "no services/embed in this checkout — search answers with keywords alone"
 elif [[ -d "$EMBED_DIR/node_modules/onnxruntime-node" ]] && [[ "$EMBED_DIR/node_modules" -nt "$EMBED_DIR/package-lock.json" ]]; then
@@ -1547,6 +1554,9 @@ if [[ -e "$TM8_ENV_ENVFILE" ]]; then
   warn "$TM8_ENV_ENVFILE already exists — leaving it alone"
   info "see what this installer would write:  $0 --env $SLOT --print-env"
   info "to replace it, move the old one aside first"
+  if (( DO_VECTORS )) && ! search_models_on; then
+    warn "add TM8_SEARCH_MODELS=on to it, or the server will not use the search models"
+  fi
 else
   envdir="$(dirname "$TM8_ENV_ENVFILE")"
   if [[ "$LAYOUT" == system ]]; then

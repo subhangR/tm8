@@ -370,7 +370,7 @@ The trigger costs one small upsert per write. It does no text processing in the 
 
 The server does not import an ML runtime. A new workspace package, `packages/embed`, builds a small node program, `tm8-embed`, that loads ONNX models with `@huggingface/transformers` (ONNX Runtime). The server starts it as a child process and talks to it over stdin/stdout. This follows the `tm8-transcribe` precedent (`bridges/runtime/transcribe.ts`): a local program, found through an environment variable, that can be absent.
 
-- `TM8_EMBED_BIN` names the program. Unset: the bundled `tm8-embed` if present. Set but empty: models are off and search runs at L1.
+- `TM8_SEARCH_MODELS=on` asks for it; without that, search runs at L1. `TM8_EMBED_BIN` names another program than the bundled `tm8-embed`; set but empty, there is none.
 - **Protocol:** one JSON object per line. `{"id":1,"op":"embed","role":"query"|"passage","texts":[…]}` → `{"id":1,"dims":384,"vectors":"<base64 float32>"}`. `{"op":"rerank","query":…,"passages":[…]}` → `{"scores":[…]}`. `{"op":"info"}` → model names, revisions, dims.
 - **Two lanes:** query work (one query embedding, one rerank batch) always runs before backfill batches.
 - **Lifecycle:** started on first need, kept warm while used, exits after 10 idle minutes to give its memory back. A crash is retried with backoff; while it is down, search runs at L1 and says so.
@@ -644,7 +644,8 @@ Registered in `packages/server/src/configs/registry.ts` (the registry test fails
 | Knob | Default | Meaning |
 |---|---|---|
 | `TM8_SEARCH_INDEXER` | `on` | `off` stops the indexer; queries still serve the existing index |
-| `TM8_EMBED_BIN` | bundled `tm8-embed` | empty disables local models (L1 only) |
+| `TM8_SEARCH_MODELS` | `off` | `on` uses the local models (L2, L3); nothing is downloaded or started without it |
+| `TM8_EMBED_BIN` | | another model program than the bundled `tm8-embed`; empty means none |
 | `TM8_SEARCH_MODELS_DIR` | `<TM8_DATA_DIR>/models` | where verified model files live |
 | `TM8_SEARCH_EMBED_THREADS` | `2` | CPU threads for the model host |
 | `TM8_SEARCH_BUDGET_MS` | `800` | per-request time budget |
