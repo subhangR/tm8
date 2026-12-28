@@ -1,15 +1,10 @@
 /**
- * FLOW B · SIGN IN & SESSION (T3-1) — 1d login · 1e failed · 1f expired ·
- * 1g signed out.
+ * FLOW B · SESSION (T3-1) — 1e sign-in failed · 1f expired · 1g signed out.
+ * 1d, signing in, is a page of its own: `LoginPage.tsx`.
  *
- * "The returning-member login and every session edge" (oracle L96). Inside
- * the gate 1d is REAL: submit performs auth.login against the active server
- * and stores the tm8s_ pass. Outside it (the review board) the identical
- * form refuses out loud — a login form that pretends to authenticate is the
- * worst lie this app could tell, and the executor-through-context split is
- * what makes the lie unbuildable.
+ * "The returning-member login and every session edge" (oracle L96).
  */
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useReasonDisclosure } from '../panels/honesty/useReasonDisclosure';
 import {
   AuthAction,
@@ -18,179 +13,22 @@ import {
   AuthCaption,
   AuthCard,
   AuthEyebrow,
-  AuthFailureBanner,
   AuthField,
   AuthFootnote,
-  AuthRule,
   AuthServerTile,
   AuthSpecimenNote,
   AuthStage,
   AuthTitle,
 } from './AuthCard';
 import { useAuthActions } from './gate-context';
-import { canUseLoopbackAutoOwner, readActiveServerId } from '../servers/server-key';
-import { failureCopy, signInFailureLead } from './failures';
 import { EXPIRED, LOGIN, LOGIN_FAILED, SERVER, SIGNED_OUT } from './specimen';
 import {
   REAUTH,
   SIGN_BACK_IN,
-  SIGN_IN_PASSWORD,
   SIGN_IN_RETRY,
-  SIGN_IN_TOKEN,
   SWITCH_ACCOUNT,
 } from './reasons';
 import type { FrameProps } from './types';
-
-/**
- * 1d — Login. Oracle L100–L126.
- *
- * The oracle exposes password-vs-token as a canvas TWEAK (`authPrimary`, the
- * `<sc-if>` pair at L107/L115) with the note "primary switches in Tweaks".
- * A tweak is the canvas's way of drawing two states of one frame; the product
- * form of "two states of one frame" is a control, and the oracle draws that
- * control too — the "use an access token instead" link at L112 and its
- * mirror at L119. So both halves ship and the link is the switch.
- */
-export function FrameLogin(_props: FrameProps) {
-  const [mode, setMode] = useState<'password' | 'token'>('password');
-  const actions = useAuthActions();
-  const [handle, setHandle] = useState(() => actions?.account?.handle ?? '');
-  const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false);
-  const failure = actions?.failure;
-
-  const submit = () => void actions?.signIn(handle, password);
-
-  // The tile must name the server actually being signed into, not the
-  // oracle's specimen — the pass this mints is per server, and a viewer
-  // pointed at a named connection is authenticating THERE.
-  const serverId = actions ? readActiveServerId() : null;
-  const mayCreateAccount = Boolean(actions && serverId && canUseLoopbackAutoOwner(
-    serverId,
-    globalThis.location?.hostname ?? '',
-  ));
-
-  return (
-    <AuthStage meta={actions ? SERVER.localMeta : SERVER.secureMeta}>
-      <AuthCard>
-        <AuthServerTile
-          glyph={serverId ? serverId[0]!.toUpperCase() : SERVER.glyph}
-          name={serverId ?? SERVER.name}
-          meta={actions ? SERVER.localEndpoint : SERVER.endpoint}
-        />
-        <AuthTitle>{LOGIN.title}</AuthTitle>
-
-        {failure && mode === 'password' ? (
-          <AuthFailureBanner>
-            <b className="auth-alert__lead">{failureCopy(failure).lead}</b>
-            {failure.kind === 'bad-credentials' ? (
-              <>
-                {' — this server refused '}
-                {signInFailureLead(handle)}
-                {' with that password.'}
-              </>
-            ) : (
-              failureCopy(failure).body
-            )}
-          </AuthFailureBanner>
-        ) : null}
-
-        {mode === 'password' ? (
-          <div className="auth-stack">
-            {actions ? (
-              <>
-                <AuthField label="HANDLE" value={handle} onChange={setHandle} />
-                <AuthField
-                  label="PASSWORD"
-                  type={show ? 'text' : 'password'}
-                  value={password}
-                  onChange={setPassword}
-                  state={failure?.kind === 'bad-credentials' ? 'error' : 'idle'}
-                  trailing={
-                    <button
-                      type="button"
-                      className="auth-field__show"
-                      data-nav="reveal"
-                      onClick={() => setShow((v) => !v)}
-                    >
-                      {show ? 'hide' : 'show'}
-                    </button>
-                  }
-                />
-                <AuthAction onClick={submit}>
-                  {actions.busy ? LOGIN.busyAction : LOGIN.passwordAction}
-                </AuthAction>
-              </>
-            ) : (
-              <>
-                <AuthField label="HANDLE" value={LOGIN.handle} />
-                <AuthField
-                  label="PASSWORD"
-                  type="password"
-                  value={LOGIN.password}
-                  trailing={<span className="auth-field__show">show</span>}
-                />
-                <AuthAction reason={SIGN_IN_PASSWORD}>{LOGIN.passwordAction}</AuthAction>
-              </>
-            )}
-            <div className="auth-switch">
-              <button
-                type="button"
-                className="auth-link"
-                data-nav="mode"
-                onClick={() => setMode('token')}
-              >
-                {LOGIN.toToken}
-              </button>
-              {/* THE SECOND PATH, user-ordered, is truthful only where an
-                  unauthenticated signup can actually run: the local loopback
-                  auto-owner path. Remote and relayed nodes require operator
-                  provisioning, so advertising this there leads to a refusal
-                  the viewer cannot resolve. */}
-              {mayCreateAccount ? (
-                <>
-                  <span className="auth-switch__sep" aria-hidden>
-                    ·
-                  </span>
-                  <button
-                    type="button"
-                    className="auth-link"
-                    data-nav="frame"
-                    onClick={() => _props.onFrameChange?.('1a')}
-                  >
-                    {LOGIN.toCreateAnother}
-                  </button>
-                </>
-              ) : null}
-            </div>
-          </div>
-        ) : (
-          <div className="auth-stack">
-            <AuthField label="ACCESS TOKEN" value={LOGIN.token} mono hint={LOGIN.tokenHint} />
-            <AuthAction reason={SIGN_IN_TOKEN}>{LOGIN.tokenAction}</AuthAction>
-            <div className="auth-switch">
-              <button
-                type="button"
-                className="auth-link"
-                data-nav="mode"
-                onClick={() => setMode('password')}
-              >
-                {LOGIN.toPassword}
-              </button>
-            </div>
-          </div>
-        )}
-
-        <AuthRule />
-        {/* Board keeps the oracle footer; the live gate must not: "forge" is a
-            specimen server name and "flow C" is reviewer vocabulary, and both
-            were being shown to real signed-out viewers. `gateFooter` says what
-            is true of THIS node instead. */}
-        <AuthFootnote>{actions ? LOGIN.gateFooter : LOGIN.footer}</AuthFootnote>
-      </AuthCard>
-    </AuthStage>
-  );
-}
 
 /**
  * 1e — Sign-in failed. Oracle L131–L145.

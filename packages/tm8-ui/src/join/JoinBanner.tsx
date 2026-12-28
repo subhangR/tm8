@@ -24,10 +24,8 @@ export function JoinBanner({ pending }: JoinBannerProps) {
   if (!pending) return null;
   return (
     <div className="join-banner" data-testid="join-banner">
-      <span>You’ve been invited to a space — sign in to accept.</span>
-      <span className="join-banner__sub">
-        your invite is held until you do; a code cannot create an account by itself
-      </span>
+      <strong>You have been invited to a Space</strong>
+      <span>Sign in to accept. It is kept until you do.</span>
     </div>
   );
 }

@@ -253,11 +253,12 @@ describe('what IS real, is real', () => {
 
   it('1d switches between the password and token halves — both are drawn', () => {
     render(<AuthFlow frame="1d" onDone={() => {}} />);
-    expect(screen.getByText('PASSWORD')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /use an access token instead/i }));
-    expect(screen.getByText('ACCESS TOKEN')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /use a password instead/i }));
-    expect(screen.getByText('PASSWORD')).toBeTruthy();
+    expect(screen.getByLabelText('Password')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Use an access token' }));
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(screen.getByLabelText('Access token')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Use a password' }));
+    expect(screen.getByLabelText('Password')).toBeTruthy();
   });
 
   it('1b derives the rail tile glyph from the typed name, live', () => {

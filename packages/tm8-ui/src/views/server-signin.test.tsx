@@ -275,8 +275,8 @@ describe('signing in to the active server from inside the workspace', () => {
     await mountAndSwitchToStaging(seam);
     await screen.findByTestId('auth-frame');
 
-    fireEvent.change(screen.getByLabelText('HANDLE'), { target: { value: 'amber' } });
-    fireEvent.change(screen.getByLabelText('PASSWORD'), { target: { value: 'correct-horse' } });
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'amber' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct-horse' } });
     fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     // The frame goes; the parked boot read resumes and the workspace mounts.

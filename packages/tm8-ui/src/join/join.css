@@ -107,20 +107,22 @@
 }
 
 /* The line the auth gate shows while a code is parked, so a stranger who hits
-   the sign-in wall learns WHY they are being asked. Sits above the auth card
-   rather than inside it — the gate owns that card, and this is context, not a
+   the sign-in wall learns WHY they are being asked. Sits above the auth frame
+   rather than inside it — the gate owns that frame, and this is context, not a
    field. */
 .join-banner {
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  align-items: center;
   text-align: center;
-  padding: 10px 16px;
-  font-size: 12px;
-  line-height: 1.5;
+  margin: max(10px, env(safe-area-inset-top)) 10px 0;
+  padding: 12px 18px;
+  border-radius: 20px;
+  font-size: 15px;
+  line-height: 1.45;
+  text-wrap: balance;
   color: var(--pn-ink-2);
-  background: var(--pn-card);
-  border-bottom: 1px solid var(--pn-line);
+  background: var(--pn-hover);
 }
-.join-banner__sub { font-family: var(--pn-mono); font-size: 9.5px; color: var(--pn-ink-4); }
+[data-theme='dark'] .join-banner { background: var(--pn-card); }
+.join-banner strong { font-weight: 600; color: var(--pn-ink); }
