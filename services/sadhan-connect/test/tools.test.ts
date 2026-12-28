@@ -49,6 +49,36 @@ test('search returns ranked hits from the connected space, and a message only wh
   assert.equal(f.state.lastSearch!.limit, '8'); assert.equal(f.state.lastSearch!.cursor, 'next-search-page');
 });
 
+test('agents at work can be listed by state, by where their work stands and by who started them', async t => {
+  const f = await fixture(); t.after(f.close);
+  const c = await connected(f, ['sadhan:read']); t.after(c.close);
+  const queries = () => f.calls.filter(call => call.path === '/v2/collections/query').map(call => call.body);
+  const list = (args: Record<string, unknown>) => c.client.callTool({ name: 'sadhan_list_items', arguments: args });
+  // Any agent filter means agents at work, with or without the kind.
+  assert.equal((await list({ agentState: 'running' })).isError, undefined);
+  assert.equal((await list({ kind: 'work_session', agentWork: 'open', title: 'import' })).isError, undefined);
+  assert.deepEqual(queries().map(q => [q.kinds, q.filters]), [
+    [['work_session'], { sessionStatus: ['running'] }],
+    [['work_session'], { titleContains: 'import', sessionOutcome: ['open'] }],
+  ]);
+  // A task filter and an agent filter never match the same item, so the pair is refused before Sadhan is asked.
+  const before = queries().length;
+  for (const args of [{ agentState: 'running', status: 'working' }, { agentWork: 'open', kind: 'task' }, { startedBy: ENTITY, kind: 'doc' }]) {
+    const refused = await list(args); assert.equal(refused.isError, true, JSON.stringify(args));
+  }
+  assert.match(String((await list({ agentWork: 'open', kind: 'task' }) as any).content[0].text), /only filter agents at work/);
+  assert.equal(queries().length, before);
+  // Whoever started them has to be a chat or an agent in this space: the fixture's item is a document.
+  assert.equal((await list({ startedBy: ENTITY })).isError, true);
+  f.state.kind = 'chat';
+  assert.equal((await list({ startedBy: ENTITY, agentState: 'idle' })).isError, undefined);
+  assert.deepEqual(queries().at(-1).filters, { sessionStatus: ['idle'], launchedBy: [ENTITY] });
+  assert.deepEqual(queries().at(-1).kinds, ['work_session']);
+  f.state.foreign = true;
+  assert.equal((await list({ startedBy: ENTITY })).isError, true);
+  assert.equal(queries().length, before + 1);
+});
+
 test('read-only consent blocks writes; granted writes preserve mutation IDs and reject stale versions', async t => {
   const f = await fixture(); t.after(f.close);
   const r = await connected(f, ['sadhan:read']); t.after(r.close);
@@ -75,7 +105,7 @@ test('every agent tool needs the agents permission, and no tool reaches credenti
     // People read these in the plugin's tool list, so field names and tool names belong in the fields.
     assert.doesNotMatch(tool.description!, /sadhan_|\b[a-z]+[A-Z]|\b[a-z]+_[a-z]+\b(?<!team_member)/, tool.name);
     for (const hint of ['readOnlyHint', 'destructiveHint', 'openWorldHint'] as const) assert.equal(typeof tool.annotations?.[hint], 'boolean', tool.name);
-    assert.equal(tool.annotations?.readOnlyHint, /_(list|read|item_history|connected_space)/.test(tool.name), tool.name);
+    assert.equal(tool.annotations?.readOnlyHint, /_(list|read|search|item_history|connected_space)/.test(tool.name), tool.name);
     assert.equal(tool.annotations?.readOnlyHint && tool.annotations.destructiveHint, false, tool.name); }
   const labelled = (hint: 'destructiveHint' | 'openWorldHint', value: boolean) => tools.filter(tool => !tool.annotations?.readOnlyHint && tool.annotations?.[hint] === value).map(tool => tool.name.slice(7)).sort();
   // A new write tool is destructive until someone decides it only adds, and says so here too.

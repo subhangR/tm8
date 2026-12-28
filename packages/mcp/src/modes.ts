@@ -10,6 +10,11 @@ export const DIRECT_TOOL_NAMES = [
   'search',
   'repo_read_file', 'repo_glob', 'repo_grep',
   'repo_write', 'repo_edit', 'repo_multi_edit',
+  // session_list is DIRECT for the reason the transcript tools are: "which
+  // sessions are running, and who launched them" is asked in a loop while a
+  // coordinator waits, and the answer is a typed row per session — process,
+  // work, who, launcher — not a `collections.query` body to assemble.
+  'session_list',
   'session_transcript', 'session_tail', 'session_followup', 'session_stop',
   'explain_diagram', 'explain_graph', 'explain_code', 'file_create', 'explain_asset',
   // form_create (FORMS-DESIGN §9) is direct so the question list is a TYPED
