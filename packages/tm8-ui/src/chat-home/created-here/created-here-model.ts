@@ -8,6 +8,9 @@
  * what the reads returned. Everything here is a function of its inputs so the
  * rules are testable without a host.
  *
+ * THE STATE IS SAID IN ITS WORD ALONE. The sentence the registry has for an agent
+ * without a process is about its terminal, and nobody asks for one here.
+ *
  * STATUS IS NOT RE-DERIVED. The word and tone come from `homeRowOf` — the one
  * summary→row projection Home, the rail and the fleet use — composed with the
  * seam's liveness verdict. This file only folds that into the strip's four
@@ -30,8 +33,6 @@ export interface MadeStatus {
   tone: StateTone;
   /** Ended session, closed task: drawn greyed. */
   closed: boolean;
-  /** The long-form honest sentence for a degraded verdict, when there is one. */
-  detail?: string | undefined;
 }
 
 export type LivenessOf = (session: { id: string; status: WorkSessionStatus | null }) => SessionLiveness;
@@ -49,11 +50,10 @@ export function madeStatusOf(summary: EntitySummary, livenessOf?: LivenessOf | u
     kind: string; status?: string; outcome?: string; endedKind?: string | null;
   };
   const category = summary.category;
-  const reason = row.detail ? { detail: row.detail } : {};
 
   if (summary.kind === AGENT_TYPE) {
     const agent = (is: keyof typeof AGENT_STATE_WORDS, mark: MadeMark, closed: boolean): MadeStatus =>
-      ({ ...AGENT_STATE_WORDS[is], ...reason, mark, closed });
+      ({ ...AGENT_STATE_WORDS[is], mark, closed });
     const ended = state.status === 'exited' || state.status === 'failed';
     if (state.status === 'failed' || state.endedKind === 'crashed') return { ...agent('unfinished', 'failed', true), tone: 'trouble' };
     if (state.outcome === 'completed') return agent('done', 'done', ended || liveness !== 'live');
@@ -67,7 +67,7 @@ export function madeStatusOf(summary: EntitySummary, livenessOf?: LivenessOf | u
   /* The registry says which statuses move, wait or are broken. Yellow is for a person who is asked, and
      no entry but an agent asks; a task in work is quiet, as on Home. */
   const tone: StateTone = row.tone === 'block' ? 'trouble' : row.tone === 'run' && state.kind !== 'task' ? 'run' : 'quiet';
-  const base = { word: row.word && capital(row.word), tone, ...reason };
+  const base = { word: row.word && capital(row.word), tone };
   if (category === 'done') return { ...base, mark: 'done', closed: true };
   if (category === 'cancelled') return { ...base, mark: 'failed', closed: true };
   if (state.status === 'blocked') return { ...base, mark: 'waiting', closed: false };

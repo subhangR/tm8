@@ -97,6 +97,8 @@
 @container (max-width: 460px) {
   .tch-composer :is(.tch-settings__who, .tch-settings__does, .tch-connectors-chip) { display: none; }
   .tch-settings__one { display: inline; }
+  /* Two buttons at the end, Stop and Send: the way of working keeps its sign, and the model its name. */
+  .tch-composer:has(.tch-send[data-beside]) .tch-settings__one { display: none; }
   /* While a change is saved the name keeps the room the arrow had. */
   .tch-composer .tch-pop__sub[data-saving] + .tch-pick__caret { display: none; }
 }

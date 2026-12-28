@@ -30,12 +30,13 @@ describe('what a chat made, on the phone', () => {
     expect(rule('.tch-made__live')).toMatch(/flex:\s*none/);
   });
 
-  it('gives every control of the list a 44px target, and its fields 16px text', () => {
+  it('gives every control of the list a 44px target, and its field 16px text', () => {
     expect(rule(`${P} .tch-made__row .kit-btn`)).toMatch(/min-height:\s*var\(--mobile-touch-min, 44px\)/);
     expect(rule(`${P} .tch-made__row > .tch-iconbtn`)).toMatch(/height:\s*var\(--mobile-touch-min, 44px\)/);
-    const fields = rule(`${P} .tch-made :is(.tch-find__field, select)`);
-    expect(fields).toMatch(/height:\s*var\(--mobile-touch-min, 44px\)/);
-    expect(fields).toMatch(/font-size:\s*max\(16px/);
+    expect(rule(`${P} .tch-made__tools .tch-pick__trigger`)).toMatch(/min-height:\s*var\(--mobile-touch-min, 44px\)/);
+    const field = rule(`${P} .tch-made .tch-find__field`);
+    expect(field).toMatch(/height:\s*var\(--mobile-touch-min, 44px\)/);
+    expect(field).toMatch(/font-size:\s*max\(16px/);
   });
 
   it('puts a row on two lines and scrolls down, never sideways', () => {

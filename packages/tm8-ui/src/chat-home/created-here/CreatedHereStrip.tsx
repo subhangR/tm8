@@ -24,6 +24,7 @@ import { AGENT_TYPE, typeWords } from '../../domain/words';
 import { Button, StateMark } from '../../kit';
 import { useMobileSurface } from '../../mobile';
 import { ComposerIcon } from '../composer/ComposerIcons';
+import { ComposerSelect } from '../ComposerSelect';
 import { EntryPicker } from '../EntryPicker';
 import { Details } from '../ChatNotice';
 import { MADE_WORDS } from '../words';
@@ -53,6 +54,13 @@ const PREFETCH_CAP = 60;
 const TOOLS_AT = 4;
 /** Of a type nobody chose, this many; the rest is one press away. */
 const GROUP_HEAD = 5;
+/** Every type, in the choice of one. No type is stored under this name. */
+const ALL = 'all';
+const STATES: readonly { id: MadeFilter; label: string }[] = [
+  { id: 'all', label: MADE_WORDS.anyState },
+  { id: 'running', label: MADE_WORDS.underWay },
+  { id: 'done', label: MADE_WORDS.finished },
+];
 
 export interface CreatedHereStripProps {
   chatId: EntityId;
@@ -222,7 +230,7 @@ export function CreatedHereStrip({
           <span className="tch-made__facts">
             {list && list.length > 0 && !isOpen ? <span className="tch-made__under">{MADE_WORDS.under(list.length)}</span> : null}
             {detail ? <span className="tch-made__by" data-testid={tag ? 'created-here-tagged' : undefined}>{detail}</span> : null}
-            {status.word ? <StateMark tone={status.tone} reason={status.detail}>{status.word}</StateMark> : null}
+            {status.word ? <StateMark tone={status.tone}>{status.word}</StateMark> : null}
             <time className="tch-made__age" dateTime={item.createdAt}>{ageOf(item.createdAt, nowMs)}</time>
           </span>
           <span className="tch-made__act">
@@ -275,15 +283,22 @@ export function CreatedHereStrip({
                 aria-label={MADE_WORDS.find}
                 onChange={(event) => setSearch(event.target.value)}
               />
-              <select aria-label={MADE_WORDS.type} data-testid="created-here-type" value={kind ?? ''} onChange={(event) => remember({ expanded: true, kind: event.target.value || null })}>
-                <option value="">{MADE_WORDS.allTypes}</option>
-                {kinds.map((entry) => <option key={entry.kind} value={entry.kind}>{`${typeWords(getKind(entry.kind)).many} (${String(entry.count)})`}</option>)}
-              </select>
-              <select aria-label={MADE_WORDS.state} data-testid="created-here-state" value={filter} onChange={(event) => setFilter(event.target.value as MadeFilter)}>
-                <option value="all">{MADE_WORDS.anyState}</option>
-                <option value="running">{MADE_WORDS.stillWorking}</option>
-                <option value="done">{MADE_WORDS.finished}</option>
-              </select>
+              <ComposerSelect
+                label={MADE_WORDS.type}
+                testId="created-here-type"
+                emptyNote={MADE_WORDS.nothing}
+                value={kind ?? ALL}
+                options={[{ id: ALL, label: MADE_WORDS.allTypes }, ...kinds.map((entry) => ({ id: entry.kind, label: `${typeWords(getKind(entry.kind)).many} (${String(entry.count)})` }))]}
+                onChange={(id) => remember({ expanded: true, kind: id === ALL ? null : id })}
+              />
+              <ComposerSelect
+                label={MADE_WORDS.state}
+                testId="created-here-state"
+                emptyNote={MADE_WORDS.nothing}
+                value={filter}
+                options={STATES}
+                onChange={(id) => setFilter(id as MadeFilter)}
+              />
             </div>
           ) : null}
           {groups.map((group) => {

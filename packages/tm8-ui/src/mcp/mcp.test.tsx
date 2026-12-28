@@ -41,7 +41,7 @@ describe('native MCP picker', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Account for Calendar' }), { target: { value: 'account' } });
     expect(onChange).toHaveBeenLastCalledWith([{ serverId: 'server', credentialId: 'account' }]); expect(onReady).toHaveBeenLastCalledWith(true, null);
     fireEvent.click(screen.getByRole('button', { name: 'Turn all off' })); expect(onChange).toHaveBeenLastCalledWith([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' })); expect(onChange).toHaveBeenLastCalledWith(undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Use the usual ones' })); expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
   it('shows unconnected servers unavailable with a connection route', async () => {
     const data = catalog(); data.servers[0]!.accounts[0]!.canUse = false; render(<Picker port={fixture(data)} />);
@@ -75,7 +75,7 @@ describe('native MCP picker', () => {
     await screen.findByRole('switch', { name: /Calendar/ });
     await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true, null));
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId('mcp-picker-toggles-using').textContent).toBe('Using: Space defaults');
+    expect(screen.getByTestId('mcp-picker-toggles-using').textContent).toBe('Switched on by this space.');
     expect(screen.queryByRole('alert')).toBeNull();
     // Shown as on and awaiting an account, not hidden and not warned about.
     expect((screen.getByRole('switch', { name: /Calendar/ }) as HTMLInputElement).checked).toBe(true);
@@ -173,7 +173,7 @@ describe('MCP readiness and recovery', () => {
     data.servers[0]!.accounts[0]!.status='revoked'; data.servers[0]!.accounts[0]!.canUse=false;
     const onReady=vi.fn(), onChange=vi.fn(); render(<Picker port={fixture(data)} onReady={onReady} onChange={onChange}/>);
     // §10.0: a revoked connection reads [Reconnect].
-    await screen.findByRole('link',{name:'Reconnect Calendar'});
+    await screen.findByRole('link',{name:'Connect Calendar again'});
     await waitFor(()=>expect(onReady).toHaveBeenLastCalledWith(true, null));
     // S22: the revoked default is dropped by the SERVER's resolution, not by
     // the browser sending a shorter list.
@@ -222,7 +222,7 @@ it('refreshes a mounted launch picker immediately after revocation elsewhere in 
   // skips it and reports "not connected". What must still happen immediately is
   // the picker reflecting the revocation, which is the reconnect link below
   // (§10.0: a revoked connection reads Reconnect, not Connect).
-  await screen.findByRole('link',{name:'Reconnect Calendar'});
+  await screen.findByRole('link',{name:'Connect Calendar again'});
   await waitFor(()=>expect(onReady).toHaveBeenLastCalledWith(true, null));
   expect(screen.queryByRole('button',{name:'Confirm disconnect'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Replace key'})).toBeNull();
@@ -269,5 +269,5 @@ it('blocks a changed connector account and offers reconnect without key rotation
   // S22, as above: a default whose account changed under it is the server's to
   // skip, so the launch stays ready and the UI offers the reconnect.
   await waitFor(()=>expect(onReady).toHaveBeenLastCalledWith(true, null));
-  expect(screen.getByRole('link',{name:'Reconnect Calendar'})).toBeTruthy();
+  expect(screen.getByRole('link',{name:'Connect Calendar again'})).toBeTruthy();
 });

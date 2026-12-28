@@ -60,17 +60,8 @@
   background: var(--pn-paper);
 }
 .tch-made__tools .tch-find__field { flex: 1 1 auto; min-width: 0; margin: 0; }
-.tch-made__tools select {
-  flex: none;
-  max-width: 180px;
-  height: 36px;
-  padding: 0 var(--pn-space-2);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  font: inherit;
-}
+.tch-made__tools .tch-pick { flex: none; }
+.tch-made__tools .tch-pick__trigger { min-height: 36px; max-width: 180px; }
 
 .tch-made__group { padding-top: var(--pn-space-2); }
 .tch-made__heading {
@@ -97,7 +88,8 @@
   border-radius: var(--pn-r-sm);
 }
 @media (hover: hover) { .tch-made__row:hover { background: var(--pn-hover); } }
-.tch-made__row > .tch-iconbtn { margin-inline-end: calc(var(--pn-space-2) * -1); }
+/* As wide as the signs over it, whatever a press needs: its two sides reach over. */
+.tch-made__row > .tch-iconbtn { margin-inline: -2px -10px; }
 .tch-made__notwisty { flex: none; width: 20px; }
 .tch-made__title {
   appearance: none;
@@ -106,7 +98,7 @@
   align-items: center;
   gap: var(--pn-space-2);
   min-width: 0;
-  min-height: 28px;
+  min-height: 36px;
   padding: 0;
   border: 0;
   background: none;
@@ -128,8 +120,7 @@
 .tch-made__act { display: flex; flex: none; justify-content: flex-end; }
 .tch-made__act:empty { margin-inline-start: calc(var(--pn-space-3) * -1); }
 .tch-made__body:has(.tch-made__act > *) .tch-made__act { min-width: 72px; margin: 0; }
-.tch-made__row .kit-btn { min-height: 28px; }
-.tch-made__all { margin-inline-start: var(--tch-made-text); }
+.tch-made__all { min-height: 32px; margin-inline-start: var(--tch-made-text); }
 
 .tch-made__more { display: grid; gap: var(--pn-space-2); padding: var(--pn-space-1) var(--pn-space-3) var(--pn-space-3) var(--tch-made-text); }
 .tch-made__said { display: grid; gap: var(--pn-space-1); max-height: 180px; overflow-y: auto; }
@@ -151,8 +142,9 @@
 .cv2-root[data-shell='mobile'] .tch-made__tools { flex-wrap: wrap; padding-inline: 0; }
 .cv2-root[data-shell='mobile'] :is(.tch-made__heading, .tch-made__keep) { padding-inline: 0; }
 .cv2-root[data-shell='mobile'] .tch-made__tools .tch-find__field { flex-basis: 100%; }
-.cv2-root[data-shell='mobile'] .tch-made__tools select { flex: 1 1 0; max-width: none; }
-.cv2-root[data-shell='mobile'] .tch-made :is(.tch-find__field, select) { height: var(--mobile-touch-min, 44px); font-size: max(16px, var(--pn-fs-body)); }
+.cv2-root[data-shell='mobile'] .tch-made__tools .tch-pick { flex: 1 1 0; }
+.cv2-root[data-shell='mobile'] .tch-made__tools .tch-pick__trigger { justify-content: space-between; width: 100%; max-width: none; min-height: var(--mobile-touch-min, 44px); }
+.cv2-root[data-shell='mobile'] .tch-made .tch-find__field { height: var(--mobile-touch-min, 44px); font-size: max(16px, var(--pn-fs-body)); }
 /* The name on the first line, what is known about it on the second, and the one thing to press at the end. */
 .cv2-root[data-shell='mobile'] .tch-made__row {
   display: grid;

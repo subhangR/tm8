@@ -35,6 +35,7 @@
   gap: var(--pn-space-2);
   align-items: center;
   min-width: 0;
+  min-height: 32px;
   margin-inline-start: calc(var(--pn-space-2) * -1);
   padding: var(--pn-space-1) var(--pn-space-2);
   border: none;
@@ -159,7 +160,7 @@ button.tch-rrow__main:focus-visible {
   display: inline-flex;
   gap: var(--pn-space-2);
   align-items: center;
-  min-height: 28px;
+  min-height: 32px;
   padding: 0 var(--pn-space-2);
   border: 0;
   border-radius: var(--pn-r-sm);

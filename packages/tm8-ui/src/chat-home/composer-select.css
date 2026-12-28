@@ -63,6 +63,7 @@
   text-align: left;
   cursor: pointer;
 }
+.tch-pickmenu__opt:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
 .tch-pickmenu__opt[data-active] { background: var(--pn-hover); }
 .tch-pickmenu__opt[aria-selected='true'] .tch-pickmenu__name { font-weight: 600; }
 .tch-pickmenu__opt[aria-disabled='true'] { color: var(--pn-ink-3); cursor: default; }

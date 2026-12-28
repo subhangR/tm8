@@ -1506,7 +1506,7 @@ button.tch-entity-chip { cursor: pointer; }
 
 .tch-ledger-tree__kind {
   padding: 1px var(--pn-space-2);
-  min-height: 28px;
+  min-height: 32px;
   border: 1px solid var(--pn-line);
   border-radius: var(--pn-r-sm);
   background: none;
@@ -1551,7 +1551,7 @@ button.tch-entity-chip { cursor: pointer; }
   min-width: 0;
   max-width: 100%;
   padding: calc(var(--pn-space-1) / 2) var(--pn-space-1);
-  min-height: 28px;
+  min-height: 32px;
   border: 0;
   border-radius: var(--pn-r-sm);
   background: none;
@@ -1637,6 +1637,8 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 }
 .cv2-root .tch-composer .tch-send--working { background: var(--pn-ink); color: var(--pn-card); }
 .cv2-root .tch-composer .tch-send--working[aria-disabled='true'] { background: var(--pn-line-2); }
+/* Beside Send, while words wait in the field: the quieter of the two. */
+.cv2-root .tch-composer .tch-send--working[data-beside] { background: var(--pn-hover); color: var(--pn-ink); }
 .tch-send__stop {
   display: block;
   width: 10px;
@@ -1698,15 +1700,9 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 .tch-jev .jev-entry__pop[data-short='true'] .jev-panel { scroll-padding-top: var(--pn-space-2); }
 .tch-jev .jev-entry__pop[data-short='true'] .jev-panel__head { position: static; }
 
-/* INSIDE A POPOVER ONLY. The list scrolls on its own there, so a Space with
-   twenty connectors cannot push the skill checklist above it out of reach —
-   but the same rule applied to every mount CLIPPED the full-width sheet after
-   two rows and silently hid the rest of the Space's connectors, which is the
-   worse failure of the two and is exactly what the screenshot caught. */
-.tch-popmenu .tch-connectors {
-  max-height: 320px;
-  overflow-y: auto;
-}
+/* The connectors stand on a page of their own in ＋ and behind their chip, with the menu's
+   own inset; the menu around them scrolls. */
+.tch-connectors { padding: 0 var(--pn-space-3) var(--pn-space-1); }
 
 /* Center the greeting and editor together on a tall phone. The existing
    keyboard rules own the dock whenever the keyboard needs the space. */

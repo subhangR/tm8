@@ -42,7 +42,7 @@ describe('an explicit pick before the first read answers', () => {
     render(<Headless port={portFor(() => new Promise<McpCatalog>(resolve => { answer = resolve; }))} value={[{ serverId: 'gone' }]} onReady={onReady} />);
     expect(onReady).toHaveBeenLastCalledWith(false, 'Checking connectors…');
     await act(async () => { answer(catalog()); });
-    expect(onReady).toHaveBeenLastCalledWith(false, 'A connector picked here no longer exists. Reset the connectors to drop it.');
+    expect(onReady).toHaveBeenLastCalledWith(false, 'A connector that was picked here no longer exists. Go back to the usual ones.');
   });
 
   it('never holds an untouched or empty selection, and a failed read ends the wait', async () => {
@@ -135,7 +135,7 @@ describe('the compact launch row', () => {
     expect(summary.getAttribute('aria-expanded')).toBe('true');
     const list = screen.getByTestId('mcp-picker-toggles');
     expect(within(list).getAllByTestId('mcp-picker-toggles-row')).toHaveLength(4);
-    expect(within(list).getByText('Awaiting approval')).toBeTruthy();
+    expect(within(list).getByText('Waits for an admin')).toBeTruthy();
     expect((within(list).getByTestId('mcp-picker-toggles-switch-linear') as HTMLInputElement).disabled).toBe(true);
     expect(within(list).getByTestId('mcp-picker-toggles-none').textContent).toBe('Turn all off');
     expect(within(list).getByRole('link', { name: 'Manage connectors' })).toBeTruthy();
@@ -159,8 +159,8 @@ describe('the compact launch row', () => {
     const data = catalog(); data.servers[0]!.accounts = [{ ...mine, status: 'needs_reconnect', canUse: false }];
     const onReady = vi.fn(); render(<Launch port={portFor(async () => data)} onReady={onReady} />);
     const notion = await screen.findByTestId('mcp-chip-toggle-notion');
-    expect(notion.textContent).toContain('Reconnect');
-    expect(notion.getAttribute('title')).toBe('Needs reconnect. On, but it will not reach this session until this is fixed.');
+    expect(notion.textContent).toContain('Connect again');
+    expect(notion.getAttribute('title')).toBe('Connection lost. On, but it will not reach this session until this is fixed.');
     // A default is the server's to skip (§7.3): the launch is not held.
     expect(onReady).toHaveBeenLastCalledWith(true, null);
   });
@@ -230,7 +230,7 @@ describe('the compact launch row', () => {
       </McpProvider>;
     }
     render(<Host />);
-    await waitFor(() => expect(screen.getByTestId('host-refusal').textContent).toBe('Docs is awaiting approval and would be refused. Switch it off.'));
+    await waitFor(() => expect(screen.getByTestId('host-refusal').textContent).toBe('Docs still waits for an admin. Switch it off here.'));
     // The chip is ON, so it stays on the row to be switched off — and then the host is ready.
     fireEvent.click(screen.getByTestId('mcp-chip-toggle-docs'));
     expect(screen.getByTestId('host-refusal').textContent).toBe('ready');
@@ -244,7 +244,7 @@ describe('the compact launch row', () => {
     const select = await screen.findByTestId('mcp-chip-account-notion') as HTMLSelectElement;
     // The value names an option that exists: the dead account, drawn as such.
     expect(select.value).toBe('work');
-    expect(within(select).getByRole('option', { name: 'Work (needs reconnect)' })).toBeTruthy();
+    expect(within(select).getByRole('option', { name: 'Work (connection lost)' })).toBeTruthy();
     expect(onReady).toHaveBeenLastCalledWith(false, 'Choose a connected account for Notion.');
     fireEvent.change(select, { target: { value: '' } });
     expect(onChange).toHaveBeenLastCalledWith([{ serverId: 'notion' }]);
@@ -255,7 +255,7 @@ describe('the compact launch row', () => {
     const data = catalog(); data.servers = []; data.defaults = [];
     const onCount = vi.fn(), onChange = vi.fn();
     render(<Launch port={portFor(async () => data)} initial={[{ serverId: 'gone' }]} onCount={onCount} onChange={onChange} />);
-    expect((await screen.findByRole('alert')).textContent).toBe('A connector picked here no longer exists. Reset the connectors to drop it.');
+    expect((await screen.findByRole('alert')).textContent).toBe('A connector that was picked here no longer exists. Go back to the usual ones.');
     expect(onCount).toHaveBeenLastCalledWith(1);
     // Nothing behind ⋯ to open, so no ⋯; the remedy is Reset.
     expect(screen.queryByTestId('mcp-picker-summary')).toBeNull();
@@ -281,6 +281,6 @@ describe('the compact launch row', () => {
     expect(screen.getByTestId('mcp-compact-reset')).toBeTruthy();
     fireEvent.click(screen.getByTestId('mcp-picker-summary'));
     expect(screen.queryByTestId('mcp-compact-reset')).toBeNull();
-    expect(screen.getAllByRole('button', { name: /Reset/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Reset|usual ones/ })).toHaveLength(1);
   });
 });

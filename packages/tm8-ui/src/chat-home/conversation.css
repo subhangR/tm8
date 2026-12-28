@@ -32,9 +32,11 @@
 .tch-turn__source { display: inline-flex; align-items: center; gap: var(--pn-space-1); min-width: 0; }
 .tch-turn__source > :first-child { flex: none; white-space: nowrap; }
 .tch-turn__source .tch-entity-chip { min-width: 0; }
-/* A thumb gets 44, the eye the same quiet line: the name is as high as a target, its ground as high as its words. */
-.cv2-root[data-shell='mobile'] .tch-turn__source button.tch-entity-chip { position: relative; z-index: 0; min-height: var(--mobile-touch-min, 44px); margin-block: -11px; background: none; }
-.cv2-root[data-shell='mobile'] .tch-turn__source button.tch-entity-chip::before { content: ''; position: absolute; inset: 11px 0; z-index: -1; border-radius: inherit; background: var(--pn-hover); }
+/* A pointer gets 32 and a thumb 44, the eye the same quiet line: the name is as high as a target, its ground as high as its words. */
+.tch-turn__source button.tch-entity-chip { position: relative; z-index: 0; min-height: 32px; margin-block: -5px; background: none; }
+.tch-turn__source button.tch-entity-chip::before { content: ''; position: absolute; inset: 5px 0; z-index: -1; border-radius: inherit; background: var(--pn-hover); }
+.cv2-root[data-shell='mobile'] .tch-turn__source button.tch-entity-chip { min-height: var(--mobile-touch-min, 44px); margin-block: -11px; }
+.cv2-root[data-shell='mobile'] .tch-turn__source button.tch-entity-chip::before { inset: 11px 0; }
 
 /* What a message says. `.md-root` outranks the reader's serif default. */
 .cv2-root .tch-turn .md-root { color: var(--pn-ink); font-family: var(--pn-ui); font-size: var(--pn-fs-body); line-height: 1.6; }
@@ -83,6 +85,12 @@
   cursor: pointer;
 }
 @media (hover: hover) { .tch-textbtn:hover { color: var(--pn-ink); text-decoration-color: currentColor; } }
+/* On a laptop a line of text that can be pressed is 32 high for the pointer, and 24 for the eye. */
+.cv2-root:not([data-shell='mobile']) :is(
+  .tch-textbtn:not(.tch-made__all), .tch-details__toggle, .tch-steps__head, .tch-steps__earlier, .tch-steps__group,
+  .tch-steps__thought-toggle, button.tch-ledger__reads, .tch-thinking summary, .tch-brief summary
+) { min-height: 32px; margin-block: -4px; }
+.cv2-root:not([data-shell='mobile']) .tch-parts .kit-zfig__controls .kit-iconbtn { min-width: 32px; min-height: 32px; }
 .tch-textbtn:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
 
 /* How an answer ended when it did not end well, and a message nobody answered. */

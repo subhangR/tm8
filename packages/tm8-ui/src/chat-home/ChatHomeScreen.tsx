@@ -144,6 +144,8 @@ import './chat-home.css';
 export const NO_TEAMMATE_REFUSAL = CHAT_WORDS.noTeammateYet;
 /** How close to the top of the transcript a scroll reads the next older page. */
 const OLDER_TURNS_TRIGGER_PX = 240;
+/** Two taps as quick as this are one press. */
+const DOUBLE_TAP_MS = 500;
 
 /** Per-thread composer drafts kept by the host (`composerDrafts`). */
 export interface ComposerDraftStore {
@@ -1974,6 +1976,8 @@ export function ChatHomeScreen({
   attachmentsRef.current = attachments;
 
   const sendDisabled = busy || draft.trim() === '' || refusal !== null || attachments.blocked;
+  /** When Send was pressed while an answer was written: its place is Stop again at once. */
+  const sentMeanwhileAt = useRef(0);
   /* A MESSAGE SENT WHILE THE MODEL IS BEING CHANGED WAITS FOR IT, and goes out by
      itself when the change is stored: it would otherwise run on the model the
      person has just left. A change that is refused does not send it; the person
@@ -2716,57 +2720,65 @@ export function ChatHomeScreen({
     })),
   ] : [];
   const refusalShown = refusal !== null && !loading && !(compactComposer && refusal === mcpGate.problem);
-  /* Send (■ Stop mid-turn): the toolbar's last control, or — compact — the
-     field's, so the toolbar row can be ＋ · role · model alone. */
+  /* THE LAST PLACE OF THE ROW (compact: of the field) IS SEND, AND ■ STOP WHILE AN ANSWER
+     IS WRITTEN AND THE FIELD IS EMPTY (Esc in the field stops too). With words in it the
+     place sends, as Enter does on a laptop, and Stop stands beside it: the server takes the
+     next message while it answers this one, and on a phone Return is a new line, so
+     otherwise nothing could be sent there until the answer was over.
+     Unavailable ≠ invisible: with no interrupt operation on this server the ■ stays,
+     disabled with its reason, so a running turn never looks unstoppable by design. */
+  const answering = phase === 'streaming';
+  const wordsWaiting = answering && draft.trim() !== '';
+  const stopButton = (beside: boolean) => (port.interrupt ? (
+    <button
+      key={beside ? 'beside' : 'last'}
+      type="button"
+      className="tch-send tch-send--working"
+      data-beside={beside || undefined}
+      data-testid="tch-send-working"
+      aria-label={CHAT_WORDS.stopAnswer}
+      title={CHAT_WORDS.stopAnswerKey}
+      /* This place may have been Send a moment ago: the second tap of a double tap stops nothing. */
+      onClick={() => { if (beside || Date.now() - sentMeanwhileAt.current > DOUBLE_TAP_MS) void interrupt(); }}
+    >
+      <span className="tch-send__stop" aria-hidden />
+    </button>
+  ) : (
+    <button
+      key={beside ? 'beside' : 'last'}
+      type="button"
+      className="tch-send tch-send--working"
+      data-beside={beside || undefined}
+      data-testid="tch-send-working"
+      aria-disabled="true"
+      aria-label={CHAT_WORDS.answering(shownTeammateName)}
+      title={CHAT_WORDS.cannotStop}
+    >
+      <SendMark />
+    </button>
+  ));
   const sendControl = (
-    phase === 'streaming' ? (
-      /* The agent-running state lives ON the send button: ■ is
-         Stop (and so is Esc in the field). Enter still queues a
-         send — the server accepts turns while one runs — so only
-         the button changes role mid-turn, not the composer.
-         Unavailable ≠ invisible: with no interrupt operation on
-         this node the ■ stays, disabled with its reason, so a
-         running turn never looks unstoppable by design. */
-      port.interrupt ? (
+    <>
+      {wordsWaiting ? stopButton(true) : null}
+      {answering && !wordsWaiting ? stopButton(false) : (
         <button
+          key="last"
           type="button"
-          className="tch-send tch-send--working"
-          data-testid="tch-send-working"
-          aria-label={CHAT_WORDS.stopAnswer}
-          title={CHAT_WORDS.stopAnswerKey}
-          onClick={() => void interrupt()}
+          className="tch-send"
+          aria-label={CHAT_WORDS.send}
+          aria-disabled={sendDisabled}
+          onClick={() => { if (answering) sentMeanwhileAt.current = Date.now(); void send(); }}
+          title={
+            refusal
+            ?? (attachments.blocked ? CHAT_WORDS.fileNotReady
+              : answering ? CHAT_WORDS.sendNext
+              : rich.enterSends ? CHAT_WORDS.sendKey : CHAT_WORDS.send)
+          }
         >
-          <span className="tch-send__stop" aria-hidden />
+          <ComposerIcon name="arrowUp" />
         </button>
-      ) : (
-        <button
-          type="button"
-          className="tch-send tch-send--working"
-          data-testid="tch-send-working"
-          aria-disabled="true"
-          aria-label={CHAT_WORDS.answering(shownTeammateName)}
-          title={CHAT_WORDS.cannotStop}
-        >
-          <SendMark />
-        </button>
-      )
-    ) : (
-      <button
-        type="button"
-        className="tch-send"
-        aria-label={CHAT_WORDS.send}
-        aria-disabled={sendDisabled}
-        onClick={() => void send()}
-        title={
-          refusal
-          ?? (attachments.blocked
-            ? CHAT_WORDS.fileNotReady
-            : rich.enterSends ? CHAT_WORDS.sendKey : CHAT_WORDS.send)
-        }
-      >
-        <ComposerIcon name="arrowUp" />
-      </button>
-    )
+      )}
+    </>
   );
 
   /* THE BOX, with what stands right over and under it. A chat shows it under its

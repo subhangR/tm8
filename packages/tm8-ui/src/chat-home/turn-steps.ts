@@ -110,7 +110,7 @@ const phrase = (
 /** D15: the read-class categories, plus shell commands. Nothing that writes. */
 const MERGING: ReadonlySet<string> = new Set([
   'graph-read', 'file-read', 'code-search', 'command', 'web-fetch', 'web-search',
-  'memory-search', 'session-read', 'message-read', 'overview', 'guide', 'git',
+  'memory-search', 'session-read', 'session-list', 'message-read', 'overview', 'guide', 'git',
 ]);
 
 const FILE_READ = phrase('file-read', 'Reading a file', 'Read a file', (n) => `Read ${n} files`);
@@ -139,6 +139,7 @@ const SKILL = phrase('skill', 'Loading a skill', 'Loaded a skill', (n) => `Loade
 const MEMORY_WRITE = phrase('memory-write', 'Saving a memory', 'Saved a memory', (n) => `Saved ${n} memories`);
 const MEMORY_SEARCH = phrase('memory-search', 'Searching memories', 'Searched memories', (n) => `Searched memories ${n} times`);
 const SESSION_READ = phrase('session-read', 'Reading an agent’s work', 'Read an agent’s work', (n) => `Read the work of ${n} agents`);
+const SESSION_LIST = phrase('session-list', 'Checking the agents', 'Checked the agents', (n) => `Checked the agents ${n} times`);
 const SESSION_MESSAGE = phrase('session-message', 'Writing to an agent', 'Wrote to an agent', (n) => `Wrote to ${n} agents`);
 const SESSION_STOP = phrase('session-stop', 'Stopping an agent', 'Stopped an agent', (n) => `Stopped ${n} agents`);
 const GIT = phrase('git', 'Checking what changed in the code', 'Checked what changed in the code', (n) => `Checked what changed in the code ${n} times`);
@@ -229,6 +230,7 @@ const TOOL_PHRASES: Readonly<Record<string, Phrase>> = {
   Skill: SKILL,
   memory_write: MEMORY_WRITE,
   memory_search: MEMORY_SEARCH,
+  session_list: SESSION_LIST,
   session_transcript: SESSION_READ,
   session_tail: SESSION_READ,
   session_followup: SESSION_MESSAGE,

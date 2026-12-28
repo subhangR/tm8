@@ -29,6 +29,12 @@ const session = (n: number, extra: Record<string, unknown> = {}) =>
 const task = (n: number, parentId: string | null = null) =>
   madeSummary({ id: id(n), kind: 'task', parentId, title: `Task ${n}` });
 
+/** One of a menu of the chat: its field, then the entry. */
+const choose = (view: ReturnType<typeof render>, field: 'type' | 'state', one: string) => {
+  fireEvent.click(view.getByTestId(`created-here-${field}`));
+  fireEvent.click(view.getByTestId(`created-here-${field}-${one}`));
+};
+
 describe('CreatedHereStrip', () => {
   it('renders nothing when the chat created nothing', async () => {
     const reader = fakeCreatedHereReader({});
@@ -66,17 +72,17 @@ describe('CreatedHereStrip', () => {
     await waitFor(() => expect(titles()).toHaveLength(6));
     fireEvent.click(view.getByRole('button', { name: 'Show all 7' }));
     expect(titles()).toHaveLength(7);
-    expect((view.getByTestId('created-here-type') as HTMLSelectElement).value).toBe('task');
+    expect(view.getByTestId('created-here-type').textContent).toContain('Tasks');
 
-    fireEvent.change(view.getByTestId('created-here-type'), { target: { value: 'work_session' } });
+    choose(view, 'type', 'work_session');
     expect(titles()).toEqual(['Session 1']);
-    fireEvent.change(view.getByTestId('created-here-type'), { target: { value: '' } });
+    choose(view, 'type', 'all');
     fireEvent.change(view.getByLabelText('Find in this list'), { target: { value: 'closed' } });
     expect(titles()).toEqual(['Closed one']);
     fireEvent.change(view.getByLabelText('Find in this list'), { target: { value: '' } });
-    fireEvent.change(view.getByTestId('created-here-state'), { target: { value: 'done' } });
+    choose(view, 'state', 'done');
     expect(titles()).toEqual(['Closed one']);
-    fireEvent.change(view.getByTestId('created-here-state'), { target: { value: 'running' } });
+    choose(view, 'state', 'running');
     expect(titles()).toEqual(['Session 1']);
     fireEvent.change(view.getByLabelText('Find in this list'), { target: { value: 'nothing like it' } });
     expect(view.getByText('Nothing here matches.')).toBeTruthy();

@@ -184,7 +184,6 @@ export function ChatConnectorsSheet({
         onChange={state.change}
         disabled={disabled || state.busy}
         filterable
-        resetLabel={CHAT_WORDS.usualConnectors(Boolean(targetId))}
         contextualDefaults={Boolean(targetId)}
         testId={`${testId}-toggles`}
         {...(streaming ? { notice: CHAT_WORDS.connectorsNextMessage } : {})}

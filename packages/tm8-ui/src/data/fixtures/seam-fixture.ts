@@ -204,6 +204,7 @@ import type {
 import { createJevFixture } from './jev-fixture';
 import { addSampleHome } from './sample-home';
 import { addSampleAgents } from './sample-agents';
+import { sampleConnectors } from './sample-connectors';
 import {
   FIXTURE_BRANCH_TOPOLOGY,
   FIXTURE_NOW,
@@ -6460,5 +6461,8 @@ export function createFixtureSeam(): FixtureSeam {
       setLiveness(space, ids);
     },
   });
+  // One for as long as the page is open: what a chat was given stays given.
+  const connectors = sampleConnectors();
+  seam.mcp = () => connectors;
   return seam;
 }

@@ -32,6 +32,7 @@
  * there is nothing there to change — the launch already happened.
  */
 import { useId, useState, type ReactNode } from 'react';
+import { Button, StateMark } from '../kit';
 import { AccountSelect, wantsAccountChoice } from './AccountSelect';
 import { ConnectorsLink } from './ConnectorsLink';
 import { connectorRows, pinned, toggled, type ConnectorRow } from './row-model';
@@ -47,11 +48,11 @@ export interface ConnectorToggleListProps {
   disabled?: boolean;
   /** Draw the rows as a record. The debug view, where nothing is changeable. */
   readOnly?: boolean;
-  /** A filter box above the rows. The chat sheet's, for a long roster. */
+  /** A field to find one by its name, once there are more than a few. */
   filterable?: boolean;
   /** Two columns, as §10.5 draws the launch grid. */
   layout?: 'list' | 'grid';
-  /** "Reset to Space defaults" (chat) or "Reset to defaults" (launch). */
+  /** The words of the way back to the connectors that come by themselves. */
   resetLabel?: string;
   contextualDefaults?: boolean;
   /** Drawn under the header: §10.5's harness ⓘ line, a save failure, a notice. */
@@ -60,6 +61,9 @@ export interface ConnectorToggleListProps {
   problem?: string | null;
   testId?: string;
 }
+
+/** Past this many connectors a name is found faster by typing it. */
+const FIND_AT = 6;
 
 /**
  * The header's verdict, and the one fact a list cannot carry.
@@ -83,7 +87,7 @@ export function ConnectorToggleList({
   readOnly = false,
   filterable = false,
   layout = 'list',
-  resetLabel = 'Reset to defaults',
+  resetLabel = 'Use the usual ones',
   contextualDefaults = false,
   notice,
   problem,
@@ -119,7 +123,7 @@ export function ConnectorToggleList({
     return (
       <div className="mcp-toggles" data-testid={`${testId}-empty`}>
         <p className="mcp-toggles__note">
-          No connectors in this Space yet. <ConnectorsLink>Browse connectors</ConnectorsLink>
+          This space has no connectors yet. <ConnectorsLink>See what there is</ConnectorsLink>
         </p>
       </div>
     );
@@ -128,13 +132,20 @@ export function ConnectorToggleList({
   return (
     <div className="mcp-toggles" data-testid={testId} data-layout={layout}>
       <div className="mcp-toggles__head">
-        <span className="mcp-toggles__using" data-testid={`${testId}-using`}>
-          {explicit ? 'Using: Custom' : contextualDefaults ? 'Using: Context defaults' : 'Using: Space defaults'}
-        </span>
-        {/* S23 / §10.4: Reset sends `null` (here, `undefined`), which DELETES
+        {/* WHOSE CHOICE IT IS, in one line. The usual ones are a SPACE-WIDE
+            switch, not this place's own setting: what an admin switches on there
+            joins every start in the space. All off (`[]`) is a choice too and
+            says so, because it looks like a space that switched none on. */}
+        <p className="mcp-toggles__note" id={`${id}-help`} data-testid={`${testId}-using`}>
+          {explicit
+            ? selected.length === 0 ? 'All are off. The agent works without connectors.' : 'Your own choice.'
+            : contextualDefaults ? 'What the entry, the teammate and this space bring along.'
+            : selected.length === 0 ? 'This space switched none on.' : 'Switched on by this space.'}
+        </p>
+        {/* S23 / §10.4: the way back sends `null` (here, `undefined`), which DELETES
             the stored row rather than writing the current defaults into it —
             the difference between going back to defaults and pinning today's
-            defaults forever. Offered only once there is something to reset. */}
+            defaults forever. Offered only once there is something to go back from. */}
         {readOnly ? null : (
           <span className="mcp-toggles__acts">
             {/* ALL OFF IN ONE PRESS, and it is not a convenience: `[]` is a
@@ -143,51 +154,25 @@ export function ConnectorToggleList({
                 a Space with a dozen connectors is a chore people abandon
                 half-done — leaving a selection nobody meant to make. */}
             {selected.length > 0 ? (
-              <button
-                type="button"
-                className="mcp-toggles__reset"
-                data-testid={`${testId}-none`}
-                disabled={disabled}
-                onClick={() => onChange?.([])}
-              >
-                Turn all off
-              </button>
+              <Button look="quiet" data-testid={`${testId}-none`} refused={disabled ? BUSY : null} onClick={() => onChange?.([])}>Turn all off</Button>
             ) : null}
             {explicit ? (
-              <button
-                type="button"
-                className="mcp-toggles__reset"
-                data-testid={`${testId}-reset`}
-                disabled={disabled}
-                onClick={() => onChange?.(undefined)}
-              >
-                {resetLabel}
-              </button>
+              <Button look="quiet" data-testid={`${testId}-reset`} refused={disabled ? BUSY : null} onClick={() => onChange?.(undefined)}>{resetLabel}</Button>
             ) : null}
           </span>
         )}
       </div>
-      {/* The defaults are a SPACE-WIDE switch, not this surface's own setting:
-          an admin's `defaultOn` joins every launch's defaults in the Space, so
-          the words have to say whose decision the viewer is looking at. */}
-      <p className="mcp-toggles__note" id={`${id}-help`}>
-        {explicit
-          ? 'This selection replaces the inherited defaults.'
-          : contextualDefaults ? 'Inherited from this entity, its ancestors, your teammate and Space settings.'
-          : 'The connectors a Space admin switched on for everyone here.'}
-      </p>
       {notice ? <p className="mcp-toggles__note" role="note">{notice}</p> : null}
-      {filterable ? (
-        <label className="mcp-toggles__filter">
-          <span className="mcp-toggles__filter-label">Filter connectors</span>
-          <input
-            type="search"
-            value={filter}
-            placeholder="Filter"
-            data-testid={`${testId}-filter`}
-            onChange={event => setFilter(event.target.value)}
-          />
-        </label>
+      {filterable && rows.length > FIND_AT ? (
+        <input
+          type="search"
+          className="mcp-toggles__find"
+          value={filter}
+          aria-label="Find a connector"
+          placeholder="Find a connector"
+          data-testid={`${testId}-filter`}
+          onChange={event => setFilter(event.target.value)}
+        />
       ) : null}
       <ul className="mcp-toggles__rows" aria-describedby={`${id}-help`}>
         {shown.map(row => (
@@ -204,17 +189,10 @@ export function ConnectorToggleList({
         ))}
         {shown.length === 0 ? (
           <li className="mcp-toggles__note" data-testid={`${testId}-nomatch`}>
-            No connector matches “{filter.trim()}”.
+            No connector is called “{filter.trim()}”.
           </li>
         ) : null}
       </ul>
-      {/* §10.4's "all off" state. `[]` is a choice and says so, because a list
-          of switched-off rows looks identical to a Space with no defaults. */}
-      {explicit && selected.length === 0 ? (
-        <p className="mcp-toggles__note" data-testid={`${testId}-alloff`}>
-          No connectors in this chat — this session will have no connectors.
-        </p>
-      ) : null}
       {problem ? <p className="mcp-error" role="alert">{problem}</p> : null}
       {readOnly ? null : (
         <p className="mcp-toggles__foot">
@@ -225,6 +203,13 @@ export function ConnectorToggleList({
   );
 }
 
+const BUSY = 'It cannot be changed just now.';
+
+/**
+ * One connector: its name and what it does, the switch, and under it only what a
+ * person has to know. A ready one says nothing more. One that is not says how it
+ * stands and offers the way out of it.
+ */
 function Row({
   row,
   rowId,
@@ -243,39 +228,44 @@ function Row({
   onPinAccount(credentialId: string): void;
 }) {
   const { server } = row;
+  const ready = row.status === 'ready';
+  const words = <>
+    <span className="mcp-toggles__name">{server.title}</span>
+    {server.description ? <span className="mcp-toggles__about" title={server.description}>{server.description}</span> : null}
+  </>;
   return (
     <li className="mcp-toggles__row" data-testid={`${testId}-row`} data-status={row.status} data-on={row.on || undefined}>
-      <span className="mcp-toggles__name">
-        <strong>{server.title}</strong>
-        {server.description ? <small>{server.description}</small> : null}
-      </span>
-      <span className="mcp-toggles__access">{row.access}</span>
-      <span className="mcp-toggles__status" data-status={row.status}>
-        <span aria-hidden>{row.glyph}</span> {row.text}
-        {/* A default that is ON but cannot open is reported, not hidden: the
-            server SKIPS it at launch (§7.3 "skipped: not connected") rather
-            than failing, and the person is the only one who can fix it. */}
-        {row.on && row.status !== 'ready' && row.status !== 'server_unavailable'
-          ? <small>On, but it will be skipped until this is fixed.</small>
-          : null}
-      </span>
-      {readOnly ? (
-        <span className="mcp-toggles__readonly">{row.on ? 'on' : 'off'}</span>
-      ) : (
-        <label className="mcp-toggles__switch" htmlFor={rowId}>
-          <input
-            id={rowId}
-            type="checkbox"
-            role="switch"
-            checked={row.on}
-            data-testid={`${testId}-switch-${server.id}`}
-            disabled={disabled || !row.toggle}
-            aria-label={`${server.title} — ${row.on ? 'on' : 'off'}`}
-            title={row.toggle ? undefined : row.text}
-            onChange={event => onToggle(event.target.checked)}
-          />
-          <span aria-hidden>{row.on ? 'on' : 'off'}</span>
-        </label>
+      {readOnly ? <>
+        <span className="mcp-toggles__main">{words}</span>
+        <span className="mcp-toggles__readonly">{row.on ? 'On' : 'Off'}</span>
+      </> : <>
+        {/* The words are the switch's too: a press on the name turns it on. */}
+        <label className="mcp-toggles__main" htmlFor={rowId}>{words}</label>
+        <input
+          id={rowId}
+          type="checkbox"
+          role="switch"
+          className="mcp-toggles__switch"
+          checked={row.on}
+          data-testid={`${testId}-switch-${server.id}`}
+          disabled={disabled || !row.toggle}
+          aria-label={server.title}
+          aria-description={row.text}
+          title={row.toggle ? undefined : row.text}
+          onChange={event => onToggle(event.target.checked)}
+        />
+      </>}
+      {ready ? null : (
+        <div className="mcp-toggles__state">
+          <StateMark tone={row.tone}>{row.text}</StateMark>
+          {readOnly || row.action === 'none' ? null : <RowAction row={row} />}
+          {/* A default that is ON but cannot open is reported, not hidden: the
+              server SKIPS it at launch (§7.3 "skipped: not connected") rather
+              than failing, and the person is the only one who can fix it. */}
+          {row.on && row.status !== 'server_unavailable'
+            ? <p className="mcp-toggles__note">It is on, but the agent goes without it until then.</p>
+            : null}
+        </div>
       )}
       {/*
         * THE ACCOUNT PICKER, for an explicit pick that needs an account.
@@ -290,40 +280,29 @@ function Row({
         * `AccountSelect`, shared with the launch chips.
         */}
       {!readOnly && wantsAccountChoice(row) ? (
-        <label className="mcp-toggles__account">
-          <span>Account for {server.title}</span>
+        <div className="mcp-toggles__account">
+          <span>Account</span>
           <AccountSelect row={row} disabled={disabled} testId={`${testId}-account-${server.id}`} onPin={onPinAccount} />
-        </label>
+          {row.access ? <span>{row.access}</span> : null}
+        </div>
       ) : null}
-      {!readOnly && row.action !== 'none' ? <RowAction row={row} /> : null}
     </li>
   );
 }
 
 /**
- * The row's one action. Every live one goes to the Connectors page, because
- * that is where connecting, reconnecting and approving actually happen — this
- * list is not a place to hold an OAuth popup, and §10.2's flow belongs to its
- * own surface.
- *
- * An action with NO surface behind it is drawn as a reason, not as a button:
- * `server_unavailable`'s [Retry test] needs `mcp.servers.test`, which this
- * component is not given a port for, and `stdio_not_trusted` needs the node's
- * own settings. Saying so is the honest form; a button that does nothing is
- * not.
+ * The row's one way out. Every one leads to the Connectors page, because that is
+ * where connecting and approving happen: this list is no place for a sign-in
+ * window. What only an admin can do is said to everybody else, not offered.
  */
 function RowAction({ row }: { row: ConnectorRow }) {
-  if (row.action === 'connect') return <ConnectorsLink>Connect {row.server.title}</ConnectorsLink>;
-  if (row.action === 'reconnect') return <ConnectorsLink>Reconnect {row.server.title}</ConnectorsLink>;
-  if (row.action === 'approve') {
-    return row.server.canApprove
-      ? <ConnectorsLink>Approve {row.server.title}</ConnectorsLink>
-      : <span className="mcp-toggles__why">An admin has to approve it</span>;
+  const { action, server } = row;
+  const only = (words: string) => <span className="mcp-toggles__why">{words}</span>;
+  switch (action) {
+    case 'connect': return <ConnectorsLink label={`Connect ${server.title}`}>Connect</ConnectorsLink>;
+    case 'reconnect': return <ConnectorsLink label={`Connect ${server.title} again`}>Connect again</ConnectorsLink>;
+    case 'approve': return server.canApprove ? <ConnectorsLink label={`Approve ${server.title}`}>Approve</ConnectorsLink> : null;
+    case 'test': return <ConnectorsLink label={`Test ${server.title}`}>Test it</ConnectorsLink>;
+    default: return server.canManage ? <ConnectorsLink label={`Settings of ${server.title}`}>Settings</ConnectorsLink> : only('An admin can allow it.');
   }
-  if (row.action === 'test') {
-    return <span className="mcp-toggles__why">Test it on the Connectors page</span>;
-  }
-  return row.server.canManage
-    ? <ConnectorsLink>Connector settings</ConnectorsLink>
-    : <span className="mcp-toggles__why">An admin has to trust this command</span>;
 }
