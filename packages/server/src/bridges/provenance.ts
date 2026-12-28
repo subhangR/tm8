@@ -4,6 +4,8 @@
  * SQL: an AFTER INSERT trigger on `public.entities` stamps every entity a
  * caller holding `bridgeOrigins` creates, in the create's own transaction, and
  * copies the origins into a spawned session's launch context (depth + 1).
+ * Of a session's origins it uses those of the work at hand, not every message
+ * the session was ever sent (`internal.bridge_working_origins`, 497).
  * These doors cover the moments an origin is BORN:
  *
  * - `recordBridgeOrigin` — the command or loop executor stamping an entity it
