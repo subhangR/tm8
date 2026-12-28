@@ -202,6 +202,8 @@ import type {
   Unsubscribe,
 } from '../seam';
 import { createJevFixture } from './jev-fixture';
+import { addSampleHome } from './sample-home';
+import { addSampleAgents } from './sample-agents';
 import {
   FIXTURE_BRANCH_TOPOLOGY,
   FIXTURE_NOW,
@@ -6449,5 +6451,14 @@ export function createFixtureSeam(): FixtureSeam {
     },
   );
   seam.commands.bridges = bridgesPortFromSeam(fixtureBridges, seam, catalogServes, fixtureBridges.onConnectionAuth);
+  addSampleHome({ summaries, attentionRows, seam, live: (ids) => setLiveness(FIXTURE_SPACE_ID, [...ids, sessionLive.id]) });
+  addSampleAgents(seam, {
+    space: FIXTURE_SPACE_ID, summaries, extras, attentionRows, recountAttention: recomputeAttentionBadge,
+    setLiveness: (space, ids, places) => {
+      const snap = livenessBySpace.get(space);
+      if (snap) livenessBySpace.set(space, { ...snap, capacity: { used: ids.length, total: places } });
+      setLiveness(space, ids);
+    },
+  });
   return seam;
 }

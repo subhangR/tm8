@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RibbonMark } from '../kit';
 import { announcementKey, isTicking, liveTurnView } from './live-turn-status-model';
 import type { TurnInProgress } from './turn-in-progress';
+import { ComposerIcon } from './composer/ComposerIcons';
 import type { StepLabels } from './turn-steps';
 import type { ChatTurnPart } from './types';
 import './live-turn-status.css';
@@ -73,11 +74,7 @@ export function LiveTurnStatus({ turn, parts, labels }: LiveTurnStatusProps) {
         <span className="tch-live__mark" aria-hidden="true">
           <RibbonMark className="tch-live__ribbon" segments={LIVE_MARK_SEGMENTS} />
         </span>
-      ) : (
-        <span className={`tch-live__glyph tch-live__glyph--${view.glyph}`} aria-hidden="true">
-          {view.glyph === 'stopped' ? '■' : '✕'}
-        </span>
-      )}
+      ) : null}
       {/* Siblings, not a wrapper: the row surrenders width in a fixed order
           (D27) — aside, then meta, then the headline only by ellipsis — and
           that order is only expressible between flex items of one line. */}
@@ -121,21 +118,23 @@ export interface TranscriptDockProps {
 }
 
 export function TranscriptDock({ turn, parts, labels, away, unseen, onJump }: TranscriptDockProps) {
-  if (!turn && !away) return null;
-  const label = unseen > 0 ? `Jump to latest · ${unseen} new` : 'Jump to latest';
+  // How an answer ended stands under the answer itself (`TurnEnd`); it is not said twice.
+  const shown = turn && turn.phase !== 'failed' && turn.phase !== 'stopped' ? turn : null;
+  if (!shown && !away) return null;
+  const label = unseen > 0 ? `${String(unseen)} new below` : 'To the end';
   return (
     <div
       className="tch-dock"
       aria-live="off"
       data-testid="chat-dock"
-      data-live={turn ? 'true' : undefined}
-      data-phase={turn?.phase}
+      data-live={shown ? 'true' : undefined}
+      data-phase={shown?.phase}
     >
-      {turn ? <LiveTurnStatus turn={turn} parts={parts} labels={labels} /> : null}
+      {shown ? <LiveTurnStatus turn={shown} parts={parts} labels={labels} /> : null}
       {away ? (
         <button type="button" className="tch-jump" data-testid="chat-jump-latest" onClick={onJump}>
-          <span aria-hidden="true">↓ </span>
           {label}
+          <ComposerIcon name="chevronDown" size={14} />
         </button>
       ) : null}
     </div>

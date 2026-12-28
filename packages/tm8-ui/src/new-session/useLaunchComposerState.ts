@@ -54,7 +54,7 @@ export interface LaunchComposerState {
     | 'workdirMode' | 'onWorkdirModeChange' | 'workdirChoosable'
     | 'teammates' | 'teammateId' | 'onPickTeammate'
     | 'models' | 'model' | 'onPickModel'
-    | 'effortStops' | 'effort' | 'onEffortChange'
+    | 'effort' | 'onEffortChange'
     | 'accessMode' | 'onAccessModeChange'
     | 'credentialProviderLabel' | 'credential' | 'onCredentialChange'
     | 'harnessApplies' | 'harnessSurface' | 'onHarnessChange'
@@ -82,7 +82,7 @@ export interface LaunchComposerState {
 }
 
 /** Why the Plugins row has nothing to offer, when it does not. */
-const PLUGINS_UNAVAILABLE = 'This node cannot list its installed plugins here.';
+const PLUGINS_UNAVAILABLE = 'This server cannot list its plugins.';
 
 export function useLaunchComposerState(args: {
   teammates: readonly LaunchTeammate[];
@@ -197,14 +197,6 @@ export function useLaunchComposerState(args: {
      one — and it keeps the pair honest either way, because `canLaunch` still
      refuses a (tool, model) combination the catalog does not pair. */
   const catalog = useMemo(() => modelCatalog(currentNodeKey()), []);
-  const models = useMemo(
-    () => catalog.map((entry) => ({
-      id: entry.model,
-      label: entry.label,
-      ...(entry.note ? { note: entry.note } : {}),
-    })),
-    [catalog],
-  );
   /* An override survives only while the catalog still offers it. Switching
      teammate clears it entirely (see `pickTeammate`) — the LaunchQuickConfig
      rule: a persona's recorded tool and model travel together, and keeping
@@ -282,11 +274,11 @@ export function useLaunchComposerState(args: {
   const installedPluginsNote = !loadInstalledPlugins
     ? PLUGINS_UNAVAILABLE
     : installed === null || installed.forId !== factsKey
-      ? 'Reading the installed plugins…'
+      ? 'Loading the plugins'
       : installed.facts === null
         ? PLUGINS_UNAVAILABLE
         : installed.facts.installed.length === 0
-          ? 'No Claude plugins are installed for this launch.'
+          ? 'No plugin is installed on this server.'
           : null;
   /* A plugin ticked before its facts are in would be sent WHOLE instead of
      routed through its skills (F3): hold Launch until they land (or fail). */
@@ -348,10 +340,9 @@ export function useLaunchComposerState(args: {
       teammates,
       teammateId,
       onPickTeammate: pickTeammate,
-      models,
+      models: catalog,
       model,
       onPickModel: setModelOverride,
-      effortStops,
       effort: effortPinned,
       onEffortChange: setEffort,
       accessMode,

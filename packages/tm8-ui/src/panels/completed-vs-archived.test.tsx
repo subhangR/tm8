@@ -386,7 +386,7 @@ describe('C3 — ONE definition of completed, for every kind', () => {
       <EntityListPanel kind="work_session" rowsFor={rowsForOf(rows)} ctx={ctx} />,
     );
 
-    tab(view, 'Interrupted');
+    tab(view, 'Did not finish');
     const failed = tileOf(view.container, 'The run that crashed');
     /* "In words" is now "in the mark's accessible name" (task 01a1469f,
        ruling 2026-10-17): §6 allows a session one signal and keeps the word
@@ -395,9 +395,9 @@ describe('C3 — ONE definition of completed, for every kind', () => {
     expect(failed.querySelector('[data-testid="session-row-signal"]')?.textContent).toContain('Crashed');
     expect(failed.querySelector('.pn-st__tag--done'), 'a crash is not completion').toBeNull();
 
-    tab(view, 'Completed');
+    tab(view, 'Done');
     const done = tileOf(view.container, 'The run that finished');
-    expect(done.querySelector('[data-testid="session-row-signal"]')?.textContent).toContain('Completed');
+    expect(done.querySelector('[data-testid="session-row-signal"]')?.textContent).toContain('Done');
     expect(isStruck(done)).toBe(false);
   });
 

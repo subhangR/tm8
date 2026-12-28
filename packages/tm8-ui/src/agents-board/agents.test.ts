@@ -1,206 +1,151 @@
-/** WHAT THE AGENTS PAGE SAYS, on given facts: who needs the person, who works, and what became of the others. */
+/** THE AGENTS WITH THEIR WORDS, out of the board, the server's live processes and their own records: whose question each is, what a row says of it, and in which list it stands. */
 import { describe, expect, it } from 'vitest';
-import {
-  past, askingOf, became, becameAll, cutOffOf, dayAndTime, daysOf, doing, endedOf, findIn, headline, isOver, lanesOf, overAt, pullName, roughly, whoOf, withHelpers,
-} from './agents';
-import { ME, NOW, OTHER, ask, back, board, checking, cutOff, failing, finished, merged, neverRead, pull, session, withPull } from './work-board.testkit';
+import type { BoardSession, EntitySummary } from '@tm8/contract';
+import { agentsOf, byWorking, daysOf, endedOf, findIn, nameOf, rowWords, roughly, past, type Agent, type Known } from './agents';
+import { ME, NOW, OTHER, ask, back, board, cutOff, failing, finished, pull, record, session, withPull } from './work-board.testkit';
 
-const HOUR = 60;
-const DAY = 24 * HOUR;
-type Session = ReturnType<typeof session>;
-const titles = (all: readonly { session: Session }[]) => all.map((x) => x.session.title);
+const DAY = 24 * 60;
+/** A teammate of the reader, who starts agents for them. */
+const MATE = { id: 'a-teammate', ownerMemberId: ME.id };
+const task = (status: string) => ({ task: { id: '00000000-0000-4000-9000-000000000099', title: 'Draw the map', status }, tasks: 1 });
+const idle = (since = 11) => ({ status: 'idle', statusSince: back(since) }) as const;
 
-describe('times', () => {
-  it('say the largest unit, and never more than has passed', () => {
-    expect([35, 60, 119, 47 * HOUR + 59, 2 * DAY, 12 * DAY + 5].map((n) => roughly(n * 60_000))).toEqual(['35 min', '1 h', '1 h', '47 h', '2 days', '12 days']);
-    expect([past(NOW - 30_000, NOW), past(NOW - 17 * 60_000, NOW), past(NOW - 26 * 3_600_000, NOW)]).toEqual(['just now', '17 min ago', '26 h ago']);
-  });
-  it('name today and yesterday, and other days by their date', () => {
-    expect(dayAndTime(NOW, NOW)).toMatch(/^today at \d\d:\d\d$/);
-    expect(dayAndTime(NOW - DAY * 60_000, NOW)).toMatch(/^yesterday at /);
-    expect(dayAndTime(NOW - 4 * DAY * 60_000, NOW)).toMatch(/18.* at /);
-  });
-});
+interface How extends Partial<Omit<Known, 'recordOf'>> { records?: readonly EntitySummary[]; live?: ReadonlySet<string> | null }
+/** The agents as the reader sees them. By default every one that runs has its process here, and its record says that the reader started it. */
+function read(sessions: BoardSession[], { records = sessions.map((s) => record(s)), live = new Set(sessions.filter((s) => s.endedAt === null).map((s) => s.id)), ...how }: How = {}): Agent[] {
+  const kept = new Map(records.map((r) => [r.id, r]));
+  return agentsOf({ board: board(sessions), live, at: NOW }, { recordOf: (s) => kept.get(s.id), viewerId: ME.id, asks: null, memberName: () => null, now: NOW, ...how });
+}
+const word = (s: BoardSession, how?: How) => { const [a] = read([s], how); return [a!.word.state, a!.word.word]; };
 
-describe('one agent', () => {
-  it('says for how long it works, or since when it is quiet, and no more', () => {
-    expect(doing(session(1), NOW)).toBe('Working for 3 h');
-    expect(doing(session(1, { status: 'idle', statusSince: back(11) }), NOW)).toBe('Quiet for 11 min');
-    // A pause between two lines says nothing.
-    expect(doing(session(1, { status: 'idle', statusSince: back(0.5) }), NOW)).toBe('Working for 3 h');
-    expect(doing(session(1, { status: 'spawning' }), NOW)).toBe('Starting');
+describe('an agent has the word that its three sources give it', () => {
+  it('works, rests, is being checked, waits for an answer, or is over', () => {
+    expect(word(session(1))).toEqual(['working', 'Working']);
+    expect(word(session(1, { status: 'spawning' }))).toEqual(['working', 'Starting']);
+    expect(word(session(1, idle()))).toEqual(['idle', 'Idle 11m']);
+    expect(word(session(1, { ...idle(), ask: ask(1), asks: 1 }))).toEqual(['needs-you', 'Has a question']);
+    expect(word(session(1, finished))).toEqual(['done', 'Done']);
   });
 
-  it('says its last step in its own words, when that was and who helps, where that is recorded, and what it said before where it is not', () => {
-    const known = { step: { words: 'Run the tests', at: back(1) }, helpers: 6 };
-    expect([doing(session(1), NOW, known), withHelpers(known, NOW)]).toEqual(['Run the tests', '1 min ago, 6 helpers']);
-    expect([doing(session(1), NOW, { step: null, helpers: 1 }), withHelpers({ step: null, helpers: 1 }, NOW)]).toEqual(['Working for 3 h', '1 helper']);
-    expect([doing(session(1), NOW), withHelpers(undefined, NOW)]).toEqual(['Working for 3 h', '']);
-    // Its last step is from before it was brought back.
-    expect(doing(session(1, { status: 'spawning' }), NOW, known)).toBe('Starting');
+  it('is only said to work where the server has its process', () => {
+    for (const some of [{}, idle()]) {
+      expect(word(session(1, some), { live: new Set() })).toEqual(['idle', 'Checking']);
+      expect(word(session(1, some), { live: null })).toEqual(['idle', 'Checking']);
+    }
+    // One that is starting has none yet.
+    expect(word(session(1, { status: 'spawning' }), { live: new Set() })).toEqual(['working', 'Starting']);
   });
 
-  it('is named with its teammate and its model, and what is not known is not made up', () => {
-    expect(whoOf(session(1))).toBe('Helper 1, Opus 5.5');
-    expect(whoOf(session(1, { teammate: null, model: 'claude-opus-5-6[1m]' }))).toBe('Opus 5.6');
-    expect(whoOf(session(1, { model: null }))).toBe('Helper 1, Model not recorded');
+  it('has finished when its one task waits to be looked at. Of several the board does not say how the others stand, so nothing is claimed', () => {
+    expect(word(session(1, { ...idle(), ...task('in_review') }))).toEqual(['needs-you', 'Has finished']);
+    expect(word(session(1, { ...idle(), ...task('blocked') }))).toEqual(['needs-you', 'Is blocked']);
+    expect(word(session(1, { ...idle(), ...task('working') }))).toEqual(['idle', 'Idle 11m']);
+    expect(word(session(1, { ...idle(), ...task('in_review'), tasks: 2 }))).toEqual(['idle', 'Idle 11m']);
   });
 
-  it('works or is over, and one whose work is done is over while its process is still open', () => {
-    expect([session(1), session(1, finished), session(1, cutOff), session(1, { outcome: 'completed', statusSince: back(5) })].map(isOver)).toEqual([false, true, true, true]);
-    expect(overAt(session(1, { outcome: 'completed', statusSince: back(5) }))).toBe(NOW - 5 * 60_000);
-  });
-
-  it('when it is over, says what became of it and what it left behind', () => {
-    const line = (some: Parameters<typeof session>[1]) => became(session(1, some), NOW);
-    expect(line(finished)).toBe('Finished');
-    expect(line({ ...finished, ...withPull(pull(1)) })).toBe('Finished. Its pull request is ready to merge');
-    expect(line({ ...cutOff, ...withPull(pull(1, failing)) })).toBe('Cut off. Its pull request needs a fix');
-    expect(line({ ...finished, ...withPull(pull(1, checking)) })).toBe('Finished. Its pull request is being checked');
-    // Nothing is left to do about these.
-    for (const some of [merged, neverRead]) expect(line({ ...finished, ...withPull(pull(1, some)) })).toBe('Finished');
-  });
-
-  it('a pull request that has no name of its own is called by its number once', () => {
-    expect(pullName(pull(7))).toBe('widgets #7 Change 7');
-    expect(pullName(pull(7, { title: null }))).toBe('widgets #7');
-    expect(pullName(pull(7, { title: 'octo/widgets #7' }))).toBe('widgets #7');
+  it('an answer is known before the board is read again: then it asks nothing any more', () => {
+    const asks = session(1, { ...idle(), ask: ask(1), asks: 1 });
+    expect(word(asks, { asks: new Set([ask(1).id]) })[1]).toBe('Has a question');
+    expect(word(asks, { asks: new Set() })[1]).toBe('Idle 11m');
+    // A question for somebody else is not the reader's, and a request to merge is no question of the agent.
+    expect(word(session(1, { ...idle(), ask: ask(1, { person: OTHER }), asks: 1 }))[1]).toBe('Idle 11m');
+    expect(word(session(1, { ...idle(), ask: ask(1, { toMerge: true }), asks: 1 }))[1]).toBe('Idle 11m');
   });
 });
 
-describe('who asks', () => {
-  const asking = (sessions: Session[], viewer = ME.id) => askingOf(sessions, viewer, NOW);
+describe('whose question it is', () => {
+  const broken = session(1, { ...cutOff, endedAt: back(30) });
 
-  it('theirs first, then whoever asked nobody in particular, each with the longest wait on top', () => {
-    const sessions = [
-      session(1, { ask: ask(1, { person: null, at: back(500) }) }), session(2, { ask: ask(2, { at: back(5) }) }), session(3, { ask: ask(3, { at: back(50) }) }), session(4),
-    ];
-    expect(titles(asking(sessions))).toEqual(['Work 3', 'Work 2', 'Work 1']);
-    expect(asking(sessions).map((a) => a.you)).toEqual([true, true, false]);
+  it('a broken one is the question of whoever started it, and not of the person whose teammate did', () => {
+    expect(word(broken)).toEqual(['needs-you', 'Crashed']);
+    expect(word(broken, { records: [record(broken, OTHER)] })).toEqual(['unfinished', 'Crashed']);
+    expect(word(broken, { records: [record(broken, MATE)] })).toEqual(['unfinished', 'Crashed']);
   });
 
-  it('what somebody else was asked is not theirs', () => {
-    const sessions = [session(1, { ask: ask(1, { person: OTHER }) }), session(2, { ask: ask(2) })];
-    expect(titles(asking(sessions))).toEqual(['Work 2']);
-    expect(titles(asking(sessions, OTHER.id))).toEqual(['Work 1']);
+  it('what stopped it from outside is the question of the person behind it, also when their teammate started it', () => {
+    const quiet = session(1, idle());
+    const limit = { stoppedBy: 'provider_limit', limitEndsAt: back(-3 * DAY) };
+    const restart = { stoppedBy: 'restart', cameBackAt: back(4) };
+    for (const [state, says] of [[limit, 'Account used up'], [restart, 'Cut off by a restart']] as const) {
+      expect(word(quiet, { records: [record(quiet, ME, state)] })).toEqual(['needs-you', says]);
+      expect(word(quiet, { records: [record(quiet, MATE, state)] })).toEqual(['needs-you', says]);
+      expect(word(quiet, { records: [record(quiet, OTHER, state)] })).toEqual(['idle', says]);
+    }
   });
 
-  it('a request to merge what is ready is that merge, and one that is not ready is a question', () => {
-    const request = { ask: ask(1, { toMerge: true }) };
-    expect(asking([session(1, { ...request, ...withPull(pull(7)) })])).toEqual([]);
-    expect(asking([session(1, { ...request, ...withPull(pull(7, { ciStatus: null })) })])).toHaveLength(1);
-  });
-});
-
-describe('who was cut off and did not come back', () => {
-  const cut = (sessions: Session[]) => cutOffOf(board(sessions), NOW).map((c) => [c.name, c.sessions.length]);
-  const named = (n: number, title: string, some: Parameters<typeof session>[1]) => session(n, { title, ...some });
-
-  it('one line for each name, the last to end first, however often it happened', () => {
-    expect(cut([
-      named(1, 'Daily sweep', { ...cutOff, endedAt: back(4 * DAY) }), named(2, 'Daily sweep', { ...cutOff, endedAt: back(DAY) }), named(3, 'Draw the map', { ...cutOff, endedAt: back(3 * HOUR) }),
-    ])).toEqual([['Draw the map', 1], ['Daily sweep', 2]]);
+  it('when the records could not be read, a broken one still has its word, and is not counted as the reader’s', () => {
+    expect(word(broken, { records: [] })).toEqual(['unfinished', 'Crashed']);
+    expect(word(session(1, { ...idle(), ...task('in_review') }), { records: [] })).toEqual(['idle', 'Has finished']);
   });
 
-  it('nobody has to act when one of that name works now, or finished later', () => {
-    const gone = named(1, 'Daily sweep', { ...cutOff, startedAt: back(3 * DAY), endedAt: back(2 * DAY) });
-    expect(cut([gone, named(2, 'Daily sweep', {})])).toEqual([]);
-    expect(cut([gone, named(2, 'Daily sweep', { ...finished, startedAt: back(DAY) })])).toEqual([]);
-    // One that finished before it was cut off did other work.
-    expect(cut([gone, named(2, 'Daily sweep', { ...finished, startedAt: back(5 * DAY), endedAt: back(4 * DAY) })])).toEqual([['Daily sweep', 1]]);
-    expect(cut([gone, named(2, 'Daily sweep', { ...finished, outcome: 'stopped', startedAt: back(DAY) })])).toEqual([['Daily sweep', 1]]);
+  it('nobody is asked about one whose place was taken, or that tm8 may still bring back by itself', () => {
+    const again = (some: Partial<BoardSession>) => read([broken, session(2, { title: 'Work 1', ...some })])[0]!.word.state;
+    expect(again({})).toBe('unfinished');
+    expect(again({ ...finished, startedAt: back(20) })).toBe('unfinished');
+    // One that was over before it began took nothing over.
+    expect(again({ ...finished, startedAt: back(400), endedAt: back(300) })).toBe('needs-you');
+    const restarted = (ago: number) => word(session(1, { ...cutOff, endedKind: 'server_restart', endedAt: back(ago) }))[0];
+    expect([restarted(59), restarted(61)]).toEqual(['unfinished', 'needs-you']);
   });
 
-  it('what a restart ended has an hour in which tm8 brings it back by itself', () => {
-    const restart = (n: number) => session(1, { ...cutOff, endedKind: 'server_restart', endedAt: back(n) });
-    expect(cut([restart(59)])).toEqual([]);
-    expect(cut([restart(61)])).toEqual([['Work 1', 1]]);
-    expect(cut([session(1, { ...cutOff, endedAt: back(1) })])).toEqual([['Work 1', 1]]);
-  });
-
-  it('not what is merged, what somebody stopped, or what ended before these days', () => {
-    expect(cut([
-      session(1, { ...cutOff, ...withPull(pull(1, merged)) }), session(2, { ...cutOff, outcome: 'stopped' }), session(3, { ...cutOff, endedAt: back(9 * DAY), ...withPull(pull(3)) }), session(4, finished),
-    ])).toEqual([]);
-  });
-
-  it('two without a name are two', () => {
-    expect(cut([session(1, { ...cutOff, title: null }), session(2, { ...cutOff, title: null })])).toEqual([['An agent without a name', 1], ['An agent without a name', 1]]);
+  it('says who stopped one: the reader, a member, or its teammate; and nobody where the name is not known', () => {
+    const stopped = session(1, { status: 'exited', outcome: 'stopped', endedKind: 'stopped_by_operator', endedAt: back(5) });
+    const by = (outcomeBy: string) => word(stopped, { records: [record(stopped, ME, { outcomeBy })], memberName: (id) => (id === OTHER.id ? 'Noor' : null) })[1];
+    expect([by(ME.id), by(OTHER.id), by(stopped.teammate!.id), by('somebody')]).toEqual(['Stopped by you', 'Stopped by Noor', 'Stopped by Helper 1', 'Stopped']);
   });
 });
 
-describe('what has ended', () => {
-  it('by the day it ended, the last one first, and without those that are only here for their pull request', () => {
-    const data = board([session(1), session(2, { ...finished, endedAt: back(DAY) }), session(3, { ...finished, endedAt: back(10) }), session(4, cutOff), session(5, { ...finished, endedAt: back(20 * DAY), ...withPull(pull(5)) })]);
-    expect(endedOf(data).map((s) => s.title)).toEqual(['Work 3', 'Work 4', 'Work 2']);
-    expect(daysOf(endedOf(data)).map((d) => d.sessions.map((s) => s.title))).toEqual([['Work 3', 'Work 4'], ['Work 2']]);
+describe('a row', () => {
+  const words = (s: BoardSession, how?: How, doing?: Parameters<typeof rowWords>[2]) => { const { word: w, rest } = rowWords(read([s], how)[0]!, NOW, doing); return [w, rest]; };
+
+  it('says the step that an agent takes and how many help, and that it works where no step is recorded', () => {
+    expect(words(session(1), undefined, { step: { words: 'Run the tests', at: back(1) }, helpers: 2 })).toEqual(['Run the tests', '2 helpers']);
+    expect(words(session(1))).toEqual(['Working', null]);
   });
 
-  it('says of a day what became of most, in one line', () => {
-    const of = (n: number, some: Parameters<typeof session>[1]) => Array.from({ length: n }, () => session(1, some));
-    expect(becameAll(of(6, cutOff))).toBe('6 cut off');
-    expect(becameAll([...of(2, { ...finished, outcome: 'stopped' }), ...of(6, cutOff)])).toBe('8: 6 cut off, 2 stopped');
-    expect(becameAll([...of(3, finished), ...of(2, cutOff), ...of(1, { ...finished, outcome: 'stopped' }), ...of(1, { ...finished, outcome: 'open' })])).toBe('7: 3 finished, 2 cut off, 2 others');
-    expect(becameAll([...of(3, finished), ...of(2, cutOff), ...of(1, { ...finished, outcome: 'stopped' })])).toBe('6: 3 finished, 2 cut off, 1 other');
+  it('says of a quiet one for whom it waits, or that it was started again, and no more than that', () => {
+    const quiet = session(1, idle());
+    expect(words(quiet)).toEqual(['Idle', null]);
+    expect(words(session(1, { ...idle(), ask: ask(1, { person: OTHER }), asks: 1 }))).toEqual(['Idle', 'Waits for Noor']);
+    expect(words(session(1, { ...idle(), ask: ask(1, { person: null }), asks: 1 }))).toEqual(['Idle', 'Waits for anybody here']);
+    expect(words(quiet, { records: [record(quiet, ME, { bootPhaseAt: back(12) })] })[1]).toMatch(/^Started again at \d\d:\d\d$/);
+    expect(words(quiet, { records: [record(quiet, ME, { stoppedBy: 'provider_limit', limitEndsAt: back(1) })] })).toEqual(['Idle', 'The account works again. Should it go on?']);
   });
 
-  it('is found by its name, its task, its teammate and its project, each word anywhere', () => {
-    const sessions = [
-      session(1, { title: 'Draw the map' }), session(2, { task: { id: ask(1).id, title: 'The map of the shop', status: 'open' } }), session(3, { teammate: { id: ask(1).id, title: 'Mapmaker' } }),
-      session(4, { project: { id: ask(1).id, title: 'Shop' } }),
-    ];
-    const found = (words: string) => findIn(sessions, words).map((s) => s.title);
-    expect(found('MAP')).toEqual(['Draw the map', 'Work 2', 'Work 3']);
-    expect(found('shop map')).toEqual(['Work 2']);
-    expect(found('shop')).toEqual(['Work 2', 'Work 4']);
-    expect(found('  ')).toEqual([]);
+  it('says what one that is over left behind', () => {
+    expect(words(session(1, { ...finished, ...withPull(pull(1, failing)) }))).toEqual(['Done', 'Its pull request needs a fix']);
+    expect(words(session(1, finished))).toEqual(['Done', null]);
+    expect(words(session(1, { ...cutOff, endedKind: 'out_of_memory' }))).toEqual(['Crashed: out of memory', null]);
+  });
+
+  it('has a name, and an id is none', () => {
+    expect(nameOf({ title: '4f8c2a9e-77b1-4e3d-9c2f-a1b0d3e5f6a7' })).toBe('An agent without a name');
+    expect(nameOf({ title: 'Fix 4f8c2a9e-77b1-4e3d-9c2f-a1b0d3e5f6a7' })).toBe('Fix');
+    expect(nameOf({ title: null })).toBe('An agent without a name');
   });
 });
 
-describe('the first sentence', () => {
-  const says = (some: Partial<Parameters<typeof headline>[0]>) => headline({ asking: [], needs: false, working: 2, ended: 3, first: false, ...some }).join(' ');
-  const asked = (you: number, anybody = 0) => askingOf([...Array.from({ length: you }, (_, i) => session(i, { ask: ask(i) })), ...Array.from({ length: anybody }, (_, i) => session(50 + i, { ask: ask(50 + i, { person: null }) }))], ME.id, NOW);
-
-  it.each([
-    [{ asking: asked(1), needs: true }, '1 agent asks you something. 2 are working. 3 ended since you last looked.'],
-    [{ asking: asked(12), needs: true, working: 1, ended: 1 }, '12 agents ask you something. 1 is working. 1 ended since you last looked.'],
-    [{ asking: asked(2, 3), needs: true, working: 0, ended: 0 }, '5 agents ask something, 2 of them you. None is working. None ended since you last looked.'],
-    [{ asking: asked(0, 1), needs: true }, '1 agent asks something. 2 are working. 3 ended since you last looked.'],
-    // Something needs the person, and no agent asks for it.
-    [{ needs: true }, 'No agent asks you anything. 2 are working. 3 ended since you last looked.'],
-    [{}, 'Nothing needs you. 2 agents are working. 3 ended since you last looked.'],
-    [{ working: 1, ended: 0 }, 'Nothing needs you. 1 agent is working. None ended since you last looked.'],
-    [{ working: 0, ended: 0, first: true }, 'Nothing needs you. No agent is working. None ended in the last day.'],
-  ])('%#: %s', (some, words) => { expect(says(some)).toBe(words); });
-});
-
-describe('the board', () => {
-  const lanes = (sessions: Session[], viewer = ME.id) => lanesOf(sessions, viewer, NOW);
-
-  it('has every agent once, in the column its facts put it, and those nobody has to act on apart', () => {
-    const { person, running, review, ready, ended } = lanes([
-      session(1), session(2, { ask: ask(2) }), session(3, { ...finished, ...withPull(pull(3, checking)) }), session(4, { ...finished, ...withPull(pull(4)) }), session(5, finished),
-    ]);
-    expect([person, running, review, ready, ended].map(titles)).toEqual([['Work 2'], ['Work 1'], ['Work 3'], ['Work 4'], ['Work 5']]);
+describe('the lists', () => {
+  it('what works comes first, the last to start on top, and then what rests', () => {
+    const all = read([session(1, { startedAt: back(300) }), session(2, idle(40)), session(3, { startedAt: back(20) }), session(4, idle(5))]);
+    expect([...all].sort(byWorking).map((a) => a.name)).toEqual(['Work 3', 'Work 1', 'Work 4', 'Work 2']);
   });
 
-  it('names who is waited for, and says "you" only to that person', () => {
-    const word = (viewer: string, person: typeof ME | null = ME) => lanes([session(1, { ask: ask(1, { person }) })], viewer).person[0]!.standing.word;
-    expect([word(ME.id), word(OTHER.id), word(ME.id, null)]).toEqual(['Waits for you', 'Waits for Mira', 'Waits for a person']);
+  it('what has ended stands by the day it ended on, the last one first, and what ended before the board’s first day is not here', () => {
+    const sessions = [session(1, { ...finished, endedAt: back(DAY + 5) }), session(2, { ...finished, endedAt: back(5) }), session(3, { ...finished, endedAt: back(DAY + 1) }), session(4, { ...finished, endedAt: back(8 * DAY), ...withPull(pull(4)) }), session(5)];
+    const ended = endedOf(read(sessions), board(sessions));
+    expect(ended.map((a) => a.name)).toEqual(['Work 2', 'Work 3', 'Work 1']);
+    expect(daysOf(ended).map((day) => day.agents.length)).toEqual([1, 2]);
   });
 
-  it('under a person: who asks them, who asks somebody else, and then what happened last', () => {
-    const sessions = [
-      session(1, cutOff), session(2, { ...finished, ...withPull(pull(2, failing)) }), session(3, { ask: ask(3, { person: OTHER, at: back(500) }) }), session(4, { ask: ask(4, { at: back(5) }) }),
-      session(5, { ask: ask(5, { at: back(50) }) }), session(6, { ...cutOff, endedAt: back(3) }),
-    ];
-    expect(titles(lanes(sessions).person)).toEqual(['Work 5', 'Work 4', 'Work 3', 'Work 6', 'Work 1', 'Work 2']);
+  it('are searched by the job, the task, the teammate and the project, each word anywhere', () => {
+    const all = read([session(1, { title: 'Draw the map', project: { id: session(9).id, title: 'Atlas' } }), session(2, { ...task('working'), teammate: { id: session(8).id, title: 'Iris' } }), session(3)]);
+    const found = (words: string) => findIn(all, words).map((a) => a.name);
+    expect([found('map'), found('MAP draw'), found('atlas'), found('iris'), found('map iris'), found('  ')]).toEqual([['Draw the map', 'Work 2'], ['Draw the map', 'Work 2'], ['Draw the map'], ['Work 2'], ['Work 2'], []]);
   });
 
-  it('beside the word stands for how long that has been so', () => {
-    const time = (some: Parameters<typeof session>[1]) => Object.values(lanes([session(1, some)])).flat()[0]!.time;
-    expect(time({ ask: ask(1) })).toBe('40 min');
-    expect(time({})).toBe('3 h');
-    expect(time(cutOff)).toBe('30 min ago');
+  it('a time is as rough as it is long', () => {
+    expect([20_000, 35 * 60_000, 6 * 3_600_000, 47 * 3_600_000, 3 * 86_400_000].map(roughly)).toEqual(['just now', '35 min', '6 h', '47 h', '3 days']);
+    expect([past(NOW - 20_000, NOW), past(NOW - 35 * 60_000, NOW)]).toEqual(['just now', '35 min ago']);
   });
 });

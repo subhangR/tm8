@@ -108,7 +108,7 @@ describe('feed message attachments', () => {
     const row = renderRow([PNG, PDF]).getByTestId('chat-turn-attachments');
     expect(row.querySelector('img')).toBeNull();
     expect(row.textContent).toContain('screenshot.png');
-    expect(row.textContent).toContain('image/png');
+    expect(row.textContent).toContain('Picture');
   });
 
   it('opens the file entity from either face', () => {

@@ -1,341 +1,358 @@
 // @vitest-environment jsdom
-/** HOME: the question that waits, the box that starts things, and who is on what. */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+/**
+ * HOME: what needs the person, one box for a chat or an agent, the tasks that were touched last, the agents. Each list
+ * shows a few rows, how many there are, and one door. Nothing on it is an id, a status of the machine or the identifier of
+ * a model.
+ *
+ * What needs the person and the agents come through `useNeedsYou` as in the app. The two ways of the box are drawn by
+ * their own folders and stand here as a plain field, with the properties Home gives them.
+ */
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AttentionRequest, EntityId } from '@tm8/contract';
-import { workReads } from '../agents-board';
-import type { WorkBoardPort } from '../agents-board/port';
-import { ask, back, board, cutOff, finished, NOW, pull, session, withPull, workPort } from '../agents-board/work-board.testkit';
-import { AttentionProvider, AttentionUndoToast } from '../attention';
-import { badge, fakeSeam, ME, nextId, req, SPACE } from '../attention/fake-attention-seam.test-support';
-import { READ_MS } from '../attention/use-read';
-import { MobileSurfaceProvider } from '../mobile';
-import { sizeOf } from './Ask';
-import { Home, NotStarted, type HomePort } from './index';
+import type { ComponentProps } from 'react';
+import type { AttentionRequest, BoardSession, EntityId, EntitySummary } from '@tm8/contract';
+import { board, cutOff, finished, session, workPort } from '../agents-board/work-board.testkit';
+import { AttentionApiProvider, type AttentionApi, type AttentionQueueRow } from '../attention';
+import { NeedsYouProvider } from '../attention/needs-you-store';
+import { AGENT_TYPE, CHATS_ROOT_LIST_KIND, retiredWordsIn, TASK_TYPE } from '../domain';
+import { sessionExited, sessionFailed, sessionLive, sessionStale, taskQueued } from '../fixtures';
+import type { GateData } from '../views/useGateData';
+import { Home } from './Home';
+import { SetupNotice } from './SetupNotice';
+import { taskStands } from './Tasks';
 
-/* Only the clock stands still: words need a second before an answer is for them. */
-beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: NOW }); localStorage.clear(); });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
-const readIt = () => vi.setSystemTime(Date.now() + READ_MS);
+interface BoxProps { text: string; onTextChange(text: string): void; autoFocus?: boolean; bare?: boolean; onStarted?(id: EntityId): void; onSessionReady?(id: EntityId): void }
+const boxes = vi.hoisted(() => ({ chat: null as unknown, agent: null as unknown }));
+vi.mock('../chat-home', () => ({
+  NewChatBox: (props: BoxProps) => {
+    boxes.chat = props;
+    return <textarea aria-label="Message" value={props.text} onChange={(event) => props.onTextChange(event.target.value)} />;
+  },
+}));
+vi.mock('../new-session', () => ({
+  NewSessionScreen: (props: BoxProps) => {
+    boxes.agent = props;
+    return <textarea aria-label="What should it do?" value={props.text} onChange={(event) => props.onTextChange(event.target.value)} />;
+  },
+}));
 
-const asks = (over: Partial<AttentionRequest> & { entityId: string }) => req({ assigneeId: ME as EntityId, createdAt: back(2), ...over });
+const ID = '019f0000-0000-7000-8000-0000000000aa';
+const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
 
-let person = 0;
-interface Options { shape?: 'desk' | 'phone'; port?: Partial<HomePort>; board?: Partial<Omit<WorkBoardPort, 'onMoved' | 'onStep'>>; attention?: boolean; configure?(fake: ReturnType<typeof fakeSeam>): void }
+const ask = (n: number, over: Partial<AttentionRequest> = {}): AttentionQueueRow => {
+  const primary = {
+    id: `ask-${n}`, entityId: `task-${n}`, reason: `Question ${n}?`, createdAt: minutes(n * 10), origin: 'agent',
+    requestedBy: { id: 'forge', kind: 'team_member', displayName: 'Forge', avatar: null, role: null, ownerMemberId: null, isAgent: true }, ...over,
+  } as unknown as AttentionRequest;
+  return { rootId: `task-${n}`, title: null, kind: 'task', primary, requests: [primary] } as unknown as AttentionQueueRow;
+};
+const task = (n: number, status: string, over: Partial<EntitySummary> = {}): EntitySummary =>
+  ({ ...taskQueued, id: `task-row-${n}`, title: `Task ${n}`, activityAt: minutes(n * 5), state: { ...taskQueued.state, status }, ...over }) as EntitySummary;
 
-async function mount(rows: AttentionRequest[] = [], { shape = 'desk', port = {}, board: answers, configure }: Options = {}) {
-  const fake = fakeSeam(rows, { v2: true });
-  vi.mocked(fake.seam.entity).mockImplementation(async (id) => ({ title: `Title ${id}`, state: { kind: id.startsWith('s') ? 'work_session' : 'task' } }) as never);
-  configure?.(fake);
-  const doors = { openEntity: vi.fn(), openView: vi.fn(), memberName: () => null, openSession: vi.fn(), openPullRequest: vi.fn(), openAgents: vi.fn() };
-  const begin = vi.fn<HomePort['begin']>(async () => ({ said: null }));
-  const work = answers ? workPort(answers) : null;
-  const whole: HomePort = {
-    agents: work ? workReads(work, 'space') : null, who: `reader-${person += 1}`, viewerId: ME, doors, begin,
-    runner: { name: 'Baker', model: 'Opus 5.5', place: 'bakery-site' }, refusal: null, ...port,
-  };
-  const page = (
-    <AttentionProvider seam={fake.seam} spaceId={SPACE} viewerId={ME} delayMs={0} newId={nextId}>
-      <Home shape={shape} port={whole} /><AttentionUndoToast />
-    </AttentionProvider>
-  );
-  const view = render(shape === 'phone' ? <MobileSurfaceProvider sheetHost={document.body}>{page}</MobileSurfaceProvider> : page);
-  await act(async () => {});
-  await act(async () => {});
-  return { fake, doors, begin, work, port: whole, view };
+interface World {
+  asks?: AttentionQueueRow[];
+  attention?: Partial<AttentionApi>;
+  tasks?: EntitySummary[];
+  working?: EntitySummary[];
+  ended?: EntitySummary[];
+  /** How many there are by the server; undefined: it has not said. */
+  totals?: { tasks?: number | undefined; working?: number; ended?: number };
+  loading?: boolean;
+  live?: string;
+  /** The agents of a server that has their page. Absent: it has none. */
+  agents?: BoardSession[] | 'silent';
+  notices?: ComponentProps<typeof Home>['notices'];
+  /** Who looks. */
+  viewer?: string;
 }
+function mount({ asks = [], attention = {}, tasks = [], working = [], ended = [], totals = {}, loading = false, live = 'live', agents, notices, viewer = 'me' }: World = {}) {
+  const isWorking = (filter: unknown) => (filter as { sessionStatus: string[] }).sessionStatus.includes('running');
+  const api = { status: 'ready', viewerId: 'me', queue: () => asks, nameOf: () => null, readNames: vi.fn(), refresh: vi.fn(), ...attention } as unknown as AttentionApi;
+  const port = agents && workPort(agents === 'silent' ? {} : { board: async () => board(agents), doing: async () => new Map([[agents[0]!.id, { step: { words: 'Writes the second draft' }, helpers: 0 }]]) as never });
+  const read = vi.fn((kind: string) => (filter: unknown) => (kind === TASK_TYPE ? tasks : isWorking(filter) ? working : ended));
+  const data = {
+    spaceId: 'sp-home', seam: { commands: port ? { workBoard: port } : {} }, spawn: vi.fn(), launch: {}, skillOptions: undefined, nodeKey: 'local', viewerActor: { id: viewer, displayName: 'Ada' },
+    rowsFor: read,
+    pageStateOf: (kind: string) => (filter: unknown) => ({
+      hasMore: false, loading,
+      total: kind === TASK_TYPE ? ('tasks' in totals ? totals.tasks : tasks.length) : isWorking(filter) ? totals.working ?? working.length : totals.ended ?? ended.length,
+    }),
+    livenessOf: () => live,
+  } as unknown as GateData;
+  const doors = { openEntity: vi.fn(), openList: vi.fn(), openNeedsYou: vi.fn(), openAgents: vi.fn() };
+  render(
+    <AttentionApiProvider api={api}>
+      <NeedsYouProvider seam={data.seam as never} spaceId="sp-home">
+        <Home data={data} doors={doors} notices={notices} />
+      </NeedsYouProvider>
+    </AttentionApiProvider>,
+  );
+  return { doors, api };
+}
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+const part = (name: string) => within(screen.getByRole('region', { name }));
+const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
 
-const card = () => screen.getByTestId('home-needs-you');
-const question = () => within(card()).getByRole('heading').textContent;
-const place = () => card().querySelector('.hm-ask__top')!.textContent;
-const press = async (name: string | RegExp, within_: HTMLElement = card()) => { await act(async () => { fireEvent.click(within(within_).getByRole('button', { name })); }); };
-const type = (words: string) => fireEvent.change(within(card()).getByLabelText('Your answer'), { target: { value: words } });
+beforeEach(() => window.sessionStorage.clear());
+afterEach(cleanup);
+
+describe('Home', () => {
+  it('stands in its order: what needs the person, the box, the tasks, the agents', () => {
+    mount({ asks: [ask(1)], tasks: [task(1, 'working')], working: [sessionLive], ended: [sessionExited] });
+    const order = [...screen.getByTestId('home').querySelectorAll('section')].map((section) => section.getAttribute('data-testid'));
+    expect(order).toEqual(['home-needs-you', 'home-box', 'home-tasks', 'home-working', 'home-ended']);
+    expect(headings()).toEqual(['Needs you 1', 'Tasks 1', 'Working 1', 'Ended 1']);
+  });
+
+  it('shows no id, no status of the machine and no identifier of a model', () => {
+    mount({
+      asks: [ask(1, { reason: `Merge ${ID} now?` })], tasks: [task(1, 'in_review', { title: ID })],
+      working: [{ ...sessionLive, title: ID }, sessionStale], ended: [sessionFailed, sessionExited], live: 'stale',
+    });
+    const said = document.body.textContent!;
+    expect(said).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+    expect(said).not.toMatch(/claude-|gpt-|running|exited|spawning|stale|unverified|in_review/i);
+    expect(said).toContain('An agent without a name');
+    expect(said).toContain('A task without a name');
+    expect(said).toContain('Merge one without a name now?');
+    expect(retiredWordsIn(said)).toEqual([]);
+  });
+});
 
 describe('what needs the person', () => {
-  it('is asked of them first, then what waits for anyone here. What waits for somebody else, and what only informs, is not here', async () => {
-    await mount([
-      asks({ entityId: 'a', reason: 'For whoever comes first', assigneeId: null, level: 'urgent' }),
-      asks({ entityId: 'b', reason: 'For Noor', assigneeId: 'noor' as EntityId }),
-      asks({ entityId: 'c', reason: 'For your information', level: 'fyi' }),
-      asks({ entityId: 'd', reason: 'For me', sourceWorkSessionId: 's1' as EntityId, sourceSessionLive: true }),
-    ]);
-    expect([question(), place()]).toEqual(['For me', 'Needs you 1 of 2']);
-    expect(card().textContent).toContain('Title s1 asked 2 min ago. It waits for your answer.');
-    await press('Next question');
-    expect([question(), place()]).toEqual(['For whoever comes first', 'Needs you 2 of 2']);
-    expect(card().textContent).toContain('It waits for anyone here.');
-    // The bell puts what was seen behind what was not. Here each keeps its place.
-    await press('Next question');
-    expect([question(), place()]).toEqual(['For me', 'Needs you 1 of 2']);
+  it('is the question, who asks and since when; three of them, how many there are, and one door', () => {
+    const { doors } = mount({ asks: [1, 2, 3, 4, 5, 6, 7].map((n) => ask(n)) });
+    const needs = part('Needs you 7');
+    const rows = needs.getAllByTestId('home-ask');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]!.textContent).toContain('Question 2?');
+    expect(rows[1]!.textContent).toContain('Forge · 20 min');
+    fireEvent.click(within(rows[1]!).getByRole('button'));
+    expect(doors.openNeedsYou).toHaveBeenLastCalledWith('task-2');
+    fireEvent.click(needs.getByRole('button', { name: 'See all' }));
+    expect(doors.openNeedsYou).toHaveBeenLastCalledWith(null);
   });
 
-  it('is answered on the spot, for the words that stood there, and the next one comes up', async () => {
-    const { fake } = await mount([asks({ entityId: 'a', reason: 'Online or at the counter?', version: 4 }), asks({ entityId: 'b', reason: 'Post the answers?', createdAt: back(1) })]);
-    readIt();
-    type('  Both. ');
-    await press('Send your answer');
-    expect(fake.resolveAttention).toHaveBeenCalledWith('a', expect.objectContaining({ resolutionNote: 'Both.', requests: [{ id: expect.any(String), version: 4 }] }));
-    expect([question(), place()]).toEqual(['Post the answers?', 'Needs you']);
-    // One that is taken back has its words again.
-    await act(async () => { fireEvent.click(screen.getByTestId('attention-toast-undo')); });
-    await waitFor(() => expect(place()).toBe('Needs you 1 of 2'));
-    await press('Next question');
-    expect((within(card()).getByLabelText('Your answer') as HTMLTextAreaElement).value).toBe('Both.');
+  it('the first one has a form of its own, with its face, and who and since when under it', () => {
+    mount({ asks: [1, 2, 3].map((n) => ask(n)) });
+    const rows = part('Needs you 3').getAllByTestId('home-ask');
+    expect(rows.map((row) => row.hasAttribute('data-first'))).toEqual([true, false, false]);
+    expect(rows[0]!.querySelector('.kit-avatar')).toBeTruthy();
+    expect(rows[0]!.querySelector('.kit-row__detail')?.textContent).toBe('Forge · 10 min');
   });
 
-  it('says so when nothing was written, and is put away without an answer', async () => {
-    const { fake } = await mount([asks({ entityId: 'a', reason: 'Seen the photos?' })]);
-    readIt();
-    await press('Send your answer');
-    expect(within(card()).getByRole('alert').textContent).toBe('Write an answer first, or resolve it without a note.');
-    expect(fake.resolveAttention).not.toHaveBeenCalled();
-    await press('Resolve');
-    expect(question()).toBe('Nothing needs you');
+  it('has the one plate of the page only while something waits', () => {
+    mount({ asks: [ask(1), ask(2)] });
+    expect(document.querySelectorAll('.kit-plate')).toHaveLength(1);
+    expect(document.querySelector('.kit-plate')!.textContent).toMatch(/^Needs you 2.*Question 1\?/);
+    expect(document.querySelector('.kit-plate')!.textContent).not.toContain('Question 2?');
+    cleanup();
+    mount();
+    expect(document.querySelector('.kit-plate')).toBeNull();
   });
 
-  it('opens the session that asks', async () => {
-    const { doors } = await mount([asks({ entityId: 'a', reason: 'Which one?', sourceWorkSessionId: 's1' as EntityId, sourceSessionLive: true })]);
-    await press('Open its work');
-    expect(doors.openEntity).toHaveBeenCalledWith('s1', 'work_session');
+  it('says in one line that nothing waits, with no heading, no number and no door: the box is then the first thing', () => {
+    mount();
+    const needs = part('Needs you');
+    expect(needs.getByText('Nothing is waiting for you.')).toBeTruthy();
+    expect(needs.queryByRole('button')).toBeNull();
+    expect(needs.queryByRole('heading')).toBeNull();
   });
 
-  it('opens what it is about when a person asks', async () => {
-    const { doors } = await mount([asks({ entityId: 'a', reason: 'Seen the photos?' })]);
-    await press('Open the task');
-    expect(doors.openEntity).toHaveBeenCalledWith('a', 'task');
-  });
+  it.each([['it is still being read', { status: 'loading' as const }], ['it is not known who looks', { viewerId: null }]])(
+    'does not say that nothing waits while %s',
+    (_, attention) => {
+      mount({ attention });
+      expect(screen.queryByText('Nothing is waiting for you.')).toBeNull();
+      expect(part('Needs you').getByText('Loading')).toBeTruthy();
+    },
+  );
 
-  it('says where an answer goes when the session that asked has ended', async () => {
-    await mount([asks({ entityId: 'a', reason: 'Which one?', sourceWorkSessionId: 's1' as EntityId, sourceSessionLive: false })]);
-    expect(card().textContent).toContain('Title s1 asked 2 min ago and has ended since. Your answer is posted on the task.');
-  });
-
-  it('of tm8 itself is not answered here: it leads to where it is', async () => {
-    const { doors } = await mount([asks({ entityId: 'a', reason: 'The disk is 91% full.', origin: 'system', signal: 'server.data_disk' })]);
-    expect(card().textContent).toContain('tm8 wrote 2 min ago. Gone by itself once it is fine again.');
-    expect(within(card()).queryByRole('textbox')).toBeNull();
-    await press('Look at the server');
-    expect(doors.openView).toHaveBeenCalledWith({ view: 'observe', page: 'server' });
-  });
-
-  it('keeps what is being written when somebody else settles it', async () => {
-    const { fake } = await mount([asks({ id: 'mine', entityId: 'a', reason: 'Which one?' }), asks({ entityId: 'b', reason: 'And then?', createdAt: back(1) })]);
-    readIt();
-    type('The blue one');
-    fake.table.rows.find((row) => row.id === 'mine')!.status = 'resolved';
-    fake.upsert('a', badge(0));
-    await waitFor(() => expect(within(card()).getByRole('alert').textContent).toBe('This was settled while you were writing. What you wrote was not sent.'));
-    expect((within(card()).getByLabelText('Your answer') as HTMLTextAreaElement).value).toBe('The blue one');
-    readIt();
-    await press('Put it away');
-    expect(question()).toBe('And then?');
-  });
-
-  it('is not known until it is read, and nobody is told that nothing waits', async () => {
-    let answer: () => void = () => undefined;
-    await mount([], { configure: (fake) => fake.attentionRequests.mockImplementationOnce(() => new Promise((done) => { answer = () => done({ items: [], nextCursor: null }); })) });
-    expect(card().dataset.state).toBe('loading');
-    expect(card().textContent).toBe('');
-    await act(async () => answer());
-    await waitFor(() => expect(question()).toBe('Nothing needs you'));
-  });
-
-  it('that could not be read is said, and read again', async () => {
-    const { fake } = await mount([asks({ entityId: 'a', reason: 'Which one?' })], { configure: (f) => f.attentionRequests.mockRejectedValue(new Error('down')) });
-    await waitFor(() => expect(question()).toBe('This could not be loaded'));
-    fake.attentionRequests.mockImplementation(async (input) => ({ items: fake.table.rows.filter((row) => row.status === input.status), nextCursor: null }));
-    await press('Try again');
-    await waitFor(() => expect(question()).toBe('Which one?'));
-  });
-
-  it('gets smaller letters the more it says', () => {
-    expect([20, 100, 200, 500].map((n) => sizeOf('x'.repeat(n)))).toEqual(['few', 'some', 'many', 'most']);
-  });
-
-  it('is not claimed to be nothing in a shell that does not keep it', () => {
-    const port = { agents: null, who: 'x', viewerId: ME, doors: {} as never, runner: null, refusal: null, begin: vi.fn() } satisfies HomePort;
-    render(<Home shape="desk" port={port} />);
-    expect(screen.queryByTestId('home-needs-you')).toBeNull();
-    expect(screen.getByTestId('home-box')).toBeTruthy();
+  it('says that it could not be read, that something may wait, and tries again', () => {
+    const { api } = mount({ attention: { status: 'error' } });
+    const alert = within(screen.getByRole('alert'));
+    expect(alert.getByText('What waits for you could not be loaded')).toBeTruthy();
+    expect(alert.getByText('Something may be waiting all the same.')).toBeTruthy();
+    fireEvent.click(alert.getByRole('button', { name: 'Try again' }));
+    expect(api.refresh).toHaveBeenCalledOnce();
   });
 });
 
 describe('the box', () => {
-  const box = () => screen.getByTestId('home-box');
-  const words = () => box().querySelector('textarea')!;
-  const write = (text: string) => fireEvent.change(words(), { target: { value: text } });
-  const go = async () => { await act(async () => { fireEvent.click(screen.getByTestId('home-begin')); }); };
+  const chat = () => boxes.chat as BoxProps;
+  const agent = () => boxes.agent as BoxProps;
+  const way = (name: string) => screen.getByRole('tab', { name });
 
-  it.each([['Agent', 'agent', 'Launch'], ['Task', 'later', 'Save'], ['Chat', 'talk', 'Send'], ['Doc', 'page', 'Create']])('makes %s of the words', async (name, as, verb) => {
-    const { begin } = await mount();
-    await press(name, box());
-    expect(screen.getByTestId('home-begin').textContent).toBe(verb);
-    write('  Order new boxes ');
-    await go();
-    expect(begin).toHaveBeenCalledExactlyOnceWith(as, 'Order new boxes');
-    expect(words().value).toBe('');
+  it('is a chat, and does not take the keyboard when Home opens', () => {
+    mount();
+    expect(way('Chat').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByLabelText('Message')).toBeTruthy();
+    expect(screen.queryByLabelText('What should it do?')).toBeNull();
+    expect(chat().autoFocus).toBe(false);
   });
 
-  it('says what came of it, and opens it', async () => {
-    const open = vi.fn();
-    await mount([], { port: { begin: async () => ({ said: 'Saved as a task.', open }) } });
-    write('Order new boxes');
-    await go();
-    expect(within(box()).getByRole('status').textContent).toContain('Saved as a task.');
-    await press('Open it', box());
-    expect(open).toHaveBeenCalledOnce();
-    write('Something else');
-    expect(within(box()).queryByRole('status')).toBeNull();
+  it('one press makes it an agent that starts, with the same words, and the keyboard in the box', () => {
+    mount();
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Check the sign-in page' } });
+    fireEvent.click(way('Start an agent'));
+    expect((screen.getByLabelText('What should it do?') as HTMLTextAreaElement).value).toBe('Check the sign-in page');
+    expect(agent()).toMatchObject({ bare: true, autoFocus: true });
+    fireEvent.click(way('Chat'));
+    expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Check the sign-in page');
   });
 
-  it('sends with Enter, and makes a new line with Shift and Enter', async () => {
-    const { begin } = await mount();
-    write('Order new boxes');
-    fireEvent.keyDown(words(), { key: 'Enter', shiftKey: true });
-    expect(begin).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.keyDown(words(), { key: 'Enter' }); });
-    expect(begin).toHaveBeenCalledOnce();
+  it.each(['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'])('the arrow keys change the way too, beside each other or one under the other: %s', (key) => {
+    mount();
+    fireEvent.keyDown(way('Chat'), { key });
+    expect(way('Start an agent').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(way('Start an agent'));
   });
 
-  it('keeps the words when nothing was made of them', async () => {
-    await mount([], { port: { begin: async () => { throw new Error('tm8 did not reply'); } } });
-    write('Order new boxes');
-    await go();
-    expect(within(box()).getByRole('alert').textContent).toBe('tm8 did not reply');
-    expect(words().value).toBe('Order new boxes');
-  });
-
-  it('lets them go when a task holds them and its agent did not start, so that a second press makes no second task', async () => {
-    const openTask = vi.fn();
-    await mount([], { port: { begin: async () => { throw new NotStarted('This project has no commits yet.', openTask); } } });
-    write('Order new boxes');
-    await go();
-    expect(within(box()).getByRole('alert').textContent).toContain('The agent did not start: This project has no commits yet. Your words are kept in a task.');
-    expect(words().value).toBe('');
-    await press('Open it', box());
-    expect(openTask).toHaveBeenCalledOnce();
-  });
-
-  it('says whom Launch starts and where, before it is pressed, and hands the words to the whole form', async () => {
-    const compose = vi.fn(() => true);
-    await mount([], { port: { compose } });
-    expect(screen.getByTestId('home-runner').textContent).toContain('Baker starts on it, on Opus 5.5, in bakery-site.');
-    write('Order new boxes');
-    await press('Change', box());
-    expect(compose).toHaveBeenCalledWith('Order new boxes');
-    expect(words().value).toBe('');
-    await press('Task', box());
-    expect(screen.queryByTestId('home-runner')).toBeNull();
-  });
-
-  it('says why no agent can start, and still saves a task', async () => {
-    const { begin } = await mount([], { port: { refusal: 'No teammate can work here yet.' } });
-    expect(screen.getByTestId('home-runner').textContent).toContain('No teammate can work here yet.');
-    expect((screen.getByTestId('home-begin') as HTMLButtonElement).disabled).toBe(true);
-    await press('Task', box());
-    write('Order new boxes');
-    await go();
-    expect(begin).toHaveBeenCalledWith('later', 'Order new boxes');
-  });
-
-  it('has the words and what they become again after a look at something else, and not after they were sent', async () => {
-    const { port, view } = await mount();
-    await press('Task', box());
-    write('Order new boxes');
-    view.unmount();
-    await mount([], { port });
-    expect([words().value, screen.getByTestId('home-begin').textContent]).toEqual(['Order new boxes', 'Save']);
-    await go();
+  it('keeps the words and the way while the person looks at something else, and for nobody else', () => {
+    mount();
+    fireEvent.click(way('Start an agent'));
+    fireEvent.change(screen.getByLabelText('What should it do?'), { target: { value: 'Write the notes' } });
     cleanup();
-    await mount([], { port });
-    expect(words().value).toBe('');
+    mount({ viewer: 'somebody-else' });
+    expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('');
+    cleanup();
+    mount();
+    expect((screen.getByLabelText('What should it do?') as HTMLTextAreaElement).value).toBe('Write the notes');
   });
 
-  it('asks for what it becomes in a menu on the phone', async () => {
-    const { begin } = await mount([], { shape: 'phone' });
-    expect(screen.getByTestId('home-runner').textContent).toBe('Baker, in bakery-site');
-    fireEvent.click(screen.getByTestId('home-modes'));
-    await press(/^Doc/, box());
-    expect(box().querySelector('.hm-menu__list')).toBeNull();
-    write('Winter cakes');
-    await go();
-    expect(begin).toHaveBeenCalledWith('page', 'Winter cakes');
+  it.each([
+    ['a chat', 'Chat', () => chat().onStarted!('new-chat' as EntityId), CHATS_ROOT_LIST_KIND, 'new-chat'],
+    ['an agent', 'Start an agent', () => agent().onSessionReady!('new-agent' as EntityId), AGENT_TYPE, 'new-agent'],
+  ])('opens %s once it is there, and forgets the words', (_, name, start, kind, id) => {
+    const { doors } = mount();
+    fireEvent.click(way(name));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Go' } });
+    act(start);
+    expect(doors.openEntity).toHaveBeenCalledExactlyOnceWith(kind, id);
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
   });
 });
 
-describe('who works, and who is through', () => {
-  const lists = () => screen.getByTestId('home-work');
-  const rows = () => within(lists()).getAllByRole('listitem').map((row) => row.textContent);
-  const titles = () => within(lists()).getAllByRole('heading').map((h) => h.textContent);
-
-  it('lists those at work with their last step, without the one that waits for a person', async () => {
-    const { doors } = await mount([], { board: {
-      board: async () => board([session(1), session(2, { startedAt: back(12) }), session(3, { ask: ask(3), asks: 1 })]),
-      doing: async () => new Map([[session(1).id, { step: { words: 'Write the order form', at: back(4) }, helpers: 0 }]]),
-    } });
-    await waitFor(() => expect(rows()).toEqual(['Work 1Write the order form4 min ago', 'Work 2Working for 12 min']));
-    expect(titles()).toEqual(['2 agents are working']);
-    await press(/^Work 1/, lists());
-    expect(doors.openSession).toHaveBeenCalledWith(session(1).id);
+describe('the tasks', () => {
+  it('are the three that were touched last: what it is called, where it stands, and since when', () => {
+    const { doors } = mount({ tasks: [task(1, 'working'), task(2, 'blocked'), task(3, 'done'), task(4, 'open')], totals: { tasks: 1208 } });
+    const tasks = part('Tasks 1,208');
+    const rows = tasks.getAllByTestId('home-task');
+    expect(rows.map((row) => row.textContent)).toEqual(['Task 1In progress · 5 min', 'Task 2Blocked · 10 min', 'Task 3Done · 15 min']);
+    fireEvent.click(within(rows[0]!).getByRole('button'));
+    expect(doors.openEntity).toHaveBeenCalledExactlyOnceWith(TASK_TYPE, 'task-row-1');
+    fireEvent.click(tasks.getByRole('button', { name: 'See all' }));
+    expect(doors.openList).toHaveBeenCalledExactlyOnceWith(TASK_TYPE);
   });
 
-  it('says what became of the others since the last look, and leads to what is left to review', async () => {
-    const { doors } = await mount([], { board: { board: async () => board([
-      session(1, { ...finished, ...withPull(pull(7)) }), session(2, { ...cutOff }), session(3, { ...finished, endedAt: back(3 * 24 * 60) }),
-    ]) } });
-    await waitFor(() => expect(titles()).toEqual(['No agent is working', '2 ended in the last day']));
-    expect(rows()).toEqual(['Work 2Cut off30 min ago', 'Work 1Finished. Its pull request is ready to merge2 h agoReview']);
-    await press('Review: Work 1', lists());
-    expect(doors.openPullRequest).toHaveBeenCalledWith(pull(7).id);
+  it('have no number while the server has not said one, and still a way to all of them', () => {
+    mount({ tasks: [task(1, 'open')], totals: { tasks: undefined } });
+    expect(part('Tasks').getByRole('button', { name: 'See all' })).toBeTruthy();
   });
 
-  it('counts from when the person left', async () => {
-    const who = 'reader-who-left';
-    localStorage.setItem(`tm8.agents-looked.v1.${who}`, JSON.stringify({ before: null, seen: NOW - 5 * 3_600_000 }));
-    await mount([], { port: { who }, board: { board: async () => board([session(1, finished), session(2, { ...finished, endedAt: back(8 * 60) })]) } });
-    await waitFor(() => expect(titles()[1]).toMatch(/^1 finished since you left at \d\d:\d\d$/));
+  it('a space’s own word for a status is said as it is, without its underscores', () => {
+    expect(taskStands('waiting_for_print')).toEqual(['Waiting for print', 'quiet']);
+    expect(taskStands(undefined)).toEqual(['To do', 'quiet']);
   });
+});
 
-  it('has an agent that was just started before the server does, and asks for the board at once', async () => {
-    const started = session(9, { title: 'Order new boxes', startedAt: back(0), statusSince: back(0) });
-    let all = [session(1)];
-    const read = vi.fn(async () => board(all));
-    await mount([], { board: { board: read }, port: { begin: async () => ({ said: 'Launched.', agent: { id: started.id as EntityId, name: 'Order new boxes' } }) } });
-    await waitFor(() => expect(titles()).toEqual(['1 agent is working']));
-    const asked = read.mock.calls.length;
-    fireEvent.change(screen.getByTestId('home-box').querySelector('textarea')!, { target: { value: 'Order new boxes' } });
-    await act(async () => { fireEvent.click(screen.getByTestId('home-begin')); });
-    expect(rows()[0]).toBe('Order new boxesStartingjust now');
-    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(asked));
-    all = [started, session(1)];
-    cleanup();
-  });
+describe('the agents, as their own page has them', () => {
+  const working = Array.from({ length: 7 }, (_, i) => session(i + 1));
+  const over = Array.from({ length: 6 }, (_, i) => session(20 + i, finished));
 
-  it('is folded to a line each on the phone, and opens there', async () => {
-    const doing = vi.fn(async () => new Map());
-    await mount([], { shape: 'phone', board: { board: async () => board([session(1), session(2), session(3, finished)]), doing } });
-    await waitFor(() => expect(lists().textContent).toBe('2 agents are workingWork 1, Work 21 finished in the last dayWork 3'));
-    // Nobody sees the steps, so nobody asks for them.
-    expect(doing).not.toHaveBeenCalled();
-    await press(/^2 agents are working/, lists());
-    expect(rows()).toHaveLength(2);
-    expect(doing).toHaveBeenCalled();
-  });
-
-  it('leaves the rest to the page of all agents', async () => {
-    const { doors } = await mount([], { board: { board: async () => board(Array.from({ length: 8 }, (_, n) => session(n + 1))) } });
-    await waitFor(() => expect(rows()).toHaveLength(5));
-    await press('3 more', lists());
+  it('three that work, the last that ended, and the numbers that stand on that page', async () => {
+    const { doors } = mount({ agents: [...working, ...over] });
+    await settle();
+    expect(headings()).toEqual(['Tasks', 'Working 7', 'Ended 6']);
+    expect(part('Working 7').getAllByTestId('home-agent')).toHaveLength(3);
+    expect(part('Ended 6').getAllByTestId('home-agent')).toHaveLength(1);
+    fireEvent.click(part('Working 7').getByText('Work 1'));
+    expect(doors.openEntity).toHaveBeenCalledExactlyOnceWith(AGENT_TYPE, working[0]!.id);
+    fireEvent.click(part('Ended 6').getByRole('button', { name: 'See all' }));
     expect(doors.openAgents).toHaveBeenCalledOnce();
   });
 
-  it('is not there where no agent works or ended, and where the server tells nothing', async () => {
-    await mount([], { board: { board: async () => board([]) } });
-    await waitFor(() => expect(document.querySelector('[data-loading]')).toBeNull());
-    expect(screen.queryByTestId('home-work')).toBeNull();
-    cleanup();
-    await mount([], { board: { board: async () => { throw new Error('down'); } } });
-    await waitFor(() => expect(screen.getByText('tm8 could not read the agents.')).toBeTruthy());
+  it('what broke stands before the last that ended, two of it at most', async () => {
+    const broke = (n: number) => session(40 + n, { ...cutOff, endedAt: new Date(Date.parse(finished.endedAt) - (9 + n) * 3_600_000).toISOString() });
+    mount({ agents: [...over, broke(0), broke(1), broke(2)] });
+    await settle();
+    const rows = part('Ended 9').getAllByTestId('home-agent');
+    expect(rows.map((row) => row.querySelector('.kit-row__title')!.textContent)).toEqual(['Work 40', 'Work 41', expect.stringMatching(/^Work 2\d$/)]);
+  });
+
+  it('says of one that works what it does right now', async () => {
+    mount({ agents: working });
+    await settle();
+    const row = part('Working 7').getByText('Work 1').closest('[data-testid="home-agent"]')!;
+    expect(row.querySelector('.kit-state')?.textContent).toBe('Writes the second draft');
+  });
+
+  it('an agent that asks something stands above, and in no other list', async () => {
+    const [asking] = working;
+    mount({ asks: [ask(1, { sourceWorkSessionId: asking!.id } as never)], agents: working });
+    await settle();
+    expect(headings()).toEqual(['Needs you 1', 'Tasks', 'Working 6', 'Ended']);
+    expect(part('Working 6').queryByText('Work 1')).toBeNull();
+  });
+
+  it('says that they could not be loaded, once, and that they go on', async () => {
+    mount({ agents: 'silent' });
+    await settle();
+    const alert = within(screen.getByRole('alert'));
+    expect(alert.getByText('The agents could not be loaded')).toBeTruthy();
+    expect(screen.queryByText('No agent is working.')).toBeNull();
   });
 });
 
+describe('the agents of a server without their page', () => {
+  const many = (row: EntitySummary, count: number) => Array.from({ length: count }, (_, i) => ({ ...row, id: `${row.id}-${i}`, title: `Job ${i + 1}` }));
+
+  it('three that work and the last that ended, each list with its full count and one door to all of them', () => {
+    const { doors } = mount({ working: many(sessionLive, 5), ended: many(sessionExited, 5), totals: { working: 8, ended: 2546 } });
+    const working = part('Working 8');
+    const ended = part('Ended 2,546');
+    expect(working.getAllByTestId('home-agent')).toHaveLength(3);
+    expect(ended.getAllByTestId('home-agent')).toHaveLength(1);
+    fireEvent.click(working.getByRole('button', { name: 'See all' }));
+    fireEvent.click(ended.getByRole('button', { name: 'See all' }));
+    expect(doors.openAgents).toHaveBeenCalledTimes(2);
+    fireEvent.click(ended.getByText('Job 1'));
+    expect(doors.openEntity).toHaveBeenCalledExactlyOnceWith(AGENT_TYPE, `${sessionExited.id}-0`);
+  });
+
+  it('says Working only of what is confirmed, and Checking of the rest', () => {
+    mount({ working: [sessionLive] });
+    expect(part('Working 1').getByText('Working', { selector: '.kit-state' })).toBeTruthy();
+    cleanup();
+    mount({ working: [sessionLive], live: 'unknown' });
+    expect(part('Working 1').getByText('Checking')).toBeTruthy();
+  });
+
+  it('says when nothing works, and does not say it while the list is being read', () => {
+    mount();
+    expect(part('Working').getByText('No agent is working.')).toBeTruthy();
+    expect(part('Ended').getByText('No agent has ended yet.')).toBeTruthy();
+    cleanup();
+    mount({ loading: true });
+    expect(screen.queryByText('No agent is working.')).toBeNull();
+  });
+});
+
+describe('the first run', () => {
+  it('is one line with one thing to do, and can be put off', () => {
+    const offer = { missing: 'login' as const, open: vi.fn(), later: vi.fn() };
+    mount({ notices: <SetupNotice offer={offer} /> });
+    const line = within(screen.getByTestId('home-setup'));
+    expect(line.getByText('No login is connected')).toBeTruthy();
+    fireEvent.click(line.getByRole('button', { name: 'Connect a login' }));
+    expect(offer.open).toHaveBeenCalledOnce();
+    fireEvent.click(line.getByRole('button', { name: 'Not now' }));
+    expect(offer.later).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('is not there once everything is connected', () => {
+    mount({ notices: <SetupNotice offer={null} /> });
+    expect(screen.queryByTestId('home-setup')).toBeNull();
+  });
+});

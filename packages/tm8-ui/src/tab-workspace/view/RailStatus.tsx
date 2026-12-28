@@ -19,13 +19,14 @@ import { createPortal } from 'react-dom';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
 import { AttentionList, useAttentionOptional, viewOf } from '../../attention';
-import { CRAFT_KIND } from '../../domain';
+import { CRAFT_KIND, WORDS } from '../../domain';
 import { useAnchoredPopover } from '../../kit/anchoredPopover';
 import { Avatar } from '../../kit/Avatar';
 import { VectorIcon } from '../../kit/VectorIcon';
 import { useDismissable } from '../../panels/useDismissable';
 import { build, defaultRoute } from '../../routes';
 import { ServerHealth } from '../../status-strip/ServerHealth';
+import { StylePicker } from '../../theme/StylePicker';
 import { useShellFrame } from './context';
 import { RAIL_BELL_ART, RAIL_USER_ART } from './railArt';
 
@@ -204,10 +205,15 @@ export function RailAttention({ expanded }: { expanded: boolean }) {
  * menu used to sit inside that face's scrolling column, absolutely placed
  * below a 56px-wide trigger, which clipped it out of sight.
  *
- * With no account (a node without sign-in) the card still opens: status,
- * then the viewer's name and a Settings row.
+ * With no account (a server without sign-in, the sample data) the card still
+ * opens: status, then the viewer's name, Settings and how tm8 looks. All of
+ * that is this device's, and nobody has to sign in for it.
  */
-export function RailUser({ expanded }: { expanded: boolean }) {
+export function RailUser({ expanded, status = true }: {
+  expanded: boolean;
+  /** The numbers of this server over the menu. The frame leaves them to Observe. */
+  status?: boolean;
+}) {
   const { gate, spaceId } = useShellFrame();
   const viewer = gate.data?.viewerActor ?? null;
   const seam = gate.data?.seam;
@@ -240,7 +246,7 @@ export function RailUser({ expanded }: { expanded: boolean }) {
     >
       {(close) => (
         <>
-          {seam ? (
+          {seam && status ? (
             <div className="tws-rail-user-status">
               <ServerHealth seam={seam} spaceId={spaceId as SpaceId} />
             </div>
@@ -250,17 +256,21 @@ export function RailUser({ expanded }: { expanded: boolean }) {
           ) : (
             <div className="tws-rail-user-fallback">
               <div className="tws-rail-user-name">{name}</div>
-              {settings ? (
-                <button
-                  type="button"
-                  className="tws-menu-row"
-                  onClick={() => {
-                    close();
-                    gate.onSelectViewTab(settings.id);
-                  }}
-                >
-                  {settings.label}
-                </button>
+              <button
+                type="button"
+                className="tws-menu-row"
+                onClick={() => {
+                  close();
+                  if (settings) gate.onSelectViewTab(settings.id);
+                  else gate.navigateView({ view: 'settings', section: null });
+                }}
+              >
+                {WORDS.settings}
+              </button>
+              {seam ? (
+                <div className="tws-rail-user-looks" role="group" aria-label="Appearance">
+                  <StylePicker seam={seam} spaceId={spaceId || null} />
+                </div>
               ) : null}
             </div>
           )}

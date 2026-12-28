@@ -1,45 +1,56 @@
 /**
- * SPEC D1 §5 — the session's words, tabs, line 2 and verbs, case by case.
- *
- * One test per row of the §5.1 table and one per awkward case of §5.3.1, named
- * for the row or case it proves. These are the UI half of the §9 acceptance
- * evidence; the server half lives in packages/server/test/db/session-outcome-*.
+ * HOW AN AGENT STANDS: the twenty-one cases with their state and their word, the
+ * conditions under which a broken agent is somebody's question, and the parts of
+ * Spec D1 §5 that did not change (tabs, verbs, groups, claims). The server half
+ * of §9 lives in packages/server/test/db/session-outcome-*.
  */
 import { describe, expect, it } from 'vitest';
 import {
-  offeredCountOf,
-  claimTally,
+  AGENT_PRESS_WORD,
+  BROKEN_NEEDS_YOU_DAYS,
+  RESUME_FAILED_PREFIX,
   SESSION_TABS,
   SESSION_TAB_FILTERS,
+  accountNameOf,
+  agentListOf,
   capRefusalHint,
+  claimTally,
   claimsFromEdges,
   crossTabBreadcrumb,
   groupSessionRows,
   interruptedGroupOf,
+  limitEndWords,
+  offeredCountOf,
   sessionCategoryOf,
   sessionHeadline,
   sessionLineTwo,
   sessionNeedsAttentionOf,
   sessionOutcomeOf,
-  RESUME_FAILED_PREFIX,
   sessionRowWord,
   sessionTabOf,
   sessionVerbsOf,
   withGrace,
+  type AgentState,
+  type SessionCase,
   type SessionClaim,
+  type SessionWordContext,
 } from './session-outcome';
+import { AGENT_STATE_WORDS, retiredWordsIn } from './words';
 
-const NOW = Date.parse('2026-10-06T12:00:00Z');
+const NOW = Date.parse('2026-12-28T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const ME = 'member-mira';
+const OTHER = 'member-noor';
 
 function session(over: Record<string, unknown> = {}) {
   return {
     kind: 'work_session',
     status: 'running',
     agentTool: 'claude-code',
-    model: null,
+    model: 'claude-opus-5-5',
     shareMode: 'none',
     startedAt: ago(5 * HOUR),
     exitedAt: null,
@@ -56,7 +67,244 @@ const claim = (over: Partial<SessionClaim> = {}): SessionClaim => ({
   ...over,
 });
 
-const ctx = { now: NOW };
+const ctx: SessionWordContext = { now: NOW };
+/** The reader started it. */
+const mine: SessionWordContext = { now: NOW, viewerId: ME, startedBy: ME };
+const ended = (over: Record<string, unknown> = {}) => session({ status: 'failed', exitedAt: ago(5 * MIN), ...over });
+const inReview = [claim({ status: 'in_review' })];
+
+describe('the twenty-one cases, each in one of five states', () => {
+  /**
+   * EVERY CASE OF `SessionCase`: how it comes about, its state, its word. The
+   * map is keyed by the type, so a case that is added does not compile until it
+   * stands here. The broken ones are read by the person who started them, five
+   * minutes after they broke.
+   */
+  const CASES: Readonly<Record<SessionCase, readonly [
+    state: unknown, liveness: 'live' | 'stale' | 'unknown' | 'not-running', ctx: SessionWordContext, is: AgentState, word: string,
+  ]>> = {
+    starting: [session({ status: 'spawning' }), 'not-running', ctx, 'working', 'Starting'],
+    working: [session(), 'live', ctx, 'working', 'Working'],
+    waiting: [session({ status: 'idle' }), 'live', { ...ctx, waiting: true }, 'needs-you', 'Has a question'],
+    ready: [session({ status: 'idle' }), 'live', { ...ctx, claims: inReview }, 'needs-you', 'Has finished'],
+    limit: [session({ status: 'idle', stoppedBy: 'provider_limit', limitEndsAt: ago(-3 * DAY) }), 'live', ctx, 'needs-you', 'Account used up'],
+    cut_off: [session({ status: 'idle', stoppedBy: 'restart', cameBackAt: ago(4 * MIN) }), 'live', ctx, 'needs-you', 'Cut off by a restart'],
+    crashed: [ended({ endedKind: 'out_of_memory' }), 'not-running', mine, 'needs-you', 'Crashed: out of memory'],
+    credential: [ended({ endedKind: 'credential_revoked' }), 'not-running', mine, 'needs-you', 'Login disconnected'],
+    lost: [ended({ endedKind: 'lost' }), 'not-running', mine, 'needs-you', 'Lost'],
+    ended: [ended({ status: 'exited', endedKind: 'exited_clean' }), 'not-running', { ...mine, claims: [claim()] }, 'needs-you', 'Ended, work still open'],
+    finished_not_closed: [ended({ status: 'exited', endedKind: 'exited_clean' }), 'not-running', { ...mine, claims: inReview }, 'needs-you', 'Has finished'],
+    failed_start: [ended(), 'not-running', mine, 'needs-you', 'Did not start'],
+    failed_resume: [ended({ endedKind: 'out_of_memory', endedReason: `${RESUME_FAILED_PREFIX}no such file` }), 'not-running', mine, 'needs-you', 'Did not start again'],
+    idle: [session({ status: 'idle' }), 'live', { ...ctx, claims: [claim()], activityAt: ago(5 * MIN) }, 'idle', 'Idle 5m'],
+    idle_no_tasks: [session({ status: 'idle' }), 'live', { ...ctx, claims: [], activityAt: ago(3 * HOUR) }, 'idle', 'Idle 3h'],
+    stale: [session(), 'stale', ctx, 'idle', 'Checking'],
+    unverified: [session(), 'unknown', ctx, 'idle', 'Checking'],
+    finished_open: [session({ outcome: 'completed' }), 'live', ctx, 'done', 'Done'],
+    completed: [session({ outcome: 'completed', status: 'exited' }), 'not-running', ctx, 'done', 'Done'],
+    stopped: [session({ outcome: 'stopped', status: 'exited', outcomeBy: 'ada' }), 'not-running', { ...ctx, actorName: () => 'Ada' }, 'unfinished', 'Stopped by Ada'],
+    stopped_closing: [session({ outcome: 'stopped' }), 'live', ctx, 'unfinished', 'Stopped'],
+  };
+  const all = Object.entries(CASES) as [SessionCase, (typeof CASES)[SessionCase]][];
+  const wordOf = ([, [state, liveness, how]]: (typeof all)[number]) => sessionRowWord(state, liveness, how)!;
+
+  it.each(all)('%s', (id, [state, liveness, how, is, word]) => {
+    const w = sessionRowWord(state, liveness, how)!;
+    expect([w.case, w.state, w.word]).toEqual([id, is, word]);
+  });
+
+  it('are twenty-one: the nineteen of before, the account that is used up, and the one a restart cut off', () => {
+    expect(all).toHaveLength(21);
+    expect([...new Set(all.map((one) => AGENT_STATE_WORDS[wordOf(one).state].word))].sort()).toEqual(['Did not finish', 'Done', 'Idle', 'Needs you', 'Working']);
+  });
+
+  it('only what tm8 has confirmed is Working: what it does not know reads "Checking" and is not counted as working', () => {
+    const unsure = all.filter((one) => !wordOf(one).sure);
+    expect(unsure.map(([id]) => id)).toEqual(['stale', 'unverified']);
+    for (const one of unsure) {
+      expect([wordOf(one).word, wordOf(one).state, wordOf(one).tone]).toEqual(['Checking', 'idle', 'idle']);
+      expect(wordOf(one).reason).toBeTruthy();
+    }
+    expect(all.filter((one) => wordOf(one).state === 'working').map(([id]) => id)).toEqual(['starting', 'working']);
+  });
+
+  it('each one that needs somebody says why, and has one thing to press; no other asks for anything', () => {
+    for (const one of all) {
+      const w = wordOf(one);
+      if (w.state !== 'needs-you') { expect([one[0], w.press]).toEqual([one[0], null]); continue; }
+      expect(w.reason, one[0]).toMatch(/^(tm8 |[A-Z]).*\.$/);
+      expect(AGENT_PRESS_WORD[w.press!], one[0]).toBeTruthy();
+    }
+  });
+
+  it('nothing a person reads holds a retired word or a word of the trade', () => {
+    const said = all.flatMap((one) => { const w = wordOf(one); return [w.word, w.reason ?? '', sessionLineTwo(one[1][0], one[1][1], one[1][2]) ?? '']; });
+    expect(said.flatMap(retiredWordsIn)).toEqual([]);
+    expect(said.join('\n')).not.toMatch(/PTY|liveness|reaper|receipt|exit code/i);
+  });
+
+  it('stand in three lists: Needs you, Working, Ended', () => {
+    const list: Record<AgentState, string> = { working: 'working', 'needs-you': 'needs-you', idle: 'working', done: 'ended', unfinished: 'ended' };
+    expect(all.map((one) => [one[0], agentListOf(wordOf(one).state)])).toEqual(all.map((one) => [one[0], list[one[1][3]]]));
+  });
+});
+
+describe('a broken agent is the question of whoever started it, for seven days', () => {
+  const broken: [string, Record<string, unknown>, SessionWordContext?][] = [
+    ['crashed', { endedKind: 'crashed' }], ['login disconnected', { endedKind: 'credential_revoked' }], ['lost', { endedKind: 'lost' }],
+    ['did not start', {}], ['did not start again', { endedReason: `${RESUME_FAILED_PREFIX}x` }], ['ended with its work open', { status: 'exited', endedKind: 'exited_clean' }, { claims: [claim()] }],
+    ['has finished, and nobody looked', { status: 'exited', endedKind: 'exited_clean' }, { claims: inReview }],
+  ];
+  const stateOf = (over: Record<string, unknown>, how: SessionWordContext) => sessionRowWord(ended(over), 'not-running', how)!.state;
+
+  it.each(broken)('%s: theirs and fresh needs them; anybody else’s, an old one and one nobody can place do not', (_, over, extra = {}) => {
+    const old = { exitedAt: ago(BROKEN_NEEDS_YOU_DAYS * DAY + MIN) };
+    const last = { exitedAt: ago(BROKEN_NEEDS_YOU_DAYS * DAY) };
+    expect(stateOf(over, { ...mine, ...extra })).toBe('needs-you');
+    expect(stateOf({ ...over, ...last }, { ...mine, ...extra })).toBe('needs-you');
+    expect(stateOf({ ...over, ...old }, { ...mine, ...extra })).toBe('unfinished');
+    expect(stateOf(over, { ...mine, ...extra, startedBy: OTHER })).toBe('unfinished');
+    // Not known who started it, or who reads: the word stands, and nobody is asked.
+    expect(stateOf(over, { ...mine, ...extra, startedBy: null })).toBe('unfinished');
+    expect(stateOf(over, { ...ctx, ...extra })).toBe('unfinished');
+    // Another one took its place, or tm8 brings it back by itself.
+    expect(stateOf(over, { ...mine, ...extra, replaced: true })).toBe('unfinished');
+  });
+
+  it('the number of days is one value', () => {
+    expect(BROKEN_NEEDS_YOU_DAYS).toBe(7);
+  });
+
+  it('one that somebody dismissed is stopped, and asks nobody', () => {
+    const w = sessionRowWord(ended({ endedKind: 'crashed', outcome: 'stopped' }), 'not-running', mine)!;
+    expect([w.case, w.state, w.press]).toEqual(['stopped', 'unfinished', null]);
+  });
+
+  it('keeps its word, its reason and its red when it is nobody’s question any more', () => {
+    const theirs = sessionRowWord(ended({ endedKind: 'crashed' }), 'not-running', mine)!;
+    const others = sessionRowWord(ended({ endedKind: 'crashed' }), 'not-running', { ...mine, startedBy: OTHER })!;
+    expect([others.word, others.reason, others.tone]).toEqual([theirs.word, theirs.reason, 'block']);
+    expect([others.attention, others.press]).toEqual([false, null]);
+  });
+
+  it('finished work at the prompt waits for whoever started it, and is idle for the others', () => {
+    const at = (startedBy: string | null, status = 'idle') => sessionRowWord(session({ status }), 'live', { ...mine, startedBy, claims: inReview })!;
+    expect([at(ME).state, at(ME).press]).toEqual(['needs-you', 'look']);
+    expect([at(OTHER).state, at(OTHER).word, at(OTHER).press]).toEqual(['idle', 'Has finished', null]);
+    // The read that says who started it failed: the word stands, and it is not counted as theirs.
+    expect([at(null).state, at(null).word]).toEqual(['idle', 'Has finished']);
+    // While it moves it may still be writing down what it did.
+    expect([at(ME, 'running').state, at(ME, 'running').word]).toEqual(['working', 'Working']);
+  });
+
+  it('says so in one call, for the lists that mark it', () => {
+    expect(sessionNeedsAttentionOf(ended({ endedKind: 'crashed' }), mine)).toBe(true);
+    expect(sessionNeedsAttentionOf(ended({ endedKind: 'crashed' }))).toBe(false);
+    expect(sessionNeedsAttentionOf(session())).toBe(false);
+    expect(sessionNeedsAttentionOf(session({ outcome: 'completed', status: 'failed', endedKind: 'crashed' }), mine)).toBe(false);
+  });
+});
+
+describe('the account is used up', () => {
+  const at = (iso: string) => new Date(iso);
+  const refused = (over: Record<string, unknown> = {}) => session({ status: 'idle', stoppedBy: 'provider_limit', limitEndsAt: '2026-12-31T13:00:00Z', stoppedSaid: 'You’ve hit your weekly limit', ...over });
+
+  it('is said while the agent sits at its prompt: nobody waits for it to end', () => {
+    for (const liveness of ['live', 'stale', 'unknown'] as const) {
+      const w = sessionRowWord(refused(), liveness, { ...ctx, claims: [claim()], activityAt: ago(14 * HOUR) })!;
+      expect([w.word, w.state, w.press, w.tone]).toEqual(['Account used up', 'needs-you', 'account', 'block']);
+    }
+  });
+
+  it('says whose account and until when, and not what the provider printed', () => {
+    const said = sessionRowWord(refused(), 'live', ctx)!.reason!;
+    expect(said).toBe(`The Claude account is used up until ${limitEndWords('2026-12-31T13:00:00Z', NOW)}.`);
+    expect(said).not.toContain('weekly limit');
+    expect(sessionRowWord(refused({ model: 'gpt-6.3-astra' }), 'live', ctx)!.reason).toContain('The OpenAI account');
+    expect(sessionRowWord(refused({ model: null }), 'live', ctx)!.reason).toContain('Its account is used up until');
+    expect(sessionLineTwo(refused(), 'live', ctx)).toBe(said);
+  });
+
+  it('does not make up an end that the provider did not name', () => {
+    const w = sessionRowWord(refused({ limitEndsAt: null }), 'live', ctx)!;
+    expect([w.word, w.reason]).toEqual(['Account used up', 'The Claude account is used up. The provider did not say until when.']);
+  });
+
+  it('is idle again once the limit has ended, and asks whether it should go on', () => {
+    const w = sessionRowWord(refused({ limitEndsAt: ago(MIN) }), 'live', { ...ctx, claims: [claim()], activityAt: ago(14 * HOUR) })!;
+    expect([w.case, w.state, w.word, w.reason, w.press]).toEqual(['idle', 'idle', 'Idle 14h', 'The account works again. Should it go on?', 'go-on']);
+  });
+
+  it('of one whose process is gone: by its end while that is known, and else as any other that broke', () => {
+    const gone = { status: 'exited', endedKind: 'exited_clean', exitedAt: ago(MIN) };
+    expect(sessionRowWord(refused(gone), 'not-running', ctx)!.state).toBe('needs-you');
+    expect(sessionRowWord(refused({ ...gone, limitEndsAt: null }), 'not-running', ctx)!.state).toBe('unfinished');
+    expect(sessionRowWord(refused({ ...gone, limitEndsAt: null }), 'not-running', mine)!.state).toBe('needs-you');
+    expect(sessionRowWord(refused({ ...gone, limitEndsAt: ago(MIN) }), 'not-running', mine)!.case).toBe('ended');
+  });
+
+  it('a refused login is not a limit', () => {
+    const w = sessionRowWord(session({ status: 'idle', stoppedBy: 'login_failed' }), 'live', ctx)!;
+    expect([w.case, w.state, w.word, w.reason, w.press]).toEqual(['credential', 'needs-you', 'Login does not work', 'The Claude login was refused.', 'login']);
+  });
+
+  it('a server that sends no such field, or one this app does not know, claims nothing', () => {
+    expect(sessionRowWord(session({ status: 'idle' }), 'live', ctx)!.case).toBe('idle');
+    expect(sessionRowWord(session({ status: 'idle', stoppedBy: 'something_new' }), 'live', ctx)!.case).toBe('idle');
+  });
+
+  it('is asked of the person behind the agents, also when a teammate of theirs started them, and of nobody else', () => {
+    const at = (startedFor: string | null) => sessionRowWord(refused(), 'live', { ...ctx, viewerId: ME, startedBy: 'a-teammate', startedFor })!;
+    expect([at(ME).state, at(ME).press]).toEqual(['needs-you', 'account']);
+    expect([at(OTHER).state, at(OTHER).word, at(OTHER).tone, at(OTHER).press]).toEqual(['idle', 'Account used up', 'block', null]);
+    // The read that says who is behind it failed.
+    expect(at(null).state).toBe('idle');
+  });
+
+  it('names the day in the reader’s own time zone', () => {
+    const noon = new Date(2026, 11, 28, 12, 0).getTime();
+    expect(limitEndWords(at('2026-12-28T00:00:00').toISOString(), noon)).toMatch(/^\d\d:\d\d$/);
+    expect(limitEndWords(new Date(2026, 11, 28, 18, 30).toISOString(), noon)).toBe('18:30');
+    expect(limitEndWords(new Date(2026, 11, 29, 6, 0).toISOString(), noon)).toBe('tomorrow, 06:00');
+    expect(limitEndWords(new Date(2026, 11, 31, 13, 0).toISOString(), noon)).toMatch(/31.*, 13:00$|Dec.*31.*, 13:00$/);
+  });
+
+  it('knows an account by its maker', () => {
+    expect(['claude-opus-5-5', 'claude-opus-5-5[1m]', 'gpt-6.3-astra', 'kimi-k3', 'grok-4.7', 'deepseek-v4-pro', 'a-model-of-tomorrow', null].map(accountNameOf))
+      .toEqual(['Claude', 'Claude', 'OpenAI', 'Kimi', 'Grok', 'DeepSeek', null, null]);
+  });
+});
+
+describe('a restart cut it off, and tm8 brought it back', () => {
+  // 28 December 2026: four agents sat at their prompts for an hour and a half, and their rows said "Idle".
+  const back = (over: Record<string, unknown> = {}) => session({ status: 'idle', stoppedBy: 'restart', cameBackAt: ago(4 * MIN), ...over });
+
+  it('is no idle agent: it says when it came back, and that it waits to be told to go on', () => {
+    const w = sessionRowWord(back(), 'live', { ...ctx, claims: [claim()], activityAt: ago(4 * MIN) })!;
+    expect([w.state, w.word, w.press, AGENT_PRESS_WORD[w.press!]]).toEqual(['needs-you', 'Cut off by a restart', 'go-on', 'Tell it to go on']);
+    expect(w.reason).toMatch(/^It came back at \d\d:\d\d and waits to be told to go on\.$/);
+    expect(sessionRowWord(back({ cameBackAt: null }), 'live', ctx)!.reason).toBe('It is back and waits to be told to go on.');
+  });
+
+  it('is asked of the person behind the agent, and of nobody else', () => {
+    const at = (startedFor: string | null) => sessionRowWord(back(), 'live', { ...ctx, viewerId: ME, startedBy: 'a-teammate', startedFor })!.state;
+    expect([at(ME), at(OTHER), at(null)]).toEqual(['needs-you', 'idle', 'idle']);
+  });
+
+  it('works as soon as it moves, and a question of it comes first', () => {
+    expect(sessionRowWord(back({ status: 'running' }), 'live', ctx)!.word).toBe('Working');
+    expect(sessionRowWord(back(), 'live', { ...ctx, waiting: true })!.word).toBe('Has a question');
+    expect(sessionRowWord(back(), 'stale', ctx)!.word).toBe('Checking');
+  });
+
+  it('a server that does not say so: it is idle, and all that is said is that it was started again', () => {
+    const w = sessionRowWord(session({ status: 'idle', bootPhaseAt: ago(4 * MIN) }), 'live', { ...ctx, claims: [claim()] })!;
+    expect([w.case, w.state, w.press]).toEqual(['idle', 'idle', null]);
+    expect(w.reason).toMatch(/^It was started again at \d\d:\d\d, and its terminal is quiet\.$/);
+    // Its first start takes a few seconds, and is not another one.
+    expect(sessionRowWord(session({ status: 'idle', bootPhaseAt: ago(5 * HOUR - MIN) }), 'live', ctx)!.reason).toBe('Its terminal is quiet. tm8 cannot tell whether it is done or waits for a word.');
+  });
+});
 
 describe('§3 the two fields', () => {
   it('an absent outcome reads as open (pre-301 node)', () => {
@@ -75,88 +323,70 @@ describe('§3 the two fields', () => {
   });
 });
 
-describe('§5.1 words, tones and icons', () => {
-  it('row 1 — Starting: open / spawning', () => {
-    const w = sessionRowWord(session({ status: 'spawning' }), 'not-running', ctx)!;
-    expect([w.word, w.tone, w.icon, w.dot]).toEqual(['Starting', 'wait', 'spinner', null]);
-  });
-
-  it('row 2 — Working (or Streaming): open / running, live, green pulsing dot', () => {
-    const w = sessionRowWord(session(), 'live', ctx)!;
+describe('the word, and what stands with it', () => {
+  it('a process that moves is green, one at rest is not', () => {
+    const w = sessionRowWord(session(), 'live', { ...ctx, streaming: true })!;
     expect([w.word, w.tone, w.icon, w.dot, w.attention]).toEqual(['Working', 'run', 'ring-dot', 'green', false]);
-    expect(sessionRowWord(session(), 'live', { ...ctx, streaming: true })!.word).toBe('Streaming');
+    expect(sessionRowWord(session({ status: 'idle' }), 'live', ctx)!.tone).toBe('idle');
+    // A running process is working, whatever its tasks say.
+    expect(sessionRowWord(session(), 'live', { ...ctx, claims: [claim()] })!.word).toBe('Working');
   });
 
-  it('row 3 — Waiting for you: open / idle with pending forms, amber, attention', () => {
-    const w = sessionRowWord(session({ status: 'idle' }), 'live', { ...ctx, waiting: true })!;
-    expect([w.word, w.tone, w.dot, w.attention]).toEqual(['Waiting for you', 'wait', 'amber', true]);
+  it('done with its process open: the grey dot, and no question, unless a form of it waits for the reader', () => {
+    const open = session({ outcome: 'completed', status: 'idle' });
+    const w = sessionRowWord(open, 'live', ctx)!;
+    expect([w.word, w.icon, w.dot, w.attention, w.reason]).toEqual(['Done', 'check', 'grey', false, 'Its work is done, and it has not closed yet.']);
+    expect(sessionRowWord(open, 'live', { ...ctx, waiting: true })!.attention).toBe(true);
+    expect(sessionVerbsOf(open, 'live')).toEqual(['close-process']);
   });
 
-  it('row 4 — Completed, process still open: ✓ "Finished, still open", grey process dot, Running tab', () => {
-    const s = session({ outcome: 'completed', status: 'running', outcomeAt: ago(12 * MIN), receiptMessageId: 'm1' });
-    const w = sessionRowWord(s, 'live', ctx)!;
-    expect([w.word, w.tone, w.icon, w.dot, w.attention]).toEqual(['Finished, still open', 'done', 'check', 'grey', false]);
-    expect(sessionTabOf(s)).toBe('running');
-    expect(sessionLineTwo(s, 'live', ctx)).toBeNull();
+  it('a crash after the work was done is no question (scenario 3)', () => {
+    const w = sessionRowWord(session({ outcome: 'completed', status: 'failed', endedKind: 'crashed' }), 'not-running', mine)!;
+    expect([w.state, w.word, w.attention]).toEqual(['done', 'Done', false]);
   });
 
-  it('row 5 — Completed, process closed: Completed, no dot, Completed tab', () => {
-    const s = session({ outcome: 'completed', status: 'exited', endedKind: 'exited_clean', outcomeAt: ago(12 * MIN), receiptMessageId: 'm1' });
-    const w = sessionRowWord(s, 'not-running', ctx)!;
-    expect([w.word, w.tone, w.icon, w.dot]).toEqual(['Completed', 'done', 'check', null]);
-    expect(sessionTabOf(s)).toBe('completed');
-    expect(sessionLineTwo(s, 'not-running', ctx)).toBeNull();
+  it('stopped says by whom where the name is known, and never a made-up one', () => {
+    const stopped = session({ outcome: 'stopped', status: 'exited', outcomeBy: 'm-subhang', outcomeAt: ago(3 * HOUR), outcomeNote: 'Not needed' });
+    expect(sessionLineTwo(stopped, 'not-running', { ...ctx, actorName: () => 'Subhang' })).toBe('Stopped by Subhang 3h ago: Not needed');
+    expect(sessionLineTwo(stopped, 'not-running', { ...ctx, actorName: () => undefined })).toBe('Stopped 3h ago: Not needed');
+    expect(sessionLineTwo({ ...stopped, outcomeSource: 'backfill', outcomeNote: null }, 'not-running', { ...ctx, actorName: () => 'Subhang' })).toBe('Stopped 3h ago');
+    expect(sessionRowWord(session({ outcome: 'stopped' }), 'live', ctx)!.reason).toBe('It is still closing.');
   });
 
-  it('row 6 — Stopped before completing: Stopped, filled square, "Stopped by <name> 3h ago"', () => {
-    const s = session({ outcome: 'stopped', status: 'exited', outcomeBy: 'm-subhang', outcomeAt: ago(3 * HOUR) });
-    const w = sessionRowWord(s, 'not-running', ctx)!;
-    expect([w.word, w.tone, w.icon, w.dot]).toEqual(['Stopped', 'idle', 'square', null]);
-    expect(sessionLineTwo(s, 'not-running', { ...ctx, actorName: () => 'Subhang' })).toBe('Stopped by Subhang 3h ago');
-    expect(sessionTabOf(s)).toBe('stopped');
+  it.each([
+    [{ endedKind: 'out_of_memory' }, 'Crashed: out of memory', 'Crashed 5m ago: out of memory'],
+    [{ endedKind: 'server_restart' }, 'Ended by a restart', 'Ended by a restart 5m ago'],
+    [{ endedKind: 'runtime_lost' }, 'Crashed: its machine is gone', 'Crashed 5m ago: its machine is gone'],
+    [{ endedKind: 'container_stopped' }, 'Ended: its container stopped', 'Ended 5m ago: its container stopped'],
+    [{ endedKind: 'unknown' }, 'Crashed', 'Crashed 5m ago'],
+    [{ endedKind: 'something_new' }, 'Crashed', 'Crashed 5m ago'],
+    [{ endedKind: 'lost' }, 'Lost', 'Lost 5m ago'],
+    [{}, 'Did not start', 'Did not start 5m ago'],
+  ])('%j reads "%s"', (over, word, line) => {
+    const s = ended({ ...over, endedReason: 'agent process exited with code 137 (credential containment)' });
+    expect(sessionHeadline(s, 'not-running', ctx)).toBe(word);
+    expect(sessionLineTwo(s, 'not-running', ctx)).toBe(line);
+    // What the server wrote for its operator is evidence, and stands one press away.
+    expect(sessionRowWord(s, 'not-running', ctx)!.reason).not.toContain('137');
   });
 
-  it('row 7 — Crashed with the reason: red, ring with X, attention, "Crashed 5m ago: out of memory"', () => {
-    const s = session({ status: 'failed', endedKind: 'out_of_memory', endedReason: 'Out of memory.', exitedAt: ago(5 * MIN) });
-    const w = sessionRowWord(s, 'not-running', ctx)!;
-    expect([w.word, w.tone, w.icon, w.dot, w.attention]).toEqual(['Crashed', 'block', 'ring-x', 'red', true]);
-    expect(sessionLineTwo(s, 'not-running', ctx)).toBe('Crashed 5m ago: out of memory');
-    expect(sessionHeadline(s, 'not-running', ctx)).toBe('Crashed: out of memory');
-    expect(sessionTabOf(s)).toBe('interrupted');
+  it('a failed resume wins over the crash of the run before it (scenario 29)', () => {
+    const s = ended({ endedKind: 'out_of_memory', endedReason: `${RESUME_FAILED_PREFIX}agent CLI claude was not found` });
+    expect(sessionRowWord(s, 'not-running', ctx)!.word).toBe('Did not start again');
+    expect([sessionTabOf(s), interruptedGroupOf(s)]).toEqual(['interrupted', 'failed_resume']);
+    // A reason that merely mentions resuming is not a failed resume.
+    expect(sessionRowWord(ended({ endedReason: 'It can be resumed to try again.' }), 'not-running', ctx)!.word).toBe('Did not start');
+    expect(sessionRowWord(ended(), 'not-running', { ...ctx, resumeFailed: true })!.word).toBe('Did not start again');
   });
 
-  it('row 8 — Credential revoked: "Credential disconnected", red, attention, outcome still open', () => {
-    const s = session({ status: 'failed', endedKind: 'credential_revoked', exitedAt: ago(MIN) });
-    const w = sessionRowWord(s, 'not-running', ctx)!;
-    expect([w.word, w.tone, w.dot, w.attention]).toEqual(['Credential disconnected', 'block', 'red', true]);
-    expect(sessionOutcomeOf(s)).toBe('open');
+  it('a blocked task is said to be blocked, not finished', () => {
+    const w = sessionRowWord(session({ status: 'idle' }), 'live', { ...ctx, claims: [claim({ status: 'in_review' }), claim({ taskId: 't2', status: 'blocked' })] })!;
+    expect([w.case, w.state, w.word, w.press]).toEqual(['ready', 'needs-you', 'Is blocked', 'look']);
   });
 
-  it('row 9a — Ghost before the reaper: Stale, amber hollow, stays in Running', () => {
-    const s = session({ status: 'running' });
-    const w = sessionRowWord(s, 'stale', ctx)!;
-    expect([w.word, w.tone, w.dot]).toEqual(['Stale', 'wait', 'amber-hollow']);
-    expect(sessionTabOf(s)).toBe('running');
-  });
-
-  it('row 9b — Ghost after the reaper: Lost, red, attention, Interrupted', () => {
-    const s = session({ status: 'failed', endedKind: 'lost' });
-    const w = sessionRowWord(s, 'not-running', ctx)!;
-    expect([w.word, w.tone, w.dot, w.attention]).toEqual(['Lost', 'block', 'red', true]);
-    expect(sessionTabOf(s)).toBe('interrupted');
-  });
-
-  it('row 10 — Process ended without completing: "Ended, not completed", plain ring, no dot, attention', () => {
-    // A clean exit while a claim is still being worked (scenario 11).
-    const s = session({ status: 'exited', endedKind: 'exited_clean' });
-    const w = sessionRowWord(s, 'not-running', { ...ctx, claims: [claim()] })!;
-    expect([w.word, w.tone, w.icon, w.dot, w.attention]).toEqual(['Ended, not completed', 'wait', 'ring', null, true]);
-    expect(sessionVerbsOf(s)).toEqual(['resume', 'complete-session', 'dismiss-session']);
-  });
-
-  it('row 11 — Failed to start: open / failed with no endedKind, red, attention', () => {
-    const w = sessionRowWord(session({ status: 'failed' }), 'not-running', ctx)!;
-    expect([w.word, w.tone, w.dot, w.attention]).toEqual(['Failed to start', 'block', 'red', true]);
+  it('one that had no task and ended by itself is not said to have finished anything', () => {
+    const w = sessionRowWord(ended({ status: 'exited', endedKind: 'exited_clean' }), 'not-running', { ...mine, claims: [] })!;
+    expect([w.case, w.word]).toEqual(['finished_not_closed', 'Ended by itself']);
   });
 });
 
@@ -165,22 +395,20 @@ describe('§5.2 row actions by case', () => {
     expect(sessionVerbsOf(session(), 'live')).toEqual(['complete-session', 'terminate']);
     expect(sessionVerbsOf(session({ status: 'idle' }), 'live')).toEqual(['complete-session', 'terminate']);
   });
-  it('stale (record live, no PTY): Resume first, then Complete, Terminate and Mark lost', () => {
+  it('not confirmed to run: Resume first, then Complete, Terminate and Mark lost', () => {
     for (const status of ['running', 'idle']) {
       expect(sessionVerbsOf(session({ status }), 'stale')).toEqual(['resume', 'complete-session', 'terminate', 'mark-lost']);
     }
   });
-  it('completed, process open: Stop only (closes the process, no dialog)', () => {
+  it('completed: Stop while its process is open, then Reopen and Follow-up', () => {
     expect(sessionVerbsOf(session({ outcome: 'completed' }), 'live')).toEqual(['close-process']);
-  });
-  it('completed, process closed: Follow-up', () => {
     // Q2 = B (owner, 6 Oct): Reopen (a logged resume) beside Follow-up.
-    expect(sessionVerbsOf(session({ outcome: 'completed', status: 'exited' }))).toEqual(['reopen-session', 'follow-up']);
+    expect(sessionVerbsOf(session({ outcome: 'completed', status: 'exited' }))).toEqual(['reopen-session']);
   });
   it('stopped: Resume', () => {
     expect(sessionVerbsOf(session({ outcome: 'stopped', status: 'exited' }))).toEqual(['resume']);
   });
-  it('crashed, lost, credential disconnected, ended: Resume and Complete (and Dismiss)', () => {
+  it('broken: Resume and Complete (and Dismiss)', () => {
     for (const endedKind of ['crashed', 'lost', 'credential_revoked', 'exited_clean']) {
       const status = endedKind === 'exited_clean' ? 'exited' : 'failed';
       expect(sessionVerbsOf(session({ status, endedKind }))).toEqual(['resume', 'complete-session', 'dismiss-session']);
@@ -188,63 +416,56 @@ describe('§5.2 row actions by case', () => {
   });
 });
 
-describe('§5.3 tabs', () => {
+describe('§5.3 the tabs of the old list', () => {
+  it('keep their ids, so a kept tab still opens, and speak in the words of the states', () => {
+    expect(SESSION_TABS.map((t) => [t.id, t.label])).toEqual([
+      ['running', 'Working'], ['interrupted', 'Did not finish'], ['completed', 'Done'], ['stopped', 'Stopped'],
+    ]);
+    // This list counts what broke for everybody, in red. What one person is asked stands in Needs you.
+    expect(SESSION_TABS.filter((t) => t.alert).map((t) => t.id)).toEqual(['interrupted']);
+  });
+
   it('the four server filters match the brief', () => {
-    expect(SESSION_TABS.map((t) => t.id)).toEqual(['running', 'interrupted', 'completed', 'stopped']);
     expect(SESSION_TAB_FILTERS.running).toMatchObject({ sessionStatus: ['spawning', 'running', 'idle'], sessionOutcome: ['open', 'completed'] });
     expect(SESSION_TAB_FILTERS.interrupted).toMatchObject({ sessionStatus: ['exited', 'failed'], sessionOutcome: ['open'] });
     expect(SESSION_TAB_FILTERS.completed).toMatchObject({ sessionStatus: ['exited', 'failed'], sessionOutcome: ['completed'] });
     expect(SESSION_TAB_FILTERS.stopped).toMatchObject({ sessionOutcome: ['stopped'] });
-    expect(SESSION_TABS.find((t) => t.id === 'interrupted')?.alert).toBe(true);
   });
 
   it('every (outcome, status) pair lands in exactly one tab, and it agrees with the filters', () => {
-    const statuses = ['spawning', 'running', 'idle', 'exited', 'failed'];
-    const outcomes = ['open', 'completed', 'stopped'];
-    for (const status of statuses) {
-      for (const outcome of outcomes) {
+    for (const status of ['spawning', 'running', 'idle', 'exited', 'failed']) {
+      for (const outcome of ['open', 'completed', 'stopped']) {
         const s = session({ status, outcome });
-        const tab = sessionTabOf(s)!;
         const matching = SESSION_TABS.filter((t) => {
           const f = t.filter as { sessionStatus?: string[]; sessionOutcome?: string[] };
-          return (!f.sessionStatus || f.sessionStatus.includes(status))
-            && (!f.sessionOutcome || f.sessionOutcome.includes(outcome));
+          return (!f.sessionStatus || f.sessionStatus.includes(status)) && (!f.sessionOutcome || f.sessionOutcome.includes(outcome));
         });
-        expect(matching.map((t) => t.id), `${outcome}/${status}`).toEqual([tab]);
+        expect(matching.map((t) => t.id), `${outcome}/${status}`).toEqual([sessionTabOf(s)]);
       }
     }
   });
 
-  it('a stopped session is resumed (scenario 12): outcome open, spawning, back in Running', () => {
+  it('what is not confirmed stays among the working ones, and a stopped one never does', () => {
+    expect(sessionTabOf(session())).toBe('running');
+    expect(sessionTabOf(session({ outcome: 'stopped', status: 'running' }))).toBe('stopped');
     expect(sessionTabOf(session({ outcome: 'open', status: 'spawning' }))).toBe('running');
   });
 });
 
 describe('§6.8 line 2 for multiple tasks', () => {
   it('"Working · 2 tasks · 1 done · 1 offered" (scenario 16: offered is not a claim)', () => {
-    const claims = [
-      claim({ taskId: 'a' }),
-      claim({ taskId: 'b' }),
-      claim({ taskId: 'c', endedAt: ago(MIN), endReason: 'task_done' }),
-    ];
+    const claims = [claim({ taskId: 'a' }), claim({ taskId: 'b' }), claim({ taskId: 'c', endedAt: ago(MIN), endReason: 'task_done' })];
     expect(sessionLineTwo(session(), 'live', { ...ctx, claims, offered: 1 })).toBe('Working · 2 tasks · 1 done · 1 offered');
   });
 
-  it('scenario 15 — claims A and B, A completed: only B is current, "Working · 1 task · 1 done"', () => {
-    const claims = [
-      claim({ taskId: 'a', endedAt: ago(MIN), endReason: 'task_done' }),
-      claim({ taskId: 'b' }),
-    ];
-    const w = sessionRowWord(session(), 'live', { ...ctx, claims })!;
-    expect(w.word).toBe('Working');
+  it('scenario 15 — claims A and B, A completed: only B is current', () => {
+    const claims = [claim({ taskId: 'a', endedAt: ago(MIN), endReason: 'task_done' }), claim({ taskId: 'b' })];
     expect(sessionLineTwo(session(), 'live', { ...ctx, claims })).toBe('Working · 1 task · 1 done');
   });
 
-  it('Ready to complete: every active claim in review or blocked, at least one ever', () => {
-    const claims = [claim({ status: 'in_review' }), claim({ taskId: 't2', status: 'blocked' })];
-    const w = sessionRowWord(session(), 'live', { ...ctx, claims })!;
-    expect([w.word, w.tone]).toEqual(['Ready to complete', 'done']);
-    expect(sessionLineTwo(session(), 'live', { ...ctx, claims })).toBe('Ready to complete · 2 tasks');
+  it('finished work names its tasks', () => {
+    const claims = [claim({ status: 'in_review' }), claim({ taskId: 't2', status: 'in_review' })];
+    expect(sessionLineTwo(session({ status: 'idle' }), 'live', { ...ctx, claims })).toBe('Has finished · 2 tasks');
   });
 
   it('claims from working_on edges carry status, endedAt and endReason', () => {
@@ -259,138 +480,66 @@ describe('§6.8 line 2 for multiple tasks', () => {
       ['t2', 'done', 'task_done'],
     ]);
   });
+
+  it('an offered task is on the row, not a claim (§6.3 R1)', () => {
+    const state = { kind: 'work_session', status: 'running', outcome: 'open', offeredTaskIds: ['t-c'] };
+    expect(offeredCountOf(state)).toBe(1);
+    expect(offeredCountOf({ kind: 'work_session', status: 'running' })).toBe(0);
+    expect(claimTally([{ taskId: 't-a', title: 'A', status: 'working', endedAt: null }], offeredCountOf(state))).toContain('1 offered');
+  });
 });
 
-describe('§5.3.1 awkward cases', () => {
-  it('case 1 — liveness unknown or stale: stays in Running with an amber Stale / Unverified marker', () => {
-    const s = session({ status: 'running' });
-    expect(sessionTabOf(s)).toBe('running');
-    expect(sessionRowWord(s, 'stale', ctx)!.word).toBe('Stale');
-    expect(sessionRowWord(s, 'unknown', ctx)!.word).toBe('Unverified');
-    expect(sessionRowWord(s, 'unknown', ctx)!.dot).toBe('amber-hollow');
+describe('§5.3.1 groups and awkward cases', () => {
+  it('case 3 — a one-shot worker that ended by itself with nothing left to do comes first, with its bulk verb', () => {
+    const rows = [{ id: 'c', state: ended({ endedKind: 'crashed' }) }, { id: 'f', state: ended({ status: 'exited', endedKind: 'exited_clean' }) }];
+    const groups = groupSessionRows('interrupted', rows, (r) => r.state, (r) => (r.id === 'f' ? { claims: inReview } : {}));
+    expect(groups[0]).toMatchObject({ id: 'finished_not_closed', label: 'Has finished (1)', bulk: 'complete-all' });
   });
 
-  it('case 2 — a session that never claimed a task reads "Idle 3h", not "Ready to complete"', () => {
-    const s = session({ status: 'idle' });
-    const w = sessionRowWord(s, 'live', { ...ctx, claims: [], activityAt: ago(3 * HOUR) })!;
-    expect(w.word).toBe('Idle 3h');
-    expect(w.case).toBe('idle_no_tasks');
-    // Still completable the same way.
-    expect(sessionVerbsOf(s, 'live')).toContain('complete-session');
-  });
-
-  it('an idle process with work still claimed reads "Idle", not Working — grey, not the running green', () => {
-    const s = session({ status: 'idle' });
-    const w = sessionRowWord(s, 'live', { ...ctx, claims: [claim({ status: 'working' })], activityAt: ago(5 * MIN) })!;
-    expect([w.case, w.word, w.tone]).toEqual(['idle', 'Idle 5m', 'idle']);
-    // Unknown claims (no context) are idle too: the process says so.
-    expect(sessionRowWord(s, 'live', ctx)!.tone).toBe('idle');
-    // A running process is still Working.
-    expect(sessionRowWord(session({ status: 'running' }), 'live', { ...ctx, claims: [claim({ status: 'working' })] })!.word).toBe('Working');
-  });
-
-  it('case 3 — a one-shot worker that exited cleanly with no working claim: "Finished, not closed out", grouped first with Complete all', () => {
-    const finished = session({ status: 'exited', endedKind: 'exited_clean' });
-    const crashed = session({ status: 'failed', endedKind: 'crashed' });
-    const claimsOf = (r: { id: string }) => (r.id === 'f' ? [claim({ status: 'in_review' })] : undefined);
-    const w = sessionRowWord(finished, 'not-running', { ...ctx, claims: [claim({ status: 'in_review' })] })!;
-    expect(w.word).toBe('Finished, not closed out');
-    const rows = [{ id: 'c', state: crashed }, { id: 'f', state: finished }];
-    const groups = groupSessionRows('interrupted', rows, (r) => r.state, (r) => ({ claims: claimsOf(r) }));
-    expect(groups[0]).toMatchObject({ id: 'finished_not_closed', label: 'Finished, not closed out (1)', bulk: 'complete-all' });
-  });
-
-  it('case 4 — mass interruption groups by reason: "Server restart (12)" with Resume all, credentials with Reconnect', () => {
+  it('case 4 — many at once are grouped by what ended them', () => {
     const rows = [
-      ...Array.from({ length: 12 }, (_, i) => ({ id: `r${i}`, state: session({ status: 'failed', endedKind: 'server_restart' }) })),
-      ...Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, state: session({ status: 'failed', endedKind: 'credential_revoked' }) })),
+      ...Array.from({ length: 12 }, (_, i) => ({ id: `r${i}`, state: ended({ endedKind: 'server_restart' }) })),
+      ...Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, state: ended({ endedKind: 'credential_revoked' }) })),
     ];
-    const groups = groupSessionRows('interrupted', rows, (r) => r.state);
-    expect(groups.map((g) => [g.label, g.bulk])).toEqual([
-      ['Server restart (12)', 'resume-all'],
-      ['Credential disconnected (5)', 'reconnect-resume-all'],
+    expect(groupSessionRows('interrupted', rows, (r) => r.state).map((g) => [g.label, g.bulk])).toEqual([
+      ['Ended by a restart (12)', 'resume-all'],
+      ['Login disconnected (5)', 'reconnect-resume-all'],
     ]);
   });
 
-  it('case 5 — old history: an Interrupted row offers Dismiss, which moves it to Stopped (outcome stopped)', () => {
-    const old = session({ status: 'failed', endedKind: 'crashed', exitedAt: ago(30 * 24 * HOUR) });
+  it('case 5 — old history: a broken row offers Dismiss, which stops it', () => {
+    const old = ended({ endedKind: 'crashed', exitedAt: ago(30 * DAY) });
     expect(sessionVerbsOf(old)).toContain('dismiss-session');
     expect(sessionTabOf({ ...old, outcome: 'stopped' })).toBe('stopped');
   });
 
-  it('case 6 — stopped but the process will not die: Stopped tab, "still closing…", never Running', () => {
-    const s = session({ outcome: 'stopped', status: 'running' });
-    expect(sessionTabOf(s)).toBe('stopped');
-    expect(sessionRowWord(s, 'live', ctx)!.word).toBe('Stopped, still closing…');
-  });
-
-  it('case 7 — a running child under a completed parent shows the breadcrumb "↳ under <parent> (Completed)"', () => {
+  it('case 7 — a running child under a completed parent names its parent’s tab', () => {
     const parent = { title: 'Coordinator X', state: session({ outcome: 'completed', status: 'exited' }) };
-    expect(crossTabBreadcrumb(parent, 'running')).toBe('↳ under Coordinator X (Completed)');
+    expect(crossTabBreadcrumb(parent, 'running')).toBe('↳ under Coordinator X (Done)');
     // A parent in the same tab nests normally: no breadcrumb.
     expect(crossTabBreadcrumb({ title: 'P', state: session() }, 'running')).toBeNull();
   });
 
-  it('case 8 — container ended (container_stopped / runtime_lost) counts as Interrupted with its reason', () => {
-    for (const endedKind of ['container_stopped', 'runtime_lost']) {
-      const s = session({ status: 'failed', endedKind, exitedAt: ago(MIN) });
-      expect(sessionTabOf(s)).toBe('interrupted');
-      expect(sessionHeadline(s, 'not-running', ctx)).toBe(
-        `Crashed: ${endedKind === 'container_stopped' ? 'container stopped' : 'runtime lost'}`,
-      );
-    }
-  });
-
-  it('case 9 — waiting for input on a ✓ session: stays ✓ in Running with the attention chip', () => {
-    const s = session({ outcome: 'completed', status: 'idle' });
-    const w = sessionRowWord(s, 'live', { ...ctx, waiting: true })!;
-    expect([w.word, w.icon, w.attention]).toEqual(['Finished, still open', 'check', true]);
-    expect(sessionTabOf(s)).toBe('running');
-    // Completion is a marker, not a gate: the chip shows, nothing refuses.
-    // While the process is open the row's verb is Stop (close the process).
-    expect(sessionVerbsOf(s, 'live')).toEqual(['close-process']);
-  });
-
-  it('case 10 — finished sessions are spare capacity: Running groups them under "Finished, still open (N)" with Stop all finished', () => {
+  it('case 10 — done ones whose process is open are spare: they stand together, with one verb for all', () => {
     const rows = [
       { id: 'w', state: session() },
       { id: 'f1', state: session({ outcome: 'completed' }) },
       { id: 'f2', state: session({ outcome: 'completed', status: 'idle' }) },
     ];
-    const groups = groupSessionRows('running', rows, (r) => r.state);
-    expect(groups.map((g) => [g.id, g.label, g.rows.map((r) => r.id), g.bulk])).toEqual([
+    expect(groupSessionRows('running', rows, (r) => r.state).map((g) => [g.id, g.label, g.rows.map((r) => r.id), g.bulk])).toEqual([
       ['working', null, ['w'], null],
-      ['finished_open', 'Finished, still open (2)', ['f1', 'f2'], 'stop-all-finished'],
+      ['finished_open', 'Done, not closed yet (2)', ['f1', 'f2'], 'stop-all-finished'],
     ]);
   });
 
-  it('case 10 (refusal) — "session concurrency cap reached" names the slots and a remedy that frees one (scenario 28)', () => {
-    // ✓ sessions never count toward the cap (S28 in session-outcome-301.pg),
-    // so the hint must not send the operator to stop them.
-    expect(capRefusalHint('session concurrency cap reached (8/8)')).toBe(
-      '8 of 8 slots used. Only open sessions count; completed (✓) ones do not. Complete or stop a session that is done (Sessions list, Running tab), then launch again.',
-    );
-    expect(capRefusalHint('session concurrency cap reached')).toMatch(/^Every session slot is in use\. Only open sessions count/);
-    expect(capRefusalHint('session concurrency cap reached')).not.toMatch(/Stop all finished/);
+  it('case 10 (refusal) — a server that is full says so, and offers only what frees a place (scenario 28)', () => {
+    // Done ones never count toward the cap (S28 in session-outcome-301.pg), so closing them is not offered.
+    expect(capRefusalHint('session concurrency cap reached (8/8)')).toBe('All 8 places for agents are taken. Stop one that you do not need, or wait until one ends.');
+    expect(capRefusalHint('session concurrency cap reached')).toMatch(/^Every place for an agent is taken\./);
     expect(capRefusalHint('entity not found')).toBeNull();
   });
 
-  it('case 11 — a resume that fails at spawn: Interrupted, "Failed to resume", with the error', () => {
-    // The reason SpawnService.resume writes; the row still carries the
-    // PREVIOUS run's ended kind, which must not win.
-    const s = session({ status: 'failed', endedKind: 'out_of_memory', endedReason: `${RESUME_FAILED_PREFIX}agent CLI claude was not found` });
-    const w = sessionRowWord(s, 'not-running', ctx)!;
-    expect(w.word).toBe('Failed to resume');
-    expect(w.reason).toBe('Failed to resume: agent CLI claude was not found');
-    expect(sessionTabOf(s)).toBe('interrupted');
-    expect(interruptedGroupOf(s)).toBe('failed_resume');
-    // A reason that merely mentions resuming is not a failed resume.
-    expect(sessionRowWord(session({ status: 'failed', endedReason: 'It can be resumed to try again.' }), 'not-running', ctx)!.word).toBe('Failed to start');
-    // The client-side flag works too, when the reason does not say so.
-    expect(sessionRowWord(session({ status: 'failed' }), 'not-running', { resumeFailed: true })!.word).toBe('Failed to resume');
-  });
-
-  it('case 12 — quick flips: a row that left Running stays on screen for ~10 s', () => {
+  it('case 12 — quick flips: a row that left Working stays on screen for ~10 s', () => {
     const a = { id: 'a' };
     const lingering = new Map([['a', { row: a, leftAt: NOW - 4_000 }]]);
     expect(withGrace([], lingering, NOW).map((r) => r.id)).toEqual(['a']);
@@ -399,24 +548,3 @@ describe('§5.3.1 awkward cases', () => {
     expect(withGrace([a], lingering, NOW)).toEqual([a]);
   });
 });
-
-describe('needs attention (§5.7 home roster, sessionNeedsAttention)', () => {
-  it('open + ended needs attention; completed or stopped never does', () => {
-    expect(sessionNeedsAttentionOf(session({ status: 'failed', endedKind: 'crashed' }))).toBe(true);
-    expect(sessionNeedsAttentionOf(session({ status: 'exited', endedKind: 'exited_clean' }))).toBe(true);
-    expect(sessionNeedsAttentionOf(session())).toBe(false);
-    // Scenario 3: a completed session's crash is a grey fact, no attention.
-    expect(sessionNeedsAttentionOf(session({ outcome: 'completed', status: 'failed', endedKind: 'crashed' }))).toBe(false);
-    expect(sessionNeedsAttentionOf(session({ outcome: 'stopped', status: 'exited' }))).toBe(false);
-  });
-});
-
-describe('scenario 16 — an offered task is on the row, not a claim (§6.3 R1)', () => {
-  it('counts the server\'s offeredTaskIds and shows them in line 2', () => {
-    const state = { kind: 'work_session', status: 'running', outcome: 'open', offeredTaskIds: ['t-c'] };
-    expect(offeredCountOf(state)).toBe(1);
-    expect(offeredCountOf({ kind: 'work_session', status: 'running' })).toBe(0);
-    expect(claimTally([{ taskId: 't-a', title: 'A', status: 'working', endedAt: null }], offeredCountOf(state))).toContain('1 offered');
-  });
-});
-

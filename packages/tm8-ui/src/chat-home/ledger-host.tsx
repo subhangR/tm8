@@ -22,12 +22,15 @@ import {
 } from 'react';
 import type { EntityDetail, EntityId, WorkSessionStatus } from '@tm8/contract';
 import type { SessionLiveness } from '../data/seam';
+import { modelName } from '../domain/model-catalog';
 import { getKind } from '../domain/registry';
+import { typeWords } from '../domain/words';
 import { sessionOutcomeOf } from '../domain/session-outcome';
 import { useChatEntityRef, type ChatEntityResolver } from './EntityChip';
 import { useFleetEntities, type FleetEntityReader } from './fleet/use-fleet-entities';
 import type { ChatLedger } from './ledger';
 import type { ChatModelOption } from './types';
+import { CHAT_WORDS } from './words';
 
 /* ── the host's capabilities ─────────────────────────────────────────────── */
 
@@ -78,12 +81,14 @@ export function LedgerHostProvider({
 /** The kind's own word, capitalised — "Task", "Session". A name we do not have
  *  yet is said as its kind, never as an id (D14: no ids on the surface). */
 export function kindLabel(kind: string | undefined): string {
-  return kind ? getKind(kind).label : 'Entity';
+  return kind ? typeWords(getKind(kind)).one : CHAT_WORDS.entry;
 }
 
 /** A status value in the registry's words for that kind (`in_review` →
- *  `in review`), the same words its status pill uses everywhere else. */
+ *  `in review`), the same words its status pill uses everywhere else. An open
+ *  task is said the way the board says it. */
 export function statusWord(kind: string | undefined, value: string): string {
+  if (value === 'open' && kind === 'task') return 'to do';
   const labels = kind ? getKind(kind).panel.statusPill?.labels : undefined;
   return labels?.[value] ?? value.replace(/_/g, ' ');
 }
@@ -258,5 +263,5 @@ export function useStatusNow(
 /** The host's model catalog, for a session's human model name. */
 export function useModelLabel(model: string | undefined): string | undefined {
   const { models } = useContext(LedgerHostContext);
-  return model ? models?.find((option) => option.model === model)?.label : undefined;
+  return model ? modelName(model, models?.find((option) => option.model === model)?.label) : undefined;
 }

@@ -15,33 +15,34 @@ export function formatGroupCost(cost: JevCost): string {
   return `${formatUsd(cost.usd)} · ${formatSeconds(cost.latencyMs)}`;
 }
 
-/** The run's footer: `✦ 7 calls · 1.1 s · $0.00021` (design §6). */
+/** All of it together: `7 calls · 1.1 s · $0.00021` (design §6). */
 export function formatRunCost(run: JevCost): string {
-  return `✦ ${String(run.calls)} ${run.calls === 1 ? 'call' : 'calls'} · ${formatSeconds(run.latencyMs)} · ${formatUsd(run.usd)}`;
+  return `${String(run.calls)} ${run.calls === 1 ? 'call' : 'calls'} · ${formatSeconds(run.latencyMs)} · ${formatUsd(run.usd)}`;
 }
 
 export const FAILURE_WORDS: Record<JevFailure, string> = {
-  no_key: 'no TypeSafe key is saved',
-  timeout: 'Jev timed out',
-  budget: 'Jev ran out of its time budget',
-  rate_limited: 'Jev is rate limited',
-  overloaded: 'Jev is overloaded',
-  server_error: 'Jev had a server error',
-  http_error: 'the request was refused',
-  network: 'the network failed',
-  unparsed: 'Jev’s answer could not be read',
+  no_key: 'No TypeSafe key is saved.',
+  timeout: 'Jev took too long.',
+  budget: 'Jev ran out of time.',
+  rate_limited: 'Jev is asked too often right now.',
+  overloaded: 'Jev is busy right now.',
+  server_error: 'Jev had a fault.',
+  http_error: 'Jev refused the question.',
+  network: 'Jev could not be reached.',
+  unparsed: 'Jev’s answer could not be read.',
 };
 
 export const SKIP_WORDS: Record<JevSkipReason, string> = {
-  no_candidates: 'nothing to rank',
-  no_subject_text: 'the subject has no title or description to read',
-  no_teammate: 'pick a teammate first',
+  no_candidates: 'There is nothing to choose from here.',
+  no_subject_text: 'There is no text yet that Jev could read.',
+  no_teammate: 'Choose a teammate first.',
 };
 
+/** Where Jev found an entry. */
 export const SOURCE_WORDS: Record<RankedEntitySource, string> = {
-  teammate: 'teammate',
+  teammate: 'from the teammate',
   inherited: 'inherited',
-  task: 'task',
-  parent: 'parent task',
-  space: 'space',
+  task: 'from the task',
+  parent: 'from the task above it',
+  space: 'from this space',
 };

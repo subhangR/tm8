@@ -120,7 +120,7 @@ describe('readContext', () => {
   it('separates loading, a failed first read, and an older server', () => {
     expect(readContext(snap(null, { receivedAt: null }), null, T0).used).toBe('…');
     expect(readContext(snap(null, { error: 'boom', errorAt: T0 }), null, T0).used).toBe('—');
-    expect(readContext(snap(page(undefined)), null, T0).label).toMatch(/does not report/);
+    expect(readContext(snap(page(undefined)), null, T0).label).toMatch(/does not say/);
   });
 
   it('reads a garbled or future sample time as unknown, never as 0s', () => {
@@ -304,6 +304,21 @@ describe('SessionContextNumber', () => {
     await settle();
     expect(transcript).toHaveBeenCalledTimes(2);
     sub.close();
+  });
+
+  it('stands in the strip only while there is a number: a dash there says nothing', async () => {
+    vi.useFakeTimers({ now: T0 + 8_000 });
+    const none = page(ctx({ usedTokens: null, requestInputTokens: null, unavailableReason: 'awaiting_new_sample' }));
+    let answer = none;
+    const transcript = vi.fn(() => Promise.resolve(answer));
+    render(<div className="tws-astrip"><SessionContextNumber seam={{ transcript }} sessionId={SESSION} live /></div>);
+    await settle();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByTestId('session-context').getAttribute('data-reading')).toBe('');
+    answer = page(ctx());
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settle();
+    expect(screen.getByRole('button').textContent).toBe('48k');
   });
 
   it('gives up words on a narrow bar instead of growing', async () => {

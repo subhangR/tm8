@@ -130,8 +130,19 @@ export function useTranscriptFollow({
     itemCountRef.current = itemCount;
   }, [itemCount]);
 
+  /* THE BOX GETS SHORTER TOO: the line of what the chat made and a notice above the
+     box appear when their reads land, and push the end out of sight with no new turn.
+     A reader who was at the end stays there. */
+  const observerRef = useRef<ResizeObserver | null>(null);
   const ref = useCallback((element: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
     elementRef.current = element;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    observerRef.current = new ResizeObserver(() => {
+      if (stickRef.current && element.clientHeight > 0) element.scrollTop = element.scrollHeight;
+    });
+    observerRef.current.observe(element);
   }, []);
 
   /* Opening a conversation is not growth — it always lands on the newest

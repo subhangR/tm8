@@ -1,18 +1,12 @@
 /**
- * The one attention line a tile prints under S5a's chip (chapter 4, mock tabs
- * 4 and 5):
- *   · a work session or chat that raised an open request anywhere (F1):
- *     `waiting on you: <latest reason>`, `ended · …` once it has ended;
- *   · a roll-up root with rolled-up requests: `3 requests · 2 own, 1 via
- *     session #c09e`.
- * Display only — the top bar still counts the root once. Renders nothing
- * outside an `AttentionProvider`.
+ * WHAT IS ASKED, in one line on a tile: on an agent or a chat the question it asked, wherever it stands; on another thing
+ * that others ask about it as well. Nothing outside the store, and nothing where the chip has said it all.
  */
 import type { EntityId } from '@tm8/contract';
-import type { AttentionApi } from './index';
-import './attention-surfaces.css';
-import { rollupLine, sessionWaitingLine } from './attention-subtitles';
 import { raisesAttention } from '../domain/attention-kinds';
+import { askedLine, othersLine } from './attention-subtitles';
+import type { AttentionApi } from './attention-store';
+import './attention-surfaces.css';
 
 export function attentionTileLine(
   api: AttentionApi | null,
@@ -23,21 +17,12 @@ export function attentionTileLine(
   if (!api) return null;
   if (raisesAttention(row.kind)) {
     const raised = api.raisedChipFor(row.id as EntityId);
-    if (raised) return sessionWaitingLine(raised.latestReason, ended);
+    if (raised) return askedLine(raised.latestReason, ended);
   }
-  return rollupLine(row.id as EntityId, api.requestsFor(row.id as EntityId), titleOf);
+  return othersLine(row.id as EntityId, api.requestsFor(row.id as EntityId), titleOf);
 }
 
-/**
- * The line itself. Presentational: the tile computes the line once with
- * `attentionTileLine` (it needs to know whether to open its badge band at all)
- * and hands it here, so production and the tests render the same markup.
- */
+/** The line itself. The tile works it out once, because it has to know whether there is one before it makes room. */
 export function AttentionTileSubtitle({ line }: { line: string | null }) {
-  if (!line) return null;
-  return (
-    <span className="att-tile-sub" data-testid="attention-tile-subtitle" title={line}>
-      {line}
-    </span>
-  );
+  return line ? <span className="att-tile-sub" data-testid="attention-tile-subtitle" title={line}>{line}</span> : null;
 }

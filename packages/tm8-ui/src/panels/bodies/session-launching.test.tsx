@@ -66,10 +66,10 @@ describe('the launching page', () => {
     render(<SessionLaunching model={launchPageModel(beginLaunch(launch), null)!} />);
 
     expect(screen.getByTestId('session-launching').dataset.state).toBe('starting');
-    expect(screen.getByRole('status').textContent).toContain('Launching');
+    expect(screen.getByRole('status').textContent).toContain('Starting');
     expect(screen.getByText('Fix the flaky login test')).toBeTruthy();
     expect(screen.getByTestId('session-launching-line').textContent).toBe(
-      'Opus 5.5 1M TeammateClaude Opus 5MaxBypassWorktree from main',
+      'Opus 5.5 1M Teammate, Claude Opus 5, Max effort, Never asks, Its own copy, from main',
     );
     const rows = screen.getAllByRole('listitem');
     expect(rows.map((row) => row.dataset.mark)).toEqual(['active', 'pending', 'pending', 'pending', 'pending']);
@@ -169,7 +169,7 @@ describe('the session’s work view while it boots', () => {
     beginLaunch(launch, Date.now() - 1_500);
     transition('mut-1', { type: 'admit', sessionId: 's-1' as EntityId, at: Date.now() - 1_000 });
     render(<WorkSessionContent sessionId="s-1" profile={null} {...surfaces} boot={booting()} />);
-    expect(screen.getByTestId('session-launching-line').textContent).toContain('Worktree from main');
+    expect(screen.getByTestId('session-launching-line').textContent).toContain('Its own copy, from main');
     expect(screen.getByTestId('session-launching-phase-admitted').textContent).toContain('0.5 s');
   });
 

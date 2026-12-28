@@ -77,7 +77,7 @@ import { EntityFab, MessagesDoorProvider, MobileSheet, useMobileSurface, type Me
 import { PhoneEntityList, openedFromList } from '../mobile-lists';
 import { MESSAGES_ON_PAGE, PhoneEntityPage, PhoneMessages, hasPhoneScreen } from '../mobile-pages';
 import { phoneBodyFor } from '../bridges/phone';
-import type { SortKey } from '../domain';
+import { AGENT_TYPE, type SortKey } from '../domain';
 import type { ListPick } from '../routes/types';
 import type { Notice } from '../shell/notices';
 import type { GateData } from './useGateData';
@@ -85,7 +85,8 @@ import { attachmentsFor } from '../files/port';
 import { openEntityAndMarkRead } from './open-entity';
 import { useLaunchPort } from './useLaunchPort';
 import { mergePrPortFor } from './mergePrPort';
-import { LaunchSheet, type DispatchSelection, type LaunchSelection } from './LaunchSheet';
+import { LaunchComposerPopup } from '../new-session';
+import type { DispatchSelection, LaunchSelection } from './LaunchSheet';
 import { composePanelActions, panelSessionControlsFor, usePanelPrimaries } from './usePanelPrimaries';
 import { composeListActions, useChatAbout } from './useChatAbout';
 import { useSessionStart } from './useSessionStart';
@@ -448,6 +449,20 @@ export function EntityView(props: EntityViewProps) {
       ? { onFullOptions: (id: string) => props.onLaunchOpen?.(id as EntityId) }
       : {}),
   });
+
+  /* STARTING AN AGENT ON AN ENTRY: the one card of every page (`new-session`). The shell holds for which entry it is open.
+     A row's Run can name one whose detail was not read yet, and the card needs its name. Where the host has no verb of its
+     own, on a phone, the agent's page opens. */
+  const startOn = props.launchSubjectId ?? null;
+  const startSubject = startOn ? data.detailOf(startOn) : undefined;
+  const { pull } = data;
+  const unread = startOn !== null && startSubject === undefined ? startOn : null;
+  useEffect(() => { if (unread) pull?.(unread); }, [unread, pull]);
+  const startAgent = launchPort.onSpawn ?? (openPhonePage ? async (input: ExecutionSpawnInput) => {
+    const agent = await data.spawn(input);
+    props.onLaunchCancel?.();
+    openPhonePage(agent as EntityId, AGENT_TYPE);
+  } : undefined);
 
   /* The panel action bar's executor. Same hook the workspace uses, so the
      Terminate button behaves identically wherever a session panel is opened. */
@@ -1080,36 +1095,30 @@ export function EntityView(props: EntityViewProps) {
         }
         onAttached={() => selectedId && data.refetchDetail(selectedId)}
       />
-      {/* The full launch sheet, overlaying this screen the same way it
-          overlays the workspace centre (`.ls` is absolute against the view
-          root). Mounted only while the shell holds a subject. */}
-      {props.launchSubjectId && (
-        <LaunchSheet
-          refusal={props.launchRefusal}
-          launching={props.launchInFlight}
-          subjectId={props.launchSubjectId}
-          fromChip="◔ Run ▸"
-          fromCaption="subject pre-associated — the session links to it"
-          teammates={data.launch.teammates}
-          projects={data.launch.projects}
-          profiles={data.launch.profiles}
-          memories={data.launch.memories}
-          loadLaunchDefaults={data.launch.loadLaunchDefaults}
-          skillCandidates={data.launch.skillCandidates}
-          referenceCandidates={data.launch.referenceCandidates}
-          loadSkillPreview={data.launch.loadSkillPreview}
-          jev={data.launch.jev}
-          spaceId={data.spaceId}
-          capacity={data.launch.capacity}
-          loadCredentialStatus={data.seam.credentials.status}
-          loadSpaceCredentials={data.seam.credentials.space.list}
-          loadSpacePolicy={data.seam.credentials.space.policy}
-          loadSpaceReadiness={data.seam.credentials.space.readiness}
-          onCancel={() => props.onLaunchCancel?.()}
-          onLaunch={(config) => props.onLaunchSubmit?.(config)}
-          onDispatch={props.onLaunchDispatch}
+      {startOn && startSubject ? (
+        <LaunchComposerPopup
+          key={startOn}
+          subject={startSubject}
+          spaceId={launchPort.spaceId}
+          teammates={launchPort.teammates}
+          projects={launchPort.projects}
+          capacity={launchPort.capacity}
+          jev={launchPort.jev}
+          jevKeyStatus={launchPort.jevKeyStatus}
+          loadInstalledPlugins={launchPort.loadInstalledPlugins}
+          selection={launchPort.selection}
+          profileFor={launchPort.profileFor}
+          upload={launchPort.upload}
+          onDispatch={launchPort.dispatch ? (note, key) => launchPort.dispatch!(startOn, note, key) : undefined}
+          sessionsSince={launchPort.sessionsSince}
+          onSpawn={startAgent}
+          onLaunchStarted={launchPort.onLaunchStarted}
+          loadDescription={launchPort.descriptionOf ? () => launchPort.descriptionOf!(startOn) : undefined}
+          canEditSubject={Boolean(launchPort.onUpdateEntity)}
+          onDismiss={() => props.onLaunchCancel?.()}
+          newClientMutationId={() => launchPort.mutationId(startOn)}
         />
-      )}
+      ) : null}
       {/*
         THE CONTAINER BIRTH SHEET, in the same overlay slot the launch sheet
         uses and for the same reason: fixed over a scrim, so it belongs at the
@@ -1356,7 +1365,8 @@ export function EntityView(props: EntityViewProps) {
         bar asks, and the same counts the desktop tab strip is given. No kind is
         named here and no action id is (§15.2).
       */}
-      {oneSurface && selectedId && detail ? (
+      {/* Not over a chat: there it lay on what the page has at that spot, and the same chat under Home has none. */}
+      {oneSurface && selectedId && detail && getKind(detail.kind).panel.conversation !== 'chat-thread' ? (
         <EntityFab
           label={`${getKind(detail.kind).label} actions`}
           items={panelMenuItems({

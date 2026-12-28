@@ -55,13 +55,13 @@ export const phoneTime = (iso: string | null | undefined, now: number = Date.now
 /* ── per-kind facts ───────────────────────────────────────────────────── */
 
 /**
- * Session status in the phone's words. `idle` reads **waiting** — the craft's
- * default until the owner picks between it and the drawer's "needs you".
+ * How an agent stands, off its record alone. That it rests is all that a record of `idle` says: whether it waits for
+ * somebody is known where its questions are (`useNeedsYou`).
  */
 const SESSION_PILL: Record<WorkSessionStatus, PhonePill> = {
   spawning: { label: 'starting', tone: 'run' },
   running: { label: 'running', tone: 'run' },
-  idle: { label: 'waiting', tone: 'wait' },
+  idle: { label: 'idle', tone: 'idle' },
   exited: { label: 'exited', tone: 'idle' },
   failed: { label: 'failed', tone: 'block' },
 };

@@ -51,7 +51,7 @@ describe('the session view switch in the action strip', () => {
 
     fireEvent.click(within(slot).getByTestId('work-session-more-views'));
     const menu = within(slot).getByRole('menu', { name: 'More views' });
-    expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Git', 'Debug', 'Graph', 'Launch context']);
+    expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Git', 'Debug', 'Graph', 'What it started with']);
 
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Git' }));
     expect(within(slot).queryByRole('menu')).toBeNull();

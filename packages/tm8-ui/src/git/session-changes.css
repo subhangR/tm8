@@ -1,714 +1,87 @@
-/* ==========================================================================
-   THE CHANGES SURFACE — filters, the file list, one file's diff, commit bar.
-
-   SEPARATE FROM session-git.css on purpose: the Git rail is a single column
-   of lane facts, this is a two-pane review layout, and sharing a stylesheet
-   would mean every rail tweak lands in a review surface it was not measured
-   against.
-
-   COLOURS ARE TOKENS (hex-ban applies). Additions read `run`, deletions read
-   `block` — the same two inks DiffView and the transcript change list already
-   use, so one green means one thing across the panel.
-
-   SCOPE. Every selector leads with `.cv2-root`: the theme tokens live there,
-   and a rule outside that scope silently loses its fonts and colours.
-   ========================================================================== */
-
-.cv2-root .pn-chg {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pn-space-3);
-  padding: var(--pn-space-4);
-  background: var(--pn-surface);
-  color: var(--pn-ink-2);
-  font-size: var(--pn-fs-sm);
-}
-
-.cv2-root .pn-chg__header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--pn-space-2);
-}
-
-.cv2-root .pn-chg__branch {
-  font-family: var(--pn-mono);
-  font-weight: 600;
-  color: var(--pn-ink);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.cv2-root .pn-chg__branch-glyph {
-  color: var(--pn-ink-3);
-}
-
-.cv2-root .pn-chg__base {
-  color: var(--pn-ink-4);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-}
-
-.cv2-root .pn-chg__refresh {
-  margin-left: auto;
-}
-
-/* -- filter chips: four states, each carrying its own count --------------- */
-
-.cv2-root .pn-chg__filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--pn-space-2);
-}
-
-.cv2-root .pn-chg__filter {
-  font: inherit;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-  background: transparent;
-  border: 1px solid var(--pn-line);
-  padding: 3px 9px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--pn-space-2);
-}
-
-.cv2-root .pn-chg__filter:hover {
-  color: var(--pn-ink);
-  border-color: var(--pn-ink-3);
-}
-
-.cv2-root .pn-chg__filter--on {
-  color: var(--pn-ink);
-  border-color: var(--pn-ink-2);
-  background: var(--pn-paper);
-}
-
-.cv2-root .pn-chg__filter-count {
-  font-family: var(--pn-mono);
-  color: var(--pn-ink-4);
-}
-
-.cv2-root .pn-chg__filter--on .pn-chg__filter-count {
-  color: var(--pn-ink-2);
-}
-
-/* -- the two panes: list on the left, one file's diff on the right -------- */
-
-.cv2-root .pn-chg__split {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(200px, 20rem) minmax(0, 1fr);
-  gap: var(--pn-space-4);
-  align-items: start;
-}
-
-/* Desktop-first, but a narrow panel is a real layout here: the aux panel and
-   the graph inspector are both far narrower than a full page. Below that the
-   two panes stack rather than crushing the diff into an unreadable column. */
-@media (max-width: 860px) {
-  .cv2-root .pn-chg__split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.cv2-root .pn-chg__list-pane,
-.cv2-root .pn-chg__diff-pane {
-  min-width: 0;
-  max-height: 60vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pn-space-2);
-}
-
-.cv2-root .pn-chg__list-head {
-  display: flex;
-  gap: var(--pn-space-3);
-}
-
-.cv2-root .pn-chg__link {
-  font: inherit;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.cv2-root .pn-chg__link:hover {
-  color: var(--pn-ink);
-}
-
-.cv2-root .pn-chg__files {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-}
-
-.cv2-root .pn-chg__file {
-  display: flex;
-  align-items: center;
-  gap: var(--pn-space-2);
-  padding: 2px 0;
-  min-width: 0;
-}
-
-.cv2-root .pn-chg__file--open {
-  background: var(--pn-paper);
-}
-
-.cv2-root .pn-chg__check {
-  flex: none;
-  cursor: pointer;
-}
-
-.cv2-root .pn-chg__open {
-  font: inherit;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: baseline;
-  gap: var(--pn-space-2);
-  min-width: 0;
-  flex: 1 1 auto;
-  text-align: left;
-}
-
-.cv2-root .pn-chg__status {
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-info);
-  white-space: pre;
-  flex: none;
-}
-
-.cv2-root .pn-chg__path {
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-2);
-  overflow-wrap: anywhere;
-}
-
-.cv2-root .pn-chg__file--open .pn-chg__path {
-  color: var(--pn-ink);
-}
-
-/* A file with changes on both sides of the index. The badge is a fact, not a
-   warning: it tells the reviewer why the same path is in two filters. */
-.cv2-root .pn-chg__split-badge {
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-wait);
-  border: 1px solid var(--pn-wait);
-  padding: 0 4px;
-  flex: none;
-}
-
-.cv2-root .pn-chg__row-verbs {
-  display: inline-flex;
-  gap: var(--pn-space-1);
-  flex: none;
-}
-
-.cv2-root .pn-chg__row-verb {
-  font: inherit;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-  background: transparent;
-  border: 1px solid transparent;
-  padding: 1px 6px;
-  cursor: pointer;
-}
-
-.cv2-root .pn-chg__row-verb:hover:not(:disabled) {
-  color: var(--pn-ink);
-  border-color: var(--pn-line);
-}
-
-.cv2-root .pn-chg__row-verb:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-/* A conflicted row has no verb — this is a label where the buttons were, so
-   the row does not silently lose its right-hand column and reflow. */
-.cv2-root .pn-chg__row-note {
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-block);
-  border: 1px solid var(--pn-block);
-  padding: 0 6px;
-  flex: none;
-}
-
-/* -- the merge banner ----------------------------------------------------- */
-
-/* Mirrors `.pn-git__conflict` in session-git.css deliberately: the same fact
-   (this worktree is mid-merge) should not look like two different facts
-   depending on which panel the reviewer is standing in. */
-.cv2-root .pn-chg__conflict {
-  border: 1px solid var(--pn-block);
-  background: var(--pn-block-soft);
-  padding: var(--pn-space-3);
-}
-
-.cv2-root .pn-chg__conflict-title {
-  display: block;
-  margin-bottom: var(--pn-space-2);
-  color: var(--pn-block);
-  font-weight: 600;
-}
-
-.cv2-root .pn-chg__conflict-paths {
-  margin: 0;
-  padding-left: var(--pn-space-4);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-}
-
-.cv2-root .pn-chg__conflict-remedy {
-  display: block;
-  margin-top: var(--pn-space-2);
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-micro);
-}
-
-/* -- the diff pane -------------------------------------------------------- */
-
-.cv2-root .pn-chg__diff-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--pn-space-2);
-  padding-bottom: var(--pn-space-2);
-  border-bottom: 1px solid var(--pn-line);
-}
-
-.cv2-root .pn-chg__scope {
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-4);
-}
-
-.cv2-root .pn-chg__counts {
-  display: inline-flex;
-  gap: var(--pn-space-2);
-  margin-left: auto;
-}
-
-.cv2-root .pn-chg__added {
-  color: var(--pn-run);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-}
-
-.cv2-root .pn-chg__removed {
-  color: var(--pn-block);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-}
-
-.cv2-root .pn-chg__binary {
-  margin-left: auto;
-  color: var(--pn-ink-4);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-}
-
-/* -- the commit bar ------------------------------------------------------- */
-
-.cv2-root .pn-chg__bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--pn-space-3);
-  padding-top: var(--pn-space-3);
-  border-top: 1px solid var(--pn-line);
-}
-
-.cv2-root .pn-chg__selection {
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-}
-
-.cv2-root .pn-chg__verb {
-  font: inherit;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-2);
-  background: transparent;
-  border: 1px solid var(--pn-line);
-  padding: 3px 9px;
-  cursor: pointer;
-}
-
-.cv2-root .pn-chg__verb:hover:not(:disabled) {
-  color: var(--pn-ink);
-  border-color: var(--pn-ink-3);
-}
-
-.cv2-root .pn-chg__verb:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.cv2-root .pn-chg__verb--primary {
-  color: var(--pn-ink);
-  border-color: var(--pn-ink-2);
-}
-
-.cv2-root .pn-chg__message {
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-2);
-  background: var(--pn-paper);
-  border: 1px solid var(--pn-line);
-  padding: 3px 6px;
-  min-width: 0;
-  flex: 1 1 14rem;
-}
-
-/* The refusal and its escape hatch read as one control: a reason with no way
-   out is a dead end, and the reader should not have to hunt for the verb that
-   clears it. */
-.cv2-root .pn-chg__gate {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pn-space-2);
-  flex-wrap: wrap;
-}
-
-.cv2-root .pn-chg__note {
-  margin: 0;
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-micro);
-}
-
-.cv2-root .pn-chg__remedy {
-  margin: var(--pn-space-1) 0 0;
-  color: var(--pn-ink-3);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-}
-
-.cv2-root .pn-chg__error {
-  margin: 0;
-  color: var(--pn-block);
-  font-size: var(--pn-fs-micro);
-}
-
-.cv2-root .pn-chg__receipt {
-  margin: 0;
-  color: var(--pn-run);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-}
-
-.cv2-root .pn-chg__empty {
-  margin: var(--pn-space-4);
-}
-
-/* -- choosing part of a file ---------------------------------------------
-
-   The strip sits between the diff's head and its body, which is where the
-   choice it governs is made: the checkboxes themselves are on the `@@` lines
-   inside the diff, and a control strip anywhere else would be a count with no
-   visible relationship to the thing being counted. */
-.cv2-root .pn-chg__hunks {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--pn-space-2);
-  padding: var(--pn-space-2) 0;
-}
-
-.cv2-root .pn-chg__hunk-count {
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-  margin-right: auto;
-}
-
-/* -- the phone arrangement ------------------------------------------------
-
-   `[data-arrangement='phone']` is set from `oneSurface`, NOT from a width.
-   A media query here would also fire on a narrowed desktop window, where both
-   panes are still reachable and hiding one would strand the reviewer with no
-   back control — the button only exists under the phone shell.
-
-   ONE PANE FILLS THE SCREEN. The 60vh cap above keeps two side-by-side panes
-   from pushing the commit bar off a desktop page; on a phone only one pane is
-   mounted, so the same cap would draw a short scrolling window with dead space
-   under it and the bar floating below. */
-.cv2-root .pn-chg[data-arrangement='phone'] .pn-chg__split {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.cv2-root .pn-chg[data-arrangement='phone'] .pn-chg__list-pane,
-.cv2-root .pn-chg[data-arrangement='phone'] .pn-chg__diff-pane {
-  max-height: none;
-}
-
-.cv2-root .pn-chg__back {
-  align-self: flex-start;
-  font: inherit;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-info);
-  background: none;
-  border: none;
-  padding: var(--pn-space-2) 0;
-  cursor: pointer;
-}
-
-.cv2-root .pn-chg__back:hover {
-  text-decoration: underline;
-}
-
-/* The commit message is the one control that cannot share a row at this width
-   without becoming a two-character box. */
-.cv2-root .pn-chg[data-arrangement='phone'] .pn-chg__message {
-  flex: 1 1 100%;
-}
-
-/* -- tree | list, folders, and what the agent touched last -----------------
-
-   DEPTH IS ONE CUSTOM PROPERTY set per row (`--pn-chg-depth`), so a folder
-   and the files inside it indent by the same rule and never drift apart. */
-.cv2-root .pn-chg__list-head {
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.cv2-root .pn-chg__view {
-  display: inline-flex;
-  margin-left: auto;
-  border: 1px solid var(--pn-line);
-}
-
-.cv2-root .pn-chg__view-btn {
-  font: inherit;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-  background: transparent;
-  border: 0;
-  padding: 1px var(--pn-space-2);
-  cursor: pointer;
-}
-
-.cv2-root .pn-chg__view-btn[aria-pressed='true'] {
-  color: var(--pn-ink);
-  background: var(--pn-paper);
-}
-
-.cv2-root .pn-chg__file,
-.cv2-root .pn-chg__dir {
-  padding-left: calc(var(--pn-chg-depth, 0) * 14px);
-}
-
-.cv2-root .pn-chg__dir {
-  display: flex;
-  align-items: center;
-  gap: var(--pn-space-2);
-  min-width: 0;
-}
-
-.cv2-root .pn-chg__dir-toggle {
-  font: inherit;
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-  background: transparent;
-  border: 0;
-  padding: 2px 0;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--pn-space-2);
-  min-width: 0;
-  text-align: left;
-}
-
-.cv2-root .pn-chg__dir-toggle:hover .pn-chg__dir-name {
-  color: var(--pn-ink);
-}
-
-.cv2-root .pn-chg__twisty {
-  flex: none;
-  width: 1ch;
-}
-
-.cv2-root .pn-chg__dir-name {
-  overflow-wrap: anywhere;
-}
-
-.cv2-root .pn-chg__dir-count {
-  color: var(--pn-ink-4);
-}
-
-.cv2-root .pn-chg__root {
-  color: var(--pn-ink-4);
-  font-size: var(--pn-fs-micro);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cv2-root .pn-chg__source {
-  font-weight: 600;
-  color: var(--pn-ink);
-}
-
-/* "latest turn" / "just changed": a WORD beside a dot, never the dot alone
-   (A20 — colour is never the only signal). */
-.cv2-root .pn-chg__turn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-wait);
-  border: 1px solid var(--pn-wait);
-  background: var(--pn-wait-soft);
-  padding: 0 4px;
-}
-
-.cv2-root .pn-chg__turn-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pn-wait);
-}
-
-@keyframes pn-chg-pulse {
-  0% { box-shadow: 0 0 0 0 var(--pn-wait); }
-  70% { box-shadow: 0 0 0 5px transparent; }
-  100% { box-shadow: 0 0 0 5px transparent; }
-}
-
-.cv2-root .pn-chg__turn--live .pn-chg__turn-dot {
-  animation: pn-chg-pulse 1.6s var(--pn-ease-out) infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cv2-root .pn-chg__turn--live .pn-chg__turn-dot { animation: none; }
-}
-
-.cv2-root .pn-chg__row-counts {
-  flex: none;
-  display: inline-flex;
-  gap: 4px;
-}
-
-/* The diff's heading stays in view while its body scrolls under it — a long
-   diff otherwise scrolls its own file name away. */
-.cv2-root .pn-chg__diff-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--pn-surface);
-  border-bottom: 1px solid var(--pn-line);
-}
-
-/* ── Checkouts: a worktree-less session's own git clones ───────────────── */
-.cv2-root .pn-chg__status[data-change='A'],
-.cv2-root .pn-chg__status[data-change='U'] { color: var(--pn-run); }
-.cv2-root .pn-chg__status[data-change='D'] { color: var(--pn-block); }
-.cv2-root .pn-chg__status[data-change='M'],
-.cv2-root .pn-chg__status[data-change='R'] { color: var(--pn-wait); }
-
-.cv2-root .pn-chg__checkout {
-  border: 1px solid var(--pn-line);
-  border-radius: 6px;
-  margin: 0 0 8px;
-  overflow: hidden;
-  /* The list pane is a flex column with a fixed height: without this a
-     section shrinks to its header and clips its own file rows. */
-  flex: none;
-}
-
-.cv2-root .pn-chg__checkout-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  background: var(--pn-surface);
-  color: var(--pn-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.cv2-root .pn-chg__checkout-head:hover { background: var(--pn-info-soft); }
-.cv2-root .pn-chg__checkout-head:focus-visible { outline: 2px solid var(--pn-info); outline-offset: -2px; }
-
-.cv2-root .pn-chg__checkout-name {
-  font-family: var(--pn-mono);
-  font-weight: 600;
-}
-
-.cv2-root .pn-chg__branch {
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-2);
-  padding: 1px 6px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: 999px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cv2-root .pn-chg__checkout-head .pn-chg__counts { margin-left: auto; }
-
-.cv2-root .pn-chg__checkout-facts {
-  margin: 0;
-  padding: 2px 8px 6px 28px;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-  background: var(--pn-surface);
-  border-bottom: 1px solid var(--pn-line);
-}
-
-.cv2-root .pn-chg__checkout .pn-chg__files { margin: 4px 0; }
-.cv2-root .pn-chg__checkout > .pn-chg__note { padding: 4px 8px; }
-
-.cv2-root .pn-chg__uncommitted {
-  font-size: 8px;
-  color: var(--pn-wait);
-  flex: none;
-}
-
-.cv2-root .pn-chg__live-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--pn-run);
-  flex: none;
-  animation: pn-chg-live 2s ease-in-out infinite;
-}
-
-@keyframes pn-chg-live {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cv2-root .pn-chg__live-dot { animation: none; }
-}
-
-.cv2-root .pn-chg__source-bar {
-  display: flex;
-  padding: 0 0 6px;
-}
-.cv2-root .pn-chg__list-head .pn-chg__view:first-child { margin-left: 0; }
+/* The room over it is for the name of the page, which the frame lays there.
+   THE VIEW CHANGES (prefix ch-): the files at the left, the lines of the open one at the right. Space tells the parts apart; the
+   one line is between the two sides. Added is the green of what runs, and removed the red of what is gone, always with a sign. */
+.cv2-root .ch { container: ch / inline-size; flex: 1 1 auto; min-width: 0; min-height: 0; box-sizing: border-box; padding: var(--pn-space-12) var(--pn-space-6) var(--pn-space-8); overflow: hidden auto; background: var(--pn-x-page-bg); color: var(--pn-ink); font: 400 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui); }
+.cv2-root .ch :is(p, h3, h4, ul) { margin: 0; padding: 0; list-style: none; }
+.cv2-root .ch-quiet { color: var(--pn-ink-3); text-wrap: pretty; overflow-wrap: anywhere; }
+.cv2-root .ch-problem { color: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink)); }
+.cv2-root .ch-receipt { margin-top: var(--pn-space-2); color: var(--pn-ink); }
+.cv2-root .ch-link { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: var(--pn-ink); font: inherit; text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; cursor: pointer; }
+.cv2-root .ch-link:hover { text-decoration-color: currentcolor; }
+.cv2-root .ch-link:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs); }
+
+.cv2-root .ch-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-1) var(--pn-space-5); margin-bottom: var(--pn-space-5); }
+.cv2-root .ch .ch-stat { color: var(--pn-ink); font: 600 var(--pn-fs-title) / 32px var(--pn-ui); }
+.cv2-root .ch :is(.ch-stat, .ch-open h3) > span { margin-inline-start: 2px; font-variant-numeric: tabular-nums; }
+.cv2-root .ch-top > .ch-quiet { flex-basis: 100%; max-width: 92ch; }
+.cv2-root .ch > .kit-notice { margin-bottom: var(--pn-space-5); }
+
+.cv2-root .ch-sides { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); align-items: start; gap: var(--pn-space-6); }
+.cv2-root .ch-side { position: sticky; top: 0; min-width: 0; max-height: calc(100vh - 200px); overflow: hidden auto; }
+.cv2-root .ch-lines { min-width: 0; min-height: 240px; padding-inline-start: var(--pn-space-6); border-inline-start: 1px solid var(--pn-line); }
+
+/* ---- the files ---- */
+.cv2-root .ch-find input { box-sizing: border-box; width: 100%; height: 36px; margin-bottom: var(--pn-space-3); padding: 0 var(--pn-space-3); border: 1px solid transparent; border-radius: var(--pn-r-sm); background: var(--pn-surface); color: var(--pn-ink); font: 400 var(--pn-fs-sm) / 1.2 var(--pn-ui); }
+.cv2-root .ch-find input::placeholder { color: var(--pn-ink-3); opacity: 1; }
+.cv2-root .ch-find input:focus { border-color: var(--pn-brand); }
+.cv2-root .ch-root { margin-bottom: var(--pn-space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv2-root .ch-folder + .ch-folder { margin-top: var(--pn-space-3); }
+.cv2-root .ch-folder h4 { overflow: hidden; color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 28px var(--pn-ui); text-overflow: ellipsis; white-space: nowrap; }
+.cv2-root .ch-file { display: flex; align-items: center; min-width: 0; margin-inline: calc(var(--pn-space-2) * -1); border-radius: var(--pn-r-sm); }
+.cv2-root .ch-side .ch-file { margin-inline: 0; }
+.cv2-root .ch-file__open { appearance: none; display: flex; flex: 1; align-items: center; gap: var(--pn-space-2); min-width: 0; min-height: 32px; padding: 0 var(--pn-space-2); border: 0; border-radius: var(--pn-r-sm); background: none; color: var(--pn-ink); font: inherit; text-align: start; cursor: pointer; }
+.cv2-root .ch-file__open:hover { background: var(--pn-hover); }
+.cv2-root .ch-file__open[aria-current='true'] { background: var(--pn-active); }
+.cv2-root :is(.ch-file__open, .ch-filters button):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
+.cv2-root .ch-file__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv2-root .ch-file__what { flex: none; color: var(--pn-ink-3); }
+.cv2-root .ch-counts { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cv2-root .ch-counts [data-kind='more'] { color: color-mix(in srgb, var(--pn-run) 78%, var(--pn-ink)); }
+.cv2-root .ch-counts [data-kind='less'] { color: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink)); }
+.cv2-root .ch-check { flex: none; width: 16px; height: 16px; margin: 8px var(--pn-space-1) 8px var(--pn-space-2); accent-color: var(--pn-ink); cursor: pointer; }
+.cv2-root .ch-project + .ch-project { margin-top: var(--pn-space-6); }
+.cv2-root .ch-project > h3 { font: 600 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); }
+.cv2-root .ch-project > .ch-quiet { margin-bottom: var(--pn-space-2); }
+.cv2-root .ch-open { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pn-space-2); margin-top: var(--pn-space-6); }
+.cv2-root .ch-open h3 { font: 600 var(--pn-fs-sm) / 32px var(--pn-ui); }
+
+/* ---- its lines ---- */
+.cv2-root .ch-head { display: flex; align-items: baseline; gap: var(--pn-space-3); margin-bottom: var(--pn-space-3); }
+.cv2-root .ch-head h4 { min-width: 0; color: var(--pn-ink); font: 600 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); overflow-wrap: anywhere; }
+.cv2-root .ch-head h4 > span { color: var(--pn-ink-3); font-weight: 400; }
+.cv2-root .ch-lines > .ch-quiet { margin-bottom: var(--pn-space-3); }
+.cv2-root .ch-lines > .kit-diff + .ch-quiet { margin: var(--pn-space-3) 0 0; }
+/* An agent's record does not say where in the file its lines stand. */
+.cv2-root .ch-unnumbered :is(.kit-diff__num, .kit-diff__hunk) { display: none; }
+.cv2-root .ch-unnumbered .kit-diff__hunk ~ .kit-diff__hunk { display: block; height: var(--pn-space-3); padding: 0; background: none; font-size: 0; }
+
+/* ---- by hand ---- */
+.cv2-root .ch-back { margin-inline-start: calc(var(--pn-space-3) * -1); }
+.cv2-root .ch-filters { display: flex; flex-wrap: wrap; gap: var(--pn-space-1); }
+.cv2-root .ch-filters button { appearance: none; min-height: 32px; padding: 0 var(--pn-space-3); border: 0; border-radius: var(--pn-r-sm); background: none; color: var(--pn-ink-2); font: inherit; cursor: pointer; }
+.cv2-root .ch-filters button:hover { background: var(--pn-hover); }
+.cv2-root .ch-filters button[aria-pressed='true'] { background: var(--pn-active); color: var(--pn-ink); font-weight: 600; }
+.cv2-root .ch-filters span { font-variant-numeric: tabular-nums; }
+.cv2-root .ch-tick { display: flex; gap: var(--pn-space-4); min-height: 28px; }
+.cv2-root .ch-move { flex: none; }
+.cv2-root .ch-parts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-2) var(--pn-space-4); margin-bottom: var(--pn-space-3); }
+.cv2-root .ch-commit { position: sticky; bottom: calc(var(--pn-space-8) * -1); display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-2) var(--pn-space-3); margin-top: var(--pn-space-6); padding-block: var(--pn-space-3); background: var(--pn-x-page-bg); }
+.cv2-root .ch-commit > p { flex-basis: 100%; }
+.cv2-root .ch-message { flex: 1 1 280px; max-width: 560px; }
+.cv2-root .ch-message input { box-sizing: border-box; width: 100%; height: 36px; padding: 0 var(--pn-space-3); border: 2px solid var(--pn-ink); border-radius: var(--pn-r-md); background: var(--pn-paper); color: var(--pn-ink); font: 400 var(--pn-fs-body) / 1.2 var(--pn-ui); }
+.cv2-root .ch-message input::placeholder { color: var(--pn-ink-3); opacity: 1; }
+
+/* ---- a narrow panel: one under the other ---- */
+@container ch (max-width: 719px) {
+  .cv2-root .ch-sides { grid-template-columns: minmax(0, 1fr); }
+  .cv2-root .ch-side { position: static; max-height: none; }
+  .cv2-root .ch-lines { padding: var(--pn-space-5) 0 0; border-inline-start: 0; border-top: 1px solid var(--pn-line); }
+}
+
+/* ---- a phone: one of the two, and every press a thumb wide ---- */
+.cv2-root[data-shell='mobile'] .ch { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-12); }
+.cv2-root[data-shell='mobile'] .ch-lines { min-height: 0; padding: 0; border: 0; }
+.cv2-root[data-shell='mobile'] :is(.ch-file__open, .ch-filters button, .ch-tick .ch-link, .ch-parts .ch-link) { min-height: var(--mobile-touch-min, 44px); }
+.cv2-root[data-shell='mobile'] :is(.ch-find input, .ch-message input) { height: var(--mobile-touch-min, 44px); font-size: 16px; }
+.cv2-root[data-shell='mobile'] .ch-check { width: 24px; height: 24px; margin: 10px var(--pn-space-2); }
+.cv2-root[data-shell='mobile'] .ch-message { flex-basis: 100%; }

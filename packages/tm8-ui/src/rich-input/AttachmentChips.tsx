@@ -8,7 +8,10 @@
  * the agent-readable filter declined) and the caret-mode error ride here too
  * so a surface that adopts the hook cannot accidentally swallow either.
  */
+import { VectorIcon } from '../kit';
 import type { RichInputAttachments } from './useRichInput';
+
+const CROSS = ['M4.5 4.5l7 7', 'M11.5 4.5l-7 7'];
 
 export function AttachmentChips({
   attachments,
@@ -34,9 +37,7 @@ export function AttachmentChips({
       {refusal ? (
         <p className="ri-attachments__refusal" role="alert">
           <span>{refusal}</span>
-          <button type="button" onClick={attachments.clearRefusal} aria-label="Dismiss">
-            ✕
-          </button>
+          <button type="button" onClick={attachments.clearRefusal}>Close</button>
         </p>
       ) : null}
       {error ? (
@@ -47,7 +48,7 @@ export function AttachmentChips({
           {staged.map((item) => (
             <li key={item.id} className="ri-attachment" data-phase={item.phase} title={item.file.name}>
               <span className="ri-attachment__name">{item.file.name}</span>
-              {item.phase === 'uploading' ? <span role="status" className="ri-attachment__state">uploading…</span> : null}
+              {item.phase === 'uploading' ? <span role="status" className="ri-attachment__state">Uploading</span> : null}
               {/* Ready is the chip's resting look; the word is for screen readers. */}
               {item.phase === 'uploaded' ? <span className="ri-attachment__sr">uploaded</span> : null}
               {item.phase === 'failed' ? (
@@ -60,7 +61,7 @@ export function AttachmentChips({
                   onClick={() => attachments.retry(item.id)}
                   aria-label={`Try ${item.file.name} again`}
                 >
-                  retry
+                  Try again
                 </button>
               ) : null}
               <button
@@ -69,7 +70,7 @@ export function AttachmentChips({
                 aria-label={`Remove ${item.file.name}`}
                 title={item.phase === 'uploading' ? 'Cancel upload' : 'Remove'}
               >
-                <span aria-hidden>×</span>
+                <VectorIcon paths={CROSS} size={14} strokeWidth={1.5} />
               </button>
             </li>
           ))}

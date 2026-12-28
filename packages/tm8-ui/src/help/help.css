@@ -363,8 +363,9 @@
    and heads the single stacked surface on a phone. */
 .hlp-home {
   flex: 0 0 auto;
+  box-sizing: border-box;   /* or the padding pushes it out of a pane narrower than 960 */
   width: 100%;
-  max-width: 880px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 52px 40px 64px;
   animation: hlp-page-in var(--pn-dur-base) var(--pn-ease-out) both;

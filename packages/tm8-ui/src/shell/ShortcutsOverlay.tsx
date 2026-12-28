@@ -9,14 +9,18 @@
  * button.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BAR_TYPES, WORDS } from '../domain';
 import {
   BINDINGS,
   BINDING_GROUPS,
+  PIN_REF_PREFIX,
   bindingGroup,
   isAdvertised,
   type Binding,
+  type BindingGroup,
   type Platform,
 } from '../keyboard';
+import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
 import './palette.css';
 import './shortcuts.css';
 
@@ -59,11 +63,16 @@ export function keyCaps(keys: string, platform: Platform): string[] {
   );
 }
 
-export function helpRows(platform: Platform): { group: string; rows: Binding[] }[] {
+/** `l 5` to `l 9` name types past the four on the bar, where there is nothing to count them on. */
+const pastTheBar = (b: Binding): boolean =>
+  isPinnedRailEnabled() && b.ref?.startsWith(PIN_REF_PREFIX) === true && Number(b.ref.slice(PIN_REF_PREFIX.length)) > BAR_TYPES;
+
+export function helpRows(platform: Platform): { group: BindingGroup; rows: Binding[] }[] {
   const shown = BINDINGS.filter(
     (b) =>
       isAdvertised(b, platform) &&
       !DUPLICATE_ROWS.has(b.id) &&
+      !pastTheBar(b) &&
       // The launch card answers its own keys, so all of its rows are live.
       (b.layer !== 'focus' || LIVE_FOCUS_ROWS.has(b.id) || bindingGroup(b) === 'Launch'),
   );
@@ -72,10 +81,15 @@ export function helpRows(platform: Platform): { group: string; rows: Binding[] }
   );
 }
 
-const GROUP_NOTE: Partial<Record<string, string>> = {
-  Focus: 'Single-key shortcuts never fire while you type. Leave the field or terminal first.',
-  Launch: 'On the New session screen (n s). Esc leaves the prompt; the letters then work on the card.',
-  Lists: 'l l focuses the list on the left, as it is; l plus a letter switches it to that kind first; l plus a digit, to that pinned kind on the rail. t l focuses the open tab’s links, where the same keys move and open.',
+/** What a group is called. The two notes say why a key would do nothing. */
+const GROUP: Readonly<Record<BindingGroup, { name: string; note?: string }>> = {
+  Focus: { name: 'Out of a field', note: 'Single keys do nothing while you type.' },
+  Lists: { name: 'Lists' },
+  Workspace: { name: 'Tabs' },
+  Create: { name: WORDS.new },
+  Launch: { name: WORDS.startAgent, note: 'They work once Esc has left the text.' },
+  Navigate: { name: 'Go to' },
+  General: { name: 'Everywhere' },
 };
 
 export function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -117,26 +131,20 @@ export function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: ()
           onClose();
         }}
       >
-        <div className="pal__input-row">
-          <span className="pal__icon" aria-hidden>
-            ⌨
-          </span>
-          <input
-            ref={inputRef}
-            className="pal__input"
-            value={query}
-            placeholder="Keyboard shortcuts — filter…"
-            aria-label="Filter keyboard shortcuts"
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <kbd className="pal__esc">esc</kbd>
-        </div>
+        <input
+          ref={inputRef}
+          className="pal__input"
+          value={query}
+          placeholder="Keyboard shortcuts"
+          aria-label="Filter keyboard shortcuts"
+          onChange={(e) => setQuery(e.target.value)}
+        />
         <div className="kbh__body">
           {visible.length === 0 ? <p className="pal__empty">No shortcut matches “{query}”.</p> : null}
           {visible.map((section) => (
-            <section key={section.group} className="kbh__section" aria-label={section.group}>
-              <div className="pal__group">{section.group.toUpperCase()}</div>
-              {GROUP_NOTE[section.group] && !q ? <p className="kbh__note">{GROUP_NOTE[section.group]}</p> : null}
+            <section key={section.group} aria-label={GROUP[section.group].name}>
+              <div className="pal__group">{GROUP[section.group].name}</div>
+              {GROUP[section.group].note && !q ? <p className="kbh__note">{GROUP[section.group].note}</p> : null}
               <ul className="kbh__list">
                 {section.rows.map((b) => (
                   <li key={b.id} className="kbh__row" data-testid="shortcut-row" data-binding={b.id}>

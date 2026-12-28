@@ -6,6 +6,7 @@ import {
   HELD_BECAUSE, groupOf, pullRequestState, shortCommit, whyNotRead,
   type PullRequestCheck, type PullRequestPage, type PullRequestRow, type PullRequestSentBack, type WorkPullRequest, type WorkTone,
 } from '@tm8/contract';
+import type { StateTone } from '../domain/words';
 import { ageAgo } from '../kit/time';
 import { count, instant, lasted } from '../observability/words';
 
@@ -89,9 +90,24 @@ export function nextMove(pr: PullRequestRow, now: number): { text: string; perso
   }
 }
 
-export function settledLine(pr: PullRequestRow, now: number): string {
-  const { word } = pullRequestState(pr, now);
-  return pr.settledAt ? `${word} ${agoOf(pr.settledAt, now)}` : `${word}, when is not recorded`;
+/**
+ * One line for a pull request in a list. The heading over it says what it needs, so the line has what decides about that: the
+ * checks, what is in the way, and whether somebody is on it. Yellow waits for a person, green moves, red is broken.
+ */
+export function pullLine(pr: PullRequestRow, now: number): { word: string; rest: string | null; tone: StateTone } {
+  const { key, word } = pullRequestState(pr, now);
+  const checks = checksLine(pr);
+  switch (key) {
+    case 'ready': return { word: checks ?? word, rest: null, tone: 'wait' };
+    case 'failed': case 'conflict': return {
+      word: key === 'failed' ? checks ?? word : `Conflicts with ${pr.baseRef ?? 'the branch it merges into'}`, tone: 'trouble',
+      rest: pr.session === null ? 'no agent is known for it' : pr.session.running ? 'its agent is on it' : 'its agent has ended',
+    };
+    case 'running': return { word: checks ?? word, rest: null, tone: 'run' };
+    case 'held': return { word: 'Held back', rest: `GitHub says that ${HELD_BECAUSE[pr.heldByGitHub!]}`, tone: 'wait' };
+    case 'merged': case 'closed': return { word, rest: null, tone: 'quiet' };
+    default: return { word, rest: notKnown(pr, now) ?? checks, tone: 'quiet' };
+  }
 }
 
 /** GitHub's word for a check that did not simply pass or fail: "Skipped". */
@@ -110,7 +126,7 @@ export const checkTook = (check: PullRequestCheck): string | null =>
 
 /* ----------------------------------------------------------------- its story */
 
-interface StoryLine { id: string; at: string; title: string; detail?: string; tone?: WorkTone }
+interface StoryLine { id: string; at: string; title: string; detail?: string }
 
 const FOUND: Readonly<Record<PullRequestSentBack['what'], (name: string | null) => string>> = {
   check: (name) => (name ? `The check “${name}” failed` : 'A check failed'),
@@ -126,12 +142,12 @@ export function storyOf({ pullRequest: pr, commit, sentBack, merge }: PullReques
   const told = (s: PullRequestSentBack): string =>
     (s.state === 'sent' ? 'tm8 sent it to its agent.' : s.state === 'waiting' ? waits : `tm8 did not send it${s.why ? `: ${DROPPED[s.why]}` : ''}.`);
   const end = merge
-    ? [{ id: 'end', at: merge.at, title: `${merge.by?.title ?? 'Somebody'} merged it in tm8`, tone: 'merged' as const, ...(merge.commit ? { detail: `Commit ${shortCommit(merge.commit)}.` } : {}) }]
-    : pr.settledAt ? [{ id: 'end', at: pr.settledAt, title: pr.state === 'merged' ? 'It was merged on GitHub' : 'It was closed without a merge', ...(pr.state === 'merged' ? { tone: 'merged' as const } : {}) }] : [];
+    ? [{ id: 'end', at: merge.at, title: `${merge.by?.title ?? 'Somebody'} merged it in tm8`, ...(merge.commit ? { detail: `Commit ${shortCommit(merge.commit)}.` } : {}) }]
+    : pr.settledAt ? [{ id: 'end', at: pr.settledAt, title: pr.state === 'merged' ? 'It was merged on GitHub' : 'It was closed without a merge' }] : [];
   return [
     { id: 'first', at: pr.firstSeenAt, title: 'tm8 heard of it for the first time' },
     ...(commit?.committedAt && pr.headSha ? [{ id: 'commit', at: commit.committedAt, title: `Commit ${shortCommit(pr.headSha)}: ${commit.message.split('\n', 1)[0]!}` }] : []),
-    ...sentBack.map((s, i) => ({ id: `sent-${i}`, at: s.at, title: FOUND[s.what](s.name) + (s.commit ? ` on ${shortCommit(s.commit)}` : ''), detail: told(s), tone: s.what === 'comment' ? 'wait' as const : 'block' as const })),
+    ...sentBack.map((s, i) => ({ id: `sent-${i}`, at: s.at, title: FOUND[s.what](s.name) + (s.commit ? ` on ${shortCommit(s.commit)}` : ''), detail: told(s) })),
     ...end,
   ].sort((a, b) => instant(a.at) - instant(b.at));
 }

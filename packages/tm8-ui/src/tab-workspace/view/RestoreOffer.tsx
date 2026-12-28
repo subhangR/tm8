@@ -2,7 +2,7 @@
  * Two small persistence banners over the content area (Spec B §8, Spec A §12):
  *
  * - RESTORE OFFER: a new window (empty sessionStorage) whose `tm8.ws.last.v2`
- *   holds tabs offers "Restore N tabs from your last session" on the start
+ *   holds tabs offers to open them again: one line on Home, or on the start
  *   surface. Restoring brings back state only — no Create, no Run, no prompt.
  * - SCOPE REPAIR: a restored By type selection lost every kind (outside D7).
  *   The scope is held at Mixed and this asks the person to pick kinds or keep
@@ -13,6 +13,7 @@
  * `TabWorkspaceView`, because it can be needed whatever the content shows.
  */
 import { useState, useSyncExternalStore } from 'react';
+import { Notice } from '../../kit';
 import { workspaceKindAdapters } from '../adapters/registry';
 import {
   acceptRestoreOffer,
@@ -36,17 +37,13 @@ export function RestoreOffer() {
   // Repair outranks the offer: one question at a time.
   if (repairing || count === 0 || !onStart) return null;
   return (
-    <div className="tws-restore-offer" role="status" data-testid="tws-restore-offer">
-      <span className="tws-restore-offer-text">Restore {count === 1 ? '1 tab' : `${count} tabs`} from your last session?</span>
-      <span className="tws-restore-offer-actions">
-        <button type="button" className="tws-restore-offer-primary" onClick={() => acceptRestoreOffer(runtime)}>
-          Restore
-        </button>
-        <button type="button" className="tws-restore-offer-later" onClick={() => dismissRestoreOffer(runtime)}>
-          Not now
-        </button>
-      </span>
-    </div>
+    <Notice
+      tone="note"
+      title={count === 1 ? 'One tab was open here last time' : `${count} tabs were open here last time`}
+      actions={[{ label: count === 1 ? 'Open it again' : 'Open them again', run: () => acceptRestoreOffer(runtime) }]}
+      dismiss={{ label: 'Not now', run: () => dismissRestoreOffer(runtime) }}
+      testId="tws-restore-offer"
+    />
   );
 }
 

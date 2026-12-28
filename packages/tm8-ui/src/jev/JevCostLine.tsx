@@ -10,7 +10,7 @@ export function JevCostLine(props: { cost: JevCost; testId?: string } | { run: J
   const text = 'run' in props ? formatRunCost(props.run) : formatGroupCost(props.cost);
   return (
     <span
-      className={'run' in props ? 'jev-cost jev-cost--run' : 'jev-cost'}
+      className="jev-cost"
       data-testid={props.testId ?? ('run' in props ? 'jev-run-cost' : undefined)}
     >
       {text}

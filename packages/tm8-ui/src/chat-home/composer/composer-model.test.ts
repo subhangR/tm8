@@ -2,16 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { EntityId } from '@tm8/contract';
 import type { ChatModelOption, ChatTeammateOption } from '../types';
 import {
+  COMPOSER_ROLES,
   MODE_SPECS,
   capWorkerAccess,
   coordinatorModelChoices,
   crewBrief,
   effortAvailability,
-  modeConflict,
   modeFromSlash,
   nearestEffort,
   newCrewWorker,
-  nonDefaultOptionCount,
+  readCrewBrief,
+  roleOfMode,
   rungFromPermissionMode,
   teammateRoster,
   workerAccessOptions,
@@ -30,10 +31,14 @@ const MODELS: ChatModelOption[] = [
 ];
 
 describe('modes', () => {
-  it('covers the six schema values in three groups, each with a consequence', () => {
+  it('covers the six values the server knows, and puts four ways of working over them', () => {
     expect(MODE_SPECS.map((m) => m.id).sort()).toEqual(['ask', 'build', 'craft', 'explain', 'orchestrate', 'plan']);
-    for (const spec of MODE_SPECS) expect(spec.consequence.length).toBeGreaterThan(10);
-    expect(MODE_SPECS.filter((m) => m.group === 'act').map((m) => m.id)).toEqual(['build', 'orchestrate']);
+    expect(COMPOSER_ROLES.map((way) => [way.word, way.mode])).toEqual([
+      ['Talk it through', 'ask'], ['Make a plan', 'plan'], ['Do the work', 'build'], ['Split the work', 'orchestrate'],
+    ]);
+    for (const { mode, id } of COMPOSER_ROLES) expect(roleOfMode(mode)).toBe(id);
+    // The two without a way of their own read as the first.
+    expect([roleOfMode('explain'), roleOfMode('craft')]).toEqual(['coordinator', 'coordinator']);
   });
   it('reads /build on an empty input and nothing else', () => {
     expect(modeFromSlash('/build')).toBe('build');
@@ -43,28 +48,19 @@ describe('modes', () => {
   });
 });
 
-describe('permissions as a ceiling', () => {
-  it('flags BUILD under Read-only and names the raise', () => {
-    const conflict = modeConflict('build', 'read-only');
-    expect(conflict?.required).toBe('ask-first');
-    expect(conflict?.raiseLabel).toBe('Raise to Ask first');
-  });
-  it('does not flag a read mode under a high ceiling', () => {
-    expect(modeConflict('ask', 'auto')).toBeNull();
-    expect(modeConflict('orchestrate', 'ask-first')).toBeNull();
-  });
+describe('what the agents of a chat may do', () => {
   it('folds team_members.permission_mode onto the ladder', () => {
     expect(rungFromPermissionMode('bypassPermissions')).toBe('auto');
     expect(rungFromPermissionMode('acceptEdits')).toBe('auto');
     expect(rungFromPermissionMode('plan')).toBe('read-only');
     expect(rungFromPermissionMode(null)).toBe('ask-first');
   });
-  it('caps a worker at the thread and never above', () => {
+  it('one of them may do less than all of them, never more', () => {
     expect(capWorkerAccess('read-only', 'acceptEdits')).toEqual({ accessMode: 'plan', capped: true });
     expect(capWorkerAccess('auto', 'safe')).toEqual({ accessMode: 'safe', capped: false });
     expect(capWorkerAccess('ask-first', null)).toEqual({ accessMode: 'safe', capped: false });
     const options = workerAccessOptions('ask-first');
-    expect(options.find((o) => o.id === 'acceptEdits')?.disabledReason).toMatch(/ceiling/);
+    expect(options.find((o) => o.id === 'acceptEdits')?.disabledReason).toBe('More than you allow all of them');
     expect(options.find((o) => o.id === 'safe')?.disabledReason).toBeUndefined();
   });
 });
@@ -83,12 +79,12 @@ describe('teammate roster under orchestrate', () => {
   it('degrades to everyone, with a note, when no coordinator exists', () => {
     const result = teammateRoster([tm('a', 'worker'), tm('b', 'dispatcher')], 'orchestrate', '');
     expect(result.options).toHaveLength(2);
-    expect(result.note).toMatch(/No coordinator teammate/);
+    expect(result.note).toMatch(/No teammate of this space is set up to split work/);
   });
   it('says when the node projects no roles at all', () => {
     const result = teammateRoster([tm('a'), tm('b')], 'orchestrate', '');
     expect(result.options).toHaveLength(2);
-    expect(result.note).toMatch(/does not project teammate roles/);
+    expect(result.note).toMatch(/does not say who can split work/);
   });
   it('leaves every other mode unfiltered', () => {
     expect(teammateRoster(roster, 'build', '').options).toHaveLength(4);
@@ -103,8 +99,8 @@ describe('models and effort', () => {
     expect(choices[0]?.disabledReason).toBeUndefined();
   });
   it('disables the effort dial with a reason when the model declares no stops', () => {
-    expect(effortAvailability(MODELS[2]).disabledReason).toMatch(/does not declare effort stops/);
-    expect(effortAvailability(undefined).disabledReason).toBe('pick a model first');
+    expect(effortAvailability(MODELS[2]).disabledReason).toBe('Nobody has said which levels this model takes.');
+    expect(effortAvailability(undefined).disabledReason).toBe('Choose a model first.');
     expect(effortAvailability(MODELS[0]).stops).toEqual(['low', 'medium', 'high', 'max']);
   });
   it('snaps a remembered effort to the nearest stop the model offers', () => {
@@ -114,21 +110,14 @@ describe('models and effort', () => {
   });
 });
 
-describe('the ⚙ slot', () => {
-  it('counts only non-default values', () => {
-    expect(nonDefaultOptionCount('build', undefined)).toBe(0);
-    expect(nonDefaultOptionCount('build', { autoCommit: true, checkout: 'branch', testCommand: 'bun test' })).toBe(2);
-  });
-});
-
 describe('crew brief', () => {
   it('is empty until a worker has a teammate and a model', () => {
-    expect(crewBrief({ workers: [newCrewWorker()] }, { teammates: [], models: MODELS, permission: 'ask-first', options: undefined })).toBe('');
+    expect(crewBrief({ workers: [newCrewWorker()] }, { teammates: [], models: MODELS, permission: 'ask-first', policy: undefined })).toBe('');
   });
   it('names ids, caps access at the thread, and states the policy', () => {
     const brief = crewBrief(
       { workers: [newCrewWorker({ teammateId: 'coord-b' as EntityId, model: 'gpt-5.6-sol', effort: 'max', accessMode: 'acceptEdits', skills: ['code-review'] })] },
-      { teammates: [tm('coord-b', 'worker')], models: MODELS, permission: 'ask-first', options: { autonomy: 'auto-dispatch' } },
+      { teammates: [tm('coord-b', 'worker')], models: MODELS, permission: 'ask-first', policy: { autonomy: 'auto-dispatch' } },
     );
     expect(brief).toContain('teamMemberId coord-b');
     expect(brief).toContain('model gpt-5.6-sol via codex');
@@ -137,5 +126,8 @@ describe('crew brief', () => {
     expect(brief).toContain('skills code-review');
     expect(brief).toContain('autonomy auto-dispatch');
     expect(brief).toContain('thread ceiling Ask first');
+    // In the conversation the person's words and the agent's brief are two things again.
+    expect(readCrewBrief(`Ship it.\n${brief}`)).toEqual({ text: 'Ship it.', brief: expect.stringMatching(/^Crew for this thread/) });
+    expect(readCrewBrief('Ship it.\n---\nNot a brief')).toEqual({ text: 'Ship it.\n---\nNot a brief', brief: null });
   });
 });

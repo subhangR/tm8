@@ -1,13 +1,11 @@
 /**
- * THE TURN RECEIPT, DRAWN — one quiet tinted block per run, one ~32px row per
- * entity (`turn-receipt.ts` folds the rows; proposal 01a14a8d direction B,
- * mockups 01a14a8c). Replaces the created / spawned cards, the transition
- * pill line, the edit lines and the write errlines.
+ * THE TURN RECEIPT, DRAWN: what an answer did in the space, one line per entry
+ * (`turn-receipt.ts` folds the rows). It stands for every write of the run: made,
+ * moved, changed, linked, refused.
  *
- *   [mark] [kind or thumbnail] title ……… [meta] [worker pills] [state now]
+ *   Made  [type or thumbnail] title ……… [facts] [its agents] [its state now]
  *
- * - The MARK says what happened (`+` made, `→` moved, `✎` edited, `⇢` linked,
- *   `✕` refused). "Created" is true of every row, so it is never a pill.
+ * - The first word says what happened. A sign (+ → ✎) would have to be learned.
  * - The trailing slot is the entity's state NOW: a task's status in the
  *   registry's words (re-read while its worker is live), a session's verdict
  *   from the seam (the liveness law: `live` only from a `live` verdict).
@@ -23,7 +21,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { EntityId } from '@tm8/contract';
 import { KindIcon } from '../domain/KindIcon';
 import { getKind } from '../domain/registry';
-import { kindWord, type ChatLedger, type LedgerCreate, type LedgerPreview } from './ledger';
+import { capital, kindWord, type ChatLedger, type LedgerCreate, type LedgerPreview } from './ledger';
 import {
   kindLabel,
   statusWord,
@@ -35,19 +33,22 @@ import {
   type SessionVerdict,
 } from './ledger-host';
 import { flattenReceipt, type ReceiptMark, type ReceiptRow, type TurnReceipt as Receipt } from './turn-receipt';
+import { ComposerIcon } from './composer/ComposerIcons';
+import { AGENT_STATE_WORDS, WORDS, type StateTone } from '../domain/words';
+import { StateMark } from '../kit';
 import './turn-receipt.css';
 
 /** Past this many rows the receipt shows `RECEIPT_HEAD` and a "+N more". */
 export const RECEIPT_CAP = 6;
 export const RECEIPT_HEAD = 5;
 
-const MARK: Record<ReceiptMark, { glyph: string; word: string }> = {
-  made: { glyph: '+', word: 'Made' },
-  moved: { glyph: '→', word: 'Moved' },
-  edited: { glyph: '✎', word: 'Edited' },
-  linked: { glyph: '⇢', word: 'Linked' },
-  pending: { glyph: '·', word: 'Working on' },
-  failed: { glyph: '✕', word: 'Failed' },
+const MARK: Record<ReceiptMark, string> = {
+  made: 'Made',
+  moved: 'Moved',
+  edited: 'Changed',
+  linked: 'Linked',
+  pending: 'Doing',
+  failed: 'Failed',
 };
 
 export function TurnReceipt({
@@ -81,7 +82,7 @@ export function TurnReceipt({
           onClick={() => setShowAll(true)}
         >
           {`+${hidden.length} more: ${moreSentence(hidden.map(({ row }) => row))}`}
-          <span aria-hidden> ▸</span>
+          <ComposerIcon name="chevronRight" size={14} />
         </button>
       ) : null}
     </div>
@@ -132,16 +133,14 @@ function ReceiptRowView({
   const preview = row.create?.preview;
   const thumb = preview && kind ? <Thumbnail kind={kind} preview={preview} /> : null;
   const failedOrPending = row.mark === 'failed' || row.mark === 'pending';
-  const title = failedOrPending ? row.text ?? MARK[row.mark].word : row.session ? null : (self.title ?? row.title ?? kindLabel(kind));
+  const title = failedOrPending ? row.text ?? MARK[row.mark] : row.session ? null : (self.title ?? row.title ?? kindLabel(kind));
   const line = failedOrPending ? row.reason : (preview?.line ?? null);
 
   const face = (
     <>
-      <span className="tch-rrow__mark" aria-label={MARK[row.mark].word} data-mark={row.mark}>
-        {MARK[row.mark].glyph}
-      </span>
+      <span className="tch-rrow__mark" data-mark={row.mark}>{MARK[row.mark]}</span>
       <span className="tch-rrow__icon" aria-hidden data-thumb={thumb ? '' : undefined}>
-        {thumb ?? (kind ? <KindIcon kind={kind} size={13} /> : '◇')}
+        {thumb ?? (kind ? <KindIcon kind={kind} size={16} /> : null)}
       </span>
       <span className="tch-rrow__text">
         <span
@@ -178,9 +177,9 @@ function ReceiptRowView({
         {meta.length > 0 ? (
           <span className="tch-rrow__meta" data-testid="chat-receipt-meta">
             {meta.map((part, i) => (
-              <span key={i} className="tch-rrow__fact">
-                {part.relId ? <RelName id={part.relId} ledger={ledger} lead={part.text} /> : part.text}
-              </span>
+              part.relId
+                ? <RelFact key={i} id={part.relId} ledger={ledger} lead={part.text} />
+                : <span key={i}>{part.text}</span>
             ))}
           </span>
         ) : null}
@@ -189,9 +188,8 @@ function ReceiptRowView({
         ))}
         {row.session ? <SessionState id={row.session.id} /> : null}
         {statusful && status && !row.session ? (
-          <span className="tch-rstate" data-testid="chat-receipt-state" data-tone={statusTone(kind, status)} data-status={status}>
-            <span className="tch-rstate__dot" aria-hidden />
-            {taskWord(kind, status)}
+          <span data-testid="chat-receipt-state" data-status={status}>
+            <StateMark tone={statusTone(kind, status)}>{capital(statusWord(kind, status))}</StateMark>
           </span>
         ) : null}
       </span>
@@ -233,25 +231,22 @@ function statusPilled(kind: string): boolean {
 
 function sizeFact(kind: string, preview: LedgerPreview | undefined): string | null {
   if (!preview) return null;
-  if (kind === 'doc' && preview.words !== undefined) return `doc · ${preview.words.toLocaleString('en-US')} ${preview.words === 1 ? 'word' : 'words'}`;
-  if (kind === 'artifact') {
-    if (preview.files !== undefined) return `artifact · ${preview.files} ${preview.files === 1 ? 'file' : 'files'}`;
-    return 'artifact';
-  }
+  if (kind === 'doc' && preview.words !== undefined) return `${preview.words.toLocaleString('en-US')} ${preview.words === 1 ? 'word' : 'words'}`;
+  if (kind === 'artifact') return preview.files !== undefined ? `${preview.files} ${preview.files === 1 ? 'file' : 'files'}` : 'artifact';
   if (kind === 'drawing') {
     const parts = [
       preview.shapes ? `${preview.shapes} ${preview.shapes === 1 ? 'shape' : 'shapes'}` : null,
       preview.connectors ? `${preview.connectors} ${preview.connectors === 1 ? 'connector' : 'connectors'}` : null,
     ].filter(Boolean);
-    return parts.length > 0 ? `drawing · ${parts.join(' · ')}` : 'drawing';
+    return parts.length > 0 ? parts.join(', ') : 'drawing';
   }
   return null;
 }
 
-/** `acceptance criteria` → `criteria ticked`, `pull request` → `PR linked`. */
+/** What was changed, as something that happened: `acceptance criteria` → `criteria ticked`. */
 function editFact(what: string): string {
   if (what === 'acceptance criteria') return 'criteria ticked';
-  if (what === 'pull request') return 'PR linked';
+  if (what === 'pull request') return 'pull request linked';
   if (what === 'commit') return 'commit linked';
   return what;
 }
@@ -261,75 +256,64 @@ function linkWord(type: string): string {
 }
 
 function moveTitle(kind: string | undefined, move: { from: string | null; to: string }): string {
-  const to = taskWord(kind, move.to);
-  return move.from !== null ? `${taskWord(kind, move.from)} → ${to}` : `→ ${to}`;
+  const to = statusWord(kind, move.to);
+  return move.from !== null ? `From ${statusWord(kind, move.from)} to ${to}` : `Now ${to}`;
 }
 
-/** The registry's word for a status, with `open` said the way the board
- *  says it: `to do`. */
-function taskWord(kind: string | undefined, status: string): string {
-  if (status === 'open' && kind === 'task') return 'to do';
-  return statusWord(kind, status);
+/** What an entry stands at is a quiet word; only what holds the work up has a colour. */
+function statusTone(kind: string | undefined, status: string): StateTone {
+  return kind && getKind(kind).panel.statusPill?.tones?.[status] === 'block' ? 'trouble' : 'quiet';
 }
 
-/** The registry's tone, except that finished work reads as finished. */
-function statusTone(kind: string | undefined, status: string): string {
-  if (status === 'done') return 'done';
-  return (kind ? getKind(kind).panel.statusPill?.tones?.[status] : undefined) ?? 'idle';
+/** "under Containers program". While the name is not known there is nothing to say: "under Entry" tells nobody anything. */
+function RelFact({ id, ledger, lead }: { id: string; ledger: ChatLedger; lead: string }) {
+  const { kind, title } = useLedgerLabel(id, ledger);
+  return title ? <span>{lead}<Named kind={kind} title={title} /></span> : null;
 }
 
-function RelName({ id, ledger, lead }: { id: string; ledger: ChatLedger; lead: string }) {
-  const rel = useLedgerLabel(id, ledger);
-  return (
-    <>
-      {lead}
-      <span className="tch-rrow__rel">
-        {rel.kind ? (
-          <span className="tch-rrow__relmark" aria-hidden>
-            <KindIcon kind={rel.kind} size={11} />
-          </span>
-        ) : null}
-        {rel.title ?? kindLabel(rel.kind)}
-      </span>
-    </>
-  );
-}
+const Named = ({ kind, title }: { kind: string | undefined; title: string }) => (
+  <span className="tch-rrow__rel">
+    {kind ? <span className="tch-rrow__relmark" aria-hidden><KindIcon kind={kind} size={14} /></span> : null}
+    {title}
+  </span>
+);
 
 /* ── sessions ────────────────────────────────────────────────────────────── */
 
-/** `Worker on ◆ Graph seeds` — a session row whose task has no row here. */
+/** An agent whose task has no row here: "Agent on Opus 5.5, for Graph seeds". */
 function SessionRowTitle({ session, ledger }: { session: LedgerCreate; ledger: ChatLedger }) {
-  const model = useModelLabel(session.model);
-  const lead = model ? `Worker · ${model}` : 'Worker';
-  if (!session.subjectId) return <>{lead}</>;
-  return <RelName id={session.subjectId} ledger={ledger} lead={`${lead} on `} />;
+  const agent = agentWords(useModelLabel(session.model));
+  const { kind, title } = useLedgerLabel(session.subjectId, ledger);
+  return title ? <>{agent}, for <Named kind={kind} title={title} /></> : <>{agent}</>;
 }
 
-const VERDICT_WORD: Record<SessionVerdict, string> = {
-  live: 'live',
-  waiting: 'waiting',
-  completed: 'done',
-  stopped: 'stopped',
-  crashed: 'crashed',
-  ended: 'ended',
+const agentWords = (model: string | undefined): string => (model ? `Agent on ${model}` : 'Agent');
+
+/** The words and colours an agent's state has on every screen (`domain/words.ts`); what broke is red. */
+const VERDICTS: Record<SessionVerdict, { word: string; tone: StateTone }> = {
+  live: AGENT_STATE_WORDS.working,
+  waiting: AGENT_STATE_WORDS['needs-you'],
+  completed: AGENT_STATE_WORDS.done,
+  stopped: AGENT_STATE_WORDS.unfinished,
+  crashed: { ...AGENT_STATE_WORDS.unfinished, tone: 'trouble' },
+  ended: { word: WORDS.ended, tone: 'quiet' },
 };
+
+const AgentState = ({ verdict }: { verdict: SessionVerdict }) => (
+  <span data-testid="chat-ledger-session-status" data-tone={verdict}>
+    <StateMark tone={VERDICTS[verdict].tone}>{VERDICTS[verdict].word}</StateMark>
+  </span>
+);
 
 function SessionState({ id }: { id: string }) {
   const verdict = useSessionVerdict(id);
-  if (!verdict) return null;
-  return (
-    <span className="tch-rstate" data-testid="chat-ledger-session-status" data-tone={verdict}>
-      <span className="tch-rstate__dot" aria-hidden />
-      {VERDICT_WORD[verdict]}
-    </span>
-  );
+  return verdict ? <AgentState verdict={verdict} /> : null;
 }
 
 /**
- * `⌁ Worker · Opus 5.5 ● live` — a session spawned onto the row's task. Its
- * own control: it opens the session, where the row opens the task. It reports
- * its verdict up so the task's state slot knows to keep re-reading while the
- * worker is live.
+ * "Agent on Opus 5.5, Working": an agent started for the row's task. It is a control
+ * of its own: it opens the agent, where the row opens the task. It reports its
+ * verdict up so that the task's state is read again while the agent works.
  */
 function SessionPill({
   session,
@@ -346,18 +330,13 @@ function SessionPill({
   const body = (
     <>
       <span className="tch-rpill__icon" aria-hidden>
-        <KindIcon kind="work_session" size={11} />
+        <KindIcon kind="work_session" size={14} />
       </span>
-      <span className="tch-rpill__name">{model ? `Worker · ${model}` : 'Worker'}</span>
-      {verdict ? (
-        <span className="tch-rstate" data-testid="chat-ledger-session-status" data-tone={verdict}>
-          <span className="tch-rstate__dot" aria-hidden />
-          {VERDICT_WORD[verdict]}
-        </span>
-      ) : null}
+      <span className="tch-rpill__name">{agentWords(model)}</span>
+      {verdict ? <AgentState verdict={verdict} /> : null}
     </>
   );
-  const label = session.title ?? 'Worker session';
+  const label = session.title ?? agentWords(model);
   return onOpenEntity ? (
     <button
       type="button"

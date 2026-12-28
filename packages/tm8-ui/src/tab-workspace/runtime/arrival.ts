@@ -14,6 +14,7 @@
  */
 import { getBrowserSourceStore } from './browserSourceStore';
 import type { WorkspaceRuntime } from './dispatch';
+import { getPlaceStore } from './placeStore';
 import { isWorkspaceKind, type KindId, type TrailCrumb } from './types';
 
 export interface WorkArrival {
@@ -86,6 +87,7 @@ export function drainWorkArrival(runtime: WorkspaceRuntime, ctx: DrainContext): 
       args: { browserId: 'main', kind: arrival.browserKind },
       source: 'deeplink',
     });
+    getPlaceStore(ctx.spaceId).getState().openList(true);
   }
   void (async () => {
     for (const entityId of arrival.open) {

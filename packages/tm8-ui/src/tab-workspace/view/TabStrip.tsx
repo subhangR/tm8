@@ -35,7 +35,7 @@ import { baseName } from '../../project-file/paths';
 import { activeTabId, visibleTabs } from '../runtime/selectors';
 import type { Source, TabId, TabRecord } from '../runtime/types';
 import { ConfirmDiscard } from './ConfirmDiscard';
-import { useWorkspace, useWorkspaceState } from './context';
+import { isTabShown, useShownTab, useWorkspace, useWorkspaceState } from './context';
 import { ScopePicker } from './ScopePicker';
 import { isPinnedRailEnabled } from './navigatorFlag';
 import { openSideSection, sidePatch, sideSectionOfSubview } from './sideSection';
@@ -518,12 +518,14 @@ type Drop = { beforeTabId: TabId | undefined; x: number };
 export function TabStrip({ leading }: TabStripProps = {}) {
   const { runtime, dispatch, spaceId, gate } = useWorkspace();
   const tabs = useWorkspaceState(useShallow(visibleTabs));
-  const active = useWorkspaceState(activeTabId);
+  /* None reads as current while Home, or a list alone, is on the screen. */
+  const active = useShownTab()?.id ?? null;
   const expanded = useWorkspaceState((s) => s.layout.expanded);
-  /* The pinned-only rail's strip: the workspace switcher leads the tabs (the
-     mode sits at the end of the left header), and the tab scope (`Mixed ▾`)
-     is not drawn (Subhang 2026-10-17). */
-  const pinnedRail = useMemo(() => isPinnedRailEnabled(), []);
+  /* In the frame's top the workspace switcher leads the tabs, and the tab scope
+     (`Mixed ▾`) is not drawn (Subhang 2026-10-17). Search and New stand beside
+     the strip there, so it needs no "+" of its own, and the top itself brings
+     the bar back when the content fills the window. */
+  const framed = useMemo(() => isPinnedRailEnabled(), []);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [focusId, setFocusId] = useState<TabId | null>(null);
@@ -611,7 +613,7 @@ export function TabStrip({ leading }: TabStripProps = {}) {
       const state = store.getState();
       if (state.pending) return;
       const ids = visibleTabs(state).map((t) => t.id);
-      const current = activeTabId(state);
+      const current = isTabShown(runtime.spaceId) ? activeTabId(state) : null;
       if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
         if (ids.length === 0) return;
         event.preventDefault();
@@ -871,7 +873,7 @@ export function TabStrip({ leading }: TabStripProps = {}) {
     dispatch, spaceId, data, primaries, menuDetail, menuSummary,
   ]);
 
-  const restore = leading ?? (expanded ? (
+  const restore = leading ?? (expanded && !framed ? (
     <button
       type="button"
       className="tws-ts-btn"
@@ -888,14 +890,14 @@ export function TabStrip({ leading }: TabStripProps = {}) {
       {restore ? <div className="tws-ts-leading">{restore}</div> : null}
       {/* THE TAB SCOPE, LEFT-MOST (owner, 2026-10-10; Craft redesign §2): a
           small tab stuck to the browser's edge, ahead of the tabs it scopes. */}
-      {pinnedRail ? (
-        <div className="tws-ts-modes" data-testid="tws-ts-modes">
-          {gate.modeSwitcherSlot ? (
+      {framed ? (
+        gate.modeSwitcherSlot ? (
+          <div className="tws-ts-modes" data-testid="tws-ts-modes">
             <div className="tws-mode-switcher-slot" data-testid="tws-mode-switcher-slot">
               {gate.modeSwitcherSlot}
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : null
       ) : (
         <div className="tws-ts-scope">
           <ScopePicker />
@@ -960,15 +962,17 @@ export function TabStrip({ leading }: TabStripProps = {}) {
             <ChevronGlyph />
           </button>
         ) : null}
-        <button
-          type="button"
-          className="tws-ts-btn"
-          aria-label="Open a new tab"
-          title="Open a new tab"
-          onClick={(event) => dispatch({ command: 'workspace.chooser.open', args: {}, source: sourceOf(event) })}
-        >
-          <PlusGlyph />
-        </button>
+        {framed ? null : (
+          <button
+            type="button"
+            className="tws-ts-btn"
+            aria-label="Open a new tab"
+            title="Open a new tab"
+            onClick={(event) => dispatch({ command: 'workspace.chooser.open', args: {}, source: sourceOf(event) })}
+          >
+            <PlusGlyph />
+          </button>
+        )}
       </div>
       {menu ? (
         <StripMenu

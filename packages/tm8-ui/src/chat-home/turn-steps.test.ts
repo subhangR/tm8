@@ -73,8 +73,8 @@ describe('describeToolStep — human words, classified by operation first', () =
       command: 'curl -H "Authorization: Bearer sk-secret" https://x',
       description: 'Check the deploy endpoint',
     });
-    expect(words.active).toBe('Running a shell command');
-    expect(words.done).toBe('Ran a shell command');
+    expect(words.active).toBe('Running a command');
+    expect(words.done).toBe('Ran a command');
     expect(words.counted(3)).toBe('Ran 3 commands');
     expect(words.detail).toBe('Check the deploy endpoint');
     expect(JSON.stringify(words)).not.toContain('sk-secret');
@@ -122,12 +122,12 @@ describe('describeToolStep — human words, classified by operation first', () =
     // No title yet ⇒ the kind, never an id.
     expect(describeToolStep('mcp__tm8__tm8_act', { operation: 'entities.create', body: { kind: 'artifact' } }).active)
       .toBe('Creating an artifact');
-    expect(describeToolStep('mcp__tm8__tm8_delegate', { operation: 'execution.spawn' }).active).toBe('Spawning a session');
+    expect(describeToolStep('mcp__tm8__tm8_delegate', { operation: 'execution.spawn' }).active).toBe('Starting an agent');
     expect(
       describeToolStep('mcp__tm8__tm8_delegate', { operation: 'execution.spawn' }, {
         entity: { id: TASK_B, kind: 'work_session', title: 'Worker · provider' },
       }).done,
-    ).toBe('Spawned session “Worker · provider”');
+    ).toBe('Started agent “Worker · provider”');
     expect(describeToolStep('mcp__tm8__tm8_act', { operation: 'messages.post' }).active).toBe('Posting a message');
   });
 
@@ -138,9 +138,9 @@ describe('describeToolStep — human words, classified by operation first', () =
       active: 'Moving “Ship it” to done',
       done: 'Moved “Ship it” to done',
     });
-    // Unknown title: the kind or "an entity" — never the id.
+    // Unknown title: the type or "an entry" — never the id.
     const bare = describeToolStep('mcp__tm8__tm8_act', complete);
-    expect(bare.done).toBe('Moved an entity to done');
+    expect(bare.done).toBe('Moved an entry to done');
     expect(bare.done).not.toContain(TASK_A);
     expect(
       describeToolStep('mcp__tm8__tm8_act', { operation: 'entities.commands.work', params: { id: TASK_A }, body: { status: 'working' } }, undefined, labels).active,
@@ -160,7 +160,7 @@ describe('describeToolStep — human words, classified by operation first', () =
     );
     expect(tick).toMatchObject({ active: 'Ticking criteria on “Ship it”', done: 'Ticked criteria on “Ship it”', merges: false });
     const pull = describeToolStep('mcp__tm8__tm8_act', { operation: 'entities.commands.pull', params: { id: TASK_A } }, undefined, labels);
-    expect(pull.done).toBe('Updated the graph');
+    expect(pull.done).toBe('Changed the space');
     for (const words of [tick, pull]) {
       expect(`${words.active} ${words.done}`).not.toMatch(/Mov(ing|ed)/);
     }
@@ -225,13 +225,13 @@ describe('groupDone — one counted line for consecutive settled steps', () => {
   it('counts calls for every other category, and one step is its own words', () => {
     const cmd = describeToolStep('Bash', { command: 'ls' });
     expect(groupDone([cmd, cmd, cmd])).toBe('Ran 3 commands');
-    expect(groupDone([cmd])).toBe('Ran a shell command');
+    expect(groupDone([cmd])).toBe('Ran a command');
   });
 });
 
 describe('toolStepError — one line of reason, never a dump', () => {
   it('takes the first non-empty line of a failed command', () => {
-    expect(toolStepError('Exit code 1\n 6464 /private/tmp/…\nmore')).toBe('Exit code 1');
+    expect(toolStepError('Exit code 1\n 6464 /private/tmp/…\nmore')).toBeNull();
   });
 
   it('unwraps the provider error tag, MCP text blocks and JSON error envelopes', () => {

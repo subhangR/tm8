@@ -9,7 +9,9 @@
  */
 import { useId, type ReactNode } from 'react';
 import type { AttentionRequest, EntityId } from '@tm8/contract';
-import { Timestamp } from '../kit';
+import { getKind } from '../domain';
+import { AGENT_TYPE, typeWords } from '../domain/words';
+import { Button, Timestamp } from '../kit';
 import { useMobileSurface } from '../mobile';
 import type { NavView } from '../routes';
 import { answeredThere, askerOf, levelOf, namedIn, screenOf } from './attention-selectors';
@@ -32,69 +34,68 @@ export interface RequestCardProps {
   gone: boolean;
   /** It stands on the page of this session, which asks. Then who asks is above it already, and what it asks about is not. */
   onPageOf?: string;
+  /** The agents of the line it unfolds under. Of those the line has said the name. */
+  within?: readonly string[];
+  /** Where the question stands: on the page's plate, as the one thing to do; under a line that has said it already; or in the text, beside others. */
+  head?: 'plate' | 'said' | 'plain';
   doors: NeedsYouDoors;
+  /** The way to what a question is about, beside its buttons. */
+  about?: ReactNode;
+  /** An answer to it was begun, or taken away again. */
+  onWriting?: (() => void) | undefined;
   onAnswered(): void;
 }
 
-const LEVEL = { urgent: 'Urgent', high: 'High priority', normal: null, fyi: null } as const;
+export const LEVEL = { urgent: 'Urgent', high: 'High priority', normal: null, fyi: null } as const;
+const ON_ITS_WAY = 'It is on its way';
 
-export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAnswered }: RequestCardProps) {
+export function RequestCard({ request, noun, above, gone, onPageOf, within = [], head = 'plain', doors, about, onWriting, onAnswered }: RequestCardProps) {
   const { oneSurface } = useMobileSurface();
   const {
     api, nameOf, session, pinned, asks, acts, question, words, box, field, note, write, cancel, busy, problem, changed, writing, openNote, readAgain, putAway, settle, form,
-  } = useAnswer({ request, above, gone, onAnswered });
+  } = useAnswer({ request, above, gone, onAnswered, onWriting });
   const title = useId();
 
-  const sessionLabel = session?.label ?? 'Session';
-  const sessionWord = sessionLabel.toLowerCase();
+  const sessionWord = (session?.label ?? typeWords(getKind(AGENT_TYPE)).one).toLowerCase();
   const by = askerOf(request);
-  const about = namedIn(request).map(nameOf).filter((named) => named.label !== null);
+  const names = namedIn(request).map(nameOf).filter((named) => named.label !== null);
 
-  const member = !request.assigneeId ? 'anyone here' : request.assigneeId === api.viewerId ? 'you' : doors.memberName(request.assigneeId) ?? 'another member';
+  const others = !request.assigneeId ? 'anyone here' : request.assigneeId === api.viewerId ? null : doors.memberName(request.assigneeId) ?? 'another member';
   const elsewhere = oneSurface ? asks?.phone : undefined;
   const only = answeredThere(request);
   /* Whoever asked can be told something. tm8 itself reads no note, and what is answered there and only there takes none. */
   const listens = asks?.for !== 'tm8' && !asks?.only;
   const next = gone ? '' : [
-    asks ? elsewhere ?? ((!only && asks.others) || asks.next) : acts ? `Your answer ${goes(request, sessionWord, noun)}.` : 'Nothing waits on this. Resolve it when you have read it.',
+    asks ? elsewhere ?? ((!only && asks.others) || asks.next) : acts ? `Your answer ${goes(request, sessionWord, noun)}.` : 'Nothing waits on this.',
     asks && listens ? `A note ${goes(request, sessionWord, noun)}. It does nothing else.` : '',
   ].join(' ').trim();
 
   const screen = screenOf(request);
   /* Each has a key. Without one React turns the button that is pressed into the one that takes its place, and when that
      sends the form, the browser sends it with the same press: "I read it" would send the old answer. */
-  const button = (label: string, press: () => void, look?: 'primary' | 'quiet') => (
-    <button key={label} type="button" className={look ? `ny-btn ny-btn--${look}` : 'ny-btn'} disabled={busy} onClick={press}>{label}</button>
+  const button = (label: string, press: () => void, look: 'primary' | 'plain' | 'quiet' = 'plain') => (
+    <Button key={label} className="ny-btn" look={look} refused={busy ? ON_ITS_WAY : null} onClick={press}>{label}</Button>
   );
-  const resolve = button('Resolve without a note', settle, 'quiet');
+  const resolve = button(question ? 'Close without an answer' : 'Put it away', settle, 'quiet');
+  /* Who asks and since when stand on the line above it. Here is what that line does not have. */
+  const inSession = session && session.id !== onPageOf && !(within.includes(session.id) && request.sourceSessionLive !== false) ? (
+    <span key="in">{by ? `${by} asks in the ${sessionWord} ` : `Asked by the ${sessionWord} `}<Door onOpen={() => doors.openEntity(session.id, session.kind)}>{session.title}</Door>{request.sourceSessionLive === false ? ', which has ended' : null}</span>
+  ) : null;
+  const facts = [
+    LEVEL[levelOf(request)] && !gone && head !== 'said' ? <span key="level" className="ny-ask__level" data-level={levelOf(request)}>{LEVEL[levelOf(request)]}</span> : null,
+    gone ? <span key="gone">Settled</span> : others && acts ? <span key="others">Waits for {others}</span> : null,
+    inSession,
+    onPageOf ? <Timestamp key="at" at={request.createdAt} prefix="Asked" /> : null,
+    onPageOf && pinned.id !== onPageOf && pinned.label ? <span key="on">About the {pinned.label.toLowerCase()} <Door onOpen={() => doors.openEntity(pinned.id, pinned.kind)}>{pinned.title}</Door></span> : null,
+    ...names.map(({ id, title: name, kind, label }) => <span key={id}>About the {label!.toLowerCase()} <Door onOpen={() => doors.openEntity(id, kind)}>{name}</Door></span>),
+  ].filter(Boolean);
 
   return (
     <section ref={box} className="ny-ask" data-testid="needs-you-request" data-level={levelOf(request)} aria-labelledby={title} tabIndex={-1}>
-      <p className="ny-ask__line">
-        <span className="ny-state" data-tone={acts && !gone ? 'wait' : 'idle'}>
-          <span className="ny-state__dot" aria-hidden />
-          {gone ? 'Settled' : acts ? `Waiting for ${member}` : 'For your information'}
-        </span>
-        {LEVEL[levelOf(request)] ? <span>{LEVEL[levelOf(request)]}</span> : null}
-        <Timestamp at={request.createdAt} prefix="Asked" />
-        {onPageOf && pinned.id !== onPageOf && pinned.label ? <span>About the {pinned.label.toLowerCase()} <Door onOpen={() => doors.openEntity(pinned.id, pinned.kind)}>{pinned.title}</Door></span> : null}
-      </p>
-      <h3 id={title} className="ny-ask__title">{words}</h3>
-      {onPageOf ? null : (
-        <dl className="ny-ask__facts">
-          <div>
-            <dt>Asked by</dt>
-            <dd>
-              {by}
-              {session ? <>{by ? `, in ${sessionWord} ` : `${sessionLabel} `}<Door onOpen={() => doors.openEntity(session.id, session.kind)}>{session.title}</Door></> : null}
-              {session && request.sourceSessionLive === false ? ', which has ended' : null}
-            </dd>
-            {about.length > 0 ? <dt>About</dt> : null}
-            {about.map(({ id, title: name, kind, label }) => <dd key={id}><Door onOpen={() => doors.openEntity(id, kind)}>{name}</Door>, {label!.toLowerCase()}</dd>)}
-          </div>
-          {next ? <div><dt>What happens next</dt><dd>{next}</dd></div> : null}
-        </dl>
-      )}
+      <div className={head === 'plate' ? 'ny-ask__head kit-plate' : 'ny-ask__head'}>
+        <h3 id={title} className={head === 'said' ? 'kit-hidden' : 'ny-ask__title'}>{words}</h3>
+        {facts.length > 0 ? <p className="ny-ask__line">{facts}</p> : null}
+      </div>
       <form className="ny-ask__answer" {...form}>
         {writing ? (
           <label className="ny-ask__note">
@@ -124,20 +125,21 @@ export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAns
             : changed ? button('I read it', readAgain, 'primary')
             : writing ? (
               <>
-                <button key="send" type="submit" className="ny-btn ny-btn--primary" disabled={busy}>{question ? 'Send the answer' : 'Send the note'}</button>
+                <Button key="send" type="submit" className="ny-btn" look="primary" refused={busy ? ON_ITS_WAY : null}>{question ? 'Send the answer' : 'Send the note'}</Button>
                 {!question ? button('Cancel', cancel, 'quiet') : onPageOf ? null : resolve}
               </>
             ) : (
               <>
                 {asks
                   ? button((!elsewhere && asks.open) || `Open the ${pinned.label?.toLowerCase() ?? noun}`, () => (screen && !elsewhere ? doors.openView(screen) : doors.openEntity(request.entityId, pinned.kind)), 'primary')
-                  : button('Resolve', settle, 'primary')}
-                {listens ? button('Answer with a note', openNote) : null}
+                  : button('Put it away', settle, 'primary')}
+                {listens ? button('Write a note', openNote) : null}
                 {asks && !only ? resolve : null}
               </>
             )}
-          {onPageOf && next ? <span className="ny-ask__next">{next}</span> : null}
+          {!asks && !gone && !changed ? about : null}
         </div>
+        {next ? <p className="ny-ask__next">{next}</p> : null}
       </form>
     </section>
   );

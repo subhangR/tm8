@@ -22,37 +22,32 @@ const texts = (el: HTMLElement, selector: string) => [...el.querySelectorAll(sel
 });
 
 describe('the pull requests', () => {
-  const at = (name: string) => screen.findByRole('region', { name: new RegExp(`^${name}, `) });
+  const at = (name: string) => screen.findByRole('region', { name });
+  /** Each line: what it is called, what decides about it, its number, and since when. */
+  const lines = (el: HTMLElement) => within(el).getAllByTestId('pull-request-row').map((line) => texts(line, '.ag-line__name, .kit-state, .ag-line__rest, .ag-who__name, time'));
 
-  it('stand under what they need, each with its agent, its task and who acts now', async () => {
+  it('stand under what they need, one line each, with what decides about it', async () => {
     show(async () => list(
       [row(1), row(2, failing), row(3, { ...failing, session: owner(3, { running: true, endedAt: null }) }), row(4, checking), row(5, { ciStatus: null, problem: 'no_access' }), row(6, { state: 'draft', session: null, task: null, tasks: 0 }),
         row(8, { problem: 'no_access' }), row(9, { heldByGitHub: 'behind' })],
       [row(7, { ...merged, settledAt: back(90) })],
     ));
-    expect(texts(await at('Ready to merge'), 'td')).toEqual(['#1 Change 1octo/widgets', 'Work 1Task: Task 1', 'Checks 14 of 14 checks passed on 5e0b3aaConflicts None with main', 'A person merges it.']);
-    expect(texts(await at('Needs a fix'), '.ab-move')).toEqual(['Somebody has to pick it up. Its agent ended 1 h ago.', 'Its agent, which is running.']);
-    expect((await at('Checks running')).textContent).toContain('5 of 14 checks still run on 5e0b3aa');
-    const look = await at('Needs a look on GitHub');
-    expect(texts(look, 'td').filter((_, i) => i % 4 === 2)).toEqual([
-      'GitHub refused the login of tm8.', 'Nothing stopped the merge when tm8 last read it. GitHub refused the login of tm8.',
-      'Checks 14 of 14 checks passed on 5e0b3aaConflicts None with mainGitHub says that its branch is behind the branch it merges into, and has to be brought up to date first',
+    expect(lines(await at('Ready to merge'))).toEqual([['Change 1', '14 of 14 checks passed', 'widgets #1', '3 h']]);
+    expect(lines(await at('Needs a fix')).map(([, word, rest]) => [word, rest])).toEqual([['1 of 14 checks failed', 'its agent has ended'], ['1 of 14 checks failed', 'its agent is on it']]);
+    expect(lines(await at('Checks running'))).toEqual([['Change 4', '5 of 14 checks still run', 'widgets #4', '3 h']]);
+    expect(lines(await at('Needs a look on GitHub')).map(([, word, rest]) => [word, rest])).toEqual([
+      ['Checks not known', 'GitHub refused the login of tm8.'], ['Not confirmed', 'Nothing stopped the merge when tm8 last read it. GitHub refused the login of tm8.'],
+      ['Held back', 'GitHub says that its branch is behind the branch it merges into, and has to be brought up to date first'],
     ]);
-    expect((await at('Drafts')).textContent).toContain('No agent knownNo task tracks it');
-    expect(texts(await at('Merged or closed'), 'td').slice(2)).toEqual(['Merged 1 h 30 min ago', '5e0b3aa']);
+    expect(lines(await at('Merged or closed'))).toEqual([['Change 7', 'Merged', 'widgets #7', '1 h']]);
     expect(screen.getByText('1 pull request is ready for a person to merge. 1 needs a fix, and no agent is on it.')).toBeTruthy();
   });
 
-  it('a row leads to the pull request, to its agent and to its task, and nothing here merges', async () => {
+  it('a line leads to the pull request, whose page has its agent and its task, and nothing here merges', async () => {
     show(async () => list([row(1)]));
     const ready = await at('Ready to merge');
-    const press = (name: string) => fireEvent.click(within(ready).getByRole('button', { name }));
-    press('#1 Change 1');
+    fireEvent.click(within(ready).getByRole('button'));
     expect(doors.openEntity).toHaveBeenLastCalledWith(row(1).id, 'pull_request');
-    press('Work 1');
-    expect(doors.openEntity).toHaveBeenLastCalledWith(owner(1).id, 'work_session');
-    press('Task 1');
-    expect(doors.openEntity).toHaveBeenLastCalledWith(row(1).task!.id, 'task');
     expect(screen.queryByRole('button', { name: /merge/i })).toBeNull();
   });
 
@@ -60,8 +55,7 @@ describe('the pull requests', () => {
     show(async () => list([], [], { unread: [row(9, neverRead)], unreadTotal: 340 }));
     const unread = await at('Not read yet');
     expect(unread.textContent).toContain('tm8 has never read these from GitHub, so it does not know whether they are open. The newest 1 of 340.');
-    expect(texts(unread, 'td').slice(2)).toEqual(['GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.', 'A person looks at it on GitHub.']);
-    expect(screen.getByLabelText('Right now').textContent).toContain('Open0Not read yet340');
+    expect(lines(unread)[0]!.slice(1, 3)).toEqual(['Not read yet', 'GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.']);
     expect(screen.getByText('tm8 knows of no pull request that is open.')).toBeTruthy();
   });
 
@@ -149,9 +143,9 @@ describe('the page of one pull request', () => {
     open(async () => page(row(1, { ciStatus: null, checks: { passed: 0, failed: 0, running: 0 }, headSha: HEAD, session: null, task: null, tasks: 0 })));
     expect((await screen.findByRole('region', { name: 'Checks' })).textContent).toBe('Checkstm8 has none for commit 5e0b3aa. Look at it on GitHub before you merge.');
     // None stored is not none: a 0 would say more than tm8 knows.
-    expect(screen.getByRole('region', { name: 'Review comments' }).textContent).toBe('Review commentsNone is recorded. tm8 can read them only with a GitHub login for this Space.');
+    expect(screen.getByRole('region', { name: 'Review comments' }).textContent).toBe('Review commentsNone is recorded. tm8 can read them only with a GitHub login for this space.');
     expect(document.body.textContent).toContain('No task tracks it.');
-    expect(document.body.textContent).toContain('tm8 knows no agent session it belongs to.');
+    expect(document.body.textContent).toContain('tm8 knows no agent that it belongs to.');
     expect(document.body.textContent).not.toMatch(/passed/i);
   });
 });

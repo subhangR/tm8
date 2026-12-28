@@ -98,29 +98,29 @@ describe('formatClock (D3)', () => {
 describe('the phase copy (D2 as amended by D16)', () => {
   it('sending says so, and has nothing to time yet', () => {
     const view = liveTurnView(turn({ phase: 'sending', messageId: null, lastFrameAt: null }), null, T0 + 3 * S);
-    expect(view.now).toBe('Sending your message…');
+    expect(view.now).toBe('Sending');
     expect(view.meta).toBe('');
     expect(view.glyph).toBe('spinner');
     expect(view.ticking).toBe(true);
   });
 
-  it('waiting is Thinking…, timed from the send', () => {
+  it('waiting is Thinking, timed from the send', () => {
     const view = liveTurnView(turn({ phase: 'waiting', lastFrameAt: null }), [], T0 + 12 * S);
-    expect(view.now).toBe('Thinking…');
+    expect(view.now).toBe('Thinking');
     expect(view.meta).toBe('12s');
     expect(view.aside).toBeNull();
   });
 
   it('a running step is the headline, in the present tense', () => {
     const view = liveTurnView(turn(), [...call('a', 'read.get')], T0 + 2 * S);
-    expect(view.now).toBe('Doing read.get…');
+    expect(view.now).toBe('Doing read.get');
     expect(view.aside).toBeNull();
-    expect(view.meta).toBe('step 1 · 2s');
+    expect(view.meta).toBe('2s');
   });
 
   it('a running step’s one human fact (a title) sits muted beside it', () => {
     const view = liveTurnView(turn(), [...call('a', 'write.create', 'running', '“Provider interface”')], T0);
-    expect(view.now).toBe('Doing write.create…');
+    expect(view.now).toBe('Doing write.create');
     expect(view.aside).toBe('“Provider interface”');
   });
 
@@ -129,7 +129,7 @@ describe('the phase copy (D2 as amended by D16)', () => {
   it('parallel running steps name the newest and how many more are running', () => {
     const parts = [...call('a', 'read.get'), ...call('b', 'read.get'), ...call('c', 'read.context')];
     const view = liveTurnView(turn(), parts, T0);
-    expect(view.now).toBe('Doing read.context…');
+    expect(view.now).toBe('Doing read.context');
     expect(view.aside).toBe('and 2 more');
   });
 
@@ -142,7 +142,7 @@ describe('the phase copy (D2 as amended by D16)', () => {
       { seq: 3, kind: 'text', text: 'Continuing.' },
     ];
     const view = liveTurnView(turn(), parts, T0);
-    expect(view.now).toBe('Writing…');
+    expect(view.now).toBe('Writing');
     expect(view.aside).toBe('Did write.spawn');
   });
 
@@ -151,7 +151,7 @@ describe('the phase copy (D2 as amended by D16)', () => {
       { seq: 1, kind: 'tool_call', toolCallId: 'r', name: 'x', args: { operation: 'read.get' }, state: 'running' },
       { seq: 2, kind: 'tool_result', toolCallId: 'r', content: { ok: true } },
     ];
-    expect(liveTurnView(turn(), parts, T0).now).toBe('Thinking…');
+    expect(liveTurnView(turn(), parts, T0).now).toBe('Thinking');
   });
 
   /**
@@ -159,12 +159,12 @@ describe('the phase copy (D2 as amended by D16)', () => {
    * average of model silence). Keeping the finished step in the present tense
    * would be false for most of the turn.
    */
-  it('between blocks it is Thinking…, with the settled step muted beside it', () => {
+  it('between blocks it is Thinking, with the settled step muted beside it', () => {
     const parts = [...call('a', 'read.get', 'completed')];
     const view = liveTurnView(turn({ lastFrameAt: T0 + 3 * S }), parts, T0 + 40 * S);
-    expect(view.now).toBe('Thinking…');
+    expect(view.now).toBe('Thinking');
     expect(view.aside).toBe('Did read.get');
-    expect(view.meta).toBe('step 1 · 40s · last step 37s ago');
+    expect(view.meta).toBe('40s, last step 37s ago');
   });
 
   it('a settled run of steps that fold together is ONE counted aside', () => {
@@ -188,20 +188,20 @@ describe('the phase copy (D2 as amended by D16)', () => {
 
   it('a detail that is not a title is set apart from the words', () => {
     const parts = [...call('a', 'command', 'completed', 'Run the focused tests')];
-    expect(liveTurnView(turn(), parts, T0).aside).toBe('Did command · Run the focused tests');
+    expect(liveTurnView(turn(), parts, T0).aside).toBe('Did command: Run the focused tests');
   });
 
-  it('after a text block it is Writing…', () => {
+  it('after a text block it is Writing', () => {
     const parts = [...call('a', 'read.get', 'completed'), text('Here is the plan.')];
     const view = liveTurnView(turn(), parts, T0);
-    expect(view.now).toBe('Writing…');
+    expect(view.now).toBe('Writing');
     expect(view.aside).toBe('Did read.get');
   });
 
   it('stopping keeps the spinner and the settled step', () => {
     const parts = [...call('a', 'write.patch', 'completed')];
     const view = liveTurnView(turn({ phase: 'stopping' }), parts, T0 + 2 * S);
-    expect(view.now).toBe('Stopping…');
+    expect(view.now).toBe('Stopping');
     expect(view.glyph).toBe('spinner');
     expect(view.aside).toBe('Did write.patch');
     expect(view.ticking).toBe(true);
@@ -209,14 +209,14 @@ describe('the phase copy (D2 as amended by D16)', () => {
 });
 
 describe('the ended phases are frozen', () => {
-  it('stopped: ■, `after N steps · clock`, and no ticking clock', () => {
+  it('stopped: how far it came, and no ticking clock', () => {
     const parts = [...call('a', 'read.get', 'completed'), ...call('b', 'read.get', 'completed'), ...call('c', 'write.spawn')];
     const stopped = turn({ phase: 'stopped', lastFrameAt: T0 + 50 * S, endedAt: T0 + 72 * S });
     const early = liveTurnView(stopped, parts, T0 + 80 * S);
     const late = liveTurnView(stopped, parts, T0 + 900 * S);
     expect(early.now).toBe('Stopped');
-    expect(early.aside).toBe('after 3 steps · 1m 12s');
-    expect(early.glyph).toBe('stopped');
+    expect(early.aside).toBe('after 3 steps, 1m 12s');
+    expect(early.glyph).toBe('none');
     expect(early.ticking).toBe(false);
     expect(early.meta).toBe('');
     // Frozen: a quarter of an hour later it says exactly the same thing.
@@ -228,33 +228,32 @@ describe('the ended phases are frozen', () => {
     expect(view.aside).toBe('after 5s');
   });
 
-  /** D16: the transcript already renders the error part as `role=alert`. */
-  it('failed: ✕, the step count, and NOT the error text', () => {
+  /** How an answer ended stands under it (`TurnEnd`); this line never repeats it. */
+  it('failed: frozen like a stop, and never the words of the failure', () => {
     const parts = [...call('a', 'read.get', 'completed')];
     const view = liveTurnView(
       turn({ phase: 'failed', error: 'Provider refused the request', endedAt: T0 + 5 * S }),
       parts,
       T0 + 60 * S,
     );
-    expect(view.now).toBe('Turn failed');
-    expect(view.aside).toBe('after 1 step · 5s');
-    expect(view.glyph).toBe('failed');
+    expect(view.aside).toBe('after 1 step, 5s');
+    expect(view.glyph).toBe('none');
     expect(JSON.stringify(view)).not.toContain('Provider refused');
   });
 });
 
 describe('the meta line and the silence clock (D3)', () => {
-  it('omits `step N` while N is 0', () => {
+  it('says since when the last step is, before any step had a name', () => {
     const view = liveTurnView(turn({ lastFrameAt: T0 + 2 * S }), [thinking()], T0 + 8 * S);
-    expect(view.meta).toBe('8s · last step 6s ago');
+    expect(view.meta).toBe('8s, last step 6s ago');
   });
 
   it('omits the silence under 5s — a stream that is plainly alive', () => {
     const at = T0 + 20 * S;
     const view = liveTurnView(turn({ lastFrameAt: at - (QUIET_SHOW_MS - 1) }), [...call('a', 'x.y', 'completed')], at);
-    expect(view.meta).toBe('step 1 · 20s');
+    expect(view.meta).toBe('20s');
     const shown = liveTurnView(turn({ lastFrameAt: at - QUIET_SHOW_MS }), [...call('a', 'x.y', 'completed')], at);
-    expect(shown.meta).toBe('step 1 · 20s · last step 5s ago');
+    expect(shown.meta).toBe('20s, last step 5s ago');
   });
 
   it('is calm under 90s of silence and escalates in TONE and wording past it', () => {
@@ -263,13 +262,13 @@ describe('the meta line and the silence clock (D3)', () => {
     expect(calm.quiet).toBe('calm');
     const long = liveTurnView(turn(), parts, T0 + 100 * S);
     expect(long.quiet).toBe('long');
-    expect(long.meta).toBe('step 1 · 1m 40s · still working · 1m 40s since last step');
+    expect(long.meta).toBe('Still working, 1m 40s since the last step');
   });
 
   it('a long wait with no part yet escalates too, without inventing a step', () => {
     const view = liveTurnView(turn({ phase: 'waiting', lastFrameAt: null }), [], T0 + 95 * S);
     expect(view.quiet).toBe('long');
-    expect(view.meta).toBe('1m 35s · still working');
+    expect(view.meta).toBe('Still working, 1m 35s');
   });
 
   it('never escalates a frozen turn', () => {
@@ -281,7 +280,7 @@ describe('the meta line and the silence clock (D3)', () => {
 describe('the announcement (D16.5)', () => {
   it('is the now words — never the clock', () => {
     const view = liveTurnView(turn({ lastFrameAt: T0 }), [...call('a', 'x.y', 'completed')], T0 + 40 * S);
-    expect(view.announcement).toBe('Thinking…');
+    expect(view.announcement).toBe('Thinking');
     expect(view.announcement).not.toMatch(/\d+s/);
   });
 
@@ -297,6 +296,6 @@ describe('the announcement (D16.5)', () => {
 
   it('an ended turn announces its summary', () => {
     const view = liveTurnView(turn({ phase: 'stopped', endedAt: T0 + 12 * S }), [...call('a', 'x.y', 'completed')], T0);
-    expect(view.announcement).toBe('Stopped after 1 step · 12s');
+    expect(view.announcement).toBe('Stopped after 1 step, 12s');
   });
 });

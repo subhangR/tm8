@@ -1,0 +1,34 @@
+/* THE AGENTS (prefix al-): one column, three lists. Sizes and colours of the rows are the kit's. */
+.ab-page .ab-page__in { max-width: 1024px; margin: 0 auto; padding-top: var(--pn-space-8); }
+.cv2-root .al-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-3) var(--pn-space-4); margin-bottom: var(--pn-space-8); }
+/* The band over the page, and the phone's header, name it. */
+.cv2-root .al-find { flex: 1 1 auto; }
+.cv2-root .al-find input {
+  box-sizing: border-box; width: min(100%, 420px); height: 36px; padding: 0 var(--pn-space-3); border: 1px solid transparent; border-radius: var(--pn-r-sm); background: var(--pn-surface);
+  color: var(--pn-ink); font: 400 var(--pn-fs-sm) / 1.2 var(--pn-ui);
+}
+.cv2-root .al-find input::placeholder { color: var(--pn-ink-3); opacity: 1; }
+.cv2-root .al-find input:focus { border-color: var(--pn-brand); }
+
+.cv2-root .al-part { margin-bottom: var(--pn-space-8); }
+.cv2-root .al-part > .kit-listhead { margin-bottom: var(--pn-space-1); }
+.cv2-root .al-more { margin: var(--pn-space-2) 0 0 calc(var(--pn-space-3) * -1); }
+.cv2-root .al-quiet { margin: 0 0 var(--pn-space-2); color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); }
+.cv2-root .al-day + .al-day { margin-top: var(--pn-space-5); }
+.cv2-root .al-day h3 { margin: 0 0 var(--pn-space-1); color: var(--pn-ink-2); font: 500 var(--pn-fs-sm) / 32px var(--pn-ui); }
+.cv2-root .al-pulls { margin: 0; color: var(--pn-ink-3); font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); }
+
+.cv2-root[data-shell='mobile'] .ab-page .ab-page__in { padding-top: var(--pn-space-4); }
+.cv2-root[data-shell='mobile'] .al-top { margin-bottom: var(--pn-space-5); flex-wrap: nowrap; gap: var(--pn-space-2); }
+.cv2-root[data-shell='mobile'] .al-find { flex: 1 1 0; min-width: 0; }
+.cv2-root[data-shell='mobile'] .al-find input { width: 100%; height: var(--mobile-touch-min, 44px); font-size: 16px; }
+.cv2-root[data-shell='mobile'] .al-pulls .wd-door { min-height: var(--mobile-touch-min, 44px); }
+
+/* ---- one agent at its own address ---- */
+.cv2-root .al-one { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.cv2-root .al-one__head > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pn-space-2) var(--pn-space-4); margin-bottom: var(--pn-space-3); }
+.cv2-root .al-one__head h1 { min-width: 0; margin: 0; font: 700 var(--pn-fs-h2) / var(--pn-lh-tight) var(--pn-ui); letter-spacing: var(--pn-track-tight); overflow-wrap: anywhere; }
+.cv2-root .al-back { margin: 0 0 var(--pn-space-3) calc(var(--pn-space-3) * -1); }
+/* The phone's header has the way back. */
+.cv2-root[data-shell='mobile'] .al-one { height: 100%; }
+.cv2-root[data-shell='mobile'] .al-back { display: none; }

@@ -172,11 +172,7 @@
   padding-block-end: calc(var(--mobile-fab-size, 56px) + var(--pn-space-4));
 }
 
-/* The action menu retains its accessible name and its open-state close icon. */
-.cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content) .efab__trigger {
-  background: var(--pn-info);
-  color: var(--pn-card);
-}
+/* The action menu keeps its name, its colour and its close icon when it is open. */
 .cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content) .efab__ribbon {
   /* RibbonMark sets display inline. */
   display: none !important;

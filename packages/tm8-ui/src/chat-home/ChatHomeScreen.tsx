@@ -3,16 +3,19 @@ import {
   ChatConnectorsSheet,
   ConnectorsChip,
   useChatConnectors,
+  useConnectorsOn,
 } from './composer/ChatConnectors';
 import { EntityAttentionChip } from '../attention';
 import { subscribeAtPaint } from './frame-delivery';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
-import { chatCredentialProviderForModel, CollabError, shortIntentTitle } from '@tm8/contract';
+import { chatCredentialProviderForModel, shortIntentTitle } from '@tm8/contract';
 import type { ChatCredentialSelection, ChatMode, EntityId, LaunchModelEffort, SessionTranscriptContext, SpaceId } from '@tm8/contract';
 import { useMobileSurface } from '../mobile';
-import { CHATS_ROOT, KindIcon, homeQuickBirthKinds, type HomeRoot } from '../domain';
+import { CHATS_ROOT, KindIcon, getKind, homeQuickBirthKinds, type HomeRoot } from '../domain';
+import { typeWords } from '../domain/words';
 import { composerPicksScope, lastComposerPicks, rememberChatStart, rememberComposerPick, type ComposerPick } from '../chat-defaults/lastUsed';
-import { RibbonMark, Timestamp } from '../kit';
+import { modelName, shortModelList, usedLast } from '../domain/model-catalog';
+import { Notice, RibbonMark, Timestamp, useNow } from '../kit';
 import { ListRootHeader, quickBirthLabel, rootBirthAction, type ListRootOption } from '../panels/ListRootHeader';
 import { EntityHelpOverlay } from '../entity-help/EntityHelpOverlay';
 import type { FileUploadTask } from '../files/upload';
@@ -20,7 +23,6 @@ import {
   AttachmentChips,
   ComposerCard,
   TriggerPopover,
-  skillReference,
   useRichInput,
   type TriggerOption,
 } from '../rich-input';
@@ -47,7 +49,7 @@ import type { FleetEntityReader } from './fleet/use-fleet-entities';
 import type { FleetRowInput } from './fleet/fleet-rows';
 import { BridgedFromChip } from '../bridges/bridge-marks';
 import { EntityChip, type ChatEntityResolver } from './EntityChip';
-import { ChatCredentialPicker, credentialValue } from './ChatCredentialPicker';
+import { ChatCredentialPicker } from './ChatCredentialPicker';
 import { ChatContextNumber, staleReason } from './ChatContextNumber';
 import { publishChatContext } from './chatContextFeed';
 import { NEW_CHAT_KEY, readModeOverrides, readTeam, writeModeOverrides, writeTeam } from '../chat-defaults/composerPicks';
@@ -57,13 +59,11 @@ import {
   ComposerIcon,
   ComposerSettings,
   CrewPanel,
-  ModeOptionRows,
+  HelperPicker,
+  helperWords,
   ModelEffortPicker,
   ProjectChip,
-  TeamChip,
-  TeamPicker,
   ThreadSettingsFields,
-  teamSize,
   coordinatorModelChoices,
   roleOfMode,
   roleSpec,
@@ -72,7 +72,7 @@ import {
   type ComposerRole,
   type ComposerTeam,
   crewBrief,
-  modeConflict,
+  knownMaker,
   modeFromSlash,
   modeSpec,
   nearestEffort,
@@ -80,8 +80,9 @@ import {
   rungFromPermissionMode,
   SCRATCH_PROJECT_ID,
   teammateRoster,
+  type CrewPolicy,
   type CrewSpec,
-  type ModeOptionsByMode,
+  type ModelChoice,
   type PermissionRung,
 } from './composer';
 import { EntityTray } from './EntityTray';
@@ -102,12 +103,21 @@ import type {
   ChatProjectOption,
   ChatTeammateOption,
   ChatThreadDetail,
-  ChatThreadConfig,
-  ChatSetModelResult,
   ChatThreadSummary,
   ChatTurnFrame,
   NewChatSeed,
 } from './types';
+import { accountAnswer, detailsOf, doorWord, lockWords, sendAnswer, stopAnswer, whoseLogin, type ChatAnswer } from './answers';
+import { ChatNotice, Details, type Doors } from './ChatNotice';
+import { settingsHash } from './doors';
+import {
+  accountStop, answersByMessage, didSomething, endedBadly, leftUnanswered, readStopHandling, unansweredMessages,
+  writeStopHandling, type StopHandling,
+} from './stops';
+import type { MakerLogins } from './maker-logins';
+import { useChatChanges } from './useChatChanges';
+import { References, withReferences, type MessageReference } from './references';
+import { CHAT_WORDS, LOGIN_WORDS } from './words';
 /* THE REFUSAL VOCABULARY'S STYLESHEET, IMPORTED WHERE ITS COMPONENTS ARE USED.
    This screen renders `DisabledIconControl` (the refused attach) but reached it
    by DEEP PATH — `../panels/honesty/DisabledWithReason` — which pulls the
@@ -131,12 +141,14 @@ import '../panels/honesty/honesty.css';
 import './chat-home.css';
 
 /** The send refusal for a new chat in a space with no agent teammate. */
-export const NO_TEAMMATE_REFUSAL = 'No agent teammate in this space yet — add one to start a chat.';
+export const NO_TEAMMATE_REFUSAL = CHAT_WORDS.noTeammateYet;
 /** How close to the top of the transcript a scroll reads the next older page. */
 const OLDER_TURNS_TRIGGER_PX = 240;
 
 /** Per-thread composer drafts kept by the host (`composerDrafts`). */
 export interface ComposerDraftStore {
+  /** The host holds the words itself and gives them back on the next render: this screen keeps no copy of them. */
+  live?: boolean;
   read(threadKey: string): string | undefined;
   write(threadKey: string, value: string): void;
 }
@@ -167,13 +179,10 @@ export interface ChatHomeScreenProps {
    * COMPOSER SEED — a host putting text into the draft (Craft's "Ask about
    * this" and its example prompts). Applied once per `nonce`: appended to the
    * CURRENT draft with one separating space, never replacing what the viewer
-   * already typed, then the caret lands at the end. Absent ⇒ nothing happens.
-   *
-   * `send`: the viewer pressed Send where they typed it (the box on Home), so it
-   * goes out as soon as the opening read is in. Once. What stands in the way
-   * then leaves it in the box, under its reason.
+   * already typed, then the caret lands at the end. Absent ⇒ nothing happens;
+   * no other host passes it.
    */
-  composerSeed?: { text: string; nonce: number; send?: boolean } | undefined;
+  composerSeed?: { text: string; nonce: number } | undefined;
   /**
    * NEW-CHAT SETTINGS SEED — the entity chat's settings card or its
    * skip-when-default rule (design 01a0da4e §3.4) choosing teammate, model,
@@ -414,10 +423,21 @@ export interface ChatHomeScreenProps {
    */
   viewerId?: string | undefined;
   /**
-   * ✦ Ask Jev in the NEW-chat composer (doc 01a154f2, Phase 1). Absent ⇒ no
+   * Ask Jev in the NEW-chat composer (doc 01a154f2, Phase 1). Absent ⇒ no
    * button. Jev only recommends; an Apply sets the composer's own picks.
    */
   jev?: ChatJevPort | undefined;
+  /**
+   * ONLY THE BOX of a new chat, for a page that is not a chat (`NewChatBox`): no
+   * conversation, no question over it, no heading. A sent message is handed over with
+   * the chat it began, and the host opens it.
+   */
+  onlyBox?: { onStarted: (chatId: EntityId) => void; autoFocus?: boolean } | undefined;
+  /**
+   * The space's default model for a chat about an entry of a type, by type
+   * (`spaces.chatDefaults.get`). Read by the short list of the model control.
+   */
+  chatDefaults?: Readonly<Record<string, { model?: string | null } | undefined>> | undefined;
 }
 
 /*
@@ -485,9 +505,10 @@ export function ChatHomeScreen({
   newChatRequest,
   centerOverride,
   slots,
-  viewerName,
   viewerId,
   jev: jevPort,
+  chatDefaults,
+  onlyBox,
 }: ChatHomeScreenProps) {
   const [threads, setThreads] = useState<readonly ChatThreadSummary[]>([]);
   const [teammates, setTeammates] = useState<readonly ChatTeammateOption[]>([]);
@@ -521,7 +542,9 @@ export function ChatHomeScreen({
   const selectionSpaceRef = useRef<SpaceId | string | null>(null);
   const [detail, setDetail] = useState<ChatThreadDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  /** What could not be opened: the list of chats, or the one that was chosen. */
+  const [loadError, setLoadError] = useState<{ title: string; error: unknown } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   /* PER-THREAD DRAFTS (Cockpit ruling 2026-08-18): one box per conversation,
      not one box for the screen — switching threads no longer carries half a
      message into the wrong conversation, and a send in flight clears only the
@@ -530,9 +553,15 @@ export function ChatHomeScreen({
      composer uses and is a later step. */
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const draftKey = selectedRootId ?? 'new-thread';
-  const draft = drafts[draftKey] ?? composerDrafts?.read(draftKey) ?? '';
+  const draft = (composerDrafts?.live ? undefined : drafts[draftKey]) ?? composerDrafts?.read(draftKey) ?? '';
   const setDraft = useCallback(
     (next: string | ((current: string) => string)) => {
+      if (composerDrafts?.live) {
+        const existing = composerDrafts.read(draftKey) ?? '';
+        const value = typeof next === 'function' ? next(existing) : next;
+        if (value !== existing) composerDrafts.write(draftKey, value);
+        return;
+      }
       setDrafts((current) => {
         const existing = current[draftKey] ?? composerDrafts?.read(draftKey) ?? '';
         const value = typeof next === 'function' ? next(existing) : next;
@@ -544,6 +573,12 @@ export function ChatHomeScreen({
     [draftKey, composerDrafts],
   );
   const [phase, setPhase] = useState<ComposerPhase>('idle');
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  /** The model, effort or login was changed while an answer runs; that answer keeps what it started with. */
+  const [changedDuringTurn, setChangedDuringTurn] = useState(false);
+  /** The chat whose last re-read failed: an answer that stopped cannot say why until it works. */
+  const [rereadFailed, setRereadFailed] = useState<EntityId | null>(null);
   /** The turn pipeline's clock — when the turn in progress began, when its
    *  last frame merged, which agent message it is. Nothing on the wire carries
    *  these; `useTurnInProgress` folds them with `phase` and `detail` into the
@@ -557,61 +592,18 @@ export function ChatHomeScreen({
      viewer typed, or was told, vanishes because they moved. */
   // The connectors' send gate and its sentence, from the headless picker below.
   const [mcpGate, onMcpGate] = usePickerGate();
-  const [submitFailures, setSubmitFailures] = useState<Readonly<Record<string, string>>>({});
+  const [submitFailures, setSubmitFailures] = useState<Readonly<Record<string, ChatAnswer>>>({});
   const submitError = submitFailures[draftKey] ?? null;
-  const fileSubmitFailure = useCallback((key: string, message: string | null) => {
+  const fileSubmitFailure = useCallback((key: string, answer: ChatAnswer | null) => {
     setSubmitFailures((current) => {
-      if (message !== null) return { ...current, [key]: message };
+      if (answer !== null) return { ...current, [key]: answer };
       if (!(key in current)) return current;
       const { [key]: _cleared, ...rest } = current;
       return rest;
     });
   }, []);
-  /* THE MODEL A CHAT HAS BEEN SWITCHED TO, per chat, until the server's own
-     read agrees (276). `activeConfig.model` is the truth and arrives from a list
-     read or a thread read; neither happens on a switch, so with nothing here the
-     chip would snap back to the old model the moment anything re-rendered and
-     the switch would look refused. The entry is dropped the instant the served
-     config catches up, so a switch made anywhere else still wins. */
-  const [modelOverrides, setModelOverrides] = useState<Readonly<Record<string, string>>>({});
-  const [configOverrides, setConfigOverrides] = useState<Readonly<Record<string, Partial<ChatThreadConfig>>>>({});
-  const configWriteRef = useRef(false);
-  const [configSaving, setConfigSaving] = useState(false);
-  /* THIS NODE HAS NO `chat.setModel` ROUTE — LEARNED FROM A REFUSAL, BECAUSE
-     NOTHING ELSE ANSWERS IT (276).
-
-     A browser can be NEWER than the node serving it: the UI bundle and the
-     server dist deploy separately. The `port.setModel === undefined` arm of
-     `modelLockReason` reads like the guard for that, but it CANNOT fire against
-     a real node — `real-port.ts` defines `setModel` unconditionally, so that arm
-     only ever describes a fixture. Against a pre-276 node the route simply is
-     not mounted and the call comes back 404 `not_found`, so before this latch
-     every click on the chip failed and showed the router's own words:
-     "no operation bound to POST /v2/chats/<id>/model".
-
-     A missing route is a fact about the NODE, not about one chat, so it latches
-     for the screen rather than per chat. There is no capability read to ask
-     first: the catalog exposes no such op, and `/health` carries counts, not
-     names. So the first click is the probe, and it is the only one that can
-     fail this way.
-
-     `not_found` is ALSO what a chat the viewer cannot configure raises, so the
-     code alone is not enough — 276:117-124 raises the same P0002 for a
-     non-configurer as for a missing chat, deliberately, so that a caller cannot
-     probe which chats exist. An earlier version of this comment called that case
-     "all but unreachable"; it is not. Chats have visibility 'space' and
-     `chats_select` lists them for any active member, and nothing on this screen
-     checks the configurer, so a second member can open someone else's chat and
-     pick a model. On a node that HAS the route that would latch, blame the node,
-     and — because the latch is screen-wide — lock that member's OWN chats too
-     until a reload. So the two are separated STRUCTURALLY, below.
-
-     Cleared by a reload, which is also when a node that has since been updated
-     gets noticed. Each load therefore pays one failing pick; that is the price of
-     having no capability read, and it is acceptable for a mitigation. */
-  const [nodeHasNoSetModel, setNodeHasNoSetModel] = useState(false);
-  /* THE PER-TURN MODE PICK, per chat. Unlike `modelOverrides` this is never
-     reconciled against a served value, because there is nothing on the server
+  /* THE PER-TURN MODE PICK, per chat. Unlike the model (`useChatChanges`) this is
+     never reconciled against a served value, because there is nothing on the server
      to reconcile with: a turn's mode is a property of THAT TURN
      (chat_turns.mode, 154), not of the chat, and `chats.chat_mode` keeps
      naming the thread's default for as long as the thread lives. Clearing this
@@ -627,16 +619,18 @@ export function ChatHomeScreen({
   const [teams, setTeams] = useState<Readonly<Record<string, ComposerTeam>>>({});
   const [teammateId, setTeammateId] = useState<EntityId | ''>('');
   const [credentialDrafts, setCredentialDrafts] = useState<Record<string, ChatCredentialSelection>>({});
-  const [credentialOverrides, setCredentialOverrides] = useState<Readonly<Record<string, ChatCredentialSelection>>>({});
-  const [credentialsSaving, setCredentialsSaving] = useState(false);
   /* THE LAST EXPLICIT PICKS, per Space and viewer: a new chat starts on the
      mode, model and effort the viewer last chose in any chat, after a host's
      seed and before the built-in defaults. A host that pins its mode (Craft)
      neither reads nor writes them — that is not the viewer choosing. */
   const picksScope = composerPicksScope(spaceId, viewerId);
   const [remembered] = useState(() => (pinnedMode ? null : lastComposerPicks(picksScope)));
+  /** The models picked in this browser, for the short list of the model control. */
+  const [recentPicks, setRecentPicks] = useState(() => (pinnedMode ? [] : lastComposerPicks(picksScope).recentModels));
   const rememberPick = useCallback((pick: ComposerPick) => {
-    if (!pinnedMode) rememberComposerPick(picksScope, pick);
+    if (pinnedMode) return;
+    rememberComposerPick(picksScope, pick);
+    if ('model' in pick) setRecentPicks(lastComposerPicks(picksScope).recentModels);
   }, [pinnedMode, picksScope]);
   const [modelId, setModelId] = useState(() =>
     newChatSeed?.model && models.some((model) => model.model === newChatSeed.model)
@@ -662,15 +656,17 @@ export function ChatHomeScreen({
     if (picksScopeRef.current === picksScope) return;
     picksScopeRef.current = picksScope;
     setCredentialDrafts({});
-    setCredentialOverrides({});
     if (pinnedMode) return;
     const next = lastComposerPicks(picksScope);
+    setRecentPicks(next.recentModels);
     setChatMode(next.mode ?? 'ask');
     setModelId(models.find(model => model.model === next.model)?.model ?? models[0]?.model ?? '');
     setEffortByMode(next.effortByMode);
   }, [picksScope, pinnedMode, models]);
-  const [modeOptions, setModeOptions] = useState<ModeOptionsByMode>({});
-  const [enabledSkills, setEnabledSkills] = useState<string[]>([]);
+  /** How a new "Split the work" chat's agents are started. */
+  const [policy, setPolicy] = useState<CrewPolicy>({});
+  /** What goes with the message being written, by name, per chat like its text. */
+  const [referencesByDraft, setReferencesByDraft] = useState<Readonly<Record<string, readonly MessageReference[]>>>({});
   /* THE PHONE CARD HOLDS ONLY THE FIELD AND THE FOOT (chat v2 mockup): staged
      files, skill pills and a Coordinator's team move into the ＋ sheet. */
   const { oneSurface: phoneCard } = useMobileSurface();
@@ -685,7 +681,8 @@ export function ChatHomeScreen({
     setProjectChoice(next);
     rememberPick({ project: next && next !== SCRATCH_PROJECT_ID ? next : null });
   }, [rememberPick]);
-  const [projects, setProjects] = useState<readonly ChatProjectOption[] | null>(null);
+  /** `undefined` until they are read; `null` when this surface or this server cannot say. */
+  const [projects, setProjects] = useState<readonly ChatProjectOption[] | null | undefined>(undefined);
   const [permissionChoice, setPermissionChoice] = useState<PermissionRung | null>(null);
   const [crew, setCrew] = useState<CrewSpec>({ workers: [] });
   const activeRootRef = useRef<EntityId | null>(null);
@@ -732,6 +729,8 @@ export function ChatHomeScreen({
    *  snapshot holds — a delta further ahead than one step means frames were
    *  lost on the way and the thread is re-read. Reset on thread switch. */
   const seenSeqRef = useRef<Map<string, number>>(new Map());
+  /** What was typed for the last message of each chat, until its answer began or stopped. */
+  const sentRef = useRef(new Map<EntityId, { messageId: EntityId; typed: string; references: readonly MessageReference[] }>());
   /** Roots currently known to the sidebar — a frame for an unknown root means
    *  another member started a thread and the list must re-read. */
   const knownRootsRef = useRef<Set<string>>(new Set());
@@ -996,13 +995,16 @@ export function ChatHomeScreen({
       running.set(rootId, false);
       void loadDetail(rootId)
         .then((next) => {
+          setRereadFailed((failed) => (failed === rootId ? null : failed));
           if (activeRootRef.current === rootId) {
             setDetail((current) => reconcileDetails(current, next));
           }
         })
         .catch(() => {
           // The next frame or thread switch retries; a missed refresh only
-          // delays another participant's message, it never corrupts state.
+          // delays another participant's message, it never corrupts state. After an
+          // answer that stopped it is said, because the cause is on that read.
+          setRereadFailed(rootId);
         })
         .finally(() => {
           const again = running.get(rootId) === true;
@@ -1058,7 +1060,7 @@ export function ChatHomeScreen({
         }));
       })
       .catch((error: unknown) => {
-        if (alive) setLoadError(describeError(error));
+        if (alive) setLoadError({ title: CHAT_WORDS.chatsUnread, error });
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -1066,7 +1068,7 @@ export function ChatHomeScreen({
     return () => {
       alive = false;
     };
-  }, [chooseRoot, coldStart, pinnedMode, port, spaceId]);
+  }, [attempt, chooseRoot, coldStart, pinnedMode, port, spaceId]);
 
   useEffect(() => {
     activeRootRef.current = selectedRootId;
@@ -1119,12 +1121,12 @@ export function ChatHomeScreen({
         }
       })
       .catch((error: unknown) => {
-        if (alive) setLoadError(describeError(error));
+        if (alive) setLoadError({ title: CHAT_WORDS.chatUnread, error });
       });
     return () => {
       alive = false;
     };
-  }, [loadDetail, selectedRootId]);
+  }, [attempt, loadDetail, selectedRootId]);
 
   useEffect(
     () =>
@@ -1461,14 +1463,31 @@ export function ChatHomeScreen({
     ? undefined
     : threads.find((thread) => thread.rootId === selectedRootId);
   const servedConfig = openDetail?.summary.config ?? selectedRow?.config ?? null;
-  const savedOverride = selectedRootId ? configOverrides[selectedRootId] : undefined;
-  const activeConfig = useMemo(() => servedConfig && savedOverride
-    ? { ...servedConfig, ...savedOverride } : servedConfig, [servedConfig, savedOverride]);
-  useEffect(() => {
-    if (!selectedRootId || !savedOverride?.configRevision || !servedConfig?.configRevision) return;
-    if (servedConfig.configRevision < savedOverride.configRevision) return;
-    setConfigOverrides(({ [selectedRootId]: _settled, ...rest }) => rest);
-  }, [selectedRootId, savedOverride?.configRevision, servedConfig?.configRevision]);
+  const startedBy = (openDetail?.summary.startedBy ?? selectedRow?.startedBy)?.displayName ?? null;
+  const describeModel = useCallback((id: string) => {
+    const known = models.find((model) => model.model === id);
+    const label = known?.label ?? (servedConfig?.model === id ? servedConfig.modelLabel : undefined);
+    return { name: modelName(id, label), maker: knownMaker(known ?? { model: id, provider: '' }) };
+  }, [models, servedConfig?.model, servedConfig?.modelLabel]);
+  /* THE MODEL, THE EFFORT AND THE LOGIN OF AN OPEN CHAT, and what happens when a
+     change of one is refused, lost or late: `useChatChanges`. */
+  const changes = useChatChanges({
+    port,
+    chatId: selectedRootId,
+    served: servedConfig,
+    describe: describeModel,
+    startedBy,
+    onStored: (change) => {
+      // A refused model is nobody's last pick, so it is remembered only now.
+      if (change.what === 'model') { rememberPick({ model: change.model }); setModelId(change.model); }
+      else if (change.what === 'login' && selectedRootId) refreshDetail(selectedRootId);
+      // Another model or another login is what a used-up account asked for.
+      if (change.what !== 'effort' && stopRef.current) handleStop(stopRef.current.messageId, 'done');
+      if (phaseRef.current === 'streaming') setChangedDuringTurn(true);
+    },
+    onStale: (chatId) => { void refreshThreads().then(() => refreshDetail(chatId)).catch(() => undefined); },
+  });
+  const activeConfig = changes.config;
 
   /* THE CONTEXT NUMBER's reading (Chat Context). A live frame is the runtime
      measuring right now; otherwise the stored reading, which is "last known"
@@ -1520,6 +1539,8 @@ export function ChatHomeScreen({
   const liveMessageId = turnInProgress && SHELL_PHASES.has(turnInProgress.phase)
     ? turnInProgress.messageId
     : null;
+  /** The answer the reader stopped: it says so at once, before its stored end was read. */
+  const stoppedTurnId = turnInProgress?.phase === 'stopped' ? turnInProgress.messageId : null;
   const pendingTurnId =
     detail !== null && thinking
       ? claimedSilentTurnId(phase, detail, preTurnIdsRef.current)
@@ -1556,9 +1577,9 @@ export function ChatHomeScreen({
         /* NOT A CLAIM UNTIL THE ROSTER IS READ (prod, 2026-10-18): the empty
            pick before `listTeammates` lands said "no teammate" in a space with
            twenty, and the line was gone by the time a teammate answered. */
-        ? (loading ? 'Reading this space\u2019s teammates\u2026' : NO_TEAMMATE_REFUSAL)
+        ? (loading ? CHAT_WORDS.readingTeammates : NO_TEAMMATE_REFUSAL)
         : !selectedModel
-          ? 'No model is available from the launch catalog.'
+          ? CHAT_WORDS.noModel
           : null;
   /*
    * The MCP gate now holds for EVERY thread, not just a new one.
@@ -1586,6 +1607,7 @@ export function ChatHomeScreen({
    */
   const pinned = activeConfig !== null;
   const shownTeammateId = activeConfig?.teammateId ?? teammateId;
+  const connectorsOn = useConnectorsOn(connectors, aboutId, shownTeammateId || undefined);
   const shownMode =
     (selectedRootId === null ? undefined : modeOverrides[selectedRootId])
     ?? activeConfig?.mode ?? chatMode;
@@ -1597,35 +1619,11 @@ export function ChatHomeScreen({
     setTeams((current) => ({ ...current, [teamKey]: next }));
   }, [teamKey]);
   /**
-   * THE MODEL IS NO LONGER ONE OF THEM (276).
-   *
-   * Teammate and mode above are still write-once — a chat's teammate is who it
-   * is, and its mode decided which tools its child was given. The model is not:
-   * a Claude Code session carries turns from several models and `--resume` keeps
-   * the transcript, so switching costs the conversation nothing and `chat.start`
-   * was pinning it only because nothing could move it afterwards.
-   *
-   * Four things can still lock the chip, and each says which:
-   *  - a node with no `chat.setModel` route, which is learned from the 404 its
-   *    first use comes back with, NOT from `port.setModel` being absent: the
-   *    real port always defines it, so that arm only ever catches a fixture,
-   *  - a chat still being born, which has no id to address yet,
-   *  - a viewer who did not start the chat. Only the configurer may switch
-   *    (276), and everyone else is refused with the same P0002 a missing chat
-   *    gets, so a refusal cannot say why. The chat read says it instead, per
-   *    viewer (`canSetModel`), and the chip locks before anything is sent.
-   *    ONLY `false` locks. Absent is a node older than the field, and reading
-   *    absence as "someone else's chat" would be the hole the latch's sqlstate
-   *    test closed, in a new place: a member locked out of their own chat, on
-   *    every such node. There the latch is still what catches a missing route,
-   *  - nothing else. A running turn does NOT lock it: the switch applies to the
-   *    next turn claimed, so there is no reason to make the viewer wait for an
-   *    answer to choose who writes the one after it.
+   * THE MODEL IS NO LONGER ONE OF THEM (276): a chat carries turns from several
+   * models, so it can change at any time, also while a turn runs (that turn keeps
+   * the model it started with). What can lock it is in `useChatChanges`.
    */
-  const shownModelId =
-    (selectedRootId === null ? undefined : modelOverrides[selectedRootId])
-    ?? activeConfig?.model
-    ?? modelId;
+  const shownModelId = activeConfig?.model ?? modelId;
   /* The catalog entry for the model the CHIP is showing, which since 276 is not
      always the pending new-chat pick. `selectedModel` stays what it was — the
      start path's pick — because that is the model `chat.start` is about to be
@@ -1637,47 +1635,22 @@ export function ChatHomeScreen({
   const shownProvider = chatCredentialProviderForModel(shownModelId)
     ?? shownModel?.provider.toLowerCase();
   const personalOnly = ['moonshot', 'kimi', 'grok', 'groq', 'antigravity', 'deepseek'].includes(shownProvider ?? '');
-  const selectedCredential = (selectedRootId ? credentialOverrides[selectedRootId] : undefined)
-    ?? activeConfig?.credentialSelection ?? newCredential;
+  const selectedCredential = activeConfig?.credentialSelection ?? newCredential;
   // While a model switch settles, never display the old server or space login
   // alongside a model that only accepts this member's provider account.
   const shownCredential: ChatCredentialSelection = personalOnly
     && (selectedCredential.source === 'node' || selectedCredential.source === 'space')
     ? { source: 'auto' } : selectedCredential;
-  useEffect(() => {
-    if (!selectedRootId || !activeConfig?.credentialSelection) return;
-    const override = credentialOverrides[selectedRootId];
-    if (override && credentialValue(override) === credentialValue(activeConfig.credentialSelection)) {
-      setCredentialOverrides(({ [selectedRootId]: _settled, ...rest }) => rest);
-    }
-  }, [selectedRootId, activeConfig?.credentialSelection, credentialOverrides]);
+  /** Why the login of this chat cannot be changed now. */
+  const loginLocked = !pinned ? null
+    : changes.lock ? lockWords(changes.lock, startedBy, 'login')
+    : selectedRootId === null ? CHAT_WORDS.stillStarting
+    : port.setCredentials ? null : LOGIN_WORDS.tooOld;
+  const changeChat = changes.change;
   const chooseCredential = useCallback((next: ChatCredentialSelection) => {
-    if (!pinned) { setCredentialDrafts(current => ({ ...current, [draftProvider]: next })); return; }
-    const chatId = selectedRootId;
-    if (!chatId || !port.setCredentials || configWriteRef.current) return;
-    configWriteRef.current = true;
-    setConfigSaving(true);
-    setCredentialsSaving(true);
-    fileSubmitFailure(chatId, null);
-    void port.setCredentials({ chatId, credentialSelection: next }).then(
-      saved => setCredentialOverrides(current => ({ ...current, [chatId]: saved })),
-      error => fileSubmitFailure(chatId, describeError(error)),
-    ).finally(() => {
-      configWriteRef.current = false;
-      setConfigSaving(false);
-      setCredentialsSaving(false);
-      void loadDetail(chatId);
-    });
-  }, [pinned, selectedRootId, port, fileSubmitFailure, loadDetail, draftProvider]);
-  const modelLockReason = !pinned
-    ? null
-    : port.setModel === undefined || nodeHasNoSetModel
-      ? 'this node cannot change a chat\u2019s model'
-      : selectedRootId === null
-        ? 'this chat is still starting'
-        : activeConfig?.canSetModel === false
-          ? 'only the person who started this chat can change its model'
-          : configSaving ? 'Saving chat settings' : null;
+    if (!pinned) setCredentialDrafts(current => ({ ...current, [draftProvider]: next }));
+    else changeChat({ what: 'login', login: next });
+  }, [pinned, changeChat, draftProvider]);
   /**
    * THE MODE IS NOT WRITE-ONCE EITHER, and it never needed a relaunch to change.
    *
@@ -1722,74 +1695,23 @@ export function ChatHomeScreen({
     chooseMode(roleSpec(next).mode);
   }, [chooseMode, shownMode]);
 
-  /* The override has served its purpose once the served config says the same
-     thing; holding it longer would outrank a switch made in another window. */
-  useEffect(() => {
-    const served = activeConfig?.model;
-    if (selectedRootId === null || served === undefined) return;
-    if (modelOverrides[selectedRootId] !== served) return;
-    setModelOverrides(({ [selectedRootId]: _settled, ...rest }) => rest);
-  }, [selectedRootId, activeConfig?.model, modelOverrides]);
   const chooseModel = useCallback((next: string) => {
     /* An unstarted chat is still a PENDING PICK — it has no row to write to, and
        `chat.start` carries the choice. */
-    rememberPick({ model: next });
-    setModelId(next);
-    if (!pinned) return;
-    const chatId = selectedRootId;
-    const setModel = port.setModel;
-    if (chatId === null || setModel === undefined || configWriteRef.current) return;
-    configWriteRef.current = true;
-    setConfigSaving(true);
-    /* Optimistic, and then corrected to what the server resolved rather than to
-       what was asked for: the two agree today, and a surface that assumed so
-       would be the place a future normalisation went unnoticed. */
-    setModelOverrides((current) => ({ ...current, [chatId]: next }));
-    fileSubmitFailure(chatId, null);
+    if (!pinned) {
+      rememberPick({ model: next });
+      setModelId(next);
+      return;
+    }
     const target = models.find(model => model.model === next);
-    const nextEffort = activeConfig?.reasoningEffort === null ? null
-      : nearestEffort(activeConfig?.reasoningEffort ?? effortByMode[shownMode] ?? modeSpec(shownMode).defaultEffort, target?.efforts ?? []);
-    void setModel({ chatId, model: next, reasoningEffort: nextEffort }).then(
-      (result) => {
-        setModelOverrides((current) => ({ ...current, [chatId]: result.model }));
-        setConfigOverrides(current => ({ ...current, [chatId]: { ...current[chatId], ...result } }));
-        if (result.credentialSelection) setCredentialOverrides(current => ({ ...current, [chatId]: result.credentialSelection! }));
-      },
-      (error: unknown) => {
-        setModelOverrides(({ [chatId]: _failed, ...rest }) => rest);
-        /* A NODE THAT HAS NO SUCH ROUTE IS NOT A REFUSED SWITCH. Keyed on the
-           code, never on the message: `toCollabError` preserves a recognised
-           server code verbatim, so `not_found` here is the wire's own word and
-           not a string this file matched. Latching turns an error that would
-           repeat on every click into one that is stated once, as a lock with a
-           reason — and it replaces the router's "no operation bound to POST
-           /v2/chats/<id>/model", which is machine language in a human's face.
-
-           THE `sqlstate` TEST IS WHAT MAKES IT A ROUTE FACT rather than a chat
-           fact. A router miss never reaches a function, so its body carries no
-           `details` at all; `set_chat_model`'s refusal reaches one and comes back
-           with `details.sqlstate = 'P0002'`. Both are 404 `not_found`, so without
-           this test a non-configurer would be told the NODE needs an update and
-           would have their own chats locked with it.
-           Do NOT rewrite this as "no details": `toCollabError` always adds
-           `httpStatus`, and `serverRequestId` whenever the wire carried one
-           (http.ts:196-204), so `details` is never empty and such a test can only
-           ever be false. Measured on a node with 276 applied: an unknown chat id
-           returns `details: {sqlstate: 'P0002'}`; an unbound sibling path returns
-           no `details`. */
-        if (
-          error instanceof CollabError
-          && error.code === 'not_found'
-          && error.details?.sqlstate === undefined
-        ) {
-          setNodeHasNoSetModel(true);
-          fileSubmitFailure(chatId, 'this node cannot change a chat\u2019s model yet \u2014 it needs an update');
-          return;
-        }
-        fileSubmitFailure(chatId, describeError(error));
-      },
-    ).finally(() => { configWriteRef.current = false; setConfigSaving(false); });
-  }, [pinned, selectedRootId, port, fileSubmitFailure, models, activeConfig?.reasoningEffort, effortByMode, shownMode, rememberPick]);
+    const saved = activeConfig?.reasoningEffort;
+    changeChat({
+      what: 'model',
+      model: next,
+      effort: saved === null ? null
+        : nearestEffort(saved ?? effortByMode[shownMode] ?? modeSpec(shownMode).defaultEffort, target?.efforts ?? []),
+    });
+  }, [pinned, changeChat, models, activeConfig?.reasoningEffort, effortByMode, shownMode, rememberPick]);
   /* Under orchestrate the roster is COORDINATORS ONLY (ac_7); the model
      decides, the effect below applies its preselect. */
   const roster = useMemo(
@@ -1814,12 +1736,57 @@ export function ChatHomeScreen({
         }, ...base]
       : base;
   }, [roster.options, activeConfig]);
-  const modelChoices = useMemo(() => {
-    const base = coordinatorModelChoices(models);
+  /** Which makers this person can run a model of. Empty until it is known, and then nothing is left out. */
+  const [logins, setLogins] = useState<MakerLogins>({});
+  useEffect(() => {
+    if (!port.makerLogins) return undefined;
+    let alive = true;
+    const ask = () => { void port.makerLogins!(spaceId).then((next) => { if (alive) setLogins(next); }, () => undefined); };
+    ask();
+    // Somebody who came back from adding a login finds the maker open.
+    window.addEventListener('focus', ask);
+    return () => { alive = false; window.removeEventListener('focus', ask); };
+  }, [port, spaceId]);
+  const openSettings = useCallback((section: 'credentials' | 'models') => {
+    window.location.hash = settingsHash(spaceId, section);
+  }, [spaceId]);
+  const modelChoices = useMemo<ModelChoice[]>(() => {
+    const addLogin = { label: CHAT_WORDS.addLogin, run: () => openSettings('credentials') };
+    const base = coordinatorModelChoices(models).map((choice): ModelChoice => {
+      const maker = chatCredentialProviderForModel(choice.id);
+      const login = maker ? logins[maker] : undefined;
+      return choice.disabledReason || (login !== 'none' && login !== 'no tool') ? choice
+        : login === 'none' ? { ...choice, disabledReason: CHAT_WORDS.noLogin, door: addLogin }
+        : { ...choice, disabledReason: CHAT_WORDS.notInstalled };
+    });
     return activeConfig && !base.some((option) => option.id === activeConfig.model)
-      ? [{ id: activeConfig.model, label: activeConfig.modelLabel }, ...base]
+      ? [{ id: activeConfig.model, label: describeModel(activeConfig.model).name }, ...base]
       : base;
-  }, [models, activeConfig]);
+  }, [models, activeConfig, logins, openSettings, describeModel]);
+  /* THE SHORT LIST. The rule is `shortModelList`; here is only where its facts
+     come from. "Used last" is mostly the server's: the chats this person started
+     carry their model and their last activity, so the list follows them to another
+     device. This browser adds the picks that have no chat yet. */
+  const shownTeammateModel = teammates.find((teammate) => teammate.id === shownTeammateId)?.model ?? null;
+  const shownTeammateName = teammates.find((teammate) => teammate.id === shownTeammateId)?.label ?? activeConfig?.teammateLabel ?? null;
+  const subjectKind = openDetail?.summary.about?.kind ?? selectedRow?.about?.kind;
+  const spaceDefault = (newThread ? newChatSeed?.model : undefined) ?? (subjectKind ? chatDefaults?.[subjectKind]?.model : undefined) ?? null;
+  const shortModels = useMemo(() => {
+    const mine = threads.filter((thread) => thread.config.canSetModel === true || (viewerId !== undefined && thread.startedBy?.id === viewerId));
+    const uses = (rows: readonly ChatThreadSummary[]) => rows.map((row) => ({ model: row.config.model, at: row.updatedAt }));
+    const barred = new Set(modelChoices.filter((choice) => choice.disabledReason).map((choice) => choice.id));
+    return shortModelList({
+      models,
+      inUse: shownModelId || null,
+      used: usedLast([...recentPicks, ...uses(mine)]),
+      defaults: [
+        ...(shownTeammateModel && shownTeammateName ? [{ model: shownTeammateModel, of: shownTeammateName }] : []),
+        ...(spaceDefault ? [{ model: spaceDefault, of: 'This space' }] : []),
+      ],
+      usedHere: usedLast(uses(threads)),
+      canRun: (model) => !barred.has(model),
+    });
+  }, [threads, viewerId, modelChoices, models, shownModelId, recentPicks, shownTeammateModel, shownTeammateName, spaceDefault]);
   const workerChoices = useMemo(() => workerModelChoices(models), [models]);
   /* Effort rides the model popover and is remembered per mode; a model that
      lacks the remembered stop snaps to its nearest one. */
@@ -1833,31 +1800,19 @@ export function ChatHomeScreen({
   const chooseEffort = useCallback((next: LaunchModelEffort) => {
     rememberPick({ mode: shownMode, effort: next });
     setEffortByMode(current => ({ ...current, [shownMode]: next }));
-    if (!pinned) return;
-    const chatId = selectedRootId;
-    if (!chatId || !port.setModel || configWriteRef.current) return;
-    configWriteRef.current = true;
-    setConfigSaving(true);
-    fileSubmitFailure(chatId, null);
-    void port.setModel({ chatId, model: shownModelId, reasoningEffort: next }).then(
-      (result: ChatSetModelResult) => setConfigOverrides(current => ({ ...current,
-        [chatId]: { ...current[chatId], ...result, reasoningEffort: result.reasoningEffort ?? next } })),
-      error => fileSubmitFailure(chatId, describeError(error)),
-    ).finally(() => { configWriteRef.current = false; setConfigSaving(false); });
-  }, [pinned, selectedRootId, port, shownModelId, shownMode, fileSubmitFailure, rememberPick]);
-  /* THE CEILING. Default = the teammate's own `permission_mode`, said out loud. */
-  const shownTeammate = teammates.find((teammate) => teammate.id === shownTeammateId);
-  const derivedPermission = rungFromPermissionMode(shownTeammate?.permissionMode);
-  const permission = permissionChoice ?? derivedPermission;
-  const permissionSource = permissionChoice === null && shownTeammate
-    ? `${shownTeammate.label} defaults to ${derivedPermission === 'read-only' ? 'Read-only' : derivedPermission === 'auto' ? 'Auto' : 'Ask first'}`
-    : null;
-  const conflict = modeConflict(shownMode, permission);
+    if (pinned) changeChat({ what: 'effort', model: shownModelId, effort: next });
+  }, [pinned, changeChat, shownModelId, shownMode, rememberPick]);
+  /* WHAT THE AGENTS OF A "SPLIT THE WORK" CHAT MAY DO. It is told to the chat's
+     agent in the opening message (`crewBrief`), who starts them with it. It says
+     nothing about the chat itself: every chat works without asking, and the old
+     "Permissions" row that said otherwise was never sent to the server. */
+  const permission = permissionChoice
+    ?? rungFromPermissionMode(teammates.find((teammate) => teammate.id === shownTeammateId)?.permissionMode);
   const projectBinding = projectBindingFromChoice(projectChoice);
   const lockedProjectLabel = activeConfig
     ? activeConfig.workdirMode === 'project' && activeConfig.projectId
       ? projects?.find((project) => project.id === activeConfig.projectId)?.name ?? 'Project'
-      : activeConfig.workdirMode === undefined ? null : 'Scratch'
+      : null
     : null;
   useEffect(() => {
     let cancelled = false;
@@ -1877,7 +1832,7 @@ export function ChatHomeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- picksScope follows spaceId
   }, [port, spaceId]);
 
-  /* ✦ ASK JEV, before the first message only. Apply writes the same pending
+  /* ASK JEV, before the first message only. Apply writes the same pending
      picks the chips do, so `chat.start` carries them and they stick. */
   const [jevRound, setJevRound] = useState(0);
   const chatJev = useNewChatJev({
@@ -1901,6 +1856,26 @@ export function ChatHomeScreen({
   });
   const jevShown = newThread && phase === 'idle';
 
+  /* WHAT GOES WITH THE MESSAGE BY NAME: what the person added from ＋, and in a new
+     chat what Jev added on their word. */
+  const added = referencesByDraft[draftKey];
+  const references = useMemo<readonly MessageReference[]>(() => {
+    const jev = newThread ? chatJev.references : [];
+    return [...(added ?? []), ...jev.filter((item) => !added?.some((entry) => entry.id === item.id))];
+  }, [added, newThread, chatJev.references]);
+  const addReference = useCallback((item: MessageReference) => {
+    setReferencesByDraft((current) => ({ ...current, [draftKey]: [...(current[draftKey] ?? []).filter((entry) => entry.id !== item.id), item] }));
+    composer.current?.focus();
+  }, [draftKey]);
+  const forgetByJev = chatJev.removeReference;
+  const removeReference = useCallback((id: EntityId) => {
+    setReferencesByDraft((current) => ({ ...current, [draftKey]: (current[draftKey] ?? []).filter((entry) => entry.id !== id) }));
+    forgetByJev(id);
+  }, [draftKey, forgetByJev]);
+  const findEntries = createdHere?.search;
+  const searchEntries = useMemo(() => (findEntries ? (text: string) => findEntries({ spaceId, text }) : undefined), [findEntries, spaceId]);
+  const searchMemories = useMemo(() => (findEntries ? (text: string) => findEntries({ spaceId, text, kinds: ['memory'] }) : undefined), [findEntries, spaceId]);
+
   /**
    * THE COMPOSER IS THE SHARED RICH INPUT (chip placement, R4).
    *
@@ -1918,7 +1893,13 @@ export function ChatHomeScreen({
     triggers: [{
       sigil: '/',
       options: skillOptions,
-      onSelect: (option) => ({ insert: skillReference(option.display, option.id) }),
+      /* The word stays in the sentence; which skill it is goes with the message as
+         a chip, like everything else picked from the space. The field never shows
+         an address. */
+      onSelect: (option) => {
+        addReference({ id: option.id as EntityId, kind: 'skill', title: option.display });
+        return { insert: `/${option.display} ` };
+      },
     }],
     attachments: {
       // An open chat is the anchor for its own staged files; a new one has
@@ -1937,11 +1918,9 @@ export function ChatHomeScreen({
   const seedRef = useRef(composerSeed);
   seedRef.current = composerSeed;
   const seedNonce = composerSeed?.nonce;
-  const sendSeedRef = useRef(false);
   useEffect(() => {
     const seed = seedRef.current;
     if (seedNonce === undefined || !seed) return;
-    sendSeedRef.current = seed.send === true;
     let end = 0;
     setDraft((current) => {
       const sep = current === '' || /\s$/.test(current) ? '' : ' ';
@@ -1958,6 +1937,15 @@ export function ChatHomeScreen({
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedNonce]);
+  /* The box alone takes the keyboard only when its page says so: right after somebody
+     turned to it. The caret stands behind the words that came over. */
+  const takesKeyboard = onlyBox?.autoFocus === true;
+  useEffect(() => {
+    const area = composer.current;
+    if (!takesKeyboard || !area) return;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(area.value.length, area.value.length);
+  }, [takesKeyboard]);
   /* "Start chat" hands the viewer the message box (§3.4): focus it once,
      after the opening read has put the composer on screen. */
   const seedFocusedRef = useRef(false);
@@ -1976,7 +1964,12 @@ export function ChatHomeScreen({
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
 
-  const sendDisabled = configSaving || credentialsSaving || busy || draft.trim() === '' || refusal !== null || attachments.blocked;
+  const sendDisabled = busy || draft.trim() === '' || refusal !== null || attachments.blocked;
+  /* A MESSAGE SENT WHILE THE MODEL IS BEING CHANGED WAITS FOR IT, and goes out by
+     itself when the change is stored: it would otherwise run on the model the
+     person has just left. A change that is refused does not send it; the person
+     decides, and the words are in the box. */
+  const [sendAfterChange, setSendAfterChange] = useState(false);
 
   /* THE ROOT (task 01a00932 R3 — the three-tab column generalized to chats +
      every collection kind). CONTROLLED when the host owns it (D15 per-space
@@ -2155,7 +2148,7 @@ export function ChatHomeScreen({
           : current));
       })
       .catch((error: unknown) => {
-        if (activeRootRef.current === rootId) setOlderError(describeError(error));
+        if (activeRootRef.current === rootId) setOlderError(detailsOf(error));
       })
       .finally(() => {
         if (loadingOlderRef.current === rootId) loadingOlderRef.current = null;
@@ -2239,20 +2232,19 @@ export function ChatHomeScreen({
     const draftBody = draft.trim();
     // Teammate and model are checked on the NEW-chat path only — a turn in a
     // started thread names neither (see `selectionUnavailable`).
-    if (draftBody === '' || busy || configWriteRef.current || credentialsSaving || refusal) return;
+    if (draftBody === '' || busy || refusal) return;
+    if (changes.saving) { setSendAfterChange(true); return; }
     /* The crew rides the opening turn (see `crewBrief`): visible before send,
        verbatim in the transcript. Only a NEW orchestrate chat has one. */
     const brief = newThread && chatMode === 'orchestrate'
-      ? crewBrief(crew, { teammates, models, permission, options: modeOptions.orchestrate })
+      ? crewBrief(crew, { teammates, models, permission, policy })
       : '';
     /* The Coordinator's team is a TURN FIELD (328), never body text: the server
        writes it into the agent's prompt beside `[mode: …]`. */
     const team = roleOfMode(shownMode) === 'coordinator'
       ? teamPayload(shownTeam, teammates, models, shownModelId || null)
       : null;
-    /* Jev's applied skills and context ride the opening message (Phase 1's
-       stopgap: `chat.start` has no skill or context ids yet). */
-    const opening = newThread ? chatJev.composeBody(draftBody) : draftBody;
+    const opening = withReferences(draftBody, references);
     const body = brief ? `${opening}\n${brief}` : opening;
     const staged = attachmentsRef.current;
     // An upload still in flight is not a reason to drop it: Send waits rather
@@ -2291,11 +2283,16 @@ export function ChatHomeScreen({
       optimistic: true,
     };
     const typed = draft;
+    const typedWith = referencesByDraft[draftKey] ?? [];
     setDraft((current) => (current.trim() === draftBody ? '' : current));
+    setReferencesByDraft((current) => ({ ...current, [draftKey]: [] }));
     /* Keyed to the ORIGIN thread's slot (the setter closes over its
        `draftKey`), and it only fills an empty box — so it is safe to run
        whichever thread is on screen when the failure lands. */
-    const restoreDraft = () => setDraft((current) => (current.trim() === '' ? typed : current));
+    const restoreDraft = () => {
+      setDraft((current) => (current.trim() === '' ? typed : current));
+      setReferencesByDraft((current) => (current[draftKey]?.length ? current : { ...current, [draftKey]: typedWith }));
+    };
     let acked = false;
     const priorClock = turnClockRef.current;
     try {
@@ -2322,6 +2319,7 @@ export function ChatHomeScreen({
           ...(team ? { team } : {}),
         });
         acked = true;
+        sentRef.current.set(selectedRootId, { messageId: posted.messageId, typed, references: typedWith });
         // Forget the chips WITHOUT cancelling their uploads: the ids are on
         // the message that was just stored.
         staged.clear();
@@ -2418,9 +2416,10 @@ export function ChatHomeScreen({
         created.model !== selectedModel.model ||
         created.mode !== chatMode
       ) {
-        throw new Error('The node returned a different chat configuration than the one selected.');
+        throw new Error('The server started this chat with other settings than the ones chosen.');
       }
       acked = true;
+      if (created.messageId) sentRef.current.set(created.chatId, { messageId: created.messageId, typed, references: references });
       /* Jev's picks went out with this chat; the next new chat starts clean. */
       setJevRound((round) => round + 1);
       /* The new chat's team moves from the pending key to the chat's own. */
@@ -2429,6 +2428,14 @@ export function ChatHomeScreen({
          A host that pins its mode (Craft) is not the viewer choosing. */
       if (!pinnedMode) rememberChatStart({ mode: chatMode, teammateId, model: selectedModel.model });
       staged.clear();
+      if (onlyBox) {
+        setDetail(null);
+        setTurnClock(null);
+        expectingRootRef.current = null;
+        setPhase('idle');
+        onlyBox.onStarted(created.chatId);
+        return;
+      }
       // The select effect owns loading the new chat — a second concurrent read
       // here would race it for setDetail/setPhase. `expecting` keeps the pulse
       // honest until the first frame arrives.
@@ -2483,7 +2490,7 @@ export function ChatHomeScreen({
       /* The failure is filed under the thread whose draft it returned, and
          shows beside those words wherever the viewer is now — never under an
          unrelated conversation. An acked post did not fail. */
-      if (!acked) fileSubmitFailure(originRoot ?? 'new-thread', describeError(error));
+      if (!acked) fileSubmitFailure(originRoot ?? 'new-thread', sendAnswer(error, { maker: describeModel(shownModelId).maker }));
     }
   }, [
     aboutId,
@@ -2502,19 +2509,21 @@ export function ChatHomeScreen({
     selectedRootId,
     spaceId,
     teammateId,
-    newThread, chatMode, crew, teammates, models, permission, modeOptions, projectBinding.workdirMode, projectBinding.projectId, pinnedMode,
+    newThread, chatMode, crew, teammates, models, permission, policy, projectBinding.workdirMode, projectBinding.projectId, pinnedMode,
     modeOverrides, shownMode, shownTeam, shownModelId,
     mcpSelections,
-    newCredential, credentialsSaving, effort, chatJev.composeBody,
+    newCredential, changes.saving, effort, references, referencesByDraft, draftKey, describeModel, onlyBox,
   ]);
-
-  /* The seed that was sent already (`composerSeed.send`). `loading` ends in the commit that brings the roster, so what
-     refuses then is a real refusal and not the read still on its way. */
+  const sendRef = useRef(send);
+  sendRef.current = send;
   useEffect(() => {
-    if (!sendSeedRef.current || loading || draft.trim() === '') return;
-    sendSeedRef.current = false;
-    if (!sendDisabled) void send();
-  }, [loading, draft, sendDisabled, send]);
+    if (!sendAfterChange || changes.saving) return;
+    setSendAfterChange(false);
+    if (changes.answer === null) void sendRef.current();
+  }, [sendAfterChange, changes.saving, changes.answer]);
+  // Another chat was opened: nothing is waiting here any more.
+  useEffect(() => { setSendAfterChange(false); }, [selectedRootId]);
+  useEffect(() => { if (phase !== 'streaming') setChangedDuringTurn(false); }, [phase, selectedRootId]);
 
   const interrupt = useCallback(async () => {
     if (!selectedRootId || !port.interrupt) return;
@@ -2562,38 +2571,137 @@ export function ChatHomeScreen({
         stoppedRootRef.current = null;
         setPhase('streaming');
         setTurnClock((current) => (current && current.chatId === rootId ? { ...current, stopping: false } : current));
-        fileSubmitFailure(rootId, describeError(error));
+        fileSubmitFailure(rootId, stopAnswer(error));
       }
     }
-  }, [port, selectedRootId]);
+  }, [port, selectedRootId, fileSubmitFailure]);
+
+  /* ── AN ANSWER THAT STOPPED ON THE ACCOUNT OR THE LOGIN ──────────────────────
+     The cause is on the stored turn; the live error part has none. */
+  const now = useNow();
+  const stop = useMemo(() => (openDetail ? accountStop(openDetail.turns, now) : null), [openDetail, now]);
+  const [stopHandling, setStopHandling] = useState(readStopHandling);
+  const handleStop = useCallback((messageId: EntityId, how: StopHandling) => {
+    setStopHandling((current) => {
+      const next = { ...current, [messageId]: how };
+      writeStopHandling(next);
+      return next;
+    });
+  }, []);
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+  const unanswered = useMemo(
+    () => unansweredMessages(openDetail?.turns ?? [], openDetail?.summary.state === 'stopped-continuable'),
+    [openDetail],
+  );
+  /** The message that came back into the box by itself. It is back as long as its words stand there. */
+  const [cameBack, setCameBack] = useState<{ messageId: EntityId; typed: string } | null>(null);
+  const backInBox = cameBack !== null && draft.includes(cameBack.typed.trim()) ? cameBack.messageId : null;
+  const draftNow = useRef(draft);
+  draftNow.current = draft;
+  useEffect(() => {
+    if (!openDetail || !selectedRootId) return;
+    const sent = sentRef.current.get(selectedRootId);
+    if (!sent) return;
+    const answer = answersByMessage(openDetail.turns).get(sent.messageId);
+    if (!answer || answer.turnInFlight || !answer.parts.some((part) => part.kind === 'done')) return;
+    /* ONCE, AND ONLY INTO AN EMPTY BOX. Whatever was typed since stays; the old
+       message keeps its own press for later. Nothing comes back when the agent had
+       already done something: asking again could do it twice. */
+    if (leftUnanswered(answer) && draftNow.current.trim() === '') {
+      setDraft(sent.typed);
+      setReferencesByDraft((current) => (current[selectedRootId]?.length ? current : { ...current, [selectedRootId]: sent.references }));
+      setCameBack({ messageId: sent.messageId, typed: sent.typed });
+    }
+    if (leftUnanswered(answer) || !endedBadly(answer) || didSomething(answer)) sentRef.current.delete(selectedRootId);
+  }, [openDetail, selectedRootId, setDraft]);
+  /** The newest answer of the chat's own agent: the one a failed read leaves without its cause. */
+  const lastAnswer = useMemo(
+    () => [...(detail?.turns ?? [])].reverse().find((turn) => turn.role === 'assistant' && turn.sourceEntityId == null),
+    [detail?.turns],
+  );
+  const readAgain = useCallback(() => { if (activeRootRef.current) refreshDetail(activeRootRef.current); }, [refreshDetail]);
+  const putBack = useCallback((body: string) => {
+    setDraft((current) => (current.trim() === '' ? body : `${current.trimEnd()}\n\n${body}`));
+    composer.current?.focus();
+  }, [setDraft]);
+
+  /* ── WHAT STANDS ABOVE THE BOX ───────────────────────────────────────────── */
+
+  /** A door of an answer that opens one of the box's own menus: each press counts one up. */
+  const [asked, setAsked] = useState<{ what: 'model' | 'login'; n: number } | null>(null);
+  /** "Keep something with this chat" from its menu: each press opens the list above the box on it. */
+  const [keepAsked, setKeepAsked] = useState(0);
+  const openMenu = useCallback((what: 'model' | 'login') => setAsked((current) => ({ what, n: (current?.n ?? 0) + 1 })), []);
+  /* A host that shows one given chat and does not follow the selection (an open
+     chat's tab) cannot be led to a new one from in here. */
+  const canStartNew = !soloConversation || onSelectionChange !== undefined || onThreadSelected !== undefined;
+  const doors: Doors = {
+    'add-login': () => openSettings('credentials'),
+    // A chat that cannot be changed has no other login and no other model to offer.
+    ...(changes.lock ? {} : {
+      'another-model': () => openMenu('model'),
+      ...(!pinned || port.setCredentials ? { 'another-login': () => openMenu('login') } : {}),
+    }),
+    ...(canStartNew ? { 'new-chat': () => { startNewChat(); onThreadSelected?.(null); } } : {}),
+  };
+  const close = CHAT_WORDS.close;
+  const account = { maker: describeModel(shownModelId).maker, whose: whoseLogin(shownCredential, changes.lock?.kind !== 'not-yours') };
+  const handled = stop ? stopHandling[stop.messageId] : undefined;
+  const answerAbove: ReactNode = changes.answer ? (
+    <ChatNotice answer={changes.answer} doors={{ ...doors, 'try-again': changes.again }} dismiss={{ label: close, run: changes.dismiss }} />
+  ) : submitError ? (
+    <ChatNotice
+      answer={submitError}
+      doors={{ ...doors, 'try-again': () => { fileSubmitFailure(draftKey, null); void (phase === 'streaming' ? interrupt() : send()); } }}
+      dismiss={{ label: close, run: () => fileSubmitFailure(draftKey, null) }}
+    />
+  ) : stop && handled === 'waiting' ? (
+    <p className="tch-note" data-testid="tch-account-waiting">
+      {accountAnswer(stop, { ...account, back: false, now }).title}{' '}
+      <button type="button" className="tch-textbtn" onClick={() => handleStop(stop.messageId, 'open')}>{CHAT_WORDS.showChoices}</button>
+    </p>
+  ) : stop && handled !== 'done' ? (
+    <ChatNotice
+      testId="tch-account"
+      tone="wait"
+      answer={{
+        ...accountAnswer(stop, { ...account, back: backInBox !== null && backInBox === unanswered.latest, now }),
+        ...(changes.lock?.kind === 'not-yours'
+          ? { why: `${startedBy ?? 'The person who started this chat'} can use another login or another model here.` } : {}),
+        doors: stop.by === 'login_failed' ? ['add-login', 'another-login', 'another-model'] : ['another-login', 'another-model'],
+      }}
+      doors={doors}
+      dismiss={{ label: stop.by === 'login_failed' ? close : CHAT_WORDS.wait, run: () => handleStop(stop.messageId, 'waiting') }}
+    />
+  ) : null;
+  const noteAbove = sendAfterChange ? CHAT_WORDS.sendsWhenSaved : changedDuringTurn ? CHAT_WORDS.fromNextMessage : null;
 
   const compactComposer = composerLayout === 'compact';
   /* What rides with this message, as the phone's ＋ sheet lists it (and counts
      it on ＋). Built only there; off the phone the card draws its own chips. */
   const attachedToTurn: AttachedItem[] = phoneCard ? [
-    ...attachments.staged.map((item): AttachedItem => ({
-      key: `file-${item.id}`,
-      icon: item.file.type.startsWith('image/') ? '🖼' : '📄',
-      name: item.file.name,
-      meta: item.phase === 'uploading' ? 'uploading…'
-        : item.phase === 'failed' ? item.reason ?? 'upload failed'
-        : `${item.file.type.startsWith('image/') ? 'image' : 'file'} · ${fileSize(item.file.size)}`,
-      failed: item.phase === 'failed',
-      removeLabel: item.phase === 'uploading' ? `Cancel uploading ${item.file.name}` : `Remove ${item.file.name}`,
-      onRemove: () => attachments.remove(item.id),
-      ...(item.phase === 'failed' ? { onRetry: () => attachments.retry(item.id) } : {}),
-    })),
-    ...enabledSkills.map((id): AttachedItem => {
-      const name = `/${skillOptions?.find((skill) => skill.id === id)?.display ?? id}`;
+    ...attachments.staged.map((item): AttachedItem => {
+      const picture = item.file.type.startsWith('image/');
       return {
-        key: `skill-${id}`,
-        icon: '⚡',
-        name,
-        meta: 'skill · this turn',
-        removeLabel: `Remove ${name}`,
-        onRemove: () => setEnabledSkills((current) => current.filter((entry) => entry !== id)),
+        key: `file-${item.id}`,
+        icon: picture ? <ComposerIcon name="picture" /> : <KindIcon kind="file" size={16} />,
+        name: item.file.name,
+        meta: item.phase === 'uploading' ? CHAT_WORDS.uploading
+          : item.phase === 'failed' ? item.reason ?? CHAT_WORDS.uploadFailed
+          : `${picture ? CHAT_WORDS.picture : CHAT_WORDS.file}, ${fileSize(item.file.size)}`,
+        failed: item.phase === 'failed',
+        onRemove: () => attachments.remove(item.id),
+        ...(item.phase === 'failed' ? { onRetry: () => attachments.retry(item.id) } : {}),
       };
     }),
+    ...references.map((item): AttachedItem => ({
+      key: `ref-${item.id}`,
+      icon: <KindIcon kind={item.kind} size={16} />,
+      name: item.title,
+      meta: typeWords(getKind(item.kind)).one,
+      onRemove: () => removeReference(item.id),
+    })),
   ] : [];
   const refusalShown = refusal !== null && !loading && !(compactComposer && refusal === mcpGate.problem);
   /* Send (■ Stop mid-turn): the toolbar's last control, or — compact — the
@@ -2612,8 +2720,8 @@ export function ChatHomeScreen({
           type="button"
           className="tch-send tch-send--working"
           data-testid="tch-send-working"
-          aria-label="Agent is working — stop this turn"
-          title="Stop this turn (Esc)"
+          aria-label={CHAT_WORDS.stopAnswer}
+          title={CHAT_WORDS.stopAnswerKey}
           onClick={() => void interrupt()}
         >
           <span className="tch-send__stop" aria-hidden />
@@ -2624,8 +2732,8 @@ export function ChatHomeScreen({
           className="tch-send tch-send--working"
           data-testid="tch-send-working"
           aria-disabled="true"
-          aria-label="Agent is working"
-          title="Agent is working — no chat interrupt operation is exposed on this node; the turn ends on its own"
+          aria-label={CHAT_WORDS.answering(shownTeammateName)}
+          title={CHAT_WORDS.cannotStop}
         >
           <SendMark />
         </button>
@@ -2634,20 +2742,299 @@ export function ChatHomeScreen({
       <button
         type="button"
         className="tch-send"
-        aria-label="Send"
+        aria-label={CHAT_WORDS.send}
         aria-disabled={sendDisabled}
         onClick={() => void send()}
         title={
           refusal
           ?? (attachments.blocked
-            ? 'One or more attachments are not ready — wait for uploads to finish, retry failures, or remove them before sending.'
-            : rich.enterSends ? 'Send (Enter)' : 'Send')
+            ? CHAT_WORDS.fileNotReady
+            : rich.enterSends ? CHAT_WORDS.sendKey : CHAT_WORDS.send)
         }
       >
         <ComposerIcon name="arrowUp" />
       </button>
     )
   );
+
+  /* THE BOX, with what stands right over and under it. A chat shows it under its
+     messages; Home shows it alone (`onlyBox`). */
+  const box = (
+    <div className="tch-composer-wrap" data-phase={phase} ref={composerWrapRef}>
+      {detail && !newThread ? (
+        <>
+          <EntityTray
+            /* The Graph stage tab. Fleet's tab is absorbed by the
+               ledger panel's scope picker (ruling 11); the ?stage=fleet
+               address keeps working for links already in the wild. */
+            {...(onStageChange ? { onStage: onStageChange, activeStage: stage } : {})}
+            /* Always null here by construction: `centre` is
+               `centerOverride ?? stagePane`, so reaching this branch
+               means BOTH are null and no tab can be the active one. */
+            activeEntityId={null}
+            onShowChat={onShowChat}
+          />
+          {/* The ledger names THIS thread's entities, so it waits for this
+              thread's read; the tray's tabs are the same for every one. */}
+          {openDetail ? (
+          <CreatedHereStrip
+            /* Replaces the ledger panel's sessions bar (task 01a14a4a):
+               the roots this chat made, by kind, as a server fact. Rows
+               open in the RIGHT PANEL via the screen's opener (ruling 8),
+               never the stage-swap. */
+            key={openDetail.summary.rootId}
+            chatId={openDetail.summary.rootId}
+            spaceId={spaceId}
+            reader={createdHere}
+            turns={openDetail.turns}
+            livenessOf={livenessOf}
+            onOpenEntity={onOpenEntity}
+            modelLabel={(model) => modelName(model, models.find((entry) => entry.model === model)?.label)}
+            request={keepAsked}
+          />
+          ) : null}
+        </>
+      ) : null}
+      {/* READINESS ONLY, for every thread. The rows are drawn in ＋ and in
+          the chip (§10.4); this instance is `headless` so it reports the
+          send gate's verdict and renders nothing — mounting it for an
+          existing thread is what extends the gate to a selection that
+          can now be changed mid-conversation. */}
+      <McpPicker
+        teamMemberId={shownTeammateId || undefined}
+        targetId={aboutId ?? undefined}
+        value={mcpSelections}
+        onChange={connectors.change}
+        onReady={onMcpGate}
+        disabled={busy}
+        headless
+      />
+      {/* ONE ANSWER AT A TIME (ChatNotice). What the person just did speaks
+          first, then an account that is used up or a login that broke. No
+          "Turn stopped · continuable" line (Subhang, 2026-10-18): the box says
+          it itself, and sending a message is how anyone continues. */}
+      {answerAbove}
+      {noteAbove ? <p className="tch-note" role="status" data-testid="tch-note">{noteAbove}</p> : null}
+      <ComposerCard
+        draft={draft}
+        className={compactComposer ? 'tch-composer tch-composer--compact' : 'tch-composer'}
+        above={<>
+          {/* Why Send is refused, in muted ink inside the card; the same
+              words are Send's tooltip. Not while the opening read runs:
+              that is a wait, not a reason. */}
+          {refusalShown
+            ? <p className="tch-refusal" id="tch-compose-refusal" data-testid="tch-compose-refusal">{refusal}</p>
+            : null}
+          <AttachmentChips attachments={attachments} testId="tch-attachments" list={!phoneCard} />
+          {phoneCard ? null : <References items={references} onRemove={removeReference} />}
+        </>}
+        field={<>
+          <textarea
+            ref={composer}
+            value={draft}
+            aria-label="Message the chat agent"
+            aria-describedby={refusalShown ? 'tch-compose-refusal' : undefined}
+            /* READ-ONLY WHILE OUR WRITE IS IN FLIGHT, NOT DISABLED. A
+               disabled field is blurred by the browser, so every Enter
+               dropped focus to <body> and the next message needed a
+               click back into the box (measured live, 2026-09-26).
+               Read-only blocks the same edits and keeps the caret. */
+            readOnly={busy}
+            /* A page shows the question over the box of a new chat; the box alone asks it itself. */
+                placeholder={onlyBox ? CHAT_WORDS.whatShouldItDo(shownTeammateName) : newThread ? CHAT_WORDS.describeIt : CHAT_WORDS.messageTo(shownTeammateName)}
+            onKeyDownCapture={(event) => {
+              /* Esc in the field is Stop while a turn runs — the same
+                 interrupt the ■ button sends. */
+              if (event.key === 'Escape' && phase === 'streaming' && port.interrupt && !rich.popover) {
+                event.preventDefault();
+                event.stopPropagation();
+                void interrupt();
+                return;
+              }
+              /* `/build` on an otherwise-empty input selects the mode —
+                 on a STARTED thread too, where it sets the next turn's
+                 mode through the same door the chip uses. Only a
+                 host-pinned mode and a chat without an id still refuse. */
+              if (event.key !== 'Enter' || modeLocked || pinnedMode !== undefined) return;
+              const slashMode = modeFromSlash(draft);
+              if (!slashMode) return;
+              event.preventDefault();
+              event.stopPropagation();
+              chooseMode(slashMode);
+              setDraft('');
+            }}
+            rows={1}
+            {...rich.areaProps}
+          />
+          <TriggerPopover
+            popover={rich.popover}
+            label={CHAT_WORDS.skills}
+            renderOption={(option) => (
+              <>
+                <span className="ri-popover__name">{`/${option.display}`}</span>
+                {option.meta ? <span className="ri-popover__meta">{option.meta}</span> : null}
+              </>
+            )}
+            emptyText={CHAT_WORDS.nothingFound}
+            testId="tch-skill-picker"
+          />
+          {compactComposer ? sendControl : null}
+        </>}
+        foot={<>
+          <AddToTurnMenu
+            {...(attach ? { onChooseFiles: attachments.addFiles } : {})}
+            search={searchEntries}
+            onAddEntry={(entry) => addReference({ id: entry.id, kind: entry.kind, title: entry.title })}
+            skills={skillOptions}
+            onAddSkill={(skill) => addReference({ id: skill.id as EntityId, kind: 'skill', title: skill.display })}
+            has={(id) => references.some((item) => item.id === id)}
+            attached={attachedToTurn}
+            connectors={connectors.available ? {
+              value: CHAT_WORDS.on(connectorsOn.count),
+              list: (
+                <ChatConnectorsSheet
+                  state={connectors}
+                  {...(aboutId ? { targetId: aboutId } : {})}
+                  {...(shownTeammateId ? { teamMemberId: shownTeammateId } : {})}
+                  streaming={thinking}
+                  disabled={busy}
+                />
+              ),
+            } : undefined}
+          />
+          <span className="tch-picks">
+            <ComposerSettings
+              role={shownRole}
+              mode={shownMode}
+              onRoleChange={chooseRole}
+              who={shownTeammateName}
+              request={asked?.what === 'login' ? asked.n : 0}
+              thread={<ThreadSettingsFields
+                teammates={teammateOptions}
+                teammateId={shownTeammateId}
+                onTeammateChange={(id) => setTeammateId(id as EntityId)}
+                teammatesNote={roster.note}
+                projects={projects}
+                projectChoice={projectChoice}
+                onProjectChange={chooseProject}
+                locked={pinned}
+                lockedProjectLabel={lockedProjectLabel}
+              />}
+              login={(onlyThis, closeMenu) => (
+                <ChatCredentialPicker
+                  port={port}
+                  spaceId={spaceId}
+                  model={shownModelId}
+                  value={shownCredential}
+                  onChange={chooseCredential}
+                  disabledReason={loginLocked}
+                  backendKeyOnly={personalOnly}
+                  onAddLogin={() => openSettings('credentials')}
+                  look={onlyThis ? 'list' : 'row'}
+                  {...(onlyThis ? { onPicked: closeMenu } : {})}
+                />
+              )}
+              helpers={shownRole === 'coordinator' ? {
+                value: helperWords(shownTeam, teammates, shownTeammateName),
+                picker: (
+                  <HelperPicker
+                    who={shownTeammateName}
+                    team={shownTeam}
+                    onChange={chooseTeam}
+                    teammates={teammates}
+                    models={models}
+                    choices={workerChoices}
+                    defaultModel={shownModelId || null}
+                  />
+                ),
+              } : undefined}
+              {...(openDetail && createdHere?.tag ? { onKeep: () => setKeepAsked((n) => n + 1) } : {})}
+              roleLocked={pinnedMode !== undefined ? CHAT_WORDS.craftWay : modeLocked ? CHAT_WORDS.stillStarting : null}
+            />
+            {/* WHERE THE CHAT WORKS, on the row (task 01a159fa): a choice before
+                the first message, and after it a fact, shown when there is a
+                project to name. A chat without one says nothing about it here;
+                the settings do. */}
+            {!phoneCard && (!pinned || activeConfig?.workdirMode === 'project') ? (
+              <ProjectChip
+                projects={projects}
+                projectChoice={projectChoice}
+                onProjectChange={chooseProject}
+                locked={pinned}
+                lockedProjectLabel={lockedProjectLabel}
+              />
+            ) : null}
+            {/* How many connectors are on and ready. Nothing while the chat is on
+                the space's own with none on; a phone has them behind ＋. */}
+            {phoneCard ? null : (
+              <ConnectorsChip
+                state={connectors}
+                {...(aboutId ? { targetId: aboutId } : {})}
+                {...(shownTeammateId ? { teamMemberId: shownTeammateId } : {})}
+                streaming={thinking}
+                disabled={busy}
+              />
+            )}
+          </span>
+          <span className="ri-foot-gap" aria-hidden />
+          {phaseLabel(phase) ? <span className="tch-phase" role="status">{phaseLabel(phase)}</span> : null}
+          {jevShown && !phoneCard && chatJev.entry ? <span className="tch-jev" data-testid="tch-jev">{chatJev.entry}</span> : null}
+          <ModelEffortPicker
+            key={picksScope}
+            label="Chat model"
+            testId="tch-model"
+            className="tch-pick--model"
+            models={models}
+            choices={modelChoices}
+            short={shortModels}
+            value={shownModelId}
+            onChange={chooseModel}
+            effort={effort}
+            onEffortChange={chooseEffort}
+            saving={changes.saving === 'settings'}
+            request={asked?.what === 'model' ? asked.n : 0}
+            onOpenSettings={() => openSettings('models')}
+            {...(changes.lock ? {
+              disabled: true,
+              disabledReason: lockWords(changes.lock, startedBy),
+              ...(changes.lock.kind !== 'still-starting' && doors['new-chat'] ? { lockedDoor: { label: doorWord('new-chat'), run: doors['new-chat'] } } : {}),
+            } : {})}
+          />
+          {compactComposer ? null : sendControl}
+        </>}
+      />
+      {/* On a phone the row is full with the words of three controls, so this one stands under the box. */}
+      {jevShown && phoneCard && !onlyBox && chatJev.entry ? <div className="tch-jev tch-jev--under" data-testid="tch-jev">{chatJev.entry}</div> : null}
+      {newThread && shownMode === 'orchestrate' ? (
+        <CrewPanel
+          who={shownTeammateName}
+          crew={crew}
+          onChange={setCrew}
+          teammates={teammates}
+          models={models}
+          choices={workerChoices}
+          permission={permission}
+          onPermissionChange={setPermissionChoice}
+          policy={policy}
+          onPolicyChange={setPolicy}
+          skills={(skillOptions ?? []).map((skill) => ({ id: skill.id, label: skill.display }))}
+          searchMemories={searchMemories}
+        />
+      ) : null}
+    </div>
+  );
+  if (onlyBox) {
+    return (
+      <div
+        className="tch-root tch-root--box"
+        data-testid="chat-box"
+        /* Quiet until somebody begins: the choices are there, in a low voice. */
+        data-begun={draft.trim() !== '' || references.length > 0 || attachments.staged.length > 0 || undefined}
+      >
+        {box}
+      </div>
+    );
+  }
 
   return (
     <main
@@ -2830,7 +3217,7 @@ export function ChatHomeScreen({
                           makes the two conversation lists one shape. */}
                       <span className="tch-thread__meta">
                         <EntityAttentionChip entity={{ id: thread.rootId }} compact />
-                        <span className="tch-mode-chip">{thread.config.mode}</span>
+                        <span>{roleSpec(roleOfMode(thread.config.mode)).word}</span>
                         <span>{thread.config.teammateLabel}</span>
                         <span aria-hidden>·</span>
                         {/* The catalog's words, not the wire's: the real port
@@ -2993,9 +3380,10 @@ export function ChatHomeScreen({
           onScroll={onTranscriptScroll}
         >
           {loadError ? (
-            <div className="tch-load-error" role="alert">
-              <strong>Chat could not be read.</strong>
-              <span>{loadError}</span>
+            <div className="tch-unread">
+              <Notice title={loadError.title} actions={[{ label: CHAT_WORDS.tryAgain, run: () => setAttempt((n) => n + 1) }]}>
+                <Details>{detailsOf(loadError.error)}</Details>
+              </Notice>
             </div>
           ) : selectedRootId !== null && detail?.summary.rootId !== selectedRootId ? (
             // Never render one thread's transcript under another thread's
@@ -3017,9 +3405,9 @@ export function ChatHomeScreen({
               {detail.olderCursor && port.readOlderTurns ? (
                 <div className="tch-older" data-testid="tch-older">
                   <button type="button" className="tch-older__button" onClick={loadOlder} disabled={loadingOlder}>
-                    {loadingOlder ? 'Loading earlier messages…' : 'Load earlier messages'}
+                    {loadingOlder ? CHAT_WORDS.readingEarlier : CHAT_WORDS.earlier}
                   </button>
-                  {olderError ? <span className="tch-load-error" role="alert">{olderError}</span> : null}
+                  {olderError ? <div role="alert">{CHAT_WORDS.earlierUnread} <Details>{olderError}</Details></div> : null}
                 </div>
               ) : null}
               {detail.turns.map((turn) => (
@@ -3029,6 +3417,12 @@ export function ChatHomeScreen({
                   mode={detail.summary.config.mode}
                   pending={turn.messageId === pendingTurnId}
                   live={turn.messageId === liveMessageId}
+                  {...(unanswered.all.has(turn.messageId) ? {
+                    unanswered: turn.messageId === unanswered.latest && turn.messageId !== backInBox && turn.body
+                      ? { putBack: () => putBack(turn.body) } : {},
+                  } : {})}
+                  {...(rereadFailed === detail.summary.rootId && turn === lastAnswer ? { readAgain } : {})}
+                  {...(turn.messageId === stoppedTurnId ? { stopped: true } : {})}
                   viewerId={viewerId}
                   onOpenEntity={onOpenEntity}
                   resolveEntity={resolveEntity}
@@ -3100,18 +3494,15 @@ export function ChatHomeScreen({
              */
             <div className="tch-wait tch-wait--solo" role="status" data-testid="chat-home-loading">
               <WaitMark />
-              {startingThread ? 'Starting this conversation…' : 'Reading your conversations…'}
+              {startingThread ? CHAT_WORDS.starting : CHAT_WORDS.openingChats}
             </div>
           ) : (
             newThreadIntro != null ? (
               <div className="tch-welcome tch-welcome--host">{newThreadIntro}</div>
             ) : (
             <div className="tch-welcome">
-              {/* The empty canvas names the app: tm8's Möbius ribbon mark, not
-                  animated (turning is reserved for wait states). */}
-              <RibbonMark className="tch-welcome__mark" animated={false} />
-              <h1>{greetingLine(viewerName)}</h1>
-              <p>Ask about your workspace or start something new.</p>
+              {/* On a phone the page has its name in the top, as its first heading. */}
+              {phoneCard ? <h2>{CHAT_WORDS.whatShouldItDo(shownTeammateName)}</h2> : <h1>{CHAT_WORDS.whatShouldItDo(shownTeammateName)}</h1>}
             </div>
             )
           )}
@@ -3139,283 +3530,7 @@ export function ChatHomeScreen({
             are the whole exit. Flagged to the user with the change rather than
             quietly softened, because a hidden third case is how a ruling gets
             re-litigated a week later. */}
-        {centre != null ? null : (
-          <div className="tch-composer-wrap" data-phase={phase} ref={composerWrapRef}>
-            {detail && !newThread ? (
-              <>
-                <EntityTray
-                  /* The Graph stage tab. Fleet's tab is absorbed by the
-                     ledger panel's scope picker (ruling 11); the ?stage=fleet
-                     address keeps working for links already in the wild. */
-                  {...(onStageChange ? { onStage: onStageChange, activeStage: stage } : {})}
-                  /* Always null here by construction: `centre` is
-                     `centerOverride ?? stagePane`, so reaching this branch
-                     means BOTH are null and no tab can be the active one. */
-                  activeEntityId={null}
-                  onShowChat={onShowChat}
-                />
-                {/* The ledger names THIS thread's entities, so it waits for this
-                    thread's read; the tray's tabs are the same for every one. */}
-                {openDetail ? (
-                <CreatedHereStrip
-                  /* Replaces the ledger panel's sessions bar (task 01a14a4a):
-                     the roots this chat made, by kind, as a server fact. Rows
-                     open in the RIGHT PANEL via the screen's opener (ruling 8),
-                     never the stage-swap. */
-                  key={openDetail.summary.rootId}
-                  chatId={openDetail.summary.rootId}
-                  spaceId={spaceId}
-                  reader={createdHere}
-                  turns={openDetail.turns}
-                  livenessOf={livenessOf}
-                  onOpenEntity={onOpenEntity}
-                  modelLabel={(model) => models?.find((m) => m.model === model)?.label ?? model}
-                />
-                ) : null}
-              </>
-            ) : null}
-            {/* READINESS ONLY, for every thread. The rows are drawn in ＋ and in
-                the chip (§10.4); this instance is `headless` so it reports the
-                send gate's verdict and renders nothing — mounting it for an
-                existing thread is what extends the gate to a selection that
-                can now be changed mid-conversation. */}
-            <McpPicker
-              teamMemberId={shownTeammateId || undefined}
-              targetId={aboutId ?? undefined}
-              value={mcpSelections}
-              onChange={connectors.change}
-              onReady={onMcpGate}
-              disabled={busy}
-              headless
-            />
-            {submitError ? <p className="tch-submit-error" role="alert">{submitError}</p> : null}
-            {/* No "Turn stopped · continuable" line above the composer (Subhang,
-                2026-10-18): the composer's own phase label already says it, and
-                sending a message is how anyone continues. */}
-            <ComposerCard
-              draft={draft}
-              className={compactComposer ? 'tch-composer tch-composer--compact' : 'tch-composer'}
-              above={<>
-                {/* Why Send is refused, in muted ink inside the card; the same
-                    words are Send's tooltip. Not while the opening read runs:
-                    that is a wait, not a reason. */}
-                {refusalShown
-                  ? <p className="tch-refusal" id="tch-compose-refusal" data-testid="tch-compose-refusal">{refusal}</p>
-                  : null}
-                <AttachmentChips attachments={attachments} testId="tch-attachments" list={!phoneCard} />
-                {jevShown ? chatJev.strip : null}
-              </>}
-              field={<>
-                <textarea
-                  ref={composer}
-                  value={draft}
-                  aria-label="Message the chat agent"
-                  aria-describedby={refusalShown ? 'tch-compose-refusal' : undefined}
-                  /* READ-ONLY WHILE OUR WRITE IS IN FLIGHT, NOT DISABLED. A
-                     disabled field is blurred by the browser, so every Enter
-                     dropped focus to <body> and the next message needed a
-                     click back into the box (measured live, 2026-09-26).
-                     Read-only blocks the same edits and keeps the caret. */
-                  readOnly={busy}
-                  placeholder={newThread ? 'What are we doing?' : 'Type a message…'}
-                  onKeyDownCapture={(event) => {
-                    /* Esc in the field is Stop while a turn runs — the same
-                       interrupt the ■ button sends. */
-                    if (event.key === 'Escape' && phase === 'streaming' && port.interrupt && !rich.popover) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      void interrupt();
-                      return;
-                    }
-                    /* `/build` on an otherwise-empty input selects the mode —
-                       on a STARTED thread too, where it sets the next turn's
-                       mode through the same door the chip uses. Only a
-                       host-pinned mode and a chat without an id still refuse. */
-                    if (event.key !== 'Enter' || modeLocked || pinnedMode !== undefined) return;
-                    const slashMode = modeFromSlash(draft);
-                    if (!slashMode) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    chooseMode(slashMode);
-                    setDraft('');
-                  }}
-                  rows={1}
-                  {...rich.areaProps}
-                />
-                <TriggerPopover
-                  popover={rich.popover}
-                  label="Available skills"
-                  renderOption={(option) => (
-                    <>
-                      <span className="ri-popover__name">{`/${option.display}`}</span>
-                      {option.meta ? <span className="ri-popover__meta">{option.meta}</span> : null}
-                    </>
-                  )}
-                  emptyText="No matching skills"
-                  testId="tch-skill-picker"
-                />
-                {compactComposer ? sendControl : null}
-              </>}
-              foot={<>
-                {/* ＋ = what this turn can DRAW ON (files, skills). The
-                    typed `/` and the menu land in the same skill list. */}
-                <AddToTurnMenu
-                  {...(attach ? { onChooseFiles: attachments.addFiles } : {})}
-                  {...(skillOptions ? { skillOptions } : {})}
-                  enabledSkills={enabledSkills}
-                  onToggleSkill={(id) =>
-                    setEnabledSkills((current) =>
-                      current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id])}
-                  {...(skillOptions ? { onBrowseSkills: () => rich.openTrigger('/') } : {})}
-                  attached={attachedToTurn}
-                  {...((compactComposer || phoneCard) && shownRole === 'coordinator'
-                    ? {
-                        extra: (
-                          <TeamPicker
-                            team={shownTeam}
-                            onChange={chooseTeam}
-                            teammates={teammates}
-                            models={models}
-                            workerChoices={workerChoices}
-                            defaultModel={shownModelId || null}
-                            testId="tch-team"
-                          />
-                        ),
-                        extraLabel: `Coordinator team · ${teamSize(shownTeam)}`,
-                      }
-                    : {})}
-                  connectors={<ChatConnectorsSheet
-                    state={connectors}
-                    {...(aboutId ? { targetId: aboutId } : {})}
-                    {...(shownTeammateId ? { teamMemberId: shownTeammateId } : {})}
-                    streaming={thinking}
-                    disabled={busy}
-                  />}
-                />
-                {/* The chip, beside the turn pills: `🔌 N` of what is on and
-                    ready. Hidden while a thread is on defaults with none on,
-                    so a Space without connectors adds no furniture here. */}
-                <ConnectorsChip
-                  state={connectors}
-                  {...(aboutId ? { targetId: aboutId } : {})}
-                  {...(shownTeammateId ? { teamMemberId: shownTeammateId } : {})}
-                  streaming={thinking}
-                  disabled={busy}
-                />
-                {enabledSkills.length && !phoneCard ? (
-                  <span className="tch-turnpills" data-testid="tch-turnpills">
-                    {enabledSkills.map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className="tch-pill"
-                        title="enabled for this turn — click to remove"
-                        onClick={() => setEnabledSkills((current) => current.filter((entry) => entry !== id))}
-                      >
-                        /{skillOptions?.find((skill) => skill.id === id)?.display ?? id} <span aria-hidden>×</span>
-                      </button>
-                    ))}
-                  </span>
-                ) : null}
-                {/* ⚙ ROLE · 👥 TEAM, then the slack, then MODEL·EFFORT and SEND.
-                    The old mode chip, credential chip and options gear all fold
-                    into the ⚙ popover; the team chip exists only for a
-                    Coordinator. */}
-                <span className="tch-picks">
-                <ComposerSettings
-                  role={shownRole}
-                  mode={shownMode}
-                  onRoleChange={chooseRole}
-                  runsAs={teammateOptions.find((option) => option.id === shownTeammateId)?.label ?? null}
-                  thread={<>
-                    <ThreadSettingsFields
-                      teammates={teammateOptions}
-                      teammateId={shownTeammateId}
-                      onTeammateChange={(id) => setTeammateId(id as EntityId)}
-                      projects={projects}
-                      projectChoice={projectChoice}
-                      onProjectChange={chooseProject}
-                      permission={permission}
-                      onPermissionChange={setPermissionChoice}
-                      permissionSource={permissionSource}
-                      locked={pinned}
-                      lockedProjectLabel={lockedProjectLabel}
-                    />
-                    <ChatCredentialPicker port={port} spaceId={spaceId} model={shownModelId} value={shownCredential}
-                      onChange={chooseCredential}
-                      disabled={configSaving || credentialsSaving || (pinned && (!selectedRootId || !port.setCredentials))}
-                      backendKeyOnly={personalOnly}
-                      inline />
-                  </>}
-                  options={
-                    <ModeOptionRows
-                      mode={shownMode}
-                      values={modeOptions[shownMode]}
-                      onChange={(values) => setModeOptions((current) => ({ ...current, [shownMode]: values }))}
-                    />
-                  }
-                  roleLocked={
-                    pinnedMode !== undefined
-                      ? 'this host fixes the chat\u2019s mode'
-                      : modeLocked ? 'this chat is still starting' : null
-                  }
-                />
-                {/* WHERE THE CHAT RUNS, on the row — not only in ⚙ (task 01a159fa).
-                    The phone card keeps its clean ＋ · ⚙ · model · send foot;
-                    its project stays in ⚙. */}
-                {!phoneCard ? (
-                  <ProjectChip
-                    projects={projects}
-                    projectChoice={projectChoice}
-                    onProjectChange={chooseProject}
-                    locked={pinned}
-                    lockedProjectLabel={lockedProjectLabel}
-                  />
-                ) : null}
-                {shownRole === 'coordinator' && !compactComposer && !phoneCard ? (
-                  <TeamChip
-                    team={shownTeam}
-                    onChange={chooseTeam}
-                    teammates={teammates}
-                    models={models}
-                    workerChoices={workerChoices}
-                    defaultModel={shownModelId || null}
-                  />
-                ) : null}
-                </span>
-                <span className="ri-foot-gap" aria-hidden />
-                {phaseLabel(phase) ? <span className="tch-phase" role="status">{phaseLabel(phase)}</span> : null}
-                {jevShown && chatJev.entry ? <span className="tch-jev" data-testid="tch-jev">{chatJev.entry}</span> : null}
-                <ModelEffortPicker
-                  key={picksScope}
-                  label="Chat model"
-                  testId="tch-model"
-                  className="tch-pick--model"
-                  models={models}
-                  choices={modelChoices}
-                  value={shownModelId}
-                  onChange={chooseModel}
-                  effort={effort}
-                  onEffortChange={chooseEffort}
-                  disabled={modelLockReason !== null}
-                  {...(modelLockReason ? { disabledReason: modelLockReason } : {})}
-                />
-                {compactComposer ? null : sendControl}
-              </>}
-            />
-            {newThread && shownMode === 'orchestrate' ? (
-              <CrewPanel
-                crew={crew}
-                onChange={setCrew}
-                teammates={teammates}
-                models={models}
-                permission={permission}
-                policy={modeOptions.orchestrate}
-                {...(skillOptions ? { skillIds: skillOptions.map((skill) => ({ id: skill.id, label: skill.display })) } : {})}
-              />
-            ) : null}
-          </div>
-        )}
+        {centre != null ? null : box}
       </section>
     </main>
   );
@@ -3547,7 +3662,7 @@ function ThreadOpening({ summary }: { summary: ChatThreadSummary | null }) {
     <div className="tch-opening" role="status" data-testid="chat-detail-loading">
       <div className="tch-wait tch-opening__wait">
         <WaitMark />
-        Reading this conversation…
+        {CHAT_WORDS.openingChat}
       </div>
       {/* ARIA-HIDDEN, because a skeleton is a promise about layout and not
           content. A screen reader is told "Reading this conversation…" by the
@@ -3569,12 +3684,6 @@ function ThreadOpening({ summary }: { summary: ChatThreadSummary | null }) {
   );
 }
 
-function greetingLine(viewerName?: string): string {
-  const hour = new Date().getHours();
-  const daypart = hour < 5 ? 'Evening' : hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
-  return viewerName ? `${daypart}, ${viewerName}.` : `${daypart}.`;
-}
-
 /** The server's "no cap" sentinel: an uncapped node saturates its session cap
  *  at int4 max because the spawn guard cannot express "unlimited"
  *  (`UNLIMITED_SESSION_CAP`, server execution-handlers.ts). A total at or
@@ -3587,13 +3696,13 @@ const UNCAPPED_SESSION_TOTAL = 2_147_483_647;
  */
 function phaseLabel(phase: ComposerPhase): string {
   switch (phase) {
-    case 'posting-root': return 'Saving the first prompt…';
-    case 'configuring': return 'Starting the agent…';
-    case 'posting-turn': return 'Saving your message…';
+    case 'posting-root':
+    case 'posting-turn': return CHAT_WORDS.sending;
+    case 'configuring': return CHAT_WORDS.starting;
     // Streaming is announced by the send button itself (the working loader),
     // not by a second label fighting the pinned chip for the same row.
     case 'streaming': return '';
-    case 'stopped-continuable': return 'Stopped · continuable';
+    // That an answer was stopped stands under the answer (`TurnEnd`).
     default: return '';
   }
 }
@@ -3746,10 +3855,6 @@ function phaseForThreadState(state: ChatThreadSummary['state']): ComposerPhase {
  *  working, and the server queues turns — typing and sending stay available. */
 function isBusyPhase(phase: ComposerPhase): boolean {
   return phase === 'posting-root' || phase === 'configuring' || phase === 'posting-turn';
-}
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function defaultMutationId(prefix: string): string {

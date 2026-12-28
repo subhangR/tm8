@@ -22,6 +22,9 @@ import {
 import { toolStepState, turnEndSeq, type ToolStepPart, type ToolStepState } from './turn-steps';
 import { StepErrorLine, TurnSteps } from './TurnSteps';
 import { EditDiffCards } from './EditDiffCards';
+import { ComposerIcon } from './composer/ComposerIcons';
+import { modelName } from '../domain/model-catalog';
+import { CHAT_WORDS } from './words';
 import type { ChatTurn, ChatTurnPart, ChatUsage } from './types';
 
 export interface TurnPartsProps {
@@ -59,6 +62,8 @@ export interface TurnPartsProps {
    * it abandoned, and a pulse on a call that will never finish is a lie.
    */
   settled?: boolean | undefined;
+  /** Words of the provider that the server names as such: not printed as if the agent had said them. */
+  notTheAgent?: string | undefined;
 }
 
 /** What a host's `toolNote` sees of one call. `state` is what the reader
@@ -84,6 +89,7 @@ export function TurnParts({
   turnMessageId,
   toolNote,
   settled = false,
+  notTheAgent,
 }: TurnPartsProps) {
   const projected = useMemo(() => projectTurnParts(parts), [parts]);
   /**
@@ -236,15 +242,17 @@ export function TurnParts({
   );
   const lastSegment = segments[segments.length - 1];
   const currentRunKey = turnLive && lastSegment?.kind === 'run' ? lastSegment.key : null;
-  const turnSummary = useMemo(
-    () =>
-      summarizeRun(
-        segments.flatMap((segment) => (segment.kind === 'run' ? segment.items : [])),
-        views,
-        receiptSeqs,
-      ),
-    [segments, views, receiptSeqs],
-  );
+  /* The head counts every step and names what no line above it has named: the reads
+     have a line of their own, like the writes in the receipt. */
+  const turnSummary = useMemo(() => {
+    const drawn = new Set(receiptSeqs.drawn);
+    if (readPairs.length > 0) for (const view of views.values()) if (view.words.category === 'graph-read') drawn.add(view.seq);
+    return summarizeRun(
+      segments.flatMap((segment) => (segment.kind === 'run' ? segment.items : [])),
+      views,
+      { retried: receiptSeqs.retried, drawn },
+    );
+  }, [segments, views, receiptSeqs, readPairs]);
   // A turn whose only run is the one it is in reads as open; a press folds it.
   const turnExpanded = turnOpen ?? (currentRunKey !== null && runKeys.length === 1);
   const runOpen = (key: string): boolean => turnOpen ?? key === currentRunKey;
@@ -306,6 +314,7 @@ export function TurnParts({
           );
         }
         if (part.kind === 'text') {
+          if (notTheAgent !== undefined && part.text.trim() === notTheAgent.trim()) return null;
           return (
             <TurnText
               key={part.seq}
@@ -336,12 +345,8 @@ export function TurnParts({
         if (part.kind === 'usage') {
           return part.seq === lastUsageSeq ? <UsageCard key={part.seq} usage={part.usage} /> : null;
         }
-        return (
-          <div className="tch-turn-error" role="alert" key={part.seq}>
-            <strong>Turn failed</strong>
-            <span>{part.message}</span>
-          </div>
-        );
+        // How an answer ended is said once, under it (`TurnEnd`).
+        return null;
       })}
     </div>
   );
@@ -411,8 +416,7 @@ function proseChipComponents(chips: MutableRefObject<ProseChipHost>): MarkdownCo
 /**
  * `Read 3 tasks, 4 docs, 5 memories` — the whole surviving trace of every
  * plain read in the turn, and the door to it: activating the line expands,
- * in place, the shared `LedgerTree` filtered to THIS turn's reads (design
- * ruling 7 — same component as the sticky panel, different filter).
+ * in place, the list of THIS turn's reads (`LedgerTree`).
  *
  * A BUTTON now, where S3 shipped a span, by the same honesty rule read
  * forwards: the expansion is the press's destination, and it exists on every
@@ -451,13 +455,13 @@ function ReadLine({
         onClick={() => setOpen((v) => !v)}
       >
         Read {sentence}
-        <span className="tch-ledger__caret" aria-hidden>{open ? '▴' : '▾'}</span>
+        <ComposerIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
       </button>
       {open ? (
         <div id={regionId} className="tch-ledger__readtree" data-testid="chat-ledger-readtree">
           <LedgerTree
             model={ledger}
-            filter={{ readsOnly: true, turnMessageId }}
+            turnMessageId={turnMessageId}
             onOpenEntity={onOpenEntity}
             resolveEntity={resolveEntity}
           />
@@ -477,30 +481,29 @@ function ReadLine({
 function UsageCard({ usage }: { usage: ChatUsage }) {
   const [expanded, setExpanded] = useState(false);
   const counts = usageCounts(usage);
+  const model = usage.model ? modelName(usage.model) : null;
   return (
-    <aside className="tch-usage" aria-label="Turn usage" data-testid="chat-usage-card">
-      <button type="button" className="tch-usage__label" aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}>Usage {expanded ? '▴' : '▾'}</button>
-      <span hidden={!expanded}>
-      {counts.map(([label, value]) => (
-        <span key={label}>{`${value.toLocaleString()} ${label}`}</span>
-      ))}
-      {usage.total_cost_usd !== undefined ? (
-        <span>{formatCost(usage.total_cost_usd)}</span>
+    <div className="tch-usage" data-testid="chat-usage-card">
+      <button type="button" className="tch-textbtn" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{CHAT_WORDS.usage}</button>
+      {expanded ? (
+        <dl className="tch-usage__list">
+          {model ? <UsageRow label={CHAT_WORDS.model} value={model} /> : null}
+          {counts.map(([label, value]) => <UsageRow key={label} label={label} value={value.toLocaleString('en')} />)}
+          {usage.total_cost_usd !== undefined ? <UsageRow label={CHAT_WORDS.cost} value={formatCost(usage.total_cost_usd)} /> : null}
+        </dl>
       ) : null}
-      {usage.model ? <span>{usage.model}</span> : null}
-      {usage.provider ? <span>{usage.provider}</span> : null}
-      </span>
-    </aside>
+    </div>
   );
 }
 
+const UsageRow = ({ label, value }: { label: string; value: string }) => <div><dt>{label}</dt><dd>{value}</dd></div>;
+
 function usageCounts(usage: ChatUsage): Array<[string, number]> {
   const counts: Array<[string, number | undefined]> = [
-    ['in', usage.input_tokens],
-    ['cache read', usage.cache_read_tokens],
-    ['cache write', usage.cache_creation_tokens],
-    ['out', usage.output_tokens],
+    [CHAT_WORDS.tokensRead, usage.input_tokens],
+    [CHAT_WORDS.tokensFromCache, usage.cache_read_tokens],
+    [CHAT_WORDS.tokensIntoCache, usage.cache_creation_tokens],
+    [CHAT_WORDS.tokensWritten, usage.output_tokens],
   ];
   return counts.filter((entry): entry is [string, number] => entry[1] !== undefined);
 }
@@ -508,6 +511,13 @@ function usageCounts(usage: ChatUsage): Array<[string, number]> {
 function formatCost(cost: number): string {
   if (cost === 0) return '$0.00';
   return `$${cost < 0.01 ? cost.toFixed(4) : cost.toFixed(2)}`;
+}
+
+/** The same chips for a message a person wrote: what they took from the space stands there by name. */
+export function useProseChips(host: ProseChipHost): MarkdownComponents {
+  const chips = useRef<ProseChipHost>(host);
+  chips.current = host;
+  return useMemo(() => proseChipComponents(chips), []);
 }
 
 export { foldChatLedger };

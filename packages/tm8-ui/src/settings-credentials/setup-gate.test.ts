@@ -7,6 +7,7 @@
  * it as a MISSING STEP marches them back through a login they may already
  * hold. Neither is "not connected", so neither shares its test.
  */
+import { retiredWordsIn } from '../domain';
 import { describe, expect, it } from 'vitest';
 import { mayOfferSetupOnBoot } from './setup-gate';
 import type {
@@ -247,7 +248,7 @@ describe('the account-menu nudge names what is actually missing', () => {
     const state = credentialSetupState(
       status([connection('anthropic'), connected('github', 'octocat')]),
     );
-    expect(setupNudgeOf(state)).toBe('no agent tool connected yet');
+    expect(setupNudgeOf(state)).toBe('No login for an agent is connected yet.');
   });
 
   /* An absent binary must not read as something the member forgot to do — the
@@ -260,12 +261,24 @@ describe('the account-menu nudge names what is actually missing', () => {
         connected('github', 'octocat'),
       ]),
     );
-    expect(setupNudgeOf(noAgent)).toBe('no agent tool is installed on this node');
+    expect(setupNudgeOf(noAgent)).toBe('No agent tool is installed on this server.');
 
     const noGh = credentialSetupState(
       status([connected('anthropic'), connection('github', { status: 'unavailable' })]),
     );
     expect(setupNudgeOf(noGh)).toContain('not installed');
+  });
+
+  it('says it in words a person uses, whatever is missing: it stands on the card at the foot of the bar', () => {
+    const missing = [
+      [connection('anthropic'), connection('github')],
+      [connection('anthropic'), connected('github', 'octocat')],
+      [connected('anthropic'), connection('github')],
+      [connection('anthropic', { status: 'unavailable' }), connected('github', 'octocat')],
+      [connected('anthropic'), connection('github', { status: 'unavailable' })],
+    ].map((connections) => setupNudgeOf(credentialSetupState(status(connections))));
+    expect(new Set(missing).size).toBe(5);
+    for (const said of missing) expect([said, retiredWordsIn(said!)]).toEqual([said, []]);
   });
 
   /* THE MIRROR OF THE OVER-REFUSAL BOUNDARY, and it matters for the same
@@ -283,7 +296,7 @@ describe('the account-menu nudge names what is actually missing', () => {
       ]),
     );
     expect(mixed.hasAgent).toBe(false);
-    expect(setupNudgeOf(mixed)).toBe('no agent tool connected yet');
+    expect(setupNudgeOf(mixed)).toBe('No login for an agent is connected yet.');
   });
 });
 
@@ -361,7 +374,7 @@ describe('an API-key backend borrows the binary it displaces', () => {
       ]),
     );
     expect(state.hasAgent).toBe(false);
-    expect(setupNudgeOf(state)).toBe('no agent tool is installed on this node');
+    expect(setupNudgeOf(state)).toBe('No agent tool is installed on this server.');
   });
 });
 

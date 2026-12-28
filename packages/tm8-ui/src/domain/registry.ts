@@ -783,7 +783,7 @@ const ROWS: readonly KindConfig[] = [
         // Links, never assigns: an assignee is a task field, not an edge.
         { kind: 'team_member', label: 'Teammates', edgeType: 'relates_to', direction: 'outgoing' },
         // Context for a spawned session, by id only (never a transcript).
-        { kind: 'work_session', label: 'Sessions', edgeType: 'relates_to', direction: 'outgoing' },
+        { kind: 'work_session', label: 'Agents', edgeType: 'relates_to', direction: 'outgoing' },
       ],
       /* The task's memory working set (085 widened `remembers.src_kinds` to
          the wildcard; P2 auto-injects a spawn task's remembered memories).
@@ -861,8 +861,9 @@ const ROWS: readonly KindConfig[] = [
   // -- work_session ---------------------------------------------------------
   {
     kind: 'work_session',
-    label: 'Session',
-    labelPlural: 'Sessions',
+    /* The names a person reads are the word list's (`words.ts`): people start agents, not sessions. */
+    label: 'Agent',
+    labelPlural: 'Agents',
     icon: '▸',
     iconArt: KIND_ART.work_session,
     slug: 'sessions',
@@ -922,13 +923,13 @@ const ROWS: readonly KindConfig[] = [
         /* The node's verdict, never `state.status` (R-UI-5). */
         signal: { from: 'liveness' },
       },
-      /* §5.3 header: "● N running" IS the Running tab's count, and
-         "⚠ M interrupted" links to the Interrupted tab. */
+      /* §5.3 header: the number IS the first tab's count. What broke raises no
+         alarm here (28 December 2026): what asks somebody stands in
+         Needs you, and the rest of it is history. */
       liveCount: {
         filter: NOT_DELETED,
-        label: (n) => `● ${n} running`,
+        label: (n) => `${n} working`,
         tab: 'running',
-        alertTab: { tab: 'interrupted', label: (n) => `⚠ ${n} interrupted` },
       },
       // Sessions are LAUNCHED, not created: `quickLaunch` below is the real
       // affordance, so the inherited quickCreate:true only mounted a Create
@@ -1039,7 +1040,7 @@ const ROWS: readonly KindConfig[] = [
       composition: 'chat',
       z4: { immersive: true },
     },
-    palette: { createLabel: 'Launch session', primaryAction: 'launch-session' },
+    palette: { createLabel: 'Start an agent', primaryAction: 'launch-session' },
   },
 
   // -- doc ------------------------------------------------------------------
@@ -2097,8 +2098,8 @@ const ROWS: readonly KindConfig[] = [
    */
   {
     kind: 'credential',
-    label: 'Credential',
-    labelPlural: 'Credentials',
+    label: 'Login',
+    labelPlural: 'Logins',
     icon: '⚿',
     iconArt: KIND_ART.credential,
     slug: 'credentials',
@@ -2552,8 +2553,8 @@ const ROWS: readonly KindConfig[] = [
   // -- worktree (server-provisioned Git checkout; lifecycle rides patch) ----
   {
     kind: 'worktree',
-    label: 'Worktree',
-    labelPlural: 'Worktrees',
+    label: 'Project copy',
+    labelPlural: 'Project copies',
     icon: '⎇',
     iconArt: KIND_ART.worktree,
     slug: 'worktrees',

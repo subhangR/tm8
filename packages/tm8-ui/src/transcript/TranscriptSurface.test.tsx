@@ -169,7 +169,7 @@ describe('the Transcript surface', () => {
     expect(input!.getAttribute('data-self')).toBe('true');
     // The byline's own name, not the whole turn — the avatar monogram runs
     // straight into the label in `textContent`.
-    expect(input!.querySelector('.tch-turn__byline strong')!.textContent).toBe('user');
+    expect(input!.querySelector('.tch-turn__byline strong')!.textContent).toBe('Message');
     expect(
       input!.querySelector('.tch-turn__byline')!.textContent,
     ).not.toMatch(/\byou\b/i);
@@ -210,7 +210,7 @@ describe('the Transcript surface', () => {
     render(<TranscriptSurface seam={seamWith(cut)} sessionId={SESSION} liveness="live" />);
     const turn = await screen.findByTestId('transcript-turn-assistant');
     expect(turn.textContent).toMatch(/A very long answer/);
-    expect(turn.textContent).toMatch(/cut short by the transcript read, not by the agent/);
+    expect(turn.textContent).toMatch(/The rest is not shown here\. The agent did write it\./);
   });
 
   /* The way back to the end is chat's dock, and it is absent while the reader
@@ -230,7 +230,7 @@ describe('the Transcript surface', () => {
     const partial = page({ windowStart: 4096, hasOlder: true });
     render(<TranscriptSurface seam={seamWith(partial)} sessionId={SESSION} liveness="live" />);
     const note = await screen.findByTestId('transcript-tail-boundary');
-    expect(note.textContent).toMatch(/earlier turns exist/i);
+    expect(note.textContent).toBe('Show what came before');
     // The manual control is the FALLBACK the observer is allowed to fail
     // behind, so it has to be a real focusable button and not a hover target.
     const button = screen.getByTestId('transcript-load-older');
@@ -247,7 +247,7 @@ describe('the Transcript surface', () => {
   it('claims the beginning of the session only when nothing is older', async () => {
     render(<TranscriptSurface seam={seamWith(page())} sessionId={SESSION} liveness="live" />);
     const start = await screen.findByTestId('transcript-start-boundary');
-    expect(start.textContent).toMatch(/beginning of the session/i);
+    expect(start.textContent).toBe('It starts here');
     expect(screen.queryByTestId('transcript-tail-boundary')).toBeNull();
     expect(screen.queryByTestId('transcript-load-older')).toBeNull();
   });
@@ -320,7 +320,7 @@ describe('the Transcript surface', () => {
       });
       expect(screen.getByText('the newest turn')).toBeTruthy();
       expect(screen.queryByTestId('transcript-error')).toBeNull();
-      expect(screen.getByTestId('transcript-load-older').textContent).toMatch(/try earlier turns/i);
+      expect(screen.getByTestId('transcript-load-older').textContent).toBe('What came before could not be loaded. Try again');
     });
 
 
@@ -384,8 +384,7 @@ describe('the Transcript surface', () => {
       fireEvent.click(await screen.findByTestId('transcript-load-older'));
 
       const stalled = await screen.findByTestId('transcript-stalled');
-      expect(stalled.textContent).toMatch(/cannot be reached/i);
-      expect(stalled.textContent).toMatch(/larger than the node reads in one window/i);
+      expect(stalled.textContent).toBe('There is more before this, and it cannot be shown: one entry here is longer than the server reads at once.');
       // Neither a beginning nor a retry: the walk is over for this cursor.
       expect(screen.queryByTestId('transcript-start-boundary')).toBeNull();
       expect(screen.queryByTestId('transcript-load-older')).toBeNull();
@@ -458,11 +457,11 @@ describe('the Transcript surface', () => {
         await vi.advanceTimersByTimeAsync(30_000);
         expect(transcript.mock.calls.length).toBe(afterWalk);
         expect(screen.getByTestId('transcript-poll-paused').textContent)
-          .toMatch(/not being loaded while you read earlier ones/i);
+          .toMatch(/^Nothing new is loaded while you read what came before\./);
 
         // Resuming drops the walk and re-reads the tail — the one refresh that
         // cannot leave a gap.
-        fireEvent.click(screen.getByRole('button', { name: /back to the newest turns/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Back to the newest' }));
         await settleFake();
         expect(transcript.mock.calls.length).toBeGreaterThan(afterWalk);
         expect(screen.queryByTestId('transcript-poll-paused')).toBeNull();
@@ -479,7 +478,7 @@ describe('the Transcript surface', () => {
     const none = page({ available: false, unavailableReason: 'unsupported_agent_tool', entries: [], stats: null });
     render(<TranscriptSurface seam={seamWith(none)} sessionId={SESSION} liveness="live" />);
     const empty = await screen.findByTestId('transcript-empty');
-    expect(empty.textContent).toMatch(/writes no transcript/i);
+    expect(empty.textContent).toMatch(/^This agent keeps no record that tm8 can read/);
   });
 
   describe('the composer', () => {
@@ -502,7 +501,7 @@ describe('the Transcript surface', () => {
       const seam = seamWith(page(), postMessage);
       render(<TranscriptSurface seam={seam} sessionId={SESSION} liveness="live" />);
 
-      const field = await screen.findByLabelText(/send input to this session/i);
+      const field = await screen.findByLabelText(/^Say something to the agent/);
       fireEvent.change(field, { target: { value: 'ls -la' } });
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
@@ -531,11 +530,11 @@ describe('the Transcript surface', () => {
      */
     it('still tells a reader the input goes to a terminal, on the field itself', async () => {
       render(<TranscriptSurface seam={seamWith(page())} sessionId={SESSION} liveness="live" />);
-      const field = await screen.findByLabelText(/send input to this session/i);
-      const disclosure = /typed into the session’s terminal/i;
+      const field = await screen.findByLabelText(/^Say something to the agent/);
+      const disclosure = /typed into its terminal/;
       expect(field.getAttribute('aria-label')).toMatch(disclosure);
       expect(field.getAttribute('title')).toMatch(disclosure);
-      expect(field.getAttribute('placeholder')).toMatch(/terminal/i);
+      expect(field.getAttribute('placeholder')).toBe('Say something to it');
     });
 
     /**
@@ -596,7 +595,7 @@ describe('the Transcript surface', () => {
     };
 
     async function field() {
-      return (await screen.findByLabelText(/send input to this session/i)) as HTMLTextAreaElement;
+      return (await screen.findByLabelText(/^Say something to the agent/)) as HTMLTextAreaElement;
     }
 
     it('uploads to the session’s node and writes the returned PATH into the draft', async () => {
@@ -695,7 +694,7 @@ describe('the Transcript surface', () => {
       expect(said.textContent).toMatch(/agents cannot read/i);
       expect(upload).not.toHaveBeenCalled();
       // Dismissible: it is a fact about one paste, not a standing condition.
-      fireEvent.click(screen.getByLabelText('Dismiss'));
+      fireEvent.click(screen.getByLabelText('Close'));
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     });
 
@@ -734,7 +733,7 @@ describe('the Transcript surface', () => {
       // The wait is stated, not just enforced.
       expect((await screen.findByTestId('transcript-attachments')).textContent)
         .toMatch(/shot\.png/);
-      expect(send.title).toMatch(/uploading/i);
+      expect(send.title).toBe('A file is still on its way');
 
       land(uploaded());
       await waitFor(() => expect(send.disabled).toBe(false));
@@ -745,7 +744,7 @@ describe('the Transcript surface', () => {
     it('refuses with a reason instead of disappearing when nothing is running', async () => {
       render(<TranscriptSurface seam={seamWith(page())} sessionId={SESSION} liveness="not-running" />);
       const refusal = await screen.findByTestId('transcript-composer-unavailable');
-      expect(refusal.textContent).toMatch(/unavailable/i);
+      expect(refusal.textContent).toBe('It has ended, so nothing can be said to it. Start it again to go on.');
       expect(screen.queryByTestId('transcript-composer')).toBeNull();
     });
 
@@ -754,7 +753,7 @@ describe('the Transcript surface', () => {
       render(
         <TranscriptSurface seam={seamWith(page(), postMessage)} sessionId={SESSION} liveness="live" />,
       );
-      const field = await screen.findByLabelText(/send input to this session/i);
+      const field = await screen.findByLabelText(/^Say something to the agent/);
       fireEvent.change(field, { target: { value: 'echo hi' } });
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 

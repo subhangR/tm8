@@ -9,7 +9,8 @@ import {
 import { attachmentsPortFromSeam } from '../files/port';
 import type { TriggerOption } from '../rich-input';
 import type { ConnectionsReader } from '../session-graph/load';
-import { createChatHomePortFromSeam, type ChatHomeL2Bridge } from './real-port';
+import { SAMPLE_THREADS, createChatHomePortFromSeam, type ChatHomeL2Bridge } from './real-port';
+import { sampleCreatedHere } from './sample-chats';
 import { useLivenessOf } from './use-liveness-of';
 import {
   chatEntityRefFrom,
@@ -20,12 +21,15 @@ import type { ChatEntityResolver } from './EntityChip';
 import type { ChatHomeScreenProps } from './ChatHomeScreen';
 import { createdHereReaderFromSeam } from './created-here/reader';
 import type { ChatJevPort } from './new-chat-jev';
+import { useChatDefaults } from '../chat-defaults';
+import { useMobileSurface } from '../mobile';
+import { CHAT_WORDS } from './words';
 
 /**
- * ✦ Ask Jev's reads for the new-chat composer, over the seam: `launch.suggest`,
+ * Ask Jev's reads for the new-chat composer, over the seam: `launch.suggest`,
  * the space's home anchor (its default channel) and whether the viewer can run
  * Codex — their own OpenAI login or a space OpenAI credential ready for them.
- * Null when the seam has no Jev port: the composer then shows no ✦ at all.
+ * Null when the seam has no Jev port: the composer then does not offer it.
  */
 export function chatJevPortFromSeam(seam: Seam): ChatJevPort | undefined {
   const jev = seam.commands.jev;
@@ -110,6 +114,8 @@ export interface ChatHomeSurfaceProps {
   slots?: ChatHomeScreenProps['slots'];
   viewerName?: ChatHomeScreenProps['viewerName'];
   viewerId?: ChatHomeScreenProps['viewerId'];
+  /** Pass-through: only the box of a new chat (`NewChatBox`). */
+  onlyBox?: ChatHomeScreenProps['onlyBox'];
 }
 
 /** Production route boundary: Chat and its markdown renderer stay out of non-Home chunks. */
@@ -154,8 +160,13 @@ export function ChatHomeSurface({ seam, nodeKey, bridge, onOpenEntity, ...screen
     [seam],
   );
   /** The created-here strip's reads and session verbs, over the same seam. */
-  const createdHere = useMemo(() => createdHereReaderFromSeam(seam), [seam]);
+  const createdHere = useMemo(() => {
+    const reader = createdHereReaderFromSeam(seam);
+    return 'fixtureControls' in seam ? sampleCreatedHere(reader, SAMPLE_THREADS) : reader;
+  }, [seam]);
   const jev = useMemo(() => chatJevPortFromSeam(seam), [seam]);
+  /** The model a space set for the chats about one type: a row of the short list. */
+  const { defaults } = useChatDefaults(seam, screen.spaceId);
   const models = modelCatalog(nodeKey).map((model) => ({
     model: model.model,
     label: model.label,
@@ -177,11 +188,18 @@ export function ChatHomeSurface({ seam, nodeKey, bridge, onOpenEntity, ...screen
     onOpenEntity,
     attach,
     assetHref: seam.files.downloadHref,
+    ...(defaults ? { chatDefaults: defaults } : {}),
     ...(jev ? { jev } : {}),
   };
   return (
-    <Suspense fallback={<div className="tch-load" role="status">Loading Chat…</div>}>
+    <Suspense fallback={screen.onlyBox ? <BoxToCome /> : <div className="tch-load" role="status">{CHAT_WORDS.openingChat}</div>}>
       <SplitChatHomeScreen {...props} />
     </Suspense>
   );
+}
+
+/** Holds the box's place while its code arrives, so that nothing under it jumps. */
+function BoxToCome() {
+  const { oneSurface: phone } = useMobileSurface();
+  return <div role="status" aria-label={CHAT_WORDS.opening} style={{ height: phone ? 120 : 110 }} />;
 }

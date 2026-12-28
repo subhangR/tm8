@@ -48,14 +48,14 @@ describe('phoneTime — the compact trailing time', () => {
 });
 
 describe('phoneRowOf — one anatomy, filled per kind', () => {
-  it('sessions: owner on the meta line, idle reads "waiting"', () => {
+  it('agents: who started it on the meta line, and one that rests is said to rest', () => {
     const row = phoneRowOf(
       summary({ state: { kind: 'work_session', status: 'idle', agentTool: null, model: null, shareMode: 'private' } as never }),
       NOW,
     );
     expect(row.meta).toBe('Subhang');
     expect(row.who?.initial).toBe('S');
-    expect(row.pill).toEqual({ label: 'waiting', tone: 'wait' });
+    expect(row.pill).toEqual({ label: 'idle', tone: 'idle' });
     expect(row.tint).toBe('session');
   });
 

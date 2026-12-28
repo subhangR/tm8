@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { groupOf, pullRequestState, shortCommit, type PullRequestPage as Page, type PullRequestThread } from '@tm8/contract';
+import { Button } from '../kit';
 import { absTime, useNow } from '../kit/time';
 import { when } from '../observability/words';
 import { Commit, Door, Face, Facts, Marks, Stale, State, useFirst, waitingFor } from './parts';
@@ -72,9 +73,9 @@ function Read({ page, now, onOpenEntity, onMerge }: { page: Page; now: number; o
   return (
     <>
       <header className="ab-pr__head">
-        <p className="ab-pr__state"><State word={state.word} tone={state.tone} strong /></p>
+        <p className="ab-pr__state"><State word={state.word} tone={state.tone} /></p>
         <p className="ab-pr__why">{state.why}{open ? <> <b data-person={move.person || undefined}>Who acts now: {move.text}</b></> : null}</p>
-        {mergeable && onMerge ? <button type="button" className="pn-btn pn-btn--primary" onClick={onMerge}>{`Merge${pr.headSha ? ` ${shortCommit(pr.headSha)}` : ''}…`}</button> : null}
+        {mergeable && onMerge ? <Button look="primary" onClick={onMerge}>{`Merge${pr.headSha ? ` ${shortCommit(pr.headSha)}` : ''}…`}</Button> : null}
         <Facts label="The pull request" items={[
           { label: 'On GitHub', value: <Out href={pr.url}>{`${pr.repository} #${pr.number}`}</Out> },
           { label: 'Branch', value: pr.headRef ? <><code className="ab-code">{pr.headRef}</code>{pr.baseRef ? <> into <code className="ab-code">{pr.baseRef}</code></> : null}</> : 'Not recorded' },
@@ -97,11 +98,11 @@ function Read({ page, now, onOpenEntity, onMerge }: { page: Page; now: number; o
           </section>
           <section>
             <h3>Its agent</h3>
-            {pr.session === null ? <p className="ab-note">tm8 knows no agent session it belongs to. A person may have made it.</p> : (
+            {pr.session === null ? <p className="ab-note">tm8 knows no agent that it belongs to. A person may have made it.</p> : (
               <div className="ab-who">
                 <Face teammate={pr.session.teammate} />
                 <span>
-                  {named(pr.session, 'A session without a name')}
+                  {named(pr.session, 'An agent without a name')}
                   <span className="ab-quiet">{pr.session.teammate?.title ? `${pr.session.teammate.title}. ` : ''}{pr.session.endedAt ? `Ended ${agoOf(pr.session.endedAt, now)}.` : 'Running.'}</span>
                 </span>
               </div>
@@ -129,8 +130,8 @@ function Checks({ page: { pullRequest: pr, checks } }: { page: Page }) {
             const took = checkTook(check);
             return (
               <li key={check.name}>
-                <span className="ab-checks__name">{check.url ? <Out href={check.url}>{check.name}</Out> : check.name}</span>
-                <State word={word} tone={tone}>{took}</State>
+                <span>{check.url ? <Out href={check.url}>{check.name}</Out> : check.name}</span>
+                <span><State word={word} tone={tone} />{took ? <span className="ab-quiet">{took}</span> : null}</span>
               </li>
             );
           })}
@@ -147,7 +148,7 @@ function Threads({ threads }: { threads: readonly PullRequestThread[] }) {
   return (
     <section aria-label="Review comments">
       <h3>Review comments{threads.length > 0 ? <span className="ab-count">{openOnes.length}</span> : null}</h3>
-      {threads.length === 0 ? <p className="ab-note">None is recorded. tm8 can read them only with a GitHub login for this Space.</p> : (
+      {threads.length === 0 ? <p className="ab-note">None is recorded. tm8 can read them only with a GitHub login for this space.</p> : (
         <ul className="ab-threads">
           {openOnes.map((t, i) => (
             <li key={i}>
@@ -169,7 +170,7 @@ function Story({ page }: { page: Page }) {
       <h3>What happened</h3>
       <ol className="ab-story">
         {storyOf(page).map((line) => (
-          <li key={line.id} data-tone={line.tone}>
+          <li key={line.id}>
             <time dateTime={line.at} title={absTime(line.at)}>{when(line.at)}</time>
             <div><p>{line.title}</p>{line.detail ? <p className="ab-quiet">{line.detail}</p> : null}</div>
           </li>

@@ -46,17 +46,9 @@ describe('the dock', () => {
   });
 });
 
-describe('the hero collapses with the keyboard up (A5)', () => {
-  it('hides the mark and the caption', () => {
-    expect(block(`${UP} .tch-welcome p`)).toMatch(/display:\s*none;/);
-    /* `important`: RibbonMark's inline `display: block` beats a plain rule. */
-    expect(block(`${UP} .tch-welcome__mark`)).toMatch(/display:\s*none !important;/);
-  });
-
-  it('turns the h1 into one muted 17px line', () => {
-    const body = block(`${UP} .tch-welcome h1`);
-    expect(body).toMatch(/font-size:\s*17px/);
-    expect(body).toMatch(/color:\s*var\(--pn-ink-3\)/);
+describe('the question of an empty chat with the keyboard up (A5)', () => {
+  it('gets smaller; there is nothing else that would have to go', () => {
+    expect(block(`${UP} .tch-welcome h1`)).toMatch(/font-size:\s*var\(--pn-fs-h3\)/);
   });
 });
 

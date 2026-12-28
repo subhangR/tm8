@@ -17,16 +17,17 @@
 import type { EntitySummary, WorkSessionStatus } from '@tm8/contract';
 import type { SessionLiveness } from '../../data/seam';
 import { homeRowOf } from '../../home/home-model';
-import type { PillTone } from '../../kit';
+import { AGENT_STATE_WORDS, AGENT_TYPE, type StateTone } from '../../domain/words';
+import { capital, kindWord } from '../ledger';
 
 /** The strip's one-glyph status. `null` = this kind has no status to show. */
 export type MadeMark = 'running' | 'done' | 'waiting' | 'failed' | 'open' | null;
 
 export interface MadeStatus {
   mark: MadeMark;
-  /** homeRowOf's word, for the row's title and the screen reader. */
+  /** What stands on the row: an agent's state in the app's five words, any other entry's own status. */
   word: string | null;
-  tone: PillTone;
+  tone: StateTone;
   /** Ended session, closed task: drawn greyed. */
   closed: boolean;
   /** The long-form honest sentence for a degraded verdict, when there is one. */
@@ -48,22 +49,25 @@ export function madeStatusOf(summary: EntitySummary, livenessOf?: LivenessOf | u
     kind: string; status?: string; outcome?: string; endedKind?: string | null;
   };
   const category = summary.category;
-  const base = { word: row.word, tone: row.tone, ...(row.detail ? { detail: row.detail } : {}) };
+  const reason = row.detail ? { detail: row.detail } : {};
 
-  if (summary.kind === 'work_session') {
+  if (summary.kind === AGENT_TYPE) {
+    const agent = (is: keyof typeof AGENT_STATE_WORDS, mark: MadeMark, closed: boolean): MadeStatus =>
+      ({ ...AGENT_STATE_WORDS[is], ...reason, mark, closed });
     const ended = state.status === 'exited' || state.status === 'failed';
-    if (state.status === 'failed' || state.endedKind === 'crashed') return { ...base, mark: 'failed', closed: true };
-    if (state.outcome === 'completed') return { ...base, mark: 'done', closed: ended || liveness !== 'live' };
-    if (state.outcome === 'stopped') return { ...base, mark: 'done', closed: true };
-    if (liveness === 'live') {
-      /* A live session sitting idle with open work is waiting on its human —
-         the registry's own word for that state, not a rule invented here. */
-      if (state.status === 'idle') return { ...base, mark: 'waiting', closed: false };
-      return { ...base, mark: 'running', closed: false };
-    }
-    return { ...base, mark: ended ? 'done' : 'open', closed: ended || liveness === 'not-running' };
+    if (state.status === 'failed' || state.endedKind === 'crashed') return { ...agent('unfinished', 'failed', true), tone: 'trouble' };
+    if (state.outcome === 'completed') return agent('done', 'done', ended || liveness !== 'live');
+    if (state.outcome === 'stopped') return agent('unfinished', 'done', true);
+    // It runs and is quiet with its work open: it waits for its person. The registry's own reading of that state.
+    if (liveness === 'live') return state.status === 'idle' ? agent('needs-you', 'waiting', false) : agent('working', 'running', false);
+    if (ended) return agent('done', 'done', true);
+    return liveness === 'not-running' ? agent('unfinished', 'open', true) : agent('checking', 'open', false);
   }
 
+  /* The registry says which statuses move, wait or are broken. Yellow is for a person who is asked, and
+     no entry but an agent asks; a task in work is quiet, as on Home. */
+  const tone: StateTone = row.tone === 'block' ? 'trouble' : row.tone === 'run' && state.kind !== 'task' ? 'run' : 'quiet';
+  const base = { word: row.word && capital(row.word), tone, ...reason };
   if (category === 'done') return { ...base, mark: 'done', closed: true };
   if (category === 'cancelled') return { ...base, mark: 'failed', closed: true };
   if (state.status === 'blocked') return { ...base, mark: 'waiting', closed: false };
@@ -110,6 +114,14 @@ function kindRank(kind: string): number {
   return at === -1 ? 3 : at;
 }
 
+/** "1 agent, 9 containers, 3 bridges and 32 more": the first types by name, the rest as a number. */
+export function madeWords(kinds: readonly { kind: string; count: number }[], named = 3): string {
+  const first = kinds.slice(0, kinds.length === named + 1 ? named + 1 : named).map(({ kind, count }) => `${String(count)} ${kindWord(kind, count)}`);
+  const rest = kinds.slice(first.length).reduce((sum, { count }) => sum + count, 0);
+  const parts = rest > 0 ? [...first, `${String(rest)} more`] : first;
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]!}`;
+}
+
 export interface MadeSummary {
   running: number;
   waiting: number;
@@ -133,28 +145,28 @@ export function passesFilter(status: MadeStatus, filter: MadeFilter): boolean {
   return status.mark === 'done' || status.closed;
 }
 
-/** `18m`, `3h`, `2d` — the row's quiet age. Never negative. */
+/** "18 min", "3 h", "2 d": the row's quiet age. Never negative. */
 export function ageOf(iso: string, now: number): string {
   const ms = Math.max(0, now - Date.parse(iso));
   const minutes = Math.floor(ms / 60_000);
   if (!Number.isFinite(minutes)) return '';
   if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.floor(hours / 24)}d`;
+  if (hours < 24) return `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
 }
 
-/** `Worker · Opus 5.5 1M` for a session; nothing for any other kind. */
+/** "Forge on Opus 5.5" for an agent; nothing for any other type. */
 export function sessionByline(summary: EntitySummary, modelLabel: (model: string) => string): string | null {
   if (summary.kind !== 'work_session') return null;
   const state = summary.state as { model?: string | null; teammate?: { displayName?: string | null } | null };
   const who = state.teammate?.displayName ?? (summary.createdBy.isAgent ? summary.createdBy.displayName : null);
   const model = state.model ? modelLabel(state.model) : null;
-  return [who, model].filter(Boolean).join(' · ') || null;
+  return who && model ? `${who} on ${model}` : who ?? model;
 }
 
-/** Per-chat memory of the strip: open or not, and which kind. */
+/** What is kept per chat: open or not, and the type looked at (null is all of them). */
 export interface MadeMemory {
   expanded: boolean;
   kind: string | null;

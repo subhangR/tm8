@@ -1,0 +1,55 @@
+/* NO SCREEN HERE: a page with one sentence, a reason and a way on. It starts where every page starts, at the top. */
+.cv2-root .no-screen {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pn-space-2);
+  width: 100%;
+  max-width: 860px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: var(--pn-space-6) var(--pn-space-8);
+  overflow-y: auto;
+}
+.cv2-root .no-screen__title {
+  margin: 0;
+  color: var(--pn-ink);
+  font: 700 var(--pn-fs-h2) / var(--pn-lh-tight) var(--pn-ui);
+  letter-spacing: var(--pn-track-tight);
+}
+.cv2-root .no-screen__text {
+  max-width: 62ch;
+  margin: 0 0 var(--pn-space-2);
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui);
+}
+/* Most entries are there within half a second. The word comes to whoever still waits then. */
+.cv2-root .no-screen__opening {
+  opacity: 0;
+  animation: noScreenEnter var(--pn-dur-fast) linear 500ms forwards;
+  color: var(--pn-ink-3);
+  font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui);
+}
+@keyframes noScreenEnter { to { opacity: 1; } }
+.cv2-root .no-screen__more {
+  align-self: stretch;
+  max-width: 460px;
+  margin-top: var(--pn-space-4);
+}
+.cv2-root .no-screen__said {
+  margin-top: var(--pn-space-4);
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui);
+}
+.cv2-root .no-screen__said > summary {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--pn-ink-3);
+  cursor: pointer;
+}
+.cv2-root .no-screen__said > p { margin: 0; overflow-wrap: anywhere; }
+.cv2-root[data-shell='mobile'] .no-screen { padding: var(--pn-space-4); }
+.cv2-root[data-shell='mobile'] .no-screen__said > summary { min-height: var(--mobile-touch-min, 44px); }

@@ -14,6 +14,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EntityId } from '@tm8/contract';
 import { ChatHomeScreen } from './ChatHomeScreen';
+import { openAllModels, openModels, pickModel } from './composer/pick-model.test-support';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
 import type { ChatHomePort, ChatModelOption } from './types';
 
@@ -40,11 +41,9 @@ function pickWorker(view: ReturnType<typeof render>) {
 }
 
 function pickOpus(view: ReturnType<typeof render>, effort?: 'max') {
-  fireEvent.click(view.getByLabelText('Chat model'));
-  fireEvent.click(view.getByTestId('tch-model-claude-opus-4-1'));
+  pickModel(view, 'claude-opus-4-1');
   if (effort) {
-    /* The popover stays open after a model pick when effort lives in it. */
-    if (!view.queryByTestId(`tch-model-effort-${effort}`)) fireEvent.click(view.getByLabelText('Chat model'));
+    openModels(view);
     fireEvent.click(view.getByTestId(`tch-model-effort-${effort}`));
   }
 }
@@ -118,7 +117,7 @@ describe('a new chat starts on the last chosen mode and model', () => {
     first.unmount();
 
     const view = await newChat(createChatHomeFixturePort().port);
-    fireEvent.click(view.getByLabelText('Chat model'));
+    openModels(view);
     expect(view.getByTestId('tch-model-effort-now').textContent).toBe('Max');
   });
 
@@ -153,9 +152,10 @@ describe('a new chat starts on the last chosen mode and model', () => {
       <ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} coldStart="composer" viewerId={viewerId} />,
     );
     pickOpus(view, 'max');
-    fireEvent.change(view.getByLabelText('Search models'), { target: { value: 'opus' } });
+    openAllModels(view);
+    fireEvent.change(view.getByLabelText('Find a model'), { target: { value: 'opus' } });
     switchTo('member-b');
-    expect(view.queryByLabelText('Search models')).toBeNull();
+    expect(view.queryByLabelText('Find a model')).toBeNull();
     expect(modelOf(view)).toContain('Sonnet 4.5');
     expect(modelOf(view)).not.toContain('Max');
     switchTo('member-a');
@@ -196,7 +196,7 @@ describe('a new chat starts on the last chosen mode and model', () => {
 
     it('the last project picked is the next chat\u2019s, after a reload, and the chat starts in it', async () => {
       const first = await newChat(withProjects().port);
-      await waitFor(() => expect(projectOf(first)).toBe('Scratch'));
+      await waitFor(() => expect(projectOf(first)).toBe('No project'));
       fireEvent.click(first.getByTestId('tch-settings'));
       fireEvent.click(first.getByTestId('tch-settings-project'));
       fireEvent.click(first.getByTestId('tch-settings-project-p-docs'));
@@ -219,7 +219,7 @@ describe('a new chat starts on the last chosen mode and model', () => {
       first.unmount();
 
       const view = await newChat(withProjects([]).port);
-      await waitFor(() => expect(projectOf(view)).toBe('Scratch'));
+      await waitFor(() => expect(projectOf(view)).toBe('No project'));
     });
   });
 });

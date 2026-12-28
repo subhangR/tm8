@@ -5,10 +5,11 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
-import type { AgentsBoard, DurableWorkspaceEvent } from '@tm8/contract';
+import type { DurableWorkspaceEvent } from '@tm8/contract';
 import { isGateOperation } from '../auth/space-sessions';
 import { createHttpClient } from '../data/real/http';
 import { EVERY_MINUTE } from '../observability/reads';
+import type { AgentsRead } from './agents';
 import { FOUND_MAX, createWorkBoardPort, movesWork } from './port';
 import { AFTER_MOVE_MS, AT_MOST_EVERY_MS, useWork, workReads, type WorkLive } from './reads';
 import { SPACE, board, session, workPort } from './work-board.testkit';
@@ -86,9 +87,9 @@ describe('the port', () => {
 });
 
 describe('asked again when something moved', () => {
-  let seen: WorkLive<AgentsBoard>;
+  let seen: WorkLive<AgentsRead>;
   function Probe({ reads }: { reads: ReturnType<typeof workReads> }) {
-    seen = useWork(reads.board, null, reads.onMoved);
+    seen = useWork(reads.agents, null, reads.onMoved);
     return null;
   }
   const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -112,13 +113,13 @@ describe('asked again when something moved', () => {
       if (server.refuses) throw new Error('gone');
       return board([session(n)]);
     });
-    const port = workPort({ board: ask });
+    const port = workPort({ board: ask, live: async () => new Set() });
     const view = render(<Probe reads={workReads(port, SPACE)} />);
     await pass(0);
     expect(ask).toHaveBeenCalledTimes(1);
     return { ask, port, view, server };
   };
-  const shown = () => seen.data?.sessions[0]?.title;
+  const shown = () => seen.data?.board.sessions[0]?.title;
 
   it('once for a burst, with the old answer on screen until the new one is there', async () => {
     const { ask, port } = await start();
@@ -215,5 +216,6 @@ it('what the shell loads from here holds no screen and none of their words', () 
     }
   };
   follow(join(here, 'index.ts'));
-  expect([...seen].map((f) => relative(here, f)).sort()).toEqual(['Lazy.tsx', 'index.ts', 'page-names.ts', 'reads.ts']);
+  // `agents.ts` and `port.ts` came with the number on the bar, which counts the agents that wait. The pages did not.
+  expect([...seen].map((f) => relative(here, f)).sort()).toEqual(['Lazy.tsx', 'agents.ts', 'index.ts', 'page-names.ts', 'port.ts', 'reads.ts']);
 });

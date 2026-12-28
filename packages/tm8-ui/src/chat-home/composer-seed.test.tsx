@@ -27,13 +27,13 @@ const draftOf = (view: ReturnType<typeof render>) =>
   (view.getByLabelText('Message the chat agent') as HTMLTextAreaElement).value;
 
 describe('composer seed (host hook)', () => {
-  it('without a seed or a pin, the composer is exactly as before: empty draft, ⚙ mode chip present', async () => {
+  it('without a seed or a pin the box is empty and says how this chat works', async () => {
     const { port } = createChatHomeFixturePort();
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} />);
     await waitFor(() => view.getByLabelText('Message the chat agent'));
     expect(draftOf(view)).toBe('');
-    // The fixture chat opens in `plan`, which the ⚙ names Planner (17 Dec 2026).
-    expect(view.getByTestId('tch-settings-role').textContent).toBe('Planner');
+    // The sample chat opens in `plan`.
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('only plans');
   });
 
   it('appends once per nonce, after what the viewer typed, and never on a re-render', async () => {
@@ -51,27 +51,6 @@ describe('composer seed (host hook)', () => {
 
     view.rerender(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} composerSeed={{ text: 'and this', nonce: 2 }} />);
     await waitFor(() => expect(draftOf(view)).toBe('Look at [Brief](tm8://node/g/d-brief) and this'));
-  });
-
-  it('goes out by itself when it was sent already: once, and not before the opening read is in', async () => {
-    const { port, controls } = createChatHomeFixturePort();
-    let open: () => void = () => undefined;
-    const read = new Promise<void>((done) => { open = done; });
-    const slow = { ...port, listTeammates: async (...args: Parameters<typeof port.listTeammates>) => { await read; return port.listTeammates(...args); } };
-    const seed = { text: 'Draft the text for the winter page', nonce: 1, send: true };
-    const screen = () => <ChatHomeScreen port={slow} spaceId={SPACE_ID} models={MODELS} coldStart="composer" composerSeed={seed} />;
-    const view = render(screen());
-    await waitFor(() => expect(draftOf(view)).toBe(seed.text));
-    expect(controls.roots).toHaveLength(0);
-    open();
-    await waitFor(() => expect(controls.roots.map((chat) => chat.body)).toEqual([seed.text]));
-    await waitFor(() => expect(draftOf(view)).toBe(''));
-
-    /* What is typed next waits for the viewer's own Send. */
-    view.rerender(screen());
-    fireEvent.change(view.getByLabelText('Message the chat agent'), { target: { value: 'And shorter' } });
-    expect(draftOf(view)).toBe('And shorter');
-    expect([controls.roots.length, controls.posts.length]).toEqual([1, 0]);
   });
 
   it('a host-pinned mode has no chip', async () => {

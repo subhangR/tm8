@@ -34,7 +34,7 @@ function personal(id: string, title: string): PersonalStyleSummary {
     id,
     ref: `personal:${id}`,
     title,
-    foundation: 'builtin:chatgpt-light',
+    foundation: 'builtin:signal-light',
     varCount: 0,
     hasCss: false,
     tags: [],
@@ -53,7 +53,7 @@ beforeEach(() => {
   __resetStyleSyncForTests();
   __resetStyleStoreForTests();
   installActiveStyle();
-  selectStyle('builtin:chatgpt-light');
+  selectStyle('builtin:signal-light');
 });
 
 afterEach(() => {
@@ -66,9 +66,10 @@ describe('plain names', () => {
     for (const b of OFFERED_BUILTIN_STYLES) {
       expect(builtinDisplayTitle(b.id)).not.toMatch(/chatgpt/i);
     }
-    expect(builtinDisplayTitle('builtin:chatgpt-light')).toBe('Soft Light');
-    expect(builtinDisplayTitle('builtin:chatgpt-dark')).toBe('Soft Dark');
-    expect(STYLE_PRESETS.map((p) => p.light.id)).toContain('builtin:chatgpt-light');
+    expect(builtinDisplayTitle('builtin:signal-light')).toBe('Signal Light');
+    expect(builtinDisplayTitle('builtin:signal-dark')).toBe('Signal Dark');
+    expect(STYLE_PRESETS.map((p) => p.light.id)).toEqual(['builtin:signal-light', 'builtin:native-light']);
+    /* Retired, and still somebody's foundation: its name is a plain one too. */
     expect(styleDisplayTitle('builtin:chatgpt-light', 'ChatGPT Light')).toBe('Soft Light');
   });
 
@@ -114,7 +115,7 @@ describe('light, dark and match system', () => {
   it('a preset swatch picks one half, or the pair when matching the system', async () => {
     render(<StylePicker seam={null} spaceId={null} />);
     const group = screen.getByRole('radiogroup', { name: 'Colours' });
-    expect(within(group).getByRole('radio', { name: 'Soft' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(group).getByRole('radio', { name: 'Signal' }).getAttribute('aria-checked')).toBe('true');
 
     await act(async () => {
       fireEvent.click(within(group).getByRole('radio', { name: 'Blue' }));
@@ -125,12 +126,12 @@ describe('light, dark and match system', () => {
       await chooseStylePair('builtin:native-light', 'builtin:native-dark');
     });
     await act(async () => {
-      fireEvent.click(within(group).getByRole('radio', { name: 'Soft' }));
+      fireEvent.click(within(group).getByRole('radio', { name: 'Signal' }));
     });
     const state = getStyleState();
     expect(state.followOs).toBe(true);
-    expect(state.current.ref).toBe('builtin:chatgpt-light');
-    expect(state.dark?.ref).toBe('builtin:chatgpt-dark');
+    expect(state.current.ref).toBe('builtin:signal-light');
+    expect(state.dark?.ref).toBe('builtin:signal-dark');
   });
 });
 
@@ -155,19 +156,19 @@ describe('the style library', () => {
   });
 
   it('offers one light slot and one dark slot when matching the system', async () => {
-    await chooseStylePair('builtin:chatgpt-light', 'builtin:chatgpt-dark');
+    await chooseStylePair('builtin:signal-light', 'builtin:signal-dark');
     await act(async () => {
       render(<StyleLibrary seam={null} spaceId={null} members={[]} onClose={() => {}} onOpenEditor={() => {}} />);
     });
     const names = (testId: string) => [...screen.getByTestId(testId).querySelectorAll('option')].map((o) => o.textContent);
-    expect(names('style-pair-light')).toEqual(['Soft Light', 'Blue Light']);
-    expect(names('style-pair-dark')).toEqual(['Soft Dark', 'Blue Dark']);
+    expect(names('style-pair-light')).toEqual(['Signal Light', 'Blue Light']);
+    expect(names('style-pair-dark')).toEqual(['Signal Dark', 'Blue Dark']);
 
     await act(async () => {
       fireEvent.change(screen.getByLabelText('When this device is dark'), { target: { value: 'builtin:native-dark' } });
     });
     const state = getStyleState();
-    expect(state.current.ref).toBe('builtin:chatgpt-light');
+    expect(state.current.ref).toBe('builtin:signal-light');
     expect(state.dark?.ref).toBe('builtin:native-dark');
     expect(state.followOs).toBe(true);
   });
@@ -199,14 +200,14 @@ describe('switching Light and Dark keeps your own light style', () => {
   afterEach(() => { localStorage.clear(); });
   it('returns to the custom light style after Dark, unless it is a preset', async () => {
     const { lightHalfOf, rememberLightStyle } = await import('./style-presets');
-    selectStyle('builtin:chatgpt-dark');
+    selectStyle('builtin:signal-dark');
     const dark = getStyleState();
-    expect(lightHalfOf(dark)).toBe('builtin:chatgpt-light');
+    expect(lightHalfOf(dark)).toBe('builtin:signal-light');
     rememberLightStyle('personal:mine' as never);
     expect(lightHalfOf(dark)).toBe('personal:mine');
     expect(lightHalfOf(dark, () => false), 'a style that no longer exists is not used').not.toBe('personal:mine');
     const { forgetLightStyle } = await import('./style-presets');
     forgetLightStyle();
-    expect(lightHalfOf(dark), 'after choosing a preset on purpose, Light is its light half').toBe('builtin:chatgpt-light');
+    expect(lightHalfOf(dark), 'after choosing a preset on purpose, Light is its light half').toBe('builtin:signal-light');
   });
 });

@@ -206,7 +206,7 @@ export function setupNudgeOf(state: CredentialSetupState): string | null {
      it must not read as something the member forgot to do. It is the one gap
      this node cannot close from the dialog, so the nudge names the cause. */
   if (!state.hasAgent && state.agents.length > 0 && state.agents.every((a) => a.unavailable)) {
-    return 'no agent tool is installed on this node';
+    return 'No agent tool is installed on this server.';
   }
   /* The same sentence for the same cause, reached differently: every provider
      that could still be signed in here is an API-key backend, and the binary it
@@ -215,12 +215,12 @@ export function setupNudgeOf(state: CredentialSetupState): string | null {
      no longer be true once two providers exist whose measured binary is `node`,
      which is never absent. */
   if (!state.hasAgent && state.agents.length > 0 && state.agents.every((a) => a.unavailable || a.borrowsMissingBinary)) {
-    return 'no agent tool is installed on this node';
+    return 'No agent tool is installed on this server.';
   }
-  if (!state.hasAgent && !state.hasGit) return 'no agent tools connected yet';
-  if (!state.hasAgent) return 'no agent tool connected yet';
-  if (state.git?.unavailable) return 'the GitHub CLI is not installed on this node';
-  return 'GitHub not connected — agents cannot push or open PRs';
+  if (!state.hasAgent && !state.hasGit) return 'No login is connected yet.';
+  if (!state.hasAgent) return 'No login for an agent is connected yet.';
+  if (state.git?.unavailable) return 'The GitHub CLI is not installed on this server.';
+  return 'GitHub is not connected, so agents cannot push their work or open a pull request.';
 }
 
 /** `/e/{id}` or `/s/{space}/e/{id}`, as a path or as a hash. */

@@ -1,3 +1,2 @@
-/** HOME, for the phone and the desktop. */
-export { Home, type HomeProps } from './Home';
-export { NotStarted, type Becomes, type Begun, type HomeDoors, type HomePort, type Runner } from './port';
+export { Home, type HomeDoors, type HomeProps } from './Home';
+export { SetupNotice, type SetupOffer } from './SetupNotice';

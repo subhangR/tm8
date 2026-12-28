@@ -41,6 +41,7 @@ import type {
 import { badgeOf, createAttentionCommands } from './attention-commands';
 import type { AttentionCommands, AttentionSeam, AttentionUndo } from './attention-commands';
 import { subscribeAttentionBroadcast } from './attention-broadcast';
+import { NeedsYouProvider } from './needs-you-store';
 
 /** Anything a surface holds for an entity: a summary, a list row, a graph node. */
 export interface AttentionEntityRef {
@@ -292,6 +293,13 @@ export function AttentionProvider(props: AttentionProviderProps) {
     newId,
   }), [seam, drafts, setUndo, showError, refresh, readsStarted, now, newId]);
 
+  /* By itself, and not in what follows: it changes only when a request or a name does. The marks on entries (`badges`)
+     change with every event of the Space, and whoever lists what waits is not drawn again for those. */
+  const queue = useCallback<AttentionApi['queue']>((filter, scope) => {
+    const visible = new Map([...byRoot].filter(([root]) => !hiddenRoots.has(root)));
+    return buildQueue(visible, { filter, viewerId, names, scope });
+  }, [byRoot, hiddenRoots, viewerId, names]);
+
   const api = useMemo<AttentionApi>(() => ({
     ...commands,
     viewerId,
@@ -315,10 +323,7 @@ export function AttentionProvider(props: AttentionProviderProps) {
       const visible = new Map([...byRoot].filter(([root]) => !hiddenRoots.has(root)));
       return countsOf(visible, viewerId, scope);
     },
-    queue(filter, scope) {
-      const visible = new Map([...byRoot].filter(([root]) => !hiddenRoots.has(root)));
-      return buildQueue(visible, { filter, viewerId, names, scope });
-    },
+    queue,
     requestsFor(root) {
       if (hiddenRoots.has(String(root))) return [];
       return requestsOn(rows, root as EntityId).filter((row) => !aboutServer(row));
@@ -328,12 +333,16 @@ export function AttentionProvider(props: AttentionProviderProps) {
     undo,
     error,
     refresh,
-  }), [commands, drafts, pending.state, rows, byRoot, badges, hiddenRoots, names, readNames, viewerId, undo, error, refresh]);
+  }), [commands, drafts, pending.state, rows, byRoot, badges, hiddenRoots, queue, names, readNames, viewerId, undo, error, refresh]);
 
   const counts = api.counts();
   useEffect(() => {
     onCountsChange?.(counts);
   }, [counts.mine, counts.all]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <AttentionContext.Provider value={api}>{children}</AttentionContext.Provider>;
+  return (
+    <AttentionContext.Provider value={api}>
+      <NeedsYouProvider seam={seam} spaceId={spaceId}>{children}</NeedsYouProvider>
+    </AttentionContext.Provider>
+  );
 }

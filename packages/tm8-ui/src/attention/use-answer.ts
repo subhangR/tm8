@@ -13,7 +13,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'reac
 import type { AttentionRequest, EntityId } from '@tm8/contract';
 import { getKind } from '../domain';
 import { connectorAsks, tm8Asks } from '../domain/attention-kinds';
-import { isActionable, shortHandle } from './attention-selectors';
+import { typeWords } from '../domain/words';
+import { NO_NAME, isActionable } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { noteGoesTo } from './attention-subtitles';
 import { useRead } from './use-read';
@@ -25,12 +26,20 @@ export interface AnswerOptions {
   /** It was settled elsewhere while the person was writing. The words stay until they put them away. */
   gone: boolean;
   onAnswered(): void;
+  /** An answer was begun, or taken away again. */
+  onWriting?: (() => void) | undefined;
 }
 
 /** tm8's own words can end with a command for the command line. The way there is a button here. */
 const COMMAND = /:? tm8 (?:bridge|loop) [^"]*$/;
+/** What tm8 asks by itself, and where that is answered. Null: a person or an agent asks. */
+const asksOf = (request: Pick<AttentionRequest, 'signal' | 'sourceWorkSessionId' | 'actionType'>, kind: string | null | undefined) =>
+  tm8Asks(request.signal) ?? (request.sourceWorkSessionId ? null : connectorAsks(kind, request.actionType));
+/** What is asked, in the words of whoever asks, without what belongs to the command line. `kind`: of the entity it is asked about. */
+export const questionOf = (request: Pick<AttentionRequest, 'reason' | 'signal' | 'sourceWorkSessionId' | 'actionType'>, kind: string | null | undefined): string =>
+  (asksOf(request, kind) ? request.reason.replace(COMMAND, '.') : request.reason);
 
-export function useAnswer({ request, above, gone, onAnswered }: AnswerOptions) {
+export function useAnswer({ request, above, gone, onAnswered, onWriting }: AnswerOptions) {
   const api = useAttention();
   /* Kept while the person looks at something else, with the words it is for. And beyond the answer: Undo brings both back. */
   const [draft] = useState(() => api.drafts.get(request.id));
@@ -40,11 +49,11 @@ export function useAnswer({ request, above, gone, onAnswered }: AnswerOptions) {
 
   const nameOf = (id: EntityId) => {
     const name = api.nameOf(id);
-    return { id, title: name?.title ?? shortHandle(id), kind: name?.kind, label: name ? getKind(name.kind).label : null };
+    return { id, title: name?.title ?? NO_NAME, kind: name?.kind, label: name ? typeWords(getKind(name.kind)).one : null };
   };
   const session = request.sourceWorkSessionId ? nameOf(request.sourceWorkSessionId) : null;
   const pinned = nameOf(request.entityId);
-  const asks = tm8Asks(request.signal) ?? (session ? null : connectorAsks(pinned.kind, request.actionType));
+  const asks = asksOf(request, pinned.kind);
   const acts = isActionable(request);
   const question = !asks && acts;
   const [note, setNote] = useState(draft?.note ?? '');
@@ -60,6 +69,7 @@ export function useAnswer({ request, above, gone, onAnswered }: AnswerOptions) {
     setProblem(null);
     if (text) api.drafts.set(request.id, { note: text, read: read()[0] ?? request });
     else api.drafts.delete(request.id);
+    if ((text === '') !== (note === '')) onWriting?.();
   };
   const cancel = () => {
     write('');
@@ -100,16 +110,14 @@ export function useAnswer({ request, above, gone, onAnswered }: AnswerOptions) {
     event.preventDefault();
     if (changed || gone || !stands()) return;
     if (note.trim()) return void settle(note.trim());
-    setProblem(question ? 'Write an answer first, or resolve it without a note.' : 'Write the note first.');
+    setProblem(question ? 'Write an answer first, or close it without one.' : 'Write the note first.');
     field.current?.focus();
   };
 
   return {
     api, nameOf, session, pinned,
-    /** What tm8 asks by itself, and where that is answered. Null: a person or an agent asks. */
     asks, acts, question,
-    /** The words of the request, without what belongs to the command line. */
-    words: asks ? request.reason.replace(COMMAND, '.') : request.reason,
+    words: questionOf(request, pinned.kind),
     box, field, note, write, cancel, busy, problem, changed,
     /** A note that is not asked for is written once the person wants to. */
     writing: question || opened || note !== '',

@@ -1,11 +1,11 @@
 /**
- * WHAT THE AGENTS PAGE SAYS, WORKED OUT FROM THE FACTS OF THE BOARD: who needs the person, who works, and what has ended
- * since they last looked. What a state is called is the contract's (`work-board.ts`).
+ * THE AGENTS OF A SPACE, EACH WITH ITS WORD. The board says what every agent does and what became of it, the server says
+ * whose process it has, and the agent's own record who started it and what stopped it. Here the three become one: a state,
+ * a word and a reason from `domain/session-outcome.ts`, and the list it stands in. Pure: what is not known is left out, and
+ * then the word says less.
  */
-import {
-  LANES, agentState, groupOf, leadPullRequest, standingOf,
-  type AgentStateKey, type AgentsBoard, type BoardSession, type LaneId, type PullRequestGroupId, type Standing, type WorkAsk, type WorkPullRequest,
-} from '@tm8/contract';
+import { groupOf, leadPullRequest, type AgentsBoard, type BoardSession, type EntitySummary, type PullRequestGroupId, type WorkPullRequest } from '@tm8/contract';
+import { agentListOf, atWords, sessionRecordOf, sessionRowWord, startedAgainAt, type AgentListId, type SessionClaim, type SessionWord } from '../domain/session-outcome';
 import { ageAgo, clockTime, dayLabel, dayStart, weekdayDate } from '../kit/time';
 import { count, instant, lasted, modelName } from '../observability/words';
 import type { Doing } from './port';
@@ -15,7 +15,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** "35 min", "6 h", "3 days": the largest unit says enough. */
-export const roughly = (ms: number): string => (ms < HOUR ? lasted(ms) : ms < 2 * DAY ? `${Math.floor(ms / HOUR)} h` : count(Math.floor(ms / DAY), 'day'));
+export const roughly = (ms: number): string => (ms < MINUTE ? 'just now' : ms < HOUR ? lasted(ms) : ms < 2 * DAY ? `${Math.floor(ms / HOUR)} h` : count(Math.floor(ms / DAY), 'day'));
 export const past = (at: number, now: number): string => (now - at < MINUTE ? 'just now' : ageAgo(roughly(now - at)));
 /** "Today", "Yesterday", "Fri 18 Dec". */
 export function dayWord(at: number, now: number): string {
@@ -25,7 +25,7 @@ export function dayWord(at: number, now: number): string {
 /** "today at 06:45", "Fri 18 Dec at 16:46". */
 export const dayAndTime = (at: number, now: number): string => `${dayWord(at, now).replace(/^(To|Yester)day$/, (word) => word.toLowerCase())} at ${clockTime(at)}`;
 
-function grouped<T, K>(all: readonly T[], keyOf: (one: T) => K): Map<K, T[]> {
+export function grouped<T, K>(all: readonly T[], keyOf: (one: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const one of all) {
     const group = groups.get(keyOf(one));
@@ -36,27 +36,100 @@ function grouped<T, K>(all: readonly T[], keyOf: (one: T) => K): Map<K, T[]> {
 
 /* ---------------------------------------------------------------- one agent */
 
-export const nameOf = (s: { title: string | null }): string => s.title ?? 'An agent without a name';
+const ID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi;
+/** An id is no name: what is left of a title without one. */
+export const nameOf = (s: { title: string | null }): string => s.title?.replace(ID, '').trim() || 'An agent without a name';
 /** Who does the work, and on which model. */
 export const whoOf = (s: Pick<BoardSession, 'teammate' | 'model'>): string => [s.teammate?.title, modelName(s.model)].filter(Boolean).join(', ');
 
-/** Its work is done or was stopped, or its process is gone. Everybody works or is over, and nobody is both. */
-export const isOver = (s: BoardSession): boolean => s.endedAt !== null || s.outcome !== 'open';
-/** The process of one that is done can still be open for a while. */
-export const overAt = (s: BoardSession): number => instant(s.endedAt ?? s.statusSince);
-
-/** What one that works does: its last step in its own words. Where nothing records that, for how long it works, or since when it is quiet. */
-export function doing(s: BoardSession, now: number, known?: Doing): string {
-  if (s.status === 'spawning') return 'Starting';
-  if (known?.step) return known.step.words;
-  const quiet = now - instant(s.statusSince);
-  // A pause between two lines says nothing.
-  return s.status === 'idle' && quiet >= MINUTE ? `Quiet for ${roughly(quiet)}` : `Working for ${roughly(now - instant(s.startedAt))}`;
+export interface Agent {
+  id: string;
+  name: string;
+  session: BoardSession;
+  word: SessionWord;
+  list: AgentListId;
+  /** Since when it stands as it does: works, waits, is quiet, or is over. */
+  since: number;
+  /** What the board leaves out. Undefined: not asked for, not there, or the read failed. */
+  record: EntitySummary | undefined;
+  /** It ended with its work open, and another of its name took over, or tm8 brings it back by itself. */
+  replaced: boolean;
 }
 
-/** Beside it: when it took that step, and who helps. "1 min ago, 6 helpers". Nothing where nothing is recorded. */
-export const withHelpers = (known: Doing | undefined, now: number): string =>
-  [known?.step ? past(instant(known.step.at), now) : '', known?.helpers ? count(known.helpers, 'helper') : ''].filter(Boolean).join(', ');
+/** What one read of the agents brings. */
+export interface AgentsRead {
+  board: AgentsBoard;
+  /** The agents whose process the server has. Null: it could not be asked. */
+  live: ReadonlySet<string> | null;
+  /** This device's clock when the answer came. The board has the server's (`readAt`). */
+  at: number;
+}
+
+export interface Known {
+  recordOf(session: BoardSession): EntitySummary | undefined;
+  /** The reader, as a member of this Space. */
+  viewerId: string | null;
+  /** The questions that still wait, by the store behind Needs you: an answer is known there before the board is read again. Null: not known. */
+  asks: ReadonlySet<string> | null;
+  /** People of this Space by their id. */
+  memberName(id: string): string | null | undefined;
+  /** The server's clock. */
+  now: number;
+}
+
+/** Its work is done or was stopped, or its process is gone. Everybody works or is over, and nobody is both. */
+export const isOver = (s: Pick<BoardSession, 'endedAt' | 'outcome'>): boolean => s.endedAt !== null || s.outcome !== 'open';
+/** The process of one that is done can still be open for a while. */
+export const overAt = (s: Pick<BoardSession, 'endedAt' | 'statusSince'>): number => instant(s.endedAt ?? s.statusSince);
+
+/** tm8 brings back what a restart ended, by itself, and gives it an hour (480). */
+const COMES_BACK_MS = HOUR;
+/** The question it asks of a person, and that still waits. A request to merge what is ready is that merge, and none of its own. */
+export const askOf = (s: BoardSession, asks: ReadonlySet<string> | null) => (s.ask && !s.ask.toMerge && (asks === null || asks.has(s.ask.id)) ? s.ask : null);
+
+/**
+ * What the board knows of its tasks: how the first stands, and how many there are. With several it says nothing of the
+ * others, so then nothing is claimed.
+ */
+function claimsOf(s: BoardSession): SessionClaim[] | undefined {
+  if (s.tasks === 0) return [];
+  if (s.tasks > 1 || !s.task) return undefined;
+  const { id, title, status } = s.task;
+  const over = status === 'done' || status === 'cancelled';
+  return [{ taskId: id, title: title ?? '', status: status === 'in_review' || status === 'blocked' ? status : 'working', ...(over ? { endedAt: s.statusSince } : {}) }];
+}
+
+export function agentsOf({ board, live }: AgentsRead, { recordOf, viewerId, asks, memberName, now }: Known): Agent[] {
+  const named = grouped(board.sessions, nameOf);
+  /** Another of its name works, or finished after it began; or tm8 may still bring it back by itself. */
+  const replaced = (s: BoardSession): boolean => (s.endedKind === 'server_restart' && now - overAt(s) < COMES_BACK_MS)
+    || named.get(nameOf(s))!.some((other) => other !== s && (!isOver(other) || (other.outcome === 'completed' && instant(other.startedAt) > instant(s.startedAt))));
+  return board.sessions.map((session) => {
+    const record = recordOf(session);
+    const { status, outcome, endedKind, startedAt, endedAt, statusSince, model } = session;
+    const starter = record?.createdBy;
+    const ask = askOf(session, asks);
+    const taken = outcome === 'open' && endedAt !== null && replaced(session);
+    const word = sessionRowWord(
+      { ...record?.state, kind: 'work_session', status, outcome, endedKind, model, startedAt, exitedAt: endedAt },
+      status !== 'running' && status !== 'idle' ? 'not-running' : live === null ? 'unknown' : live.has(session.id) ? 'live' : 'stale',
+      {
+        now, viewerId, startedBy: starter?.id ?? null, startedFor: starter?.ownerMemberId ?? starter?.id ?? null, claims: claimsOf(session), activityAt: statusSince,
+        waiting: ask !== null && ask.person?.id === viewerId, replaced: taken,
+        actorName: (id) => (id === viewerId ? 'you' : memberName(id) ?? (id === session.teammate?.id ? session.teammate.title ?? undefined : undefined)),
+      },
+    )!;
+    const list = agentListOf(word.state);
+    const since = word.case === 'waiting' ? instant(ask!.at) : word.state === 'working' ? instant(startedAt) : isOver(session) ? overAt(session) : instant(statusSince);
+    return { id: session.id, name: nameOf(session), session, word, list, since, record, replaced: taken };
+  });
+}
+
+/** Those whose record says more than the board: who waits at a prompt, and whose work ended open. Of a stopped one it says by whom. */
+export const hasMoreToSay = (s: BoardSession): boolean => s.outcome === 'open' && s.status !== 'spawning' && s.status !== 'running';
+export const wasStopped = (s: BoardSession): boolean => s.outcome === 'stopped';
+
+/* ------------------------------------------------------------- what a row says */
 
 const LEFT: Readonly<Partial<Record<PullRequestGroupId, string>>> = {
   merge: 'Its pull request is ready to merge', fix: 'Its pull request needs a fix', look: 'Its pull request needs a look', wait: 'Its pull request is being checked',
@@ -66,120 +139,52 @@ const LEFT: Readonly<Partial<Record<PullRequestGroupId, string>>> = {
 export const pullName = ({ repository, number, title }: Pick<WorkPullRequest, 'repository' | 'number' | 'title'>): string =>
   `${repository.split('/').at(-1)!} #${number}${title && title !== `${repository} #${number}` ? ` ${title}` : ''}`;
 
-/** What became of one that is over, and what it left behind: "Finished. Its pull request needs a fix". */
-export function became(s: BoardSession, now: number): string {
+/** What an agent leaves to do on its pull request: "Its pull request needs a fix". Null: nothing, or it has none. */
+export function leftBehind(s: BoardSession, now: number): string | null {
   const lead = leadPullRequest(s.pullRequests, now);
-  const left = lead ? LEFT[groupOf(lead, now)] : undefined;
-  return left ? `${agentState(s).word}. ${left}` : agentState(s).word;
+  return lead ? LEFT[groupOf(lead, now)] ?? null : null;
 }
 
-/* ---------------------------------------------------------- who needs somebody */
-
-export interface Asking { session: BoardSession; ask: WorkAsk; you: boolean }
+export interface RowWords { /** Stands with the dot. */ word: string; /** What follows it, quieter. */ rest: string | null }
 /**
- * Who waits for this person, or for whoever comes first: theirs on top, then the longest wait. What was asked of somebody
- * else is not theirs to answer. A request to merge what is ready is that merge, as on the board.
+ * How an agent stands, on one line. The heading of the list says the state, so a row says what only it knows: the step it
+ * takes, the question it asks, what broke, what it left behind.
  */
-export function askingOf(sessions: readonly BoardSession[], viewerId: string, now: number): Asking[] {
-  return sessions
-    .flatMap((session) => (session.ask && standingOf(session, now).lane === 'person' ? [{ session, ask: session.ask, you: session.ask.person?.id === viewerId }] : []))
-    .filter(({ ask, you }) => you || ask.person === null)
-    .sort((a, b) => Number(b.you) - Number(a.you) || instant(a.ask.at) - instant(b.ask.at));
+export function rowWords({ session: s, word, record }: Agent, now: number, known?: Doing): RowWords {
+  switch (word.case) {
+    case 'working': return { word: known?.step?.words ?? 'Working', rest: known?.helpers ? count(known.helpers, 'helper') : null };
+    case 'waiting': return { word: word.word, rest: s.ask!.words };
+    case 'limit': case 'cut_off': return { word: word.word, rest: word.reason };
+    case 'idle': case 'idle_no_tasks': {
+      const kept = sessionRecordOf(record?.state);
+      const again = kept && startedAgainAt(kept);
+      return { word: 'Idle', rest: word.press === 'go-on' ? word.reason : waitsFor(s) ?? (again ? `Started again ${atWords(again, now)}` : null) };
+    }
+    case 'starting': case 'stale': case 'unverified': return { word: word.word, rest: null };
+    default: return { word: word.word, rest: leftBehind(s, now) };
+  }
 }
+/** Whom somebody else’s question waits for. */
+const waitsFor = (s: BoardSession): string | null => (s.ask && !s.ask.toMerge ? `Waits for ${s.ask.person?.title ?? 'anybody here'}` : null);
 
-/** tm8 brings back what a restart ended, by itself, and gives it an hour (480). */
-const COMES_BACK_MS = HOUR;
-export interface CutOff { name: string; /** The last one first. */ sessions: BoardSession[] }
-/**
- * Cut off in these days with the work open, and nothing took its place: none of that name works now, and no later one
- * finished. Those of one name are one thing: a loop that fails every morning is not seven.
- */
-export function cutOffOf({ sessions, since }: AgentsBoard, now: number): CutOff[] {
-  const sameName = (s: BoardSession): string => s.title ?? s.id;
-  const named = grouped(sessions, sameName);
-  const placeTaken = (s: BoardSession): boolean => named.get(sameName(s))!
-    .some((other) => other !== s && (!isOver(other) || (agentState(other).key === 'finished' && instant(other.startedAt) > instant(s.startedAt))));
-  const waits = (s: BoardSession): boolean => {
-    const { key } = agentState(s);
-    if (key !== 'cut' && key !== 'unstarted') return false;
-    if (overAt(s) < instant(since) || (s.endedKind === 'server_restart' && now - overAt(s) < COMES_BACK_MS)) return false;
-    return standingOf(s, now).lane !== 'ended' && !placeTaken(s);
-  };
-  return [...grouped(sessions.filter(waits), sameName).values()]
-    .map((all) => ({ name: nameOf(all[0]!), sessions: all.sort((a, b) => overAt(b) - overAt(a)) }))
-    .sort((a, b) => overAt(b.sessions[0]!) - overAt(a.sessions[0]!));
-}
+/* ------------------------------------------------------------------ the lists */
 
-/* ------------------------------------------------------------- what has ended */
+/** What moves comes first, the last to start on top, and then what rests, the last to go quiet on top. A row keeps its place while it works. */
+export const byWorking = (a: Agent, b: Agent): number => Number(a.word.state !== 'working') - Number(b.word.state !== 'working') || b.since - a.since;
 
 /** Since the board's first day, the last one first. What ended before that is only on it for its open pull request. */
-export const endedOf = ({ sessions, since }: AgentsBoard): BoardSession[] =>
-  sessions.filter((s) => isOver(s) && overAt(s) >= instant(since)).sort((a, b) => overAt(b) - overAt(a));
+export const endedOf = (agents: readonly Agent[], { since }: Pick<AgentsBoard, 'since'>): Agent[] =>
+  agents.filter((a) => a.list === 'ended' && a.since >= instant(since)).sort((a, b) => b.since - a.since);
 
-export interface Day { at: number; sessions: BoardSession[] }
-export const daysOf = (ended: readonly BoardSession[]): Day[] =>
-  [...grouped(ended, (s) => dayStart(overAt(s))!)].map(([at, sessions]) => ({ at, sessions }));
-
-const ENDS: readonly [AgentStateKey, string][] = [['finished', 'finished'], ['cut', 'cut off'], ['stopped', 'stopped'], ['unstarted', 'did not start'], ['ended', 'ended']];
-/** "8: 6 cut off, 2 stopped": what became of several, the most first. Two are named, so that it stays one line. */
-export function becameAll(sessions: readonly BoardSession[]): string {
-  const all = ENDS.map(([key, words]) => ({ n: sessions.filter((s) => agentState(s).key === key).length, words })).filter(({ n }) => n > 0).sort((a, b) => b.n - a.n);
-  const named = all.slice(0, 2);
-  const rest = sessions.length - named.reduce((sum, { n }) => sum + n, 0);
-  const words = [...named.map(({ n, words: what }) => `${n} ${what}`), ...(rest > 0 ? [`${rest} ${rest === 1 ? 'other' : 'others'}`] : [])].join(', ');
-  return all.length > 1 ? `${sessions.length}: ${words}` : words;
-}
+export interface Day { at: number; agents: Agent[] }
+export const daysOf = (ended: readonly Agent[]): Day[] => [...grouped(ended, (a) => dayStart(a.since)!)].map(([at, agents]) => ({ at, agents }));
 
 /** Each word stands in its name, its task, its teammate or its project. */
-export function findIn(sessions: readonly BoardSession[], words: string): BoardSession[] {
+export function findIn(agents: readonly Agent[], words: string): Agent[] {
   const all = words.toLowerCase().split(/\s+/).filter(Boolean);
   if (all.length === 0) return [];
-  return sessions.filter((s) => {
-    const said = [s.title, s.task?.title, s.teammate?.title, s.project?.title].join('\n').toLowerCase();
+  return agents.filter(({ name, session: s }) => {
+    const said = [name, s.task?.title, s.teammate?.title, s.project?.title].join('\n').toLowerCase();
     return all.every((word) => said.includes(word));
   });
-}
-
-/* ------------------------------------------------------------- the first sentence */
-
-/** The answer to the question of the page, from its own numbers, a sentence at a time. */
-export function headline({ asking, needs, working, ended, first }: {
-  asking: readonly Asking[];
-  /** Whether anything else needs the person. */
-  needs: boolean;
-  working: number; ended: number;
-  /** Nobody knows when this person last looked. */
-  first: boolean;
-}): string[] {
-  const [asks, yours] = [asking.length, asking.filter((a) => a.you).length];
-  const nothing = asks === 0 && !needs;
-  const agents = (n: number) => (nothing ? count(n, 'agent') : String(n));
-  return [
-    nothing ? 'Nothing needs you.' : asks === 0 ? 'No agent asks you anything.'
-      : `${count(asks, 'agent')} ${asks === 1 ? 'asks' : 'ask'} ${yours === asks ? 'you ' : ''}something${yours > 0 && yours < asks ? `, ${yours} of them you` : ''}.`,
-    working === 0 ? `${nothing ? 'No agent' : 'None'} is working.` : `${agents(working)} ${working === 1 ? 'is' : 'are'} working.`,
-    `${ended === 0 ? 'None' : ended} ended ${first ? 'in the last day' : 'since you last looked'}.`,
-  ];
-}
-
-/* ------------------------------------------------------------------ the board */
-
-export interface Card { session: BoardSession; standing: Standing; time: string }
-/** "Waits for you", "Waits for Mira": the column is the same for everybody, and the words are not. */
-const waitsFor = (ask: WorkAsk, viewerId: string): string => `Waits for ${ask.person?.id === viewerId ? 'you' : ask.person?.title ?? 'a person'}`;
-
-/** The columns with their agents. Who waits for an answer comes first, the reader's own on top; then what happened last. */
-export function lanesOf(sessions: readonly BoardSession[], viewerId: string, now: number): Record<LaneId, Card[]> {
-  const all = sessions.map((session): Card => {
-    const standing = standingOf(session, now);
-    if (session.ask && standing.lane === 'person') return { session, standing: { ...standing, word: waitsFor(session.ask, viewerId) }, time: roughly(now - instant(session.ask.at)) };
-    return { session, standing, time: isOver(session) ? past(overAt(session), now) : roughly(now - instant(session.startedAt)) };
-  });
-  const place = ({ session: s, standing }: Card): [number, number] => {
-    if (s.ask && standing.lane === 'person') return [s.ask.person?.id === viewerId ? 0 : 1, instant(s.ask.at)];
-    return [2, isOver(s) ? -overAt(s) : -Infinity];
-  };
-  const byPlace = (a: Card, b: Card): number => { const [x, y] = [place(a), place(b)]; return x[0] - y[0] || (x[1] === y[1] ? 0 : x[1] - y[1]); };
-  const lane = (id: LaneId): Card[] => all.filter(({ standing }) => standing.lane === id).sort(byPlace);
-  return { ...Object.fromEntries(LANES.map(({ id }) => [id, lane(id)])), ended: lane('ended') } as Record<LaneId, Card[]>;
 }

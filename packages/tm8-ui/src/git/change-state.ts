@@ -72,9 +72,9 @@ export const CHANGE_FILTERS: readonly ChangeFilter[] = ['all', 'staged', 'unstag
 
 export const CHANGE_FILTER_LABEL: Readonly<Record<ChangeFilter, string>> = {
   all: 'All',
-  staged: 'Staged',
-  unstaged: 'Unstaged',
-  untracked: 'Untracked',
+  staged: 'In the commit',
+  unstaged: 'Not in it',
+  untracked: 'New',
 };
 
 export function matchesFilter(file: SessionGitFile, filter: ChangeFilter): boolean {
@@ -106,18 +106,15 @@ export const FILTER_SCOPE: Readonly<Record<ChangeFilter, 'session' | 'staged' | 
 };
 
 export const SCOPE_CAPTION: Readonly<Record<'session' | 'staged' | 'unstaged', string>> = {
-  session: 'working tree vs where this lane branched',
-  staged: 'index vs HEAD — exactly what a commit would write',
-  unstaged: 'working tree vs index — what a commit would leave behind',
+  session: 'Everything in it since the branch began.',
+  staged: 'What the commit takes along.',
+  unstaged: 'What the commit leaves out.',
 };
 
 /** Plain-language gloss of an XY pair, for the row's title and its badge. */
 export function statusTitle(file: SessionGitFile): string {
-  if (isUntracked(file)) return 'untracked — git has no record of this file yet';
-  if (isUnmerged(file)) return 'conflicted — resolve the merge before staging or committing this';
-  const parts: string[] = [];
-  if (isStaged(file)) parts.push(`staged (${file.status[0] ?? '?'})`);
-  if (isUnstaged(file)) parts.push(`unstaged (${file.status[1] ?? '?'})`);
-  if (parts.length === 0) parts.push('unchanged');
-  return parts.join(' · ');
+  if (isUntracked(file)) return 'It is new, and git does not know it yet.';
+  if (isUnmerged(file)) return 'It has changes from two sides. Settle the merge first.';
+  if (isPartlyStaged(file)) return 'Part of it is in the commit, and part is not.';
+  return isStaged(file) ? 'It is in the commit.' : isUnstaged(file) ? 'It is not in the commit.' : 'Nothing in it is different.';
 }

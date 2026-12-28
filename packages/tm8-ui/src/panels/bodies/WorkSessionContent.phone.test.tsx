@@ -71,6 +71,30 @@ describe('WorkSessionContent on a phone', () => {
     expect(screen.getByTestId('work-session-content').dataset.arrangement).toBe('phone');
   });
 
+  /* Until 28 December 2026 the panel of Changes stood among those that a phone has no tab for, so its tab opened an empty
+     page, and nothing here noticed: the tab was offered, and what is behind it was never looked at. */
+  it('has something behind each of its tabs', () => {
+    phone(
+      <WorkSessionContent
+        sessionId={SESSION}
+        profile={null}
+        progress={<div>how far it is</div>}
+        terminal={<div>native terminal</div>}
+        transcript={<div>agent transcript</div>}
+        changes={<div>what it changed</div>}
+      />,
+    );
+    const behind = { Progress: 'how far it is', Transcript: 'agent transcript', Terminal: 'native terminal', Changes: 'what it changed' };
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(Object.keys(behind));
+    for (const tab of tabs) {
+      fireEvent.click(tab);
+      const panel = document.getElementById(tab.getAttribute('aria-controls')!);
+      expect([tab.textContent, panel?.getAttribute('aria-hidden')]).toEqual([tab.textContent, 'false']);
+      expect(panel!.textContent).toContain(behind[tab.textContent as keyof typeof behind]);
+    }
+  });
+
   /**
    * THE ONE THIS FILE EXISTS FOR.
    *
@@ -234,7 +258,7 @@ describe('WorkSessionContent on a phone', () => {
       'Git',
       'Debug',
       'Graph',
-      'Launch context',
+      'What it started with',
     ]);
     expect(screen.getByTestId('work-session-content').dataset.surface).toBe('terminal');
     expect(screen.getByTestId('work-session-content').dataset.arrangement).toBe('desktop');
@@ -270,7 +294,7 @@ describe('WorkSessionContent on a phone', () => {
     fireEvent.click(up);
     expect(run).toHaveBeenCalledOnce();
     /* Details shown: the frame header is back with its own ‹, so one, not two. */
-    fireEvent.click(screen.getByRole('button', { name: 'Show session details and navigation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details and navigation' }));
     expect(screen.queryByTestId('session-up')).toBeNull();
   });
 
@@ -287,7 +311,7 @@ describe('WorkSessionContent on a phone', () => {
     expect(door.textContent).toBe('4');
     fireEvent.click(door);
     expect(open).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'Show session details and navigation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details and navigation' }));
     expect(screen.getByTestId('session-messages-open')).toBeTruthy();
   });
 

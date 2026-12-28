@@ -56,7 +56,7 @@ export interface TranscriptTurnsProps {
 }
 
 /** Said under a turn the READ cut short — not the agent. */
-export const TRUNCATED_NOTE = '_… cut short by the transcript read, not by the agent._';
+export const TRUNCATED_NOTE = '_… The rest is not shown here. The agent did write it._';
 
 /**
  * One author per ROLE, never per person: there is no person to key on. The ids

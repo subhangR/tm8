@@ -1,0 +1,327 @@
+/* ==========================================================================
+   THE SHARED PARTS (28 December 2026), in the look of Signal: Button, Row,
+   ListHeading, EmptyState, Notice, StateMark and the plate of what waits.
+
+     ONE PLATE   filled, and only while something waits for this person. Nothing
+                 else on a screen is filled.
+     LAMPS       a small square before a word: green runs, red broke, the
+                 plate's yellow asks. They tell, they do not call.
+     INK         words. A name and its number are one thing, in one ink.
+     SPACE       between rows, in place of lines; no shadow on the page.
+
+   Every size here is a floor: 32 on a laptop, 44 under a thumb; text a person
+   reads is 13 or more. Colours, type and corners are tokens, so every style of
+   tm8 fills them in its own way. Each part imports this sheet itself, so a
+   harness that mounts one is styled.
+   ========================================================================== */
+
+/* THE SIZES, in one place, and the colours the parts add by name. The frame,
+   Home, the menus and the search are built from the same names. */
+.cv2-root {
+  --kit-ctl: 32px;    /* a button, a field, one row of a menu */
+  --kit-row: 40px;    /* one line of a list, a place on the bar */
+  --kit-row-2: 56px;  /* a line of a list with a second one under it */
+  --kit-ring: 2px solid var(--pn-brand);
+  /* What waits: the plate and its own ink, the same by day and by night. */
+  --kit-ask: var(--pn-x-tile-amber);
+  --kit-ask-ink: var(--pn-x-tile-ink-on-amber);
+  --kit-ask-hover: color-mix(in srgb, var(--kit-ask) 95%, var(--kit-ask-ink));
+  /* On the frame's grey plate, where the page's greys do not show: what the pointer is on, and a shade over it the place
+     or the row a person is in. */
+  --kit-point: var(--pn-active);
+  --kit-here: color-mix(in srgb, var(--pn-active) 91%, var(--pn-ink-4));
+}
+.cv2-root[data-shell='mobile'] {
+  --kit-ctl: var(--mobile-touch-min, 44px);
+  --kit-row: 48px;
+  --kit-row-2: 60px;
+}
+
+.cv2-root .kit-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- Button --------------------------------------------------------------- */
+.cv2-root .kit-btn {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pn-space-2);
+  min-height: var(--kit-ctl);
+  padding: 0 var(--pn-space-3);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: 600 var(--pn-fs-sm) / 1.2 var(--pn-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--pn-dur-fast) var(--pn-ease-standard);
+}
+.cv2-root .kit-btn:hover { background: var(--pn-hover); }
+.cv2-root .kit-btn:active { background: var(--pn-active); }
+.cv2-root .kit-btn--primary {
+  border-color: var(--pn-brand);
+  background: var(--pn-brand);
+  color: var(--pn-paper);
+  font-weight: 700;
+}
+.cv2-root .kit-btn--primary:hover,
+.cv2-root .kit-btn--primary:active { background: var(--pn-brand-2); }
+.cv2-root .kit-btn--quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--pn-ink-2);
+}
+.cv2-root .kit-btn[aria-disabled='true'],
+.cv2-root .kit-btn[aria-disabled='true']:hover {
+  border-color: var(--pn-line);
+  background: none;
+  color: var(--pn-ink-3);
+  cursor: not-allowed;
+}
+/* Not ready yet: its word on a quiet plate, in its place. It takes its ink when there is something to do. */
+.cv2-root .kit-btn--primary[aria-disabled='true'],
+.cv2-root .kit-btn--primary[aria-disabled='true']:hover {
+  border-color: transparent;
+  background: var(--pn-surface);
+}
+
+/* --- Row ------------------------------------------------------------------ */
+.cv2-root .kit-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The hover plate reaches 8px past the text on both sides, so the words of the
+   rows stand on the same left edge as the heading above them. */
+.cv2-root .kit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  margin-inline: calc(var(--pn-space-2) * -1);
+}
+.cv2-root .kit-row__in {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--pn-space-3);
+  min-width: 0;
+  min-height: var(--kit-row);
+  padding: var(--pn-space-1) var(--pn-space-2);
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui);
+  text-align: left;
+}
+.cv2-root .kit-row[data-two] .kit-row__in { min-height: var(--kit-row-2); }
+.cv2-root .kit-row__in--open {
+  appearance: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.cv2-root .kit-row__in--open:hover { background: var(--pn-hover); }
+.cv2-root .kit-row__in--open:active,
+.cv2-root .kit-row__in--open[aria-current='true'] { background: var(--pn-active); }
+/* One width for an icon and a face, so the titles under each other start on one line. */
+.cv2-root .kit-row__lead {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  color: var(--pn-ink-4);
+}
+.cv2-root .kit-row__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cv2-root .kit-row__title,
+.cv2-root .kit-row__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv2-root .kit-row__title { color: var(--pn-ink-2); font-weight: 500; }
+.cv2-root .kit-row__detail,
+.cv2-root .kit-row__aside {
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-sm);
+}
+.cv2-root .kit-row__aside {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+/* The first one: what a person acts on. Its words are read whole, and who and since when stand under them. */
+.cv2-root .kit-row[data-first] .kit-row__in { gap: var(--pn-space-3); padding-block: var(--pn-space-2); }
+.cv2-root .kit-row[data-first] .kit-row__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--pn-ink);
+  font-size: var(--pn-fs-h2);
+  font-weight: 700;
+  letter-spacing: var(--pn-track-tight);
+  line-height: 1.2;
+  text-wrap: pretty;
+  white-space: normal;
+}
+
+/* --- The plate -------------------------------------------------------------
+   What waits for this person lies on it: the first thing, or the head of it.
+   One on a screen, and none while nothing waits. */
+.cv2-root .kit-plate {
+  border-radius: var(--pn-r-lg);
+  background: var(--kit-ask);
+  color: var(--kit-ask-ink);
+}
+/* Its ink is its own by night too, so nothing on it may take the page's: these rules win over every part's. */
+.cv2-root.cv2-root .kit-plate.kit-plate :is(.kit-row__in, .kit-row__title, .kit-row__detail, .kit-row__aside, .kit-row__lead, .kit-state, .kit-listhead__name, .kit-listhead__door) { color: var(--kit-ask-ink); }
+.cv2-root .kit-plate :is(.kit-row__in--open, .kit-listhead__door):is(:hover, :active) { background: var(--kit-ask-hover); }
+.cv2-root .kit-plate :is(.kit-row__in--open, .kit-listhead__door):focus-visible { outline-color: var(--kit-ask-ink); }
+
+/* --- ListHeading ---------------------------------------------------------- */
+.cv2-root .kit-listhead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pn-space-2);
+  min-height: var(--kit-ctl);
+}
+.cv2-root .kit-listhead__name {
+  min-width: 0;
+  margin: 0;
+  color: var(--pn-ink);
+  /* As high as the door, so the name stands at the same place with a door beside it and without one. */
+  font: 600 var(--pn-fs-title) / var(--kit-ctl) var(--pn-ui);
+}
+.cv2-root .kit-listhead__count { margin-inline-start: 2px; }
+/* Beside the name, where the eye is. On a phone at the far edge, under the thumb. */
+.cv2-root .kit-listhead__door {
+  appearance: none;
+  flex: none;
+  min-height: var(--kit-ctl);
+  padding: 0 var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-3);
+  font: 500 var(--pn-fs-sm) / 1.2 var(--pn-ui);
+  cursor: pointer;
+}
+.cv2-root .kit-listhead__door:hover { background: var(--pn-hover); color: var(--pn-ink); }
+.cv2-root[data-shell='mobile'] .kit-listhead { justify-content: space-between; }
+.cv2-root[data-shell='mobile'] .kit-listhead__door { margin-inline-end: calc(var(--pn-space-2) * -1); }
+
+/* --- EmptyState ----------------------------------------------------------- */
+.cv2-root .kit-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pn-space-2) var(--pn-space-3);
+  min-height: var(--kit-row);
+}
+.cv2-root .kit-empty__line {
+  margin: 0;
+  color: var(--pn-ink-3);
+  font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui);
+}
+
+/* --- Notice ---------------------------------------------------------------
+   Worth knowing, and nothing is wrong: one quiet line. Something failed: a red
+   lamp before it. Nothing goes on until the person has chosen: the plate. */
+.cv2-root .kit-notice {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pn-space-1) var(--pn-space-4);
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui);
+}
+.cv2-root .kit-notice.kit-plate { padding: var(--pn-space-3) var(--pn-space-4); }
+.cv2-root.cv2-root .kit-notice.kit-plate :is(.kit-notice__title, .kit-notice__body) { color: var(--kit-ask-ink); }
+.cv2-root.cv2-root .kit-notice.kit-plate .kit-btn { border-color: var(--kit-ask-ink); background: none; color: var(--kit-ask-ink); }
+.cv2-root.cv2-root .kit-notice.kit-plate .kit-btn:hover { background: var(--kit-ask-hover); }
+.cv2-root.cv2-root .kit-notice.kit-plate .kit-btn--quiet { border-color: transparent; }
+.cv2-root .kit-notice__lamp {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: var(--pn-space-2);
+  border-radius: 2px;
+  background: var(--pn-block);
+}
+.cv2-root .kit-notice__text {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--pn-space-2);
+  min-width: 0;
+}
+.cv2-root .kit-notice__title { margin: 0; font-weight: 600; }
+.cv2-root .kit-notice__body { color: var(--pn-ink-3); }
+.cv2-root .kit-notice__body > p { margin: 0; }
+.cv2-root .kit-notice__acts { display: flex; flex-wrap: wrap; gap: var(--pn-space-2); }
+.cv2-root .kit-notice[data-tone='note'] .kit-notice__acts { gap: 0; }
+.cv2-root .kit-notice[data-tone='note'] .kit-btn { border-color: transparent; background: none; }
+.cv2-root .kit-notice[data-tone='note'] .kit-btn:hover { background: var(--pn-hover); }
+.cv2-root .kit-notice .kit-btn--quiet { color: var(--pn-ink-3); font-weight: 500; }
+/* On a phone the quiet one is a line and its two buttons; why is read out, and stands on the laptop. */
+.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] { flex-wrap: nowrap; justify-content: space-between; gap: var(--pn-space-1); }
+.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-notice__text { flex: 0 1 auto; line-height: 1.25; }
+.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-notice__body { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-notice__acts { flex: none; flex-wrap: nowrap; margin-inline-end: calc(var(--pn-space-2) * -1); }
+.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-btn { padding-inline: var(--pn-space-2); font-size: var(--pn-fs-sm); }
+
+/* --- StateMark ------------------------------------------------------------
+   A lamp and a word. The word carries it: in ink while it runs or asks, in red
+   when it broke, quiet when it is over. */
+.cv2-root .kit-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--pn-space-2);
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-sm);
+  white-space: nowrap;
+}
+.cv2-root .kit-state__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.cv2-root .kit-state[data-tone='run'] { color: var(--pn-ink); font-weight: 500; }
+.cv2-root .kit-state[data-tone='run'] .kit-state__dot { background: var(--pn-run); }
+.cv2-root .kit-state[data-tone='wait'] { color: var(--pn-ink); font-weight: 600; }
+.cv2-root .kit-state[data-tone='wait'] .kit-state__dot { background: var(--kit-ask); box-shadow: 0 0 0 1px var(--kit-ask-ink); }
+.cv2-root .kit-state[data-tone='trouble'] { color: var(--pn-block); font-weight: 600; }
+.cv2-root .kit-state[data-tone='trouble'] .kit-state__dot { background: var(--pn-block); }
+
+/* --- Focus: one ring for all of them --------------------------------------- */
+.cv2-root :is(.kit-btn, .kit-row__in--open, .kit-listhead__door):focus-visible {
+  outline: var(--kit-ring);
+  outline-offset: 1px;
+}
+
+/* --- Under a thumb (the heights are set with the sizes, at the top) --------- */
+.cv2-root[data-shell='mobile'] :is(.kit-btn, .kit-listhead__door) { font-size: var(--pn-fs-body); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cv2-root .kit-btn { transition: none; }
+}

@@ -23,6 +23,7 @@
  */
 import type { SessionTranscriptStats } from '@tm8/contract';
 import { relTime, shortDate } from '../kit/time';
+import { modelName } from '../observability/words';
 
 /**
  * The mark for "we were not told". One constant, because the difference
@@ -43,6 +44,14 @@ export const HOLLOW = '—';
 export function formatTokens(value: number | null | undefined): string {
   if (value == null) return HOLLOW;
   return value.toLocaleString('en-US');
+}
+
+/** "Haiku 4.5" out of "claude-haiku-4-5-20251001": the name that the list of models has for it, or one made of its parts. */
+export function plainModelName(id: string): string {
+  const short = id.replace(/-\d{8}$/, '').replace(/\[1m\]$/i, '');
+  const known = modelName(short);
+  if (known !== short) return known;
+  return short.replace(/^claude-/, '').replace(/(\d)-(?=\d)/g, '$1.').split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 }
 
 /** A count that is always known — message and tool tallies are never nullable. */
@@ -79,43 +88,13 @@ export function tokenTotal(
   };
 }
 
-/** The four token lines, in the order the bar draws them. */
+/** The four parts of the tokens, in plain words. */
 export const TOKEN_KINDS = [
-  { key: 'inputTokens', label: 'input' },
-  { key: 'outputTokens', label: 'output' },
-  { key: 'cacheReadTokens', label: 'cache read' },
-  { key: 'cacheCreationTokens', label: 'cache create' },
-] as const satisfies readonly {
-  key: keyof Pick<
-    SessionTranscriptStats,
-    'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheCreationTokens'
-  >;
-  label: string;
-}[];
-
-/**
- * Each token kind's share of the reported total, for the proportion bar.
- *
- * A HOLLOW FIELD GETS NO SEGMENT — not a zero-width one. A bar drawn over a
- * partial sum would show cache-read at 100% of a session whose input was
- * simply never reported, which reads as a fact about the session rather than
- * about the transcript. `complete: false` is the renderer's cue to label the
- * bar as covering only what was reported.
- */
-export function tokenShares(
-  stats: Pick<
-    SessionTranscriptStats,
-    'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheCreationTokens'
-  >,
-): { key: string; label: string; value: number; pct: number }[] {
-  const total = tokenTotal(stats);
-  if (total === null || total.value === 0) return [];
-  return TOKEN_KINDS.flatMap(({ key, label }) => {
-    const value = stats[key];
-    if (value == null) return [];
-    return [{ key, label, value, pct: (value / total.value) * 100 }];
-  });
-}
+  { key: 'inputTokens', label: 'It read', testId: 'session-stats-token-input' },
+  { key: 'outputTokens', label: 'It wrote', testId: 'session-stats-token-output' },
+  { key: 'cacheReadTokens', label: 'It read again, at a lower price', testId: 'session-stats-token-cache-read' },
+  { key: 'cacheCreationTokens', label: 'Kept, to be read again', testId: 'session-stats-token-cache-create' },
+] as const;
 
 /**
  * `41m` / `1h 5m` / `45s` — a difference of two RECORDED timestamps, so unlike

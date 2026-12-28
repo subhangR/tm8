@@ -176,13 +176,13 @@ describe('a Running session parent with an exited and a running child', () => {
 
   it('under Completed, the exited child is a root that points at its parent', () => {
     const { container, getByRole } = panel();
-    fireEvent.click(getByRole('tab', { name: /^Completed/ }));
+    fireEvent.click(getByRole('tab', { name: /^Done/ }));
     const tile = sessionTile(container, 'ses-ended')!;
     expect(tile).not.toBeNull();
     expect(tile.closest('[data-testid="list-tile-children"]')).toBeNull();
     expect(sessionTile(container, 'ses-live')).toBeNull();
     // The session anatomy's `↑ parent`: it names the parent and its tab.
-    expect(tile.querySelector('[data-testid="session-row-crumb"]')?.textContent).toBe('↳ under Coordinator (Running)');
+    expect(tile.querySelector('[data-testid="session-row-crumb"]')?.textContent).toBe('↳ under Coordinator (Working)');
   });
 });
 
@@ -238,7 +238,7 @@ describe('the pinned rail with "Show sub-items" off', () => {
         <EntityListPanel kind="work_session" rowsFor={rowsFor} rowsForKind={() => rowsFor} ctx={ctx} toolbarInline />,
       );
       // An earlier test leaves another tab chosen; the lanes are Running rows.
-      fireEvent.click(getByRole('tab', { name: /^Running/ }));
+      fireEvent.click(getByRole('tab', { name: /^Working/ }));
       // The tree is drawn: the lead is the one root, its lanes nest under it.
       expect(drawnRoots(container)).toEqual(['ses-lead']);
       fireEvent.click(container.querySelector<HTMLElement>('[data-session-node="ses-lead"] .pn-st__arrow')!);

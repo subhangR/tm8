@@ -890,6 +890,17 @@
   border-top-right-radius: 0;
 }
 
+/* AS HIGH AS WHAT IT HOLDS, for a short menu. The floor goes and the cap stays,
+   so a long one still leaves the strip and scrolls. The body gives up its
+   `flex: 1`, which would ask for a height the panel no longer has. */
+.msheet__panel[data-size='content'] {
+  height: auto;
+}
+.msheet__panel[data-size='content'] .msheet__body,
+.msheet__panel[data-size='content'] .msheet__body > * {
+  flex: 0 1 auto;
+}
+
 /* THE HOME-INDICATOR INSET IS FOR THE HOME INDICATOR, and while the keyboard is
    up there is no home indicator to clear — the keyboard is drawn over it. This
    is the same fact `.mobile-frame__tabbar` already zeroes for itself

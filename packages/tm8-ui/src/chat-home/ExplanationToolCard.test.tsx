@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { MobileSurfaceProvider } from '../mobile';
 import { TurnParts } from './TurnParts';
 import type { ChatTurnPart } from './types';
 
@@ -36,23 +37,23 @@ describe('Explain-mode presentation tools', () => {
     expect(view.container.textContent).not.toContain('explain_diagram');
   });
 
-  it('wears ONE header line: no eyebrow on screen, source and expand in the header, a capped frame', () => {
+  it('has one line over it: its title, its text and the whole of it one press away, in a capped frame', () => {
     const view = render(<TurnParts parts={toolParts('mcp__tm8__explain_diagram', {
       title: 'How a create reaches the transcript',
       source: 'flowchart LR\n  call --> fold --> row',
     })} />);
     const card = view.getByTestId('explain-diagram');
-    // The kind is the glyph's accessible name, not an uppercase eyebrow.
-    expect(card.querySelector('.tch-explain__glyph')!.getAttribute('title')).toBe('Mermaid diagram');
+    // What it is, a screen reader hears; there is no sign to learn and no word in capitals.
+    expect(card.querySelector('.tch-explain__kind')!.textContent).toBe('Drawing');
     expect(card.querySelector('details')).toBeNull();
     expect(card.querySelector('.tch-explain__source')).toBeNull();
-    const source = view.getByRole('button', { name: 'source' });
+    const source = view.getByRole('button', { name: 'As text' });
     fireEvent.click(source);
     expect(source.getAttribute('aria-expanded')).toBe('true');
     expect(card.querySelector('.tch-explain__source')!.textContent).toContain('call --> fold --> row');
     const frame = card.querySelector('.tch-explain__frame')!;
     expect(frame.hasAttribute('data-expanded')).toBe(false);
-    fireEvent.click(view.getByRole('button', { name: 'expand' }));
+    fireEvent.click(view.getByRole('button', { name: 'Show all of it' }));
     expect(frame.hasAttribute('data-expanded')).toBe(true);
   });
 
@@ -79,10 +80,44 @@ describe('Explain-mode presentation tools', () => {
     const svg = view.getByTestId('explanation-graph-svg');
     expect(svg.querySelector(".tch-xgraph__edges g[data-basis='persisted']")).toBeTruthy();
     expect(svg.querySelector(".tch-xgraph__edges g[data-basis='inferred']")).toBeTruthy();
-    expect(view.getByText(/solid · persisted/)).toBeTruthy();
-    expect(view.getByText(/dashed · agent-inferred/)).toBeTruthy();
+    expect(view.getByText('Solid line: a link in tm8. Dashed line: the agent’s own explanation.')).toBeTruthy();
+    // An entry says its type, anything else is an idea: never a word of the database.
+    expect([...svg.querySelectorAll('.tch-xgraph__node-kind')].map((node) => node.textContent)).toEqual(['Task', 'Task', 'Idea']);
     fireEvent.click(svg.querySelector(`g[data-entity='true']`)!);
     expect(open).toHaveBeenCalledWith(SOURCE_ID);
+  });
+
+  it('says the links in words on a phone, where the drawing would fall off the screen', () => {
+    const open = vi.fn();
+    const result = {
+      schemaVersion: 'tm8.mcp.result.v1', tool: 'explain_graph', presentation: 'focused_graph',
+      title: 'What depends on it', focusNodeId: 'space',
+      nodes: [
+        { id: 'doc', label: 'How people start', entityId: TARGET_ID, kind: 'doc' },
+        { id: 'space', label: 'First space', entityId: SOURCE_ID, kind: 'task' },
+        { id: 'idea', label: 'Fewer questions' },
+        { id: 'alone', label: 'Prices' },
+      ],
+      edges: [
+        { from: 'doc', to: 'space', label: 'describes', basis: 'persisted', edgeId: EDGE_ID, relationshipType: 'relates_to' },
+        { from: 'space', to: 'idea', label: 'leads to', basis: 'inferred' },
+      ],
+    };
+    const view = render(
+      <MobileSurfaceProvider sheetHost={document.body}>
+        <TurnParts parts={toolParts('explain_graph', result, [{ type: 'text', text: JSON.stringify(result) }])} onOpenEntity={open} />
+      </MobileSurfaceProvider>,
+    );
+    const words = view.container.querySelector('.tch-xwords')!;
+    // What it is about first; who only is led to is named there; what has no link stands alone.
+    expect([...words.querySelectorAll('li')].map((entry) => entry.textContent)).toEqual([
+      'First spaceleads to Fewer questions, says the agent', 'How people startdescribes First space', 'Prices',
+    ]);
+    fireEvent.click(view.getByRole('button', { name: 'How people start' }));
+    expect(open).toHaveBeenCalledWith(TARGET_ID);
+    // The drawing is still there, for the whole screen; what its lines mean is not said where there are none.
+    expect(view.getByTestId('explanation-graph-svg')).toBeTruthy();
+    expect(view.queryByText(/Dashed line/)).toBeNull();
   });
 
   it('never styles an unverified persisted claim as persisted while the tool is running', () => {
@@ -98,7 +133,7 @@ describe('Explain-mode presentation tools', () => {
     const svg = view.getByTestId('explanation-graph-svg');
     expect(svg.querySelector(".tch-xgraph__edges g[data-basis='persisted']")).toBeNull();
     expect(svg.querySelector(".tch-xgraph__edges g[data-basis='pending']")).toBeTruthy();
-    expect(view.getAllByText(/awaiting verification/).length).toBeGreaterThan(0);
+    expect(view.getByText('Dotted line: being checked.')).toBeTruthy();
   });
 
   it('renders exact code with language, line numbers, syntax colour, annotations and controls', () => {
@@ -112,14 +147,14 @@ describe('Explain-mode presentation tools', () => {
     const view = render(<TurnParts parts={toolParts('explain_code', { path: result.path }, result)} />);
 
     expect(view.getByTestId('explain-code')).toBeTruthy();
-    expect(view.getByText('Repository excerpt')).toBeTruthy();
-    expect(view.getByText('lines 41–42 of 90')).toBeTruthy();
+    expect(view.getByText('packages/mcp/src/modes.ts')).toBeTruthy();
+    expect(view.getByText('lines 41 to 42 of 90')).toBeTruthy();
     expect(view.getByText('The mode gate.')).toBeTruthy();
     expect(view.container.querySelector('.tch-code__tok--keyword')?.textContent).toBe('const');
-    const collapse = view.getByRole('button', { name: 'Collapse' });
+    const collapse = view.getByRole('button', { name: 'Hide' });
     fireEvent.click(collapse);
-    expect(view.queryByLabelText('Policy branch source')).toBeNull();
-    expect(view.getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('false');
+    expect(view.queryByLabelText('Policy branch')).toBeNull();
+    expect(view.getByRole('button', { name: 'Show' }).getAttribute('aria-expanded')).toBe('false');
   });
 
   it('previews safe same-Space file assets; a created doc is a step, not an output card (D17)', () => {
@@ -165,7 +200,7 @@ describe('Explain-mode presentation tools', () => {
         if (tag === 'video') expect(media.hasAttribute('playsinline')).toBe(true);
       }
       fireEvent.error(media);
-      expect(card.textContent).toContain('Preview unavailable');
+      expect(card.textContent).toContain('No picture of it here. Download the file to open it.');
     }
     expect(card.querySelector('img, video, audio')).toBeNull();
     expect(card.querySelector('a[download="clip"]')?.getAttribute('href')).toBe('/file/' + FILE_ID);
@@ -175,18 +210,18 @@ describe('Explain-mode presentation tools', () => {
   it('never leaves a presentation "Preparing…" after its turn ended without it', () => {
     /* A turn interrupted mid-call writes no terminal record for the call, so
        its stored state stays `running` forever. Before the fix the card said
-       "Resolving the file preview…" for good; the turn's own `done` ends it. */
+       "Reading the file" for good; the turn's own `done` ends it. */
     const parts: ChatTurnPart[] = [
       ...toolParts('mcp__tm8__explain_asset', { fileEntityId: FILE_ID }),
       { seq: 5, kind: 'done' },
     ];
     const view = render(<TurnParts parts={parts} />);
-    expect(view.queryByText('Resolving the file preview…')).toBeNull();
-    expect(view.getByText('This presentation could not be prepared.')).toBeTruthy();
+    expect(view.queryByText('Reading the file')).toBeNull();
+    expect(view.getByText('This could not be shown.')).toBeTruthy();
 
     // Still live (no done yet): it IS pending, and says so.
     const live = render(<TurnParts parts={toolParts('mcp__tm8__explain_asset', { fileEntityId: FILE_ID })} />);
-    expect(live.getByText('Resolving the file preview…')).toBeTruthy();
+    expect(live.getByText('Reading the file')).toBeTruthy();
   });
 });
 
