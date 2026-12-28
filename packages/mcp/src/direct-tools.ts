@@ -103,6 +103,12 @@ const COMPUTER_ACTIONS = [
   'drag', 'type', 'key', 'scroll', 'wait', 'goto', 'text',
 ] as const;
 
+/** The two axes of a work session (`WorkSessionStatus`, `WorkSessionOutcome`): the process, and the work. */
+const SESSION_STATUSES = ['spawning', 'running', 'idle', 'exited', 'failed'] as const;
+const SESSION_OUTCOMES = ['open', 'completed', 'stopped'] as const;
+/** `filters.launchedBy` takes at most this many ids (contract `CollectionQuery`). */
+const MAX_LAUNCHERS = 200;
+
 export const DIRECT_TOOLS: readonly DirectToolDefinition[] = [
   { name: 'repo_read_file', description: 'Read a UTF-8 file from the thread project checkout.', inputSchema: objectSchema({ path: stringProp('Project-relative path.'), offset: integerProp('First 1-based line.', 1, 1_000_000), limit: integerProp('Maximum lines.', 1, 5000) }, ['path']), annotations: annotations(true) },
   { name: 'repo_glob', description: 'List project-relative files matching a glob.', inputSchema: objectSchema({ pattern: stringProp('Glob such as packages/**/*.ts.'), limit: integerProp('Maximum paths.', 1, 2000) }, ['pattern']), annotations: annotations(true) },
@@ -110,6 +116,24 @@ export const DIRECT_TOOLS: readonly DirectToolDefinition[] = [
   { name: 'repo_write', description: 'Write a UTF-8 file directly in the Build checkout.', inputSchema: objectSchema({ path: stringProp('Project-relative path.'), content: stringProp('Complete new content.') }, ['path', 'content']), annotations: annotations(false, true) },
   { name: 'repo_edit', description: 'Replace exact text directly in one project file.', inputSchema: objectSchema({ path: stringProp('Project-relative path.'), oldText: stringProp('Exact text to replace.'), newText: stringProp('Replacement text.'), replaceAll: { type: 'boolean', description: 'Replace every occurrence instead of requiring exactly one.' } }, ['path', 'oldText', 'newText']), annotations: annotations(false, true) },
   { name: 'repo_multi_edit', description: 'Preflight and apply several exact repository edits.', inputSchema: objectSchema({ edits: { type: 'array', minItems: 1, maxItems: 100, items: objectSchema({ path: stringProp('Project-relative path.'), oldText: stringProp('Exact text to replace.'), newText: stringProp('Replacement text.'), replaceAll: { type: 'boolean' } }, ['path', 'oldText', 'newText']) } }, ['edits']), annotations: annotations(false, true) },
+  {
+    name: 'session_list',
+    description: 'List work sessions in this Space, most recently active first: who is running, on what, and who launched each. '
+      + 'Each row carries status (the PROCESS: spawning, running, idle, exited, failed), outcome (the WORK: open, '
+      + 'completed, stopped), the teammate and tool running it, and launchedBy (the chat or session that started it; '
+      + 'null when a person did). A launcher is an edge, not a parent: entities.children never shows launched '
+      + 'sessions, this does. mine:true lists what THIS chat launched; launchedBy:[<id>] lists what any chat or '
+      + 'session launched, so one call per level walks the tree down, and a row\'s own launchedBy walks it up.',
+    inputSchema: objectSchema({
+      status: { type: 'array', maxItems: SESSION_STATUSES.length, items: { type: 'string', enum: [...SESSION_STATUSES] }, description: 'Keep sessions whose process is in any of these states.' },
+      outcome: { type: 'array', maxItems: SESSION_OUTCOMES.length, items: { type: 'string', enum: [...SESSION_OUTCOMES] }, description: 'Keep sessions whose work is in any of these states.' },
+      launchedBy: { type: 'array', minItems: 1, maxItems: MAX_LAUNCHERS, items: stringProp('Chat or work-session entity id.'), description: 'Keep sessions launched by any of these chats or sessions.' },
+      mine: { type: 'boolean', description: 'Keep sessions launched by this chat. Adds this chat to launchedBy.' },
+      limit: integerProp('Maximum sessions.', 1, 100),
+      cursor: stringProp('nextCursor from the previous page.'),
+    }),
+    annotations: annotations(true),
+  },
   { name: 'session_transcript', description: 'Read the largest supported bounded worker transcript window.', inputSchema: objectSchema({ sessionId: stringProp('Work-session entity id.'), last: integerProp('Newest entries.', 1, 200) }, ['sessionId']), annotations: annotations(true) },
   { name: 'session_tail', description: 'Read the newest live transcript window for a worker session.', inputSchema: objectSchema({ sessionId: stringProp('Work-session entity id.'), last: integerProp('Newest entries.', 1, 100) }, ['sessionId']), annotations: annotations(true) },
   { name: 'session_followup', description: 'Steer a worker by posting a durable message anchored to its session.', inputSchema: objectSchema({ sessionId: stringProp('Work-session entity id.'), body: stringProp('Follow-up instruction.') }, ['sessionId', 'body']), annotations: annotations(false) },
@@ -390,6 +414,8 @@ export interface DirectToolContext {
   transport: CatalogTransport;
   projectRoot?: string;
   spaceId?: string;
+  /** The chat this server runs inside, when the runtime named it. Only `session_list` reads it, for `mine`. */
+  chatId?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -422,6 +448,7 @@ export async function callDirectTool(
     case 'repo_write': return repoWrite(args, context);
     case 'repo_edit': return repoEdit(args, context);
     case 'repo_multi_edit': return repoMultiEdit(args, context);
+    case 'session_list': return sessionList(args, context);
     case 'session_transcript': return sessionTranscript(args, context, false);
     case 'session_tail': return sessionTranscript(args, context, true);
     case 'session_followup': return sessionFollowup(args, context);
@@ -794,6 +821,90 @@ async function repoMultiEdit(args: Record<string, unknown>, context: DirectToolC
     throw new DirectToolError('tool_failed', 'multi-edit commit failed; completed writes were rolled back');
   }
   return result('repo_multi_edit', { files: [...pending.values()].map((value) => ({ path: value.path, replacements: value.replacements, bytes: Buffer.byteLength(value.text) })) });
+}
+
+/**
+ * Which sessions exist, what each is doing, and who launched it.
+ *
+ * `collections.query` already answers this (`kinds: ['work_session']` with
+ * `filters.sessionStatus|sessionOutcome|launchedBy`), but nothing on this
+ * surface said so: the one query guide shows a task filter, and the launcher is
+ * a `launched_by` edge that neither `entities.children` nor
+ * `entities.hierarchy` follows. So a coordinator that had spawned three workers
+ * could not ask which were still running without knowing the filter names.
+ *
+ * The rows are cut down to the facts that place a session — the same eight the
+ * CLI's `tm8 session list` prints — because a full collection row carries the
+ * whole runtime state and a page of fifty of them is most of a context window.
+ */
+async function sessionList(args: Record<string, unknown>, context: DirectToolContext) {
+  if (!context.spaceId) throw new DirectToolError('thread_scope_unavailable', 'thread Space scope is unavailable');
+  const filters: Record<string, unknown> = {};
+  const status = enumList(args.status, 'status', SESSION_STATUSES);
+  if (status.length > 0) filters.sessionStatus = status;
+  const outcome = enumList(args.outcome, 'outcome', SESSION_OUTCOMES);
+  if (outcome.length > 0) filters.sessionOutcome = outcome;
+  const launchers = args.launchedBy === undefined
+    ? []
+    : boundedArray(args.launchedBy, 'launchedBy', 1, MAX_LAUNCHERS).map((id, index) => requiredString(id, `launchedBy[${index}]`));
+  if (boolean(args.mine, 'mine') === true) {
+    if (!context.chatId) {
+      throw new DirectToolError('invalid_input', 'mine lists what THIS chat launched, and this runtime did not name its chat; pass launchedBy:[<chat-or-session-id>] instead');
+    }
+    launchers.push(context.chatId);
+  }
+  if (launchers.length > 0) {
+    const unique = [...new Set(launchers)];
+    if (unique.length > MAX_LAUNCHERS) throw new DirectToolError('invalid_input', `launchedBy must contain 1-${MAX_LAUNCHERS} items`);
+    filters.launchedBy = unique;
+  }
+  const body: Record<string, unknown> = {
+    spaceId: context.spaceId,
+    kinds: ['work_session'],
+    limit: integer(args.limit, 'limit', 1, 100) ?? 50,
+  };
+  if (Object.keys(filters).length > 0) body.filters = filters;
+  const cursor = optionalString(args.cursor, 'cursor');
+  if (cursor) body.cursor = cursor;
+  const data = await context.transport.invoke('collections.query', { body }) as { page?: { items?: unknown; nextCursor?: unknown } } | undefined;
+  const items = Array.isArray(data?.page?.items) ? data.page.items as unknown[] : [];
+  const nextCursor = data?.page?.nextCursor;
+  return result('session_list', {
+    sessions: items.map(sessionFacts),
+    ...(typeof nextCursor === 'string' && nextCursor.length > 0 ? { nextCursor } : {}),
+  });
+}
+
+/** One collection row, cut to what places a session: process, work, who, launcher. */
+function sessionFacts(raw: unknown): Record<string, unknown> {
+  const row = raw !== null && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  const state = row.state !== null && typeof row.state === 'object' ? row.state as Record<string, unknown> : {};
+  const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
+  const teammate = state.teammate !== null && typeof state.teammate === 'object'
+    ? text((state.teammate as Record<string, unknown>).displayName)
+    : null;
+  return {
+    id: text(row.id),
+    title: text(row.title),
+    status: text(state.status) ?? text(state.runtimeState),
+    outcome: text(state.outcome),
+    teammate,
+    agentTool: text(state.agentTool),
+    // null is a fact here — a person launched it — so the key is always present.
+    launchedBy: text(state.launchedBy),
+  };
+}
+
+/** Every value of an optional enum array, refused by name when one is not in the enum. */
+function enumList<T extends string>(raw: unknown, field: string, allowed: readonly T[]): T[] {
+  if (raw === undefined) return [];
+  const values = boundedArray(raw, field, 0, allowed.length);
+  for (const value of values) {
+    if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
+      throw new DirectToolError('invalid_input', `${field} must be any of ${allowed.join(', ')}`);
+    }
+  }
+  return [...new Set(values as T[])];
 }
 
 async function sessionTranscript(args: Record<string, unknown>, context: DirectToolContext, tail: boolean) {

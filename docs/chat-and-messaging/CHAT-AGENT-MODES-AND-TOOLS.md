@@ -113,6 +113,7 @@ at `ask` or `deny`.
 
 | Tool | Catalog mapping |
 | --- | --- |
+| `session_list` | `collections.query` for `work_session` rows, filtered by process status, work outcome and launcher (`launched_by`) |
 | `session_transcript` | `execution.transcript` |
 | `session_tail` | bounded newest window of `execution.transcript` |
 | `session_followup` | `messages.post` anchored to the work session |

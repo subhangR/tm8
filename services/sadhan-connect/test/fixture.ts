@@ -23,7 +23,7 @@ export async function fixture() {
   const config: Config = { origin: ORIGIN, upstream: ORIGIN, database: ':memory:',
     encryptionKey: randomBytes(32), cookieKeys: [randomBytes(32).toString('hex')], jwks: { keys: [jwk] }, port: 17779, agentsByDefault: true };
   const store = new Store(':memory:', config.encryptionKey);
-  const state = { spacePassword: '', down: undefined as 'busy' | 'unreachable' | undefined, active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1 };
+  const state = { spacePassword: '', down: undefined as 'busy' | 'unreachable' | undefined, active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1, kind: 'doc' };
   const calls: { path: string; method: string; token: string; body?: any }[] = [];
   const api = new Api(ORIGIN, async (input, init) => {
     const url = new URL(String(input)); const path = url.pathname;
@@ -55,7 +55,7 @@ export async function fixture() {
         session: { sessionId: PINNED, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 86400000).toISOString().replace('Z', '+00:00') } });
     }
     if (path === '/v2/auth/logout') return ok({ revoked: true, sessionId: SESSION });
-    const item = { id: ENTITY, spaceId: state.foreign ? OTHER : SPACE, kind: 'doc', title: 'Fixture notes', version: state.version,
+    const item = { id: ENTITY, spaceId: state.foreign ? OTHER : SPACE, kind: state.kind, title: 'Fixture notes', version: state.version,
       state: { kind: 'doc', format: 'markdown' }, content: { kind: 'doc', format: 'markdown', body: 'Fixture content' } };
     if (path === `/v2/entities/${ENTITY}` && init?.method === 'GET') return ok(item);
     if (path === '/v2/collections/query') {
