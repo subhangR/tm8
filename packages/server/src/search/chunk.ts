@@ -46,8 +46,28 @@ interface Block {
 }
 
 const FENCE = /^\s{0,3}(```|~~~)/;
-const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+/** A longer line that begins with `#` is text. */
+const MAX_HEADING = 300;
+
+/**
+ * `## Rating bands ##` is level 2, "Rating bands"; null for a line that is no
+ * heading.
+ *
+ * Read step by step, not with one pattern for the whole line. In such a pattern
+ * the title, the spaces and the closing marks can share the same characters in
+ * very many ways: one line of `# a`, 4,000 spaces and an `x` took half a minute,
+ * and the server does nothing else while a text is cut.
+ */
+function headingOf(line: string): { level: number; title: string } | null {
+  const marks = /^\s{0,3}(#{1,6})(?=\s)/.exec(line);
+  if (!marks) return null;
+  const rest = line.slice(marks[0].length).trim();
+  let end = rest.length;
+  while (end > 0 && rest[end - 1] === '#') end -= 1;
+  const title = rest.slice(0, end).trimEnd();
+  return title.length > MAX_HEADING ? null : { level: marks[1]!.length, title };
+}
 
 function parseBlocks(text: string, format: TextFormat): Block[] {
   const blocks: Block[] = [];
@@ -81,11 +101,10 @@ function parseBlocks(text: string, format: TextFormat): Block[] {
         code = [line];
         continue;
       }
-      const headingMatch = HEADING.exec(line);
-      if (headingMatch) {
+      const heading = headingOf(line);
+      if (heading) {
         flushParagraph();
-        const level = (headingMatch[1] ?? '#').length;
-        const title = (headingMatch[2] ?? '').trim();
+        const { level, title } = heading;
         while (stack.length > 0 && (stack[stack.length - 1]?.level ?? 0) >= level) stack.pop();
         if (title.length > 0) stack.push({ level, text: title });
         blocks.push({ type: 'heading', text: title, path: pathOf() });
@@ -96,7 +115,7 @@ function parseBlocks(text: string, format: TextFormat): Block[] {
       flushParagraph();
       continue;
     }
-    paragraph.push(line.replace(/\s+$/, ''));
+    paragraph.push(line.trimEnd());
   }
   // An unterminated fence is still text.
   if (code !== null) blocks.push({ type: 'code', text: code.join('\n'), path: pathOf() });

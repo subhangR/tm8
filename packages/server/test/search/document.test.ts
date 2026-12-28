@@ -88,6 +88,33 @@ describe('parseSource', () => {
   });
 });
 
+/**
+ * A text is cut inside the server's own process, which answers nobody
+ * meanwhile. So whatever a member writes, one document has to be done in a
+ * moment. Each of these took between one and ten seconds, and the first three
+ * would have taken hours at full length: they are short so that this test fails
+ * in seconds.
+ */
+describe('no text holds the server up', () => {
+  const LONGEST = 1_000_000; // as much as is read of one entity
+  const fill = (part: string, length = LONGEST): string => part.repeat(Math.ceil(length / part.length)).slice(0, length);
+  it.each([
+    ['a heading with spaces in the middle', `# a${fill(' ', 3_000)}x`],
+    ['a heading with marks in the middle', `# a ${fill('#', 60_000)}x`],
+    ['spaces inside a line', `x${fill(' ', 60_000)}x`],
+    ['a ruler of dashes', fill('-')],
+    ['a ruler of dots', fill('.')],
+    ['a-a-a', fill('a-')],
+    ['a.1.1', `a${fill('.1')}`],
+    ['./././', fill('./')],
+    ['a code block that never ends', `\`\`\`\n${fill('a-')}`],
+  ])('%s', (_name, body) => {
+    const started = performance.now();
+    buildDocument(source({ body }));
+    expect(performance.now() - started).toBeLessThan(1_500);
+  });
+});
+
 describe('embeddingText', () => {
   it('puts the kind, title and heading in front of the passage', () => {
     expect(embeddingText({ kind: 'doc', title: 'Design', heading: 'Bands', body: 'It widens.' })).toBe('doc: Design › Bands\nIt widens.');

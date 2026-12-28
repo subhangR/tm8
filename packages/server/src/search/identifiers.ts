@@ -32,6 +32,14 @@ export interface Identifier {
 /** A lexeme longer than this is not a handle anybody types. */
 const MAX_LEXEME = 200;
 
+/**
+ * An unbroken run longer than this holds no handle either: it is a ruler of
+ * dashes, a key, an encoded file. It is taken out before the patterns run,
+ * because they look at a run again from each of its characters: a document full
+ * of dashes took seconds, in which the server did nothing else.
+ */
+const LONG_RUN = /(?<![\w.@~/-])[\w.@~/-]{401,}/g;
+
 const PATTERNS: ReadonlyArray<readonly [IdentifierKind, RegExp]> = [
   ['uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi],
   // A commit hash or id prefix: 7 to 40 hex characters with at least one digit
@@ -99,9 +107,11 @@ function partsOf(kind: IdentifierKind, raw: string): string[] {
 export function extractIdentifiers(text: string, limit = 400): Identifier[] {
   const found: Identifier[] = [];
   const seen = new Set<string>();
+  // Blanks of the same length: `index` still counts in the text as given.
+  const scanned = text.replace(LONG_RUN, (run) => ' '.repeat(run.length));
   for (const [kind, pattern] of PATTERNS) {
     pattern.lastIndex = 0;
-    for (const match of text.matchAll(pattern)) {
+    for (const match of scanned.matchAll(pattern)) {
       const raw = match[0];
       const lexeme = raw.toLowerCase();
       if (lexeme.length > MAX_LEXEME || seen.has(lexeme)) continue;

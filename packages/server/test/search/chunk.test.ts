@@ -105,4 +105,19 @@ describe('chunkText', () => {
   it('normalises line endings', () => {
     expect(chunkText('a\r\nb\rc')[0]?.body).toBe('a\nb\nc');
   });
+
+  it('reads a heading with its marks, spaces and closing marks, and nothing else', () => {
+    const headingOf = (line: string): string | undefined =>
+      chunkText(`${para(60, 'v')}\n\n${line}\n\n${para(60, 'w')}`, 'markdown').find((chunk) => chunk.body.includes('w0 '))?.heading;
+    for (const [line, title] of [
+      ['# Design', 'Design'], ['   ### Three spaces', 'Three spaces'], ['#\tTab', 'Tab'],
+      ['## Closed ##', 'Closed'], ['## Closed ##  ', 'Closed'], ['# a # b #', 'a # b'], ['#   wide   ', 'wide'],
+      ['#none', ''], ['####### seven', ''], ['    # code', ''],
+    ] as const) expect(headingOf(line), line).toBe(title);
+    // A paragraph somebody began with `#` is text, and stays findable as text.
+    const long = `# ${para(80, 'word')}`;
+    const [first] = chunkText(long, 'markdown');
+    expect(first?.heading).toBe('');
+    expect(first?.body).toContain('word79');
+  });
 });

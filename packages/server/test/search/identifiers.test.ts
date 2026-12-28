@@ -70,4 +70,12 @@ describe('identifiers', () => {
     expect(found[0]?.raw).toBe('#42');
     expect('fix #42 in search.query'.slice(found[1]!.index, found[1]!.index + found[1]!.raw.length)).toBe('search.query');
   });
+
+  it('looks past an unbroken run that is too long to be a handle, and keeps counting where it is', () => {
+    const text = `${'a-'.repeat(400)} see src/search/query.ts`;
+    const path = extractIdentifiers(text).find((id) => id.kind === 'path');
+    expect(path?.raw).toBe('src/search/query.ts');
+    expect(path?.index).toBe(text.indexOf('src/'));
+    expect(lexemes('-'.repeat(2_000))).toEqual([]);
+  });
 });
