@@ -132,7 +132,7 @@ export async function backfillStep(db: Db, claims: DbClaims, batch = 500): Promi
 /** A recount reads every passage of a Space. Between two batches of the queue it may take this long, */
 const QUICK_RECOUNT_MS = 3_000;
 /** and in the repair pass, which nobody waits for, this long. */
-const FULL_RECOUNT_MS = 5 * 60_000;
+const FULL_RECOUNT_MS = 2 * 60_000;
 
 /** Recount one Space, or `null` when it took longer than `limitMs`: its flags stay then, and nothing has changed. */
 async function recountSpace(
@@ -192,9 +192,10 @@ export interface MaintenanceResult {
 /**
  * The repair pass: re-queue what the triggers could not have seen, drop rows
  * whose entity is gone, give failed entities another try, and recount the
- * typo-correction vocabulary, which only ever grows between passes.
+ * typo-correction vocabulary, which only ever grows between passes. Spaces that
+ * lost content come first; the others, whose counts only drifted, with `all`.
  */
-export async function maintenance(db: Db, claims: DbClaims, signal?: AbortSignal): Promise<MaintenanceResult> {
+export async function maintenance(db: Db, claims: DbClaims, signal?: AbortSignal, all = true): Promise<MaintenanceResult> {
   let raw: Record<string, unknown> = {};
   try {
     raw = ((await db.rpc(claims, 'public.search_reconcile', [2000])) ?? {}) as Record<string, unknown>;
@@ -210,7 +211,8 @@ export async function maintenance(db: Db, claims: DbClaims, signal?: AbortSignal
     termsRemoved: 0,
     spaces: 0,
   };
-  for (const spaceId of asArray(raw['spaces'])) {
+  const lostContent = asArray(await db.rpc(claims, 'public.search_recount_due', [50, null]));
+  for (const spaceId of new Set([...lostContent, ...(all ? asArray(raw['spaces']) : [])])) {
     if (signal?.aborted) break;
     if (typeof spaceId !== 'string') continue;
     // One Space that takes too long does not cost the others their turn.

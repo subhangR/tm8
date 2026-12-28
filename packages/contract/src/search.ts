@@ -100,8 +100,9 @@ export interface SearchResult {
   omitted: number;
   budget: { requested: number; used: number };
   /**
-   * Index health for this Space. `pending` is how many entities are waiting to
-   * be indexed, so an empty result can be told apart from "not indexed yet".
+   * Index health for this Space. `pending` is how many entities are not in the
+   * index yet, or could not be read, so an empty result can be told apart from
+   * "not indexed yet".
    * `vectorCoverage` is the share (0..1) of embeddable passages that have a vector.
    */
   index: { pending: number; vectorCoverage: number };

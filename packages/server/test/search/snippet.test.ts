@@ -57,4 +57,12 @@ describe('clip', () => {
     expect(clipped.endsWith('…')).toBe(true);
     expect(clipped).toBe('The quick brown fox jumps…');
   });
+
+  it('is done in a moment, also for a passage and words made to match everywhere', () => {
+    const passage = `${'a'.repeat(24)} `.repeat(80);
+    const needles = Array.from({ length: 23 }, (_, i) => 'a'.repeat(i + 2));
+    const started = performance.now();
+    for (let hit = 0; hit < 50; hit += 1) cutSnippet(passage, needles, 600);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

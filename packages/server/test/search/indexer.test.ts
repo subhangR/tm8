@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { Db, DbClaims } from '../../src/db/types.js';
 import { backfillStep, indexBatch, maintenance, recountFlagged } from '../../src/search/indexer.js';
-import { runSearchIndexerTick } from '../../src/scheduler/jobs/search-indexer.js';
+import { createSearchMaintenanceJob, runSearchIndexerTick } from '../../src/scheduler/jobs/search-indexer.js';
+import type { JobContext } from '../../src/scheduler/types.js';
 
 const claims = {} as DbClaims;
 
@@ -40,6 +41,20 @@ describe('a Space too large to recount between two batches', () => {
     expect(await recountFlagged(db, claims)).toEqual({ spaces: ['small'], tooLarge: ['large'], termsUpdated: 1, termsRemoved: 2 });
     const all = fakeDb({ 'public.search_reconcile': { spaces: ['large', 'small'] }, 'public.search_recount_terms': recount });
     expect(await maintenance(all.db, claims)).toMatchObject({ spaces: 1, termsUpdated: 1, termsRemoved: 2 });
+  });
+
+  it('comes first in the repair pass when it lost content, and every hour, not only when all are recounted', async () => {
+    const order: unknown[] = [];
+    const doors = {
+      'public.search_reconcile': { spaces: ['a', 'b', 'c'] }, 'public.search_recount_due': ['c'],
+      'public.search_recount_terms': (spaceId: unknown) => { order.push(spaceId); return {}; },
+    };
+    const job = createSearchMaintenanceJob({ db: fakeDb(doors).db, claims: async () => claims });
+    const context = { signal: new AbortController().signal } as JobContext;
+    await job.run(context);
+    expect(order.splice(0)).toEqual(['c', 'a', 'b']);
+    await job.run(context);
+    expect(order).toEqual(['c']);
   });
 
   it('is tried once by the job, not once a minute', async () => {
@@ -87,7 +102,7 @@ describe('the indexer and a busy database', () => {
   it('lets a lock timeout on the repair pass, and recounts nothing', async () => {
     const { db, calls } = fakeDb({ 'public.search_reconcile': lockTimeout() });
     expect(await maintenance(db, claims)).toEqual({ requeued: 0, dropped: 0, retried: 0, termsUpdated: 0, termsRemoved: 0, spaces: 0 });
-    expect(calls).toEqual(['public.search_reconcile']);
+    expect(calls).toEqual(['public.search_reconcile', 'public.search_recount_due']);
   });
 
   it('does not swallow any other failure of those two doors', async () => {

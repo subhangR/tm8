@@ -1453,9 +1453,10 @@ begin
 
   select model_id, name, dims into v_model from internal.search_models where active;
 
+  -- One that was set aside after five attempts counts too: it is not in the index.
   select count(*) into v_pending
     from internal.search_queue q
-   where q.space_id = p_space_id and q.attempts < 5;
+   where q.space_id = p_space_id;
 
   select count(*) into v_docs from public.search_docs d where d.space_id = p_space_id;
 

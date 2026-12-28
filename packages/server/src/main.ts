@@ -655,7 +655,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
    * if it goes away: `search.query` reads it on every request.
    */
   const searchConfig = readSearchConfig(process.env, dataDir);
-  const searchCapabilities = createSearchCapabilities({ budgetMs: searchConfig.budgetMs });
+  const searchCapabilities = createSearchCapabilities({ budgetMs: searchConfig.budgetMs, indexing: searchConfig.indexer });
   const bridgeAsks = db && process.env.TM8_BRIDGE_ASKS === '1'
     ? createBridgeAsks({ db, sink: createMemoryOneTimeSink(), log: (line) => console.warn(line) })
     : undefined;

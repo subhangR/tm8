@@ -124,12 +124,17 @@ export const DEFAULT_TUNING: SearchTuning = Object.freeze({
 export interface SearchCapabilities {
   embedder: QueryEmbedder | null;
   reranker: Reranker | null;
-  /** Whole-request time budget. The keyword leg ignores it; the optional stages obey it. */
+  /** Whole-request time budget. The strict keyword search ignores it; everything after obeys it. */
   budgetMs: number;
+  /** Whether this node indexes at all (`TM8_SEARCH_INDEXER`). */
+  indexing: boolean;
 }
 
 export function createSearchCapabilities(initial: Partial<SearchCapabilities> = {}): SearchCapabilities {
-  return { embedder: initial.embedder ?? null, reranker: initial.reranker ?? null, budgetMs: initial.budgetMs ?? 800 };
+  return {
+    embedder: initial.embedder ?? null, reranker: initial.reranker ?? null,
+    budgetMs: initial.budgetMs ?? 800, indexing: initial.indexing ?? true,
+  };
 }
 
 export interface SearchEngineOptions {
@@ -170,12 +175,17 @@ interface VocabEntry {
  */
 const STATEMENT_LIMIT_MS = 2_000;
 
-/** The database stopped a statement at the limit: say what helps, and do not invite the same search again. */
+const ranTooLong = (error: unknown): boolean => (
+  (error as { details?: { sqlstate?: unknown } } | null)?.details?.sqlstate === '57014'
+);
+
+/** The database stopped a statement at the limit: say what helps. */
 function sayTooLong(error: unknown): unknown {
-  if ((error as { details?: { sqlstate?: unknown } } | null)?.details?.sqlstate !== '57014') return error;
-  return new CollabError('upstream_unavailable', 'this search took too long and was stopped; use a rarer word, or narrow it by kind', {
-    details: { reason: 'search_too_long', sqlstate: '57014' }, retryable: false,
-  });
+  if (!ranTooLong(error)) return error;
+  return new CollabError(
+    'upstream_unavailable', 'this search took too long and was stopped; try again, use a rarer word, or narrow it by kind',
+    { details: { reason: 'search_too_long', sqlstate: '57014' } },
+  );
 }
 
 interface IndexState {
@@ -238,6 +248,7 @@ interface Unit {
   prefixes: string[];
   weight: number;
   isId: boolean;
+  stopWord?: boolean;
 }
 
 const CURSOR_FINGERPRINT_CHARS = 16;
@@ -353,11 +364,12 @@ export class SearchEngine {
         }
       }
 
-      if (!state.complete) {
+      const missing = !state.complete ? 'this node is still reading what was written before it had search, so older content'
+        : !this.capabilities.indexing && state.pending > 0 ? 'this node does not index at the moment, so newer content' : null;
+      if (missing !== null) {
         warnings.push({
           code: 'index_incomplete',
-          message: 'this node is still reading what was written before it had search, so older content can be missing here;'
-            + ' do not conclude from this answer that something does not exist',
+          message: `${missing} can be missing here; do not conclude from this answer that something does not exist`,
         });
       }
 
@@ -515,7 +527,9 @@ export class SearchEngine {
       const words = unmatched.map((term) => `"${term}"`).join(', ');
       warnings.push({
         code: 'unmatched_terms',
-        message: state.complete ? `nothing in this space holds ${words}` : `not in what is indexed so far: ${words}`,
+        // Only an index that has read everything can say what is nowhere.
+        message: state.complete && state.pending === 0
+          ? `nothing in this space holds ${words}` : `not in what is indexed so far: ${words}`,
       });
     }
 
@@ -553,17 +567,33 @@ export class SearchEngine {
 
     const strictEntities = new Set(strict.map((row) => row.entity_id)).size;
     const units = this.relaxedUnits(parsed, strictTerms, corrections, vocab, state);
+    // With one word left of the query, its hits would hold too little of what was asked.
     if (strictEntities < want && units.length > 1) {
       // The rarest word is always looked up. The common ones after it, which say
       // the least and cost the most, only while there is time.
       let total = 0;
       const coverage = new Map<string, { row: KeywordRow; weight: number; rank: number; viaId: boolean }>();
-      for (const unit of units) {
+      // Looking up "the" reads most of a Space and changes no order. Stop words
+      // are looked up only where the query has nothing else.
+      const telling = units.filter((unit) => !unit.stopWord);
+      for (const unit of telling.length > 0 ? telling : units) {
         if (total > 0 && left() <= 0) break;
+        // A look-up that is stopped takes back itself alone. Without the
+        // savepoint it would end the search, and what was found with it: with
+        // eight people searching at once, all eight got an error.
+        let rows: KeywordRow[];
+        await q.query('savepoint one_word');
+        try {
+          rows = await this.keyword(
+            q, spaceId, unit.text, unit.ids, unit.prefixes, false, filters, Math.min(fetch, 120), parsed.excluded,
+          );
+          await q.query('release savepoint one_word');
+        } catch (error) {
+          if (!ranTooLong(error)) throw error;
+          await q.query('rollback to savepoint one_word');
+          break;
+        }
         total += unit.weight;
-        const rows = await this.keyword(
-          q, spaceId, unit.text, unit.ids, unit.prefixes, false, filters, Math.min(fetch, 120), parsed.excluded,
-        );
         for (const row of rows) {
           const held = coverage.get(row.chunk_id);
           if (held) {
@@ -616,8 +646,9 @@ export class SearchEngine {
       // A word every document holds tells the ranking little, and a stop word
       // ("how", "do", "we") almost nothing: a question typed in full must be
       // answered by the words that carry it.
-      const weight = (ndoc > 0 ? idf(ndoc, total) : top * 0.5) * (isStopWord(term) ? this.tuning.stopWordWeight : 1);
-      units.push({ text: term, ids: [], prefixes: [], weight, isId: false });
+      const stopWord = isStopWord(term);
+      const weight = (ndoc > 0 ? idf(ndoc, total) : top * 0.5) * (stopWord ? this.tuning.stopWordWeight : 1);
+      units.push({ text: term, ids: [], prefixes: [], weight, isId: false, stopWord });
     }
     for (const phrase of parsed.phrases) {
       units.push({ text: `"${phrase}"`, ids: [], prefixes: [], weight: top * 1.2, isId: false });

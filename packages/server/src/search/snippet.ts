@@ -33,8 +33,16 @@ export function clip(text: string, max: number): string {
 
 interface Occurrence { at: number; needle: number }
 
+/**
+ * As many are looked at in one passage, shared out among the words. The best
+ * window is found by comparing each with every other, so with a limit for each
+ * word alone, a passage and a query made for it took seconds for one page.
+ */
+const MOST_OCCURRENCES = 200;
+
 function occurrences(text: string, needles: readonly string[]): Occurrence[] {
   const found: Occurrence[] = [];
+  const most = Math.ceil(MOST_OCCURRENCES / Math.max(1, needles.length));
   needles.forEach((needle, index) => {
     if (needle.length < 2) return;
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(stem(needle))}`, 'giu');
@@ -42,7 +50,7 @@ function occurrences(text: string, needles: readonly string[]): Occurrence[] {
     for (const match of text.matchAll(pattern)) {
       found.push({ at: match.index ?? 0, needle: index });
       hits += 1;
-      if (hits >= 200) break;
+      if (hits >= most) break;
     }
   });
   return found.sort((a, b) => a.at - b.at);

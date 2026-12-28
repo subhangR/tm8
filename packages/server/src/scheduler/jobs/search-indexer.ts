@@ -119,15 +119,23 @@ export interface SearchMaintenanceOptions {
   intervalMs?: number;
 }
 
+/**
+ * Every hour, first an hour after the start. Each run repairs and recounts the
+ * Spaces that lost content; every sixth, the first among them, recounts all. A
+ * server that is restarted often still gets to it.
+ */
 export function createSearchMaintenanceJob(options: SearchMaintenanceOptions): ScheduledJob {
+  let runs = 0;
   return {
     name: SEARCH_MAINTENANCE_JOB_NAME,
-    intervalMs: options.intervalMs ?? 6 * 60 * 60_000,
+    intervalMs: options.intervalMs ?? 60 * 60_000,
     jitterRatio: 0.1,
     runOnStart: false,
     timeoutMs: 10 * 60_000,
     async run(ctx: JobContext): Promise<JobOutcome> {
-      const result = await maintenance(options.db, await options.claims(), ctx.signal);
+      const all = runs % 6 === 0;
+      runs += 1;
+      const result = await maintenance(options.db, await options.claims(), ctx.signal, all);
       const affected = result.requeued + result.dropped + result.retried + result.termsUpdated + result.termsRemoved;
       if (affected === 0) return { skipped: true, reason: 'index is consistent' };
       return { affected, detail: { ...result } };

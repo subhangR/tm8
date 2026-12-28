@@ -75,12 +75,13 @@ function parseBlocks(text: string, format: TextFormat): Block[] {
   let paragraph: string[] = [];
   let code: string[] | null = null;
   let fence = '';
-  const pathOf = (): string => stack.map((entry) => entry.text).join(' › ');
+  /** The headings above the next block. One text for all blocks under them, not one for each. */
+  let path = '';
 
   const flushParagraph = (): void => {
     if (paragraph.length === 0) return;
     const body = paragraph.join('\n').trim();
-    if (body.length > 0) blocks.push({ type: 'text', text: body, path: pathOf() });
+    if (body.length > 0) blocks.push({ type: 'text', text: body, path });
     paragraph = [];
   };
 
@@ -88,7 +89,7 @@ function parseBlocks(text: string, format: TextFormat): Block[] {
     if (code !== null) {
       code.push(line);
       if (line.trimStart().startsWith(fence)) {
-        blocks.push({ type: 'code', text: code.join('\n'), path: pathOf() });
+        blocks.push({ type: 'code', text: code.join('\n'), path });
         code = null;
       }
       continue;
@@ -107,7 +108,8 @@ function parseBlocks(text: string, format: TextFormat): Block[] {
         const { level, title } = heading;
         while (stack.length > 0 && (stack[stack.length - 1]?.level ?? 0) >= level) stack.pop();
         if (title.length > 0) stack.push({ level, text: title });
-        blocks.push({ type: 'heading', text: title, path: pathOf() });
+        path = stack.map((entry) => entry.text).join(' › ');
+        blocks.push({ type: 'heading', text: title, path });
         continue;
       }
     }
@@ -118,7 +120,7 @@ function parseBlocks(text: string, format: TextFormat): Block[] {
     paragraph.push(line.trimEnd());
   }
   // An unterminated fence is still text.
-  if (code !== null) blocks.push({ type: 'code', text: code.join('\n'), path: pathOf() });
+  if (code !== null) blocks.push({ type: 'code', text: code.join('\n'), path });
   flushParagraph();
   return blocks;
 }

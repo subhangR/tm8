@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SearchResultSchema, type SearchQuery, type SearchResult } from '@tm8/contract';
 
 import { createDb } from '../../src/db/client.js';
-import type { Db, DbClaims } from '../../src/db/types.js';
+import type { Db, DbClaims, Querier } from '../../src/db/types.js';
 import { parseSearchQuery } from '../../src/facade/handlers/w2/search.js';
 import { runSearchIndexerTick } from '../../src/scheduler/jobs/search-indexer.js';
 import { createSearchCapabilities, SearchEngine, type Reranker } from '../../src/search/query.js';
@@ -285,13 +285,51 @@ describe('search.query', () => {
     const started = Date.now();
     try {
       await expect(search('matchmaking')).rejects.toMatchObject({
-        code: 'upstream_unavailable', retryable: false, message: expect.stringContaining('use a rarer word'),
+        code: 'upstream_unavailable', retryable: true, message: expect.stringContaining('use a rarer word'),
       });
     } finally {
       await database.query(keyword!.def);
     }
     expect(Date.now() - started).toBeLessThan(8_000);
     expect((await search('matchmaking')).items.length).toBeGreaterThan(0);
+  });
+
+  it('keeps what it has found when the look-up of one more word is stopped', async () => {
+    // Many searches at once made each of them slow. The word that ran into the limit ended the search, and the hits with it.
+    const slow = {
+      ...db,
+      tx: <T>(claims: DbClaims, work: (q: Querier) => Promise<T>): Promise<T> => db.tx(claims, (q) => work({
+        rpc: q.rpc,
+        query: <R>(sql: string, params: readonly unknown[] = []): Promise<R[]> => q.query<R>(
+          sql.includes('public.search_keyword(') && params[1] === 'gateway' ? sql.replace('from public', ', pg_sleep(30) from public') : sql, params,
+        ),
+      })),
+    } as Db;
+    const result = await new SearchEngine({ db: slow, capabilities: createSearchCapabilities({ budgetMs: 60_000 }) })
+      .search(world.a, { spaceId: world.spaceA, q: 'kangaroo gateway zebra' });
+    expect(result.items.map((item) => item.id)).toContain(ids['dupB']);
+  });
+
+  it('does not say that a word is nowhere while anything is missing from the index', async () => {
+    const said = async (word: string, on = engine): Promise<string[]> => (
+      (await on.search(world.a, { spaceId: world.spaceA, q: word })).warnings ?? []).map((warning) => `${warning.code}: ${warning.message}`);
+    expect(await said('tardigrade')).toEqual(['unmatched_terms: nothing in this space holds "tardigrade"']);
+
+    // Written a moment ago, and written while the indexer is switched off.
+    const id = await createDoc(db, world.a, world.spaceA, 'New', 'The tardigrade report.');
+    expect(await said('tardigrade')).toEqual(['unmatched_terms: not in what is indexed so far: "tardigrade"']);
+    const off = new SearchEngine({ db, capabilities: createSearchCapabilities({ indexing: false }) });
+    expect((await said('tardigrade', off))[0]).toMatch(/^index_incomplete: this node does not index at the moment/);
+
+    // Set aside after five attempts: it is not waiting, and it is not in the index.
+    await database.query('update internal.search_queue set attempts = 5 where entity_id = $1', [id]);
+    expect(await said('tardigrade')).toEqual(['unmatched_terms: not in what is indexed so far: "tardigrade"']);
+    expect((await search('tardigrade')).index.pending).toBe(1);
+
+    await database.query('update internal.search_queue set attempts = 0 where entity_id = $1', [id]);
+    await drain(db, world.worker);
+    expect(idsOf(await search('tardigrade'))).toEqual([id]);
+    expect(await said('quagga', off)).toEqual(['unmatched_terms: nothing in this space holds "quagga"']);
   });
 
   it('looks up the rarest word first, and the common ones only while there is time', async () => {
