@@ -110,6 +110,7 @@ export async function unmetSetting(asked: SpawnRequest, ask: StartQuestions): Pr
       const trouble = await ask.base(project.workingDir, workdir.baseRef ?? null).then(() => null, factsOf);
       if (trouble) {
         return { setting: 'workdir', why: trouble.reason === 'not_a_git_repository' ? 'The folder of the project is no Git repository, so there can be no copy of it.'
+          : trouble.reason === 'repository_has_no_commits' ? 'The project has no commits yet, so there can be no copy of it.'
           : trouble.reason === 'base_ref_not_found' ? `There is no ${workdir.baseRef ?? 'main branch'} in the project.`
             : 'This server cannot make a copy of the project now.' };
       }

@@ -139,6 +139,25 @@ describe('resolveRepositoryBase — validation and base resolution in one pass',
       reason: 'base_ref_not_found',
     });
   });
+
+  it('a project without a commit says what to do, not "base ref not found: HEAD" (01a2a9ec)', async () => {
+    const fresh = await mkdtemp(join(tmpdir(), 'tm8-no-commit-'));
+    try {
+      await git(['init', '-b', 'main'], fresh);
+      const refusal = {
+        code: 'invalid_input',
+        reason: 'repository_has_no_commits',
+        message: 'This project has no commits yet, so there is nothing to make a worktree from. Make a first commit, or start in the shared checkout.',
+      };
+      await expect(manager.resolveRepositoryBase(fresh)).rejects.toMatchObject(refusal);
+      await expect(manager.resolveRepositoryBase(fresh, 'main')).rejects.toMatchObject(refusal);
+      // The first commit is all it takes.
+      await git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '--allow-empty', '-m', 'first'], fresh);
+      expect((await manager.resolveRepositoryBase(fresh)).ref).toBe('main');
+    } finally {
+      await rm(fresh, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('G2.2 — containment is segment-wise, on real paths', () => {
