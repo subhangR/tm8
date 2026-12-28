@@ -76,8 +76,8 @@ export interface AuthGateProps {
    */
   initialSignedInFrame?: AuthFrameId;
   /**
-   * Context to render ABOVE the signed-out flow, when the host knows why this
-   * viewer is being asked for credentials.
+   * Context to render ABOVE the signed-out frame (`AuthFlow`'s `above`), when
+   * the host knows why this viewer is being asked for credentials.
    *
    * Added for the join journey: somebody following an invite link hits this
    * gate because redeeming needs an identity, and without a word here they
@@ -226,8 +226,8 @@ export function AuthGate({
 
   return (
     <AuthActionsContext.Provider value={actions}>
-      {signedOutBanner}
       <AuthFlow
+        above={signedOutBanner}
         // KEYED ON THE DECISION. `initialFrame` seeds AuthFlow's internal
         // frame state and is read once at mount, so a claim answer that lands
         // after the flow is already on screen would be silently ignored — the

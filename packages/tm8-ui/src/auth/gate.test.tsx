@@ -335,8 +335,8 @@ async function createAccountThroughTheUI(name = NAME, password = PASSWORD) {
 }
 
 async function signInThroughTheUI(handle = NAME, password = PASSWORD) {
-  fireEvent.change(screen.getByLabelText('HANDLE'), { target: { value: handle } });
-  fireEvent.change(screen.getByLabelText('PASSWORD'), { target: { value: password } });
+  fireEvent.change(screen.getByLabelText('Username'), { target: { value: handle } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } });
   fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
 }
 
@@ -852,7 +852,7 @@ describe('THE HONESTY LAW, at the gate', () => {
     await createAccountThroughTheUI();
     act(() => signOut());
     await waitFor(() => expect(screen.getByTestId('auth-frame')).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /use an access token instead/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use an access token' }));
     const refusals = screen.getAllByTestId('disabled-with-reason');
     expect(refusals.length).toBeGreaterThan(0);
     expect(refusals.some((r) => /sign in with token/i.test(r.textContent ?? ''))).toBe(true);

@@ -62,6 +62,9 @@ export interface AuthFlowProps {
    */
   onDone: (outcome: AuthOutcome) => void;
 
+  /** Stands over every frame, inside the flow's scope: why the viewer is asked to sign in, when the host knows. */
+  above?: ReactNode;
+
   /** Pin a frame (review harness / the gate mounting one screen). */
   frame?: AuthFrameId;
   /** Where the flow's own state machine starts when `frame` is not pinned. */

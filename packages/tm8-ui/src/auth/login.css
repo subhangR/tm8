@@ -1,0 +1,81 @@
+/* 1d · SIGN IN (`LoginPage.tsx`). The form stands on the page's own ground, and tm8's ribbon on black beside it, or over
+   it where there is no room beside. It measures the room it was given and not the window: a server that was added to
+   this one is signed in to inside the app. Colours are the look's own tokens. */
+
+.auth-door { container: auth-door / size; flex: 1; min-height: 0; color: var(--pn-ink); font-family: var(--pn-ui); font-size: 16px; line-height: 1.4; letter-spacing: -0.006em; --door-fill: var(--pn-hover); --door-top: max(10px, env(safe-area-inset-top)); }
+[data-theme='dark'] .auth-door { --door-fill: var(--pn-card); }
+/* Without weight of their own, so that every class below wins. */
+:where(.auth-door) :where(h1, p) { margin: 0; }
+:where(.auth-door) :where(button, input) { appearance: none; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+:where(.auth-door) :where(button) { cursor: pointer; }
+.auth-door :is(button, [tabindex]):focus-visible { outline: 2px solid var(--pn-wait); outline-offset: 2px; }
+
+/* What stands over it (an invite) keeps clear of the notch already. */
+.auth-door:not(:first-child) { --door-top: 10px; }
+.auth-door__page {
+  height: 100%; box-sizing: border-box; overflow: auto; display: flex; flex-direction: column;
+  padding: var(--door-top) 10px max(10px, env(safe-area-inset-bottom));
+}
+.auth-door__side { display: flex; flex-direction: column; width: min(420px, 100%); margin: 0 auto; box-sizing: border-box; padding: 28px 12px 0; }
+.auth-door__brand { display: none; }
+
+/* The picture gives up its room first. */
+.auth-door__art {
+  container-type: size; order: -1; flex: 1 0 clamp(64px, calc(100cqh - 500px), 290px);
+  position: relative; overflow: hidden; border-radius: 30px; background: var(--pn-ink);
+}
+/* The page is as dark as the picture then. So the ribbon stands on the page, and runs out of it. */
+[data-theme='dark'] .auth-door__art { margin: calc(-1 * var(--door-top)) -10px 0; border-radius: 0; background: none; mask-image: linear-gradient(black 62%, transparent 98%); }
+.auth-door__art img {
+  position: absolute; left: 50%; top: 50%; width: auto; height: max(300px, min(124cqh, 148cqw)); max-width: none;
+  transform: translate(-50%, -50%) rotate(17deg); animation: auth-door-in 0.7s ease;
+}
+@keyframes auth-door-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .auth-door__art img { animation: none; } }
+
+.auth-door__form { display: flex; flex-direction: column; }
+.auth-door__form h1 { font-size: 34px; line-height: 1.04; font-weight: 600; letter-spacing: -0.032em; overflow-wrap: anywhere; }
+.auth-door__lead { margin: 8px 0 22px; color: var(--pn-ink-2); }
+.auth-door__field + .auth-door__field { margin-top: 16px; }
+.auth-door__field label { display: block; margin-bottom: 6px; font-size: 15px; font-weight: 600; }
+.auth-door__field > div { position: relative; }
+.auth-door__field input { width: 100%; height: 54px; box-sizing: border-box; padding: 0 18px; border-radius: 18px; background: var(--door-fill); font-size: 17px; }
+.auth-door__field input:focus { outline: 2px solid var(--pn-ink); outline-offset: -2px; }
+.auth-door__field input[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--pn-block); }
+/* What the browser fills in keeps the look of the field. */
+.auth-door__field input:autofill { box-shadow: inset 0 0 0 40px var(--door-fill); -webkit-text-fill-color: var(--pn-ink); }
+.auth-door__field input:not(:last-child) { padding-right: 84px; }
+.auth-door__field button { position: absolute; right: 5px; top: 5px; height: 44px; padding: 0 14px; border-radius: 14px; font-size: 15px; font-weight: 500; color: var(--pn-ink-2); }
+
+.auth-door__problem { margin-top: 14px; line-height: 1.45; color: var(--pn-block); overflow-wrap: anywhere; }
+.auth-door__problem strong { font-weight: 600; }
+.auth-door__go, .auth-door__form .auth-btn { height: 56px; margin-top: 22px; border-radius: 19px; background: var(--pn-ink); color: var(--pn-paper); font-size: 17px; font-weight: 600; }
+.auth-door__form .auth-btn-group { gap: 10px; }
+.auth-door__form .auth-caption { font: inherit; font-size: 15px; color: var(--pn-ink-2); }
+.auth-door__other { min-height: 48px; margin-top: 4px; padding: 0 14px; border-radius: 16px; font-size: 15px; font-weight: 500; color: var(--pn-ink-2); }
+@media (hover: hover) {
+  :is(.auth-door__other, .auth-door__field button):hover { color: var(--pn-ink); }
+  .auth-door__other:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+.auth-door__foot { margin: 10px 0 12px; font-size: 15px; text-align: center; color: var(--pn-ink-2); }
+.auth-door__foot .auth-door__other { margin: -10px 0; }
+
+@container auth-door (min-width: 880px) {
+  .auth-door__page { display: grid; grid-template: minmax(min-content, 1fr) / 1fr 1fr; gap: 14px; padding: 14px; }
+  .auth-door__side { width: 100%; padding: 32px clamp(16px, 5cqw, 64px); }
+  /* In the app its own bar carries the name already. */
+  .auth-scope .auth-door__brand { display: block; font-size: 27px; font-weight: 700; letter-spacing: -0.05em; }
+  .auth-door__form { flex: 1; justify-content: center; width: min(400px, 100%); margin: 0 auto; padding: 32px 0; }
+  .auth-door__form h1 { font-size: 46px; line-height: 1.02; letter-spacing: -0.036em; }
+  .auth-door__lead { margin: 14px 0 36px; font-size: 17px; }
+  .auth-door__field label { margin-bottom: 8px; }
+  .auth-door__field + .auth-door__field { margin-top: 20px; }
+  .auth-door__field input { height: 56px; }
+  .auth-door__field button { right: 6px; top: 6px; }
+  .auth-door__go, .auth-door__form .auth-btn { height: 58px; margin-top: 28px; }
+  .auth-door__other { margin-top: 8px; }
+  .auth-door__foot { margin: 0; text-align: left; }
+  .auth-door__foot .auth-door__other { margin: -14px; }
+  .auth-door__art { order: 0; min-height: 420px; border-radius: 34px; }
+  [data-theme='dark'] .auth-door__art { margin: -14px -14px -14px 0; mask-image: none; }
+}

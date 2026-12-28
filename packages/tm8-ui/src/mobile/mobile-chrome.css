@@ -758,3 +758,61 @@
 .mobile-empty__out:active {
   background: var(--pn-active);
 }
+
+/* ==========================================================================
+   HOME (2026-12-28). Its header is part of the page: no line under it, and the
+   Space's name in the place of a title. Over it stands the chat screen, whose
+   way back floats beside its ☰.
+   ========================================================================== */
+
+.mobile-frame__header:has(.mobile-header__home) {
+  border-bottom-color: transparent;
+  background: var(--pn-paper);
+}
+
+.mobile-header__home {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: var(--mobile-touch-min);
+  margin-inline-end: auto;
+  border: 0;
+  padding: 0 var(--pn-space-2);
+  border-radius: var(--pn-r-md);
+  background: none;
+  color: var(--pn-ink);
+  font: 600 17px/1.2 var(--pn-ui);
+  letter-spacing: var(--pn-track-tight);
+}
+.mobile-header__home > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-header__home > svg { flex: none; }
+button.mobile-header__home:active { background: var(--pn-active); }
+
+/* The frosted square of the ☰ (see THE FLOATING ☰), one place further in. */
+.mobile-float-back {
+  position: absolute;
+  inset-block-start: calc(var(--mobile-safe-top) + var(--pn-space-3));
+  inset-inline-start: calc(var(--mobile-safe-left) + var(--pn-space-3) + var(--mobile-header-min) + var(--pn-space-2));
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--mobile-header-min);
+  block-size: var(--mobile-header-min);
+  padding: 0;
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-md);
+  background: color-mix(in srgb, var(--pn-surface) 85%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--pn-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.mobile-float-back:active {
+  background: var(--pn-active);
+}

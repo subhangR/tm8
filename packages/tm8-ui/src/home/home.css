@@ -1,0 +1,248 @@
+/* HOME. One loud thing, the card on top; everything under it is quiet. Colours are the look's own tokens: the card is
+   a nested dark scope (`data-theme="dark"`), so it stays dark on a light page and follows whatever dark a person chose. */
+
+.hm {
+  container: home / inline-size;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  color: var(--pn-ink);
+  font-size: 15px;
+  line-height: 1.4;
+  /* What is pressed in the row of modes, and the card while nothing waits. */
+  --hm-on: var(--pn-card);
+  --hm-calm: var(--pn-hover);
+  --hm-box: var(--pn-hover);
+  --hm-line: var(--pn-line);
+  /* The quiet grey of the page is too light on the grey of the box. */
+  --hm-soft: color-mix(in srgb, var(--pn-ink-2) 30%, var(--pn-ink-3));
+}
+[data-theme='dark'] .hm { --hm-on: var(--pn-line-2); --hm-calm: var(--pn-paper); --hm-box: color-mix(in srgb, var(--pn-paper) 60%, var(--pn-card)); --hm-line: var(--pn-line-2); }
+.hm-in { flex: 1 1 0; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 28px; }
+/* Without weight of their own, so that every class below wins. */
+:where(.hm) :where(button, textarea) { font: inherit; letter-spacing: inherit; }
+:where(.hm) :where(button:not(:disabled)) { cursor: pointer; }
+:where(.hm) :where(h1, h2, p, ul) { margin: 0; padding: 0; }
+.hm :is(button, [tabindex]):focus-visible { outline: 2px solid var(--pn-wait); outline-offset: 2px; }
+
+/* ------------------------------------------------------------- the card */
+
+.hm-hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  flex: 1 0 auto; min-height: 404px; box-sizing: border-box; display: flex;
+  padding: 34px 44px 24px; border-radius: 34px;
+}
+.hm-calm { background: var(--hm-calm); }
+.hm-ask { background: var(--pn-paper); color: var(--pn-ink); }
+/* On a page as dark as itself the card is the lighter one. */
+[data-theme='dark'] .hm[data-shape='phone'] .hm-ask { background: var(--pn-card); }
+[data-theme='dark'] .hm[data-shape='phone'] { --hm-calm: var(--pn-card); }
+.hm-hero:focus { outline: none; }
+.hm-hero:focus-visible { outline: 2px solid var(--pn-wait); outline-offset: -5px; }
+
+/* tm8's ribbon. It lights up when somebody needs the person. */
+.hm-art {
+  position: absolute; z-index: -1; right: 5%; top: -92px; width: 316px; height: 619px;
+  transform: rotate(17deg); background: center / contain no-repeat; animation: hm-in 0.7s ease;
+}
+.hm-art[data-look='lit'] { background-image: url('../kit/art/ribbon-lit.webp'); }
+.hm-art[data-look='still'] { background-image: url('../kit/art/ribbon-silver.webp'); }
+[data-theme='dark'] .hm-art[data-look='still'] { background-image: url('../kit/art/ribbon-night.webp'); }
+@keyframes hm-in { from { opacity: 0; } }
+
+.hm-calm__in { align-self: flex-end; width: min(560px, 100%); padding-bottom: 20px; }
+.hm-calm__title { font-size: 72px; line-height: 0.98; font-weight: 600; letter-spacing: -0.044em; text-wrap: balance; }
+.hm-calm__sub { max-width: 26em; margin-top: 20px; font-size: 18px; line-height: 1.45; color: var(--pn-ink-2); text-wrap: pretty; }
+.hm-calm__sub + p { margin-top: 20px; }
+
+/* As wide as the ribbon leaves room for. */
+.hm-ask__in { width: min(600px, 60%); min-width: 0; display: flex; flex-direction: column; }
+.hm-ask__top { font-size: 16px; font-weight: 600; }
+.hm-ask__top span { margin-left: 8px; font-weight: 400; color: var(--pn-ink-3); }
+.hm-ask__room { flex: 1 0 28px; }
+.hm-ask__words { font-size: 50px; line-height: 1.05; font-weight: 600; letter-spacing: -0.034em; text-wrap: balance; white-space: pre-line; overflow-wrap: anywhere; }
+.hm-ask[data-size='some'] .hm-ask__words { font-size: 36px; line-height: 1.12; letter-spacing: -0.028em; }
+.hm-ask[data-size='many'] .hm-ask__words { font-size: 26px; line-height: 1.22; letter-spacing: -0.02em; text-wrap: pretty; }
+.hm-ask[data-size='most'] .hm-ask__words { font-size: 20px; line-height: 1.34; letter-spacing: -0.012em; text-wrap: pretty; }
+.hm-ask__who { margin-top: 16px; font-size: 17px; line-height: 1.45; color: var(--pn-ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
+.hm-ask__who strong { font-weight: 600; color: var(--pn-ink); }
+.hm-ask__form { margin-top: 26px; }
+
+.hm-ask__field { display: flex; align-items: flex-end; gap: 8px; padding: 7px; border-radius: 20px; background: var(--pn-ink); color: var(--pn-paper); }
+.hm-ask__field textarea {
+  flex: 1; min-width: 0; min-height: 46px; max-height: 168px; box-sizing: border-box; field-sizing: content; resize: none;
+  border: 0; background: none; color: inherit; padding: 11px 8px 11px 15px; font-size: 17px; line-height: 24px;
+}
+.hm-ask__field textarea::placeholder { color: var(--pn-paper); opacity: 0.62; }
+/* The app draws no box around a field, so what holds it says where the keyboard is. */
+.hm-ask__field:focus-within { box-shadow: 0 0 0 2px var(--pn-paper), 0 0 0 4px var(--pn-wait); }
+.hm-ask__send { flex: none; height: 46px; border: 0; padding: 0 20px; border-radius: 15px; background: var(--pn-paper); color: var(--pn-ink); font-size: 16px; font-weight: 600; }
+.hm-ask__send svg { display: none; }
+.hm-ask__send:disabled { opacity: 0.6; }
+.hm-ask__problem { margin-top: 12px; line-height: 1.45; color: var(--pn-block); }
+.hm-ask__more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 6px 0 0 -10px; }
+.hm-ask__more > .hm-btn { margin: 6px 8px 6px 10px; }
+
+.hm-link { min-height: 44px; border: 0; padding: 0 10px; border-radius: 12px; background: none; color: var(--pn-ink-2); font-weight: 500; }
+.hm-btn { min-height: 44px; border: 0; padding: 0 18px; border-radius: 15px; background: var(--pn-ink); color: var(--pn-paper); font-weight: 600; }
+.hm-btn:disabled { opacity: 0.45; }
+.hm-btn--main { min-height: 46px; padding: 0 24px; border-radius: 17px; font-size: 16px; }
+.hm-btn--soft { flex: none; min-width: 82px; padding: 0 14px; border-radius: 14px; background: var(--pn-hover); color: var(--pn-ink); }
+
+/* -------------------------------------------------------------- the box */
+
+.hm-box { display: flex; flex-direction: column; gap: 4px; }
+.hm-box__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 12px; padding: 7px 7px 7px 10px; border-radius: 24px; background: var(--hm-box); }
+.hm-box__form:focus-within { box-shadow: 0 0 0 1px var(--pn-line-2); }
+.hm-box__modes { display: flex; gap: 2px; }
+.hm-box__mode { min-height: 46px; border: 0; padding: 0 13px; border-radius: 15px; background: none; color: var(--hm-soft); font-weight: 500; }
+.hm-box__mode[aria-pressed='true'] { background: var(--hm-on); color: var(--pn-ink); font-weight: 600; box-shadow: var(--pn-sh-sm); }
+.hm-box__words {
+  flex: 1 1 220px; min-width: 0; min-height: 46px; max-height: 192px; box-sizing: border-box; field-sizing: content; resize: none;
+  border: 0; background: none; color: var(--pn-ink); padding: 11px 6px; font-size: 17px; line-height: 24px;
+}
+.hm-box__words::placeholder { color: var(--hm-soft); opacity: 1; }
+.hm-box__runs { display: flex; flex-wrap: wrap; align-items: center; padding: 0 0 0 18px; font-size: 14px; color: var(--pn-ink-3); }
+.hm-box__runs[data-tone='bad'] { color: var(--pn-block); }
+.hm-box__runs .hm-link { min-height: 36px; font-size: 14px; }
+.hm-told { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 8px 0 18px; margin-bottom: 8px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--pn-line-2); }
+.hm-told[data-bad] { color: var(--pn-block); }
+.hm-told > span { padding: 10px 0; overflow-wrap: anywhere; }
+.hm-told .hm-link { flex: none; color: var(--pn-ink); font-weight: 600; }
+
+.hm-menu { position: relative; }
+.hm-menu__open { display: flex; align-items: center; gap: 5px; min-height: 44px; border: 0; padding: 0 10px; border-radius: 14px; background: none; color: var(--pn-ink-2); font-weight: 500; }
+.hm-menu__list { position: absolute; z-index: 2; left: -8px; bottom: calc(100% + 14px); width: min(300px, 86vw); box-sizing: border-box; padding: 6px; border-radius: 22px; background: var(--pn-card); box-shadow: 0 0 0 1px var(--pn-line-2), var(--pn-sh-pop); }
+.hm-menu__list button { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 54px; border: 0; padding: 6px 14px; border-radius: 16px; background: none; color: var(--pn-ink); text-align: left; }
+.hm-menu__list button[aria-pressed='true'] { background: var(--pn-hover); }
+.hm-menu__list strong { font-weight: 600; }
+.hm-menu__list span { font-size: 14px; color: var(--pn-ink-3); }
+
+/* ------------------------------------------------------------ the lists */
+
+.hm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 12px 56px; padding: 6px 10px 0; }
+.hm-two[data-loading] { min-height: 150px; }
+.hm-two h2 { margin-bottom: 6px; font-size: 17px; font-weight: 600; letter-spacing: -0.012em; }
+.hm-note { color: var(--pn-ink-3); }
+.hm-rows { list-style: none; }
+.hm-rows li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--hm-line); }
+.hm-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 58px; border: 0; padding: 6px 0; background: none; color: inherit; text-align: left; }
+.hm-row__text { min-width: 0; display: block; }
+.hm-row__name, .hm-row__sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-row__name { font-size: 16px; font-weight: 500; }
+.hm-row__sub { font-size: 14px; color: var(--pn-ink-3); }
+.hm-row__when { font-size: 14px; color: var(--pn-ink-3); white-space: nowrap; }
+.hm-more .hm-link { margin-left: 24px; }
+
+.hm-loop { justify-self: center; flex: none; }
+.hm-loop path { stroke: var(--pn-ink); }
+.hm-loop path + path { stroke: var(--pn-ink-4); stroke-dasharray: 9 31; animation: hm-lap 2.6s linear infinite; }
+@keyframes hm-lap { to { stroke-dashoffset: -40; } }
+.hm-done { flex: none; color: var(--pn-ink-3); }
+.hm-done[data-well] { color: var(--pn-ink); }
+
+/* A finger leaves no pointer behind that could stand over something. */
+@media (hover: hover) {
+  .hm-link:hover { color: var(--pn-ink); text-decoration: underline; text-underline-offset: 3px; }
+  .hm-btn--soft:hover { background: var(--pn-active); }
+  .hm-box__mode:hover { color: var(--pn-ink); }
+  .hm-row:hover .hm-row__name { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+/* ------------------------------------------- beside panels that leave less room */
+
+@container home (width < 960px) {
+  .hm-art { right: 0; }
+  .hm-ask__words { font-size: 42px; }
+  .hm-ask[data-size='some'] .hm-ask__words { font-size: 32px; }
+  .hm-ask[data-size='many'] .hm-ask__words { font-size: 24px; }
+  .hm-calm__title { font-size: 60px; }
+}
+/* Then the ribbon stands over the words and no longer beside them. */
+@container home (width < 760px) {
+  .hm-hero { padding: 26px 28px 16px; border-radius: 30px; }
+  .hm-art { right: 26px; top: -60px; width: 158px; height: 310px; transform: rotate(15deg); }
+  .hm-ask__in, .hm-calm__in { width: 100%; }
+  .hm-ask__room { flex-basis: 150px; }
+  .hm-ask__words { font-size: 34px; line-height: 1.1; }
+  .hm-ask[data-size='some'] .hm-ask__words { font-size: 28px; }
+  .hm-ask[data-size='many'] .hm-ask__words { font-size: 21px; }
+  .hm-ask[data-size='most'] .hm-ask__words { font-size: 17px; }
+  .hm-calm__title { font-size: 44px; }
+  .hm-box__modes { flex: 1 0 100%; }
+}
+
+/* ----------------------------------------------------------------- the phone */
+
+.hm[data-shape='phone'] { font-size: 16px; }
+.hm[data-shape='phone'] .hm-in { gap: 0; padding: 0; }
+.hm[data-shape='phone'] .hm-hero { min-height: 0; margin: 4px 10px 0; padding: 22px 22px 10px; border-radius: 30px; }
+.hm[data-shape='phone'] .hm-calm { min-height: min(420px, 50vh); min-height: min(420px, 50dvh); }
+/* The room over the question is what a small screen gives up first, and the ribbon in it gets smaller with it. */
+.hm[data-shape='phone'] { --hm-room: clamp(14px, calc(100vh - 580px), 168px); --hm-ribbon: calc((var(--hm-room) + 74px) * 1.27); }
+/* And so does a long question, which needs the room itself. */
+.hm[data-shape='phone'] .hm-ask:is([data-size='many'], [data-size='most']) { --hm-room: clamp(10px, calc(100vh - 740px), 84px); --hm-ribbon: calc((var(--hm-room) + 62px) * 1.2); }
+.hm[data-shape='phone'] .hm-art { right: 22px; top: calc(var(--hm-ribbon) * -0.188); width: calc(var(--hm-ribbon) * 0.511); height: var(--hm-ribbon); transform: rotate(15deg); }
+.hm[data-shape='phone'] .hm-calm .hm-art { --hm-ribbon: clamp(200px, 36.6vh, 309px); }
+.hm[data-shape='phone'] .hm-ask__room { flex-basis: var(--hm-room); }
+.hm[data-shape='phone'] .hm-ask__top { font-size: 15px; line-height: 1.3; }
+.hm[data-shape='phone'] .hm-ask__top span { display: block; margin: 0; }
+.hm[data-shape='phone'] .hm-ask__words { font-size: 31px; line-height: 1.1; letter-spacing: -0.026em; }
+.hm[data-shape='phone'] .hm-ask[data-size='some'] .hm-ask__words { font-size: 25px; line-height: 1.16; }
+.hm[data-shape='phone'] .hm-ask[data-size='many'] .hm-ask__words { font-size: 20px; line-height: 1.26; letter-spacing: -0.014em; }
+.hm[data-shape='phone'] .hm-ask[data-size='most'] .hm-ask__words { font-size: 17px; line-height: 1.36; letter-spacing: -0.008em; }
+.hm[data-shape='phone'] .hm-ask__who { margin-top: 12px; font-size: 15px; }
+.hm[data-shape='phone'] .hm-ask__form { margin-top: 18px; }
+.hm[data-shape='phone'] .hm-ask__field { padding: 5px; border-radius: 18px; }
+.hm[data-shape='phone'] .hm-ask__field textarea { min-height: 44px; max-height: 120px; padding: 10px 4px 10px 13px; font-size: 16px; }
+.hm[data-shape='phone'] .hm-ask__send { width: 44px; height: 44px; padding: 0; border-radius: 14px; display: grid; place-items: center; }
+.hm[data-shape='phone'] .hm-ask__send span { display: none; }
+.hm[data-shape='phone'] .hm-ask__send svg { display: block; }
+.hm[data-shape='phone'] .hm-ask__more { justify-content: space-between; gap: 0; margin: 4px -8px 0; }
+.hm[data-shape='phone'] .hm-ask__more .hm-link { padding: 0 8px; font-size: 15px; }
+.hm[data-shape='phone'] .hm-ask__more > .hm-btn { flex: 1 0 calc(100% - 16px); min-height: 50px; margin: 8px 8px 4px; }
+.hm[data-shape='phone'] .hm-calm__in { padding-bottom: 12px; }
+.hm[data-shape='phone'] .hm-calm__title { font-size: 38px; line-height: 1.04; letter-spacing: -0.032em; }
+.hm[data-shape='phone'] .hm-calm__sub { margin-top: 12px; font-size: 16px; }
+
+.hm[data-shape='phone'] .hm-note { padding: 8px 20px 0; }
+.hm-folds { padding: 8px 12px 0; }
+.hm-fold { border-bottom: 1px solid var(--hm-line); }
+.hm-fold__head { display: grid; grid-template-columns: 22px minmax(0, 1fr) 16px; align-items: center; gap: 12px; width: 100%; min-height: 62px; border: 0; padding: 8px; border-radius: 14px; background: none; color: inherit; text-align: left; }
+.hm-fold__head strong { display: block; font-weight: 600; }
+.hm-fold__turn { color: var(--pn-ink-3); transition: transform 0.2s ease; }
+.hm-fold__head[aria-expanded='true'] .hm-fold__turn { transform: rotate(180deg); }
+.hm-fold .hm-rows { padding: 0 8px 10px 42px; }
+.hm-fold .hm-rows li { border: 0; }
+.hm-fold .hm-row { grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; }
+.hm-fold .hm-row > svg { display: none; }
+.hm-fold .hm-row__name { white-space: normal; }
+.hm-fold .hm-more { padding: 0 0 8px 18px; }
+
+.hm[data-shape='phone'] .hm-box { position: sticky; bottom: 0; z-index: 1; gap: 0; margin-top: auto; padding: 10px 10px calc(10px + var(--mobile-safe-bottom, 0px)); background: var(--pn-paper); }
+.hm[data-shape='phone'] .hm-box__form { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 4px; padding: 5px 5px 5px 8px; }
+.hm[data-shape='phone'] .hm-box__words { grid-column: 1 / -1; min-height: 44px; max-height: 134px; padding: 10px; }
+.hm[data-shape='phone'] .hm-box__runs { grid-column: 2; flex-wrap: nowrap; padding: 0; font-size: 13px; line-height: 1.25; color: var(--hm-soft); }
+.hm[data-shape='phone'] .hm-box__runs[data-tone='bad'] { color: var(--pn-block); }
+.hm[data-shape='phone'] .hm-box__runs > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hm[data-shape='phone'] .hm-btn--main { grid-column: 3; min-height: 44px; padding: 0 20px; border-radius: 19px; }
+.hm[data-shape='phone'] .hm-told { min-height: 44px; padding: 0 6px 0 16px; font-size: 15px; box-shadow: none; background: var(--pn-hover); }
+/* What the app has to say, and the way to take an answer back, stand over the box and not on it. */
+.cv2-root[data-shell='mobile']:has(.hm) :is(.att-toast, .shell-notices) { bottom: calc(env(safe-area-inset-bottom, 0px) + 126px); }
+/* The keyboard leaves room for one of them: the one that is written in. */
+.mobile-frame[data-keyboard='up'] .hm:has(.hm-ask textarea:focus) :is(.hm-box, .hm-folds) { display: none; }
+.mobile-frame[data-keyboard='up'] .hm:has(.hm-box textarea:focus) .hm-folds { display: none; }
+
+@media (max-width: 350px) {
+  .hm[data-shape='phone'] .hm-ask__more { margin-inline: -6px; }
+  .hm[data-shape='phone'] .hm-ask__more .hm-link { padding: 0 5px; font-size: 14px; }
+}
+@media (max-height: 580px) {
+  .hm[data-shape='phone'] .hm-ask__waits { display: none; }
+  .hm[data-shape='phone'] .hm-ask__top span { display: inline; margin-left: 6px; }
+  .hm[data-shape='phone'] .hm-ask[data-size='few'] .hm-ask__words { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-art, .hm-loop path + path { animation: none; }
+  .hm-fold__turn { transition: none; }
+}

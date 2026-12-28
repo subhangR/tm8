@@ -86,7 +86,7 @@ export function ContentHost() {
       {!tab ? (
         <StartSurface />
       ) : tab.type === 'chooser' ? (
-        <Chooser key={tab.id} tabId={tab.id} variant="tab" />
+        <Chooser key={tab.id} tabId={tab.id} />
       ) : tab.type === 'draft' ? (
         /* The draft host renders the kind's `draftBody` (or the generic form);
            workstream F owns it. No floating group on drafts (Spec A §8). */

@@ -86,8 +86,10 @@ export const SIGN_IN_PASSWORD: UnavailableReason = {
 
 /** 1d — sign in with an access token. */
 export const SIGN_IN_TOKEN: UnavailableReason = {
-  cause: 'Token sign-in isn’t connected',
-  remedy: 'no operation redeems a pasted token — auth.login exchanges a handle and password, and the tm8s_ pass it mints is stored, never re-entered',
+  /* Read by whoever stands at the door, so in their words. No operation redeems a pasted token: auth.login takes a
+     handle and a password, and the pass it mints is stored and never typed again. */
+  cause: 'This build of tm8 cannot sign in with a token',
+  remedy: 'use your username and password',
 };
 
 /** 1e — retry after a failed sign-in (review board only). */

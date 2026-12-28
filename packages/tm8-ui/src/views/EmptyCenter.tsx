@@ -161,22 +161,8 @@ function presentationOf(session: ImportantSession): { word: string; tone: Roster
   return { word: VERDICT_WORD[verdict], tone: VERDICT_TONE[verdict] };
 }
 
-/**
- * The ACTIVE roster — needs attention, running, starting, in that order —
- * for a summary outside this screen (D31: Work's start surface, "Active
- * sessions"). Same grouping and verdicts as the roster below.
- */
-export function activeSessionsOf(
-  rows: readonly SessionRow[],
-  livenessOf: (id: string) => SessionLiveness,
-): ImportantSession[] {
-  const order: RosterGroupId[] = ['attention', 'running', 'starting'];
-  const sessions = rows.map((row) => ({ row, verdict: livenessOf(row.id), attention: false }));
-  return order.flatMap((group) => sessions.filter((session) => groupOf(session) === group));
-}
-
-/** One roster row: verdict dot, actor, name, word, meta. Shared with Work's start surface. */
-export function SessionRosterRow({ session, onOpen }: { session: ImportantSession; onOpen?: (id: string) => void }) {
+/** One roster row: verdict dot, actor, name, word, meta. */
+function SessionRosterRow({ session, onOpen }: { session: ImportantSession; onOpen?: (id: string) => void }) {
   const { row, verdict } = session;
   const presentation = presentationOf(session);
   const meta = row.meta ?? row.provider;

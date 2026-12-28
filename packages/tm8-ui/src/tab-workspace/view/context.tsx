@@ -7,6 +7,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { MenuTarget, Notice, ShellTab } from '../../shell';
 import type { DetailReasons } from '../../panels';
 import type { NavView } from '../../routes/types';
+import type { HomeGate } from '../../views/HomeScreen';
 import type { GateData } from '../../views/useGateData';
 import type { WorkspaceRuntime } from '../runtime/dispatch';
 import { getBrowserSourceStore } from '../runtime/browserSourceStore';
@@ -28,7 +29,7 @@ export interface WorkspaceGateHandles {
   navigateTo(target: MenuTarget): void;
   /** Write a route view directly (route-only views such as `boardV2`). */
   navigateView(view: NavView): void;
-  /** The tm8 mark. */
+  /** The tm8 mark: Home, with the tabs kept. */
   goHome(): void;
   openInbox(): void;
   /** The view selector (Work · Design · Observe, D31) and the other shell tabs (Design, Settings, Help…). */
@@ -46,6 +47,8 @@ export interface WorkspaceGateHandles {
   /** The page Needs you is on the screen: the bell reads current, and its list does not lead there again. */
   atNeedsYou?: boolean;
   onSelectViewTab(id: string): void;
+  /** What Home shows and where it leads: the page the content shows while no tab is in front. */
+  home: HomeGate;
   /** The agents board (`/agents`), a screen of Work with no kind and no menu row of its own. Absent: no server to read it from. */
   agentsBoard?: { open(): void; current: boolean } | undefined;
   /** The existing SpaceSwitcher element, ready to mount. */
