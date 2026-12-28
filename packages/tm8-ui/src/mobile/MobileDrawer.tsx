@@ -123,10 +123,10 @@ export function anyUnseen(countsFor: CountsFor): boolean | null {
 
 /**
  * THE DESTINATIONS THE DRAWER IS STILL THE ONLY DOOR TO, in the desktop rail's
- * order. Home (`dashboard`, the chat screen), Work (`workspace`) and Inbox
- * left the drawer with mockup v3: chat is home, Work is desktop-only (Spec A
- * §2), and the ☰'s attention dot carries unread. What remains sits inside All
- * kinds so nothing that had a door lost it.
+ * order. Home has a row of its own on top; Work (`workspace`) and Inbox left the
+ * drawer with mockup v3: Work is desktop-only (Spec A §2), and the ☰'s attention
+ * dot carries unread. What remains sits inside All kinds so nothing that had a
+ * door lost it.
  *
  * Craft is not here: the foot's ✦ Craft mode is its door. Help IS here, last,
  * as desktop's final Help tab: the v3 foot has no Help, and the phone has no
@@ -291,6 +291,8 @@ export interface MobileDrawerProps {
   readonly onOpenObserve?: (() => void) | undefined;
   /** A page of Observe is on screen, which no `activeTarget` says. */
   readonly observing?: boolean | undefined;
+  /** The phone's first page. Absent: this shell has only its chat there. */
+  readonly home?: { open(): void; current: boolean } | undefined;
   /** The agents board, route-only like Observe. Absent: no server to read it from. */
   readonly agentsBoard?: { open(): void; current: boolean } | undefined;
   readonly onNewThread: () => void;
@@ -503,15 +505,23 @@ export function MobileDrawer(props: MobileDrawerProps) {
             </button>
           ) : null}
 
-          {/* ── AGENTS ────────────────────────────────────────────────────
-              Who works on what, and who has to act. Beside Needs you, because
-              it answers the next question and every session is behind it. */}
-          {props.agentsBoard ? (
+          {/* ── HOME AND AGENTS ───────────────────────────────────
+              Home first: it is what the phone opens on. Then who works on what,
+              and who has to act; every session is behind that. */}
+          {props.home || props.agentsBoard ? (
             <ul className="mdrawer__rows">
-              <DestinationRow
-                art={VIEW_ART.board} label={AGENTS_TITLE.list} current={props.agentsBoard.current}
-                onPress={() => { props.agentsBoard?.open(); onDismiss(); }}
-              />
+              {props.home ? (
+                <DestinationRow
+                  art={VIEW_ART.dashboard} label="Home" current={props.home.current}
+                  onPress={() => { props.home?.open(); onDismiss(); }}
+                />
+              ) : null}
+              {props.agentsBoard ? (
+                <DestinationRow
+                  art={VIEW_ART.board} label={AGENTS_TITLE.list} current={props.agentsBoard.current}
+                  onPress={() => { props.agentsBoard?.open(); onDismiss(); }}
+                />
+              ) : null}
             </ul>
           ) : null}
 

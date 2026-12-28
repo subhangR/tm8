@@ -35,6 +35,7 @@ import {
   type RefusedFailure,
 } from '../../authoring';
 import { ChatHomeSurface } from '../../chat-home/ChatHomeSurface';
+import { takeFirstWords } from '../../chat-home/first-words';
 import { KeptChatDraft, useKeptChatStore } from '../../chat-home/keptChatSurface';
 import { subscribeDrafts } from '../runtime/draftStore';
 import { nodeKeyOf } from '../../data/launch-cache';
@@ -716,6 +717,11 @@ function ChatDraftBody({ tab, onValues, onCreated }: DraftHostProps) {
     [kept, tabId, onCreated, noun],
   );
   const { seam, skillOptions } = gate.data;
+  /* What the person sent from Home is this chat's first message. */
+  const [seed] = useState(() => {
+    const text = takeFirstWords(tabId);
+    return text === null ? undefined : { text, nonce: 1, send: true };
+  });
   const surface = useMemo(
     () => (
       <ChatHomeSurface
@@ -725,10 +731,11 @@ function ChatDraftBody({ tab, onValues, onCreated }: DraftHostProps) {
         skillOptions={skillOptions}
         soloConversation
         coldStart="composer"
+        composerSeed={seed}
         onThreadSelected={onThreadSelected}
       />
     ),
-    [seam, spaceId, nodeKey, skillOptions, onThreadSelected],
+    [seam, spaceId, nodeKey, skillOptions, seed, onThreadSelected],
   );
   return (
     // The composer keeps its own draft in the chat store (Spec B §8); any

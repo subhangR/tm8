@@ -98,8 +98,8 @@ export function SpaceTabBarLegacy(props: SpaceTabBarProps) {
           type="button"
           className="shell-tabbar__mark shell-tabbar__mark--door"
           data-testid="go-home"
-          aria-label="tm8 — back to conversations"
-          title="Back to conversations"
+          aria-label="tm8, Home"
+          title="Home"
           onClick={props.onGoHome}
         >
           <BrandMark />

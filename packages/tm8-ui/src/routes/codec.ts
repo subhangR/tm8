@@ -493,7 +493,7 @@ function parseTarget(
          pick of a kind Home does not host pushes B over tab X), so reload,
          Back and Forward must read back X active with the same trail.
          BARE `/home` decodes to the shared Home target too, because the phone
-         (D16) and the legacy desktop keep their chat Home there; the
+         has its own Home there and the legacy desktop its chat; the
          three-mode desktop reads it as the tabs view at decode time instead
          (`homeAsTabs`, applied by the router), so its own address reads back
          without a redirect. */
@@ -662,11 +662,9 @@ function pathOf(route: Route): string {
       const root = t.root ?? null;
       if (root?.type === 'kind') return `${base}/home/k/${enc(root.slug)}`;
       if (root?.type === 'chats' && root.threadId) return `${base}/home/chat/${enc(root.threadId)}`;
-      /* `chats` with no thread is the default root: `/home` IS that address,
-         so the canonical form drops the segment (normalize agrees) — UNLESS a
-         stage is up, which needs the `/chat` segment to survive a round-trip,
-         since bare `/home` does not read `stage` (nor the `graph` alias). */
-      if (root?.type === 'chats' && (root.stage || root.aboutId)) return `${base}/home/chat`;
+      /* The chat screen without a chosen chat. Not `/home`: that is Home, which
+         is a page of its own on the phone, and Back leads from here to there. */
+      if (root?.type === 'chats') return `${base}/home/chat`;
       return `${base}/home`;
     }
     case 'feed':
@@ -884,23 +882,9 @@ export function normalize(route: Route): Route {
     if (open.has(id)) contentSurface[id] = surface;
   }
 
-  /* Canonical Home root: `chats` with no thread IS the bare `/home` form —
-     unless a stage is up or a subject is bound, both of which only the
-     `/chat` segment carries (bare `/home` reads neither, so collapsing would
-     lose them). */
-  const target: NavView =
-    route.target.view === 'home' &&
-    route.target.root &&
-    route.target.root.type === 'chats' &&
-    route.target.root.threadId === null &&
-    !route.target.root.stage &&
-    !route.target.root.aboutId
-      ? { view: 'home' }
-      : route.target;
-
   return {
     spaceId: route.spaceId,
-    target,
+    target: route.target,
     panels: {
       stack,
       pinned,
@@ -932,8 +916,8 @@ function dedupe(ids: readonly EntityId[]): EntityId[] {
  * is the tabs view there, so a bare `/home` — exactly what the tabs view
  * writes with no tab active — decodes to it directly. Anything carried with
  * it (a trail, pins, a chat, a session) is left as the shared Home target, so
- * `workRedirectOf` still opens it as tabs. The phone and the legacy desktop
- * never ask; their bare `/home` is the chat Home.
+ * `workRedirectOf` still opens it as tabs. The phone never asks: its bare
+ * `/home` is a Home of its own. Nor does the legacy desktop.
  */
 export function homeAsTabs(route: Route): Route {
   if (route.target.view !== 'home' || route.target.root) return route;
@@ -958,8 +942,8 @@ export function defaultRoute(spaceId: SpaceId, target: NavView = { view: 'home' 
  * opens there. ONE TABLE, so every inbound link — chats, docs, the server's
  * `e/{id}` form links, Copy link from before D31 — is answered in one place.
  *
- * PURE AND NOT APPLIED HERE. The codec is shared with the phone, which keeps
- * Home as its chat screen (D16), so parsing never rewrites these routes: the
+ * PURE AND NOT APPLIED HERE. The codec is shared with the phone, which has a
+ * Home and a chat screen of its own there, so parsing never rewrites these routes: the
  * desktop branch of GateApp asks `workRedirectOf` and applies the answer with
  * replace history. The phone never asks.
  */

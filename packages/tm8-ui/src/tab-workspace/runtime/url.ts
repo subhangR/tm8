@@ -19,7 +19,8 @@
  * Back/Forward, or a pasted address — open it through the normal flow with
  * source `history` (`deeplink` for the address the view mounted with). The
  * codec carries only the entity id, so the kind comes from an open tab with
- * that id, else from the data layer (`resolveKind`).
+ * that id, else from the data layer (`resolveKind`). The bare address, while a
+ * tab with an address of its own is in front, is Home (`showHome`).
  *
  * A project file tab is addressed `?fp=<projectId>&f=<path>` the same way
  * (`routeFile`): IN focuses its open tab, or opens it as a kept tab.
@@ -30,6 +31,7 @@ import type { NavView } from '../../routes/types';
 import { navStore } from '../../stores/navStore';
 import type { WorkspaceRuntime } from './dispatch';
 import type { WorkspaceInitContext } from './persistence';
+import { showHome } from './home';
 import { activeEntityId, activeTab, findFileTab } from './selectors';
 import type { CommandName, KindId, Source, WorkspaceState } from './types';
 
@@ -183,6 +185,8 @@ export function initUrlSync(runtime: WorkspaceRuntime, ctx: UrlSyncContext): () 
     lastAddress = routed.address;
     if (routed.tab) void syncIn(routed.tab, 'history');
     else if (routed.file && routed.address !== addressOf(runtime.store.getState())) syncInFile(routed.file, 'history');
+    /* A draft and a New tab are at the bare address too, so whichever of these is in front stays. */
+    else if (!routed.file && addressOf(runtime.store.getState()) !== null) showHome(runtime);
   });
 
   // Mount: a deep link opens its tab; otherwise the address follows the state.

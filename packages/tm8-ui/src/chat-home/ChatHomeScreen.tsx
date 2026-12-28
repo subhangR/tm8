@@ -167,10 +167,13 @@ export interface ChatHomeScreenProps {
    * COMPOSER SEED — a host putting text into the draft (Craft's "Ask about
    * this" and its example prompts). Applied once per `nonce`: appended to the
    * CURRENT draft with one separating space, never replacing what the viewer
-   * already typed, then the caret lands at the end. Absent ⇒ nothing happens;
-   * no other host passes it.
+   * already typed, then the caret lands at the end. Absent ⇒ nothing happens.
+   *
+   * `send`: the viewer pressed Send where they typed it (the box on Home), so it
+   * goes out as soon as the opening read is in. Once. What stands in the way
+   * then leaves it in the box, under its reason.
    */
-  composerSeed?: { text: string; nonce: number } | undefined;
+  composerSeed?: { text: string; nonce: number; send?: boolean } | undefined;
   /**
    * NEW-CHAT SETTINGS SEED — the entity chat's settings card or its
    * skip-when-default rule (design 01a0da4e §3.4) choosing teammate, model,
@@ -1934,9 +1937,11 @@ export function ChatHomeScreen({
   const seedRef = useRef(composerSeed);
   seedRef.current = composerSeed;
   const seedNonce = composerSeed?.nonce;
+  const sendSeedRef = useRef(false);
   useEffect(() => {
     const seed = seedRef.current;
     if (seedNonce === undefined || !seed) return;
+    sendSeedRef.current = seed.send === true;
     let end = 0;
     setDraft((current) => {
       const sep = current === '' || /\s$/.test(current) ? '' : ' ';
@@ -2502,6 +2507,14 @@ export function ChatHomeScreen({
     mcpSelections,
     newCredential, credentialsSaving, effort, chatJev.composeBody,
   ]);
+
+  /* The seed that was sent already (`composerSeed.send`). `loading` ends in the commit that brings the roster, so what
+     refuses then is a real refusal and not the read still on its way. */
+  useEffect(() => {
+    if (!sendSeedRef.current || loading || draft.trim() === '') return;
+    sendSeedRef.current = false;
+    if (!sendDisabled) void send();
+  }, [loading, draft, sendDisabled, send]);
 
   const interrupt = useCallback(async () => {
     if (!selectedRootId || !port.interrupt) return;

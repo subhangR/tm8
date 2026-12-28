@@ -1,6 +1,5 @@
 /**
- * THE NEW TAB (Kalai, 2026-10-07), and the start surface, which renders the
- * same body without a tab:
+ * THE NEW TAB (Kalai, 2026-10-07):
  *
  *   1. Search on top, over the WHOLE SPACE, whatever the tab scope says: a
  *      New tab is where you go to find anything. It reads what the app has
@@ -15,13 +14,13 @@
  * highlighted, so an idle Enter can never open a recent item you did not
  * pick; typing highlights the first result, and ↑/↓ move it.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { EntitySummary } from '@tm8/contract';
 import { KindIcon } from '../../domain';
 import { NEW_KINDS, NEW_MAIN_COUNT } from '../../keyboard';
 import { getKindAdapter } from '../adapters/registry';
 import type { KindId, TabId } from '../runtime/types';
-import { useWorkspace, useWorkspaceState } from './context';
+import { useWorkspace } from './context';
 import { useFreshGlow, useRetainLeaving } from '../../domain/useFreshGlow';
 import { openProjectFile } from '../adapters/projectFile';
 import { FileTypeBadge } from '../../project-file/FileTypeBadge';
@@ -32,13 +31,8 @@ import { mergeRecentPicks, useRecentProjectFiles, type RecentPick, type RecentPr
 import './creation.css';
 
 export interface ChooserProps {
-  /** The chooser tab, or null when rendered as the start surface. */
-  tabId: TabId | null;
-  variant: 'tab' | 'start';
-  /** Start surface only: rendered above the search (W2-I's restore offer). */
-  restoreSlot?: ReactNode;
-  /** Start surface only: rendered under Recent (D31: Active sessions). */
-  afterRecent?: ReactNode;
+  /** The chooser tab. */
+  tabId: TabId;
 }
 
 const RECENT_LIMIT = 8;
@@ -58,11 +52,6 @@ const RESULT_LIMIT = 12;
 
 type NewEntry = (typeof NEW_KINDS)[number];
 
-/** Opens the tab-strip scope control (workstream D owns the popover). */
-function openScopePicker(): void {
-  document.querySelector<HTMLElement>('[data-testid="tws-scope"]')?.click();
-}
-
 const byActivity = (a: EntitySummary, b: EntitySummary) =>
   a.activityAt < b.activityAt ? 1 : a.activityAt > b.activityAt ? -1 : 0;
 
@@ -71,9 +60,8 @@ function matches(row: EntitySummary, q: string): boolean {
   return row.title.toLowerCase().includes(q) || getKindAdapter(row.kind).noun.toLowerCase().startsWith(q);
 }
 
-export function Chooser({ tabId, variant, restoreSlot, afterRecent }: ChooserProps) {
+export function Chooser({ tabId }: ChooserProps) {
   const { dispatch, gate, runtime, viewerId, spaceId } = useWorkspace();
-  const byType = useWorkspaceState((s) => s.scope.mode === 'byType');
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState(-1);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -83,11 +71,9 @@ export function Chooser({ tabId, variant, restoreSlot, afterRecent }: ChooserPro
     for (const kind of CHOOSER_KINDS) ensureKind(kind);
   }, [ensureKind]);
 
-  // The chooser tab autofocuses its search; the empty start surface does not
-  // (it must not steal focus from the browser).
   useEffect(() => {
-    if (variant === 'tab') searchRef.current?.focus();
-  }, [variant]);
+    searchRef.current?.focus();
+  }, []);
 
   const q = query.trim().toLowerCase();
   const liveRows = useMemo(() => {
@@ -120,14 +106,14 @@ export function Chooser({ tabId, variant, restoreSlot, afterRecent }: ChooserPro
   const offered = useMemo(() => NEW_KINDS.filter((entry) => getKindAdapter(entry.kind).creatable === true), []);
   const main = offered.slice(0, NEW_MAIN_COUNT);
   const more = offered.slice(NEW_MAIN_COUNT);
-  const replace = tabId ? { replaceTabId: tabId } : {};
+  const replace = { replaceTabId: tabId };
 
   const openEntity = (row: EntitySummary) =>
     dispatch({ command: 'workspace.tabs.open', args: { kind: row.kind, entityId: row.id, ...replace }, source: 'click' });
   /* A file opens kept, next to this tab; the New tab it was picked from closes. */
   const openFile = (file: RecentProjectFile) => {
     const result = openProjectFile(runtime, file, { preview: false });
-    if (tabId && result.status === 'applied') dispatch({ command: 'workspace.tabs.close', args: { tabId }, source: 'click' });
+    if (result.status === 'applied') dispatch({ command: 'workspace.tabs.close', args: { tabId }, source: 'click' });
   };
   const openRow = (pick: RecentPick<EntitySummary>) => (pick.type === 'file' ? openFile(pick.file) : openEntity(pick.row));
   const newDraft = (kind: KindId) =>
@@ -151,18 +137,12 @@ export function Chooser({ tabId, variant, restoreSlot, afterRecent }: ChooserPro
     }
   };
 
-  const listId = `tws-pick-list-${tabId ?? 'start'}`;
+  const listId = `tws-pick-list-${tabId}`;
   return (
-    <div className="tws-pick" data-testid={`tws-chooser-${variant}`}>
+    <div className="tws-pick" data-testid="tws-chooser-tab">
       <div className="tws-pick-head">
-        <h2 className="tws-pick-title">{variant === 'tab' ? 'New tab' : byType ? 'No open tabs for the selected types' : 'No open tabs'}</h2>
-        {variant === 'start' && byType ? (
-          <button type="button" className="tws-pick-link" onClick={openScopePicker} data-testid="tws-start-change-scope">
-            Change tab scope
-          </button>
-        ) : null}
+        <h2 className="tws-pick-title">New tab</h2>
       </div>
-      {restoreSlot}
       <label className="tws-pick-search">
         <svg className="tws-pick-search-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -216,7 +196,6 @@ export function Chooser({ tabId, variant, restoreSlot, afterRecent }: ChooserPro
           </ul>
         )}
       </section>
-      {afterRecent}
     </div>
   );
 }

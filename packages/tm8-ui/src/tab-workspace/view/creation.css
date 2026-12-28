@@ -8,6 +8,13 @@
   overflow-y: auto;
   background: var(--pn-card);
 }
+.tws-start-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--pn-space-3);
+  color: var(--pn-ink-3);
+}
 
 .tws-pick {
   box-sizing: border-box;

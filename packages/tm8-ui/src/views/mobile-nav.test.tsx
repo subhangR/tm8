@@ -12,7 +12,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { GateApp } from './GateApp';
 import { navStore, resetNav } from '../stores/navStore';
 import { screenKeyOf, screenStackStore, stackOf } from '../stores/screenStackStore';
-import { resetPhoneHistory, resetToChatFloor } from '../stores/phoneHistory';
+import { resetPhoneHistory, resetToHomeFloor } from '../stores/phoneHistory';
 import { fireEvent } from '@testing-library/react';
 import { createMemoryTarget, type MemoryTarget } from '../routes';
 import { SHELL_OVERRIDE_KEY } from '../mobile';
@@ -159,13 +159,13 @@ describe('THE DRAWER RESETS TO [Chat, destination] (ruling 3)', () => {
     await waitFor(() => expect(navStore.getState().view).toMatchObject({ view: 'inbox' }));
     await settle();
     await act(async () => {
-      resetToChatFloor();
+      resetToHomeFloor();
       navStore.getState().navigate({ view: 'kind', slug: 'tasks', mode: null, q: null });
     });
     await settle();
     expect(target.entries).toEqual([`#/s/${SPACE}/inbox`, kindHash]);
 
-    expect(view.getByTestId('mobile-header-back').getAttribute('aria-label')).toBe('Back to Chat');
+    expect(view.getByTestId('mobile-header-back').getAttribute('aria-label')).toBe('Back to Home');
     await pressChevron(view);
 
     expect(navStore.getState().view).toMatchObject({ view: 'home' });
