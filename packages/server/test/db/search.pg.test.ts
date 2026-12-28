@@ -258,6 +258,49 @@ describe('search.query', () => {
     expect(after.index.vectorCoverage).toBe(0);
   });
 
+  it('says so until older content has been read, and does not claim that a word is nowhere', async () => {
+    // A node that has just got search: this document was written before, and the walk has not reached it.
+    const id = await createDoc(db, world.a, world.spaceA, 'Hosting', 'Pay the quokka invoice before Friday.');
+    await database.query('delete from internal.search_queue where entity_id = $1', [id]);
+    await database.query(`delete from internal.search_state where key in ('backfill.done', 'backfill.cursor')`);
+    const before = await search('quokka');
+    expect(before.items).toEqual([]);
+    expect(before.index.pending).toBe(0);
+    expect(before.warnings?.map((warning) => warning.code)).toEqual(['index_incomplete', 'unmatched_terms']);
+    expect(before.warnings?.[1]?.message).toBe('not in what is indexed so far: "quokka"');
+
+    await drain(db, world.worker);
+    const after = await search('quokka');
+    expect(idsOf(after)).toEqual([id]);
+    expect(after.warnings).toBeUndefined();
+    expect((await search('quagga')).warnings?.[0]?.message).toBe('nothing in this space holds "quagga"');
+  });
+
+  it('stops a statement that takes too long, and says what to do', async () => {
+    const [keyword] = await database.query<{ def: string }>(
+      `select pg_get_functiondef(oid) as def from pg_proc where proname = 'search_keyword'`,
+    );
+    await database.query(keyword!.def.replace(/AS \$function\$[\s\S]*\$function\$/, 'AS $function$ begin perform pg_sleep(30); end $function$')
+      .replace(/LANGUAGE sql/i, 'LANGUAGE plpgsql'));
+    const started = Date.now();
+    try {
+      await expect(search('matchmaking')).rejects.toMatchObject({
+        code: 'upstream_unavailable', retryable: false, message: expect.stringContaining('use a rarer word'),
+      });
+    } finally {
+      await database.query(keyword!.def);
+    }
+    expect(Date.now() - started).toBeLessThan(8_000);
+    expect((await search('matchmaking')).items.length).toBeGreaterThan(0);
+  });
+
+  it('looks up the rarest word first, and the common ones only while there is time', async () => {
+    const late = new SearchEngine({ db, capabilities: createSearchCapabilities({ budgetMs: 0 }) });
+    const query = { spaceId: world.spaceA, q: 'kangaroo gateway latency observation nosuchphrase' };
+    const hits = (await late.search(world.a, query)).items.map((item) => item.id);
+    expect(hits).toContain(ids['dupB']);
+  });
+
   it('reorders the head with a reranker when the node has one, and can be told not to', async () => {
     // Prefers the passage with the most digits: an order no keyword ranking would produce.
     const reranker: Reranker = {

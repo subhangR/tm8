@@ -2,26 +2,63 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Db, DbClaims } from '../../src/db/types.js';
-import { backfillStep, indexBatch, maintenance } from '../../src/search/indexer.js';
+import { backfillStep, indexBatch, maintenance, recountFlagged } from '../../src/search/indexer.js';
+import { runSearchIndexerTick } from '../../src/scheduler/jobs/search-indexer.js';
 
 const claims = {} as DbClaims;
 
-/** A database that answers each door from a table, or throws what the table holds. */
+/** A database that answers each door from a table (or a function of its arguments), or throws what comes out of it. */
 function fakeDb(doors: Record<string, unknown>): { db: Db; calls: string[] } {
   const calls: string[] = [];
+  const rpc = async (fn: string, args: readonly unknown[] = []): Promise<unknown> => {
+    calls.push(fn);
+    const door = doors[fn];
+    const answer = typeof door === 'function' ? (door as (...a: readonly unknown[]) => unknown)(...args) : door;
+    if (answer instanceof Error) throw answer;
+    return answer ?? null;
+  };
   const db = {
-    async rpc(_claims: DbClaims, fn: string): Promise<unknown> {
-      calls.push(fn);
-      const answer = doors[fn];
-      if (answer instanceof Error) throw answer;
-      return answer ?? null;
-    },
+    rpc: (_claims: DbClaims, fn: string, args?: readonly unknown[]) => rpc(fn, args),
+    tx: (_claims: DbClaims, work: (q: unknown) => Promise<unknown>) => work({ rpc, query: async () => [] }),
   } as unknown as Db;
   return { db, calls };
 }
 
 const lockTimeout = (): Error => Object.assign(new Error('canceling statement due to lock timeout'), {
   code: 'upstream_unavailable', details: { sqlstate: '55P03' },
+});
+
+const statementTimeout = (): Error => Object.assign(new Error('too busy'), {
+  code: 'upstream_unavailable', details: { sqlstate: '57014' },
+});
+
+describe('a Space too large to recount between two batches', () => {
+  const recount = (spaceId: unknown): unknown => (spaceId === 'large' ? statementTimeout() : { updated: 1, removed: 2 });
+
+  it('is left to the repair pass, and costs the others nothing', async () => {
+    const { db } = fakeDb({ 'public.search_recount_due': ['large', 'small'], 'public.search_recount_terms': recount });
+    expect(await recountFlagged(db, claims)).toEqual({ spaces: ['small'], tooLarge: ['large'], termsUpdated: 1, termsRemoved: 2 });
+    const all = fakeDb({ 'public.search_reconcile': { spaces: ['large', 'small'] }, 'public.search_recount_terms': recount });
+    expect(await maintenance(all.db, claims)).toMatchObject({ spaces: 1, termsUpdated: 1, termsRemoved: 2 });
+  });
+
+  it('is tried once by the job, not once a minute', async () => {
+    const asked: unknown[] = [];
+    const { db, calls } = fakeDb({
+      'public.search_backfill': { done: true },
+      'public.search_recount_due': (_limit: unknown, skip: unknown) => { asked.push(skip); return skip === null ? ['large'] : []; },
+      'public.search_recount_terms': recount,
+    });
+    const options = { db, claims: async () => claims, recounted: new Map<string, number>(), recountGapMs: 0 };
+    for (let tick = 0; tick < 3; tick += 1) await runSearchIndexerTick(options, new AbortController().signal);
+    expect(asked).toEqual([null, ['large'], ['large']]);
+    expect(calls.filter((fn) => fn === 'public.search_recount_terms')).toHaveLength(1);
+  });
+
+  it('does not hide any other failure of a recount', async () => {
+    const { db } = fakeDb({ 'public.search_recount_due': ['a'], 'public.search_recount_terms': new Error('broken') });
+    await expect(recountFlagged(db, claims)).rejects.toThrow('broken');
+  });
 });
 
 describe('the indexer and a busy database', () => {

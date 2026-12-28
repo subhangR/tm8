@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Db, DbClaims } from '../../src/db/types.js';
-import { indexBatch } from '../../src/search/indexer.js';
+import { backfillStep, indexBatch } from '../../src/search/indexer.js';
 
 export interface SearchWorld {
   /** A node admin: what the indexer job runs as. */
@@ -79,14 +79,17 @@ export async function postMessage(db: Db, claims: DbClaims, anchorId: string, bo
   return result.messageIds[0]!;
 }
 
-/** Run the indexer until the queue is empty. Returns how many entities it wrote. */
+/**
+ * Run the indexer until the queue is empty and the walk over what was written
+ * before the index is done. Returns how many entities it wrote.
+ */
 export async function drain(db: Db, worker: DbClaims): Promise<number> {
   let written = 0;
   for (let round = 0; round < 200; round += 1) {
     const batch = await indexBatch(db, worker, 100);
     written += batch.indexed + batch.removed + batch.unchanged;
     if (batch.failed > 0) throw new Error(`the indexer failed on ${batch.failed} entit${batch.failed === 1 ? 'y' : 'ies'}`);
-    if (batch.claimed === 0) return written;
+    if (batch.claimed === 0 && (await backfillStep(db, worker)).done) return written;
   }
   throw new Error('the index queue did not drain');
 }

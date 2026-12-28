@@ -105,7 +105,10 @@ export interface SearchResult {
    * `vectorCoverage` is the share (0..1) of embeddable passages that have a vector.
    */
   index: { pending: number; vectorCoverage: number };
-  /** For example `corrected_terms`, `relaxed_to_any`, `vectors_warming`. */
+  /**
+   * For example `corrected_terms`, `relaxed_to_any`, `vectors_warming`. `index_incomplete` says that older content
+   * is not in the index yet: with it, a missing hit is no sign that something does not exist.
+   */
   warnings?: ResultWarning[];
 }
 

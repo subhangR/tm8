@@ -1440,6 +1440,11 @@ async function memorySearch(args: Record<string, unknown>, context: DirectToolCo
   // matches over the whole memory text and orders the hits; nothing is
   // ranked or filtered here.
   const page = await searchSpace(context, { spaceId, query, kinds: ['memory'], limit });
+  // While the node reads its old content for the first time, old memories are
+  // missing from the index. The list of memories is always complete.
+  if (page.warnings?.some((warning) => warning.code === 'index_incomplete')) {
+    return result('memory_search', { query, items: await listedMemories(context, spaceId, query, limit) });
+  }
   return result('memory_search', {
     query,
     items: page.items,
@@ -1448,6 +1453,27 @@ async function memorySearch(args: Record<string, unknown>, context: DirectToolCo
     // ago may still be waiting to be indexed.
     ...(page.index && page.index.pending > 0 ? { index: page.index } : {}),
   });
+}
+
+/** Memories that hold any of the words, from the live list; those that hold more of them in what a row shows come first. */
+async function listedMemories(
+  context: DirectToolContext, spaceId: string, query: string, limit: number,
+): Promise<Array<Record<string, unknown>>> {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const data = await context.transport.invoke('collections.query', { body: {
+    spaceId, kinds: ['memory'], sort: 'updatedAt_desc', limit: 100, filters: { terms },
+  } }) as { page?: { items?: Array<Record<string, unknown>> } };
+  const held = (item: Record<string, unknown>): number => {
+    const state = (item.state ?? {}) as Record<string, unknown>;
+    const text = [item.title, item.excerpt, state.mechanism, state.subjectScope, state.doesNotEstablish]
+      .map((part) => String(part ?? '')).join(' ').toLowerCase();
+    return terms.filter((term) => text.includes(term)).length;
+  };
+  return (data?.page?.items ?? [])
+    .map((item) => ({ item, held: held(item) }))
+    .sort((a, b) => b.held - a.held)
+    .slice(0, limit)
+    .map(({ item }) => item);
 }
 
 /**

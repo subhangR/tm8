@@ -39,7 +39,7 @@ export interface SearchIndexerOptions {
    * deletes or redactions there. A recount reads every passage of the Space.
    */
   recountGapMs?: number;
-  /** When each Space was last recounted by this job; kept by the job between ticks. */
+  /** When each Space was last recounted by this job, or `Infinity` for one that only the repair pass can do; kept between ticks. */
   recounted?: Map<string, number>;
 }
 
@@ -82,6 +82,7 @@ export async function runSearchIndexerTick(options: SearchIndexerOptions, signal
     }
     const done = await recountFlagged(options.db, claims, recent);
     for (const spaceId of done.spaces) recounted?.set(spaceId, Date.now());
+    for (const spaceId of done.tooLarge) recounted?.set(spaceId, Number.POSITIVE_INFINITY);
     totals.recounted = done.spaces.length;
   }
 

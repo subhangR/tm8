@@ -163,7 +163,24 @@ interface VocabEntry {
   suggestions: { term: string; ndoc: number; similarity: number }[];
 }
 
+/**
+ * No single statement of a search runs longer than this. A search holds one of
+ * the server's few database connections all the while, and in a large Space a
+ * word that stands in every passage took longer than its answer is worth.
+ */
+const STATEMENT_LIMIT_MS = 2_000;
+
+/** The database stopped a statement at the limit: say what helps, and do not invite the same search again. */
+function sayTooLong(error: unknown): unknown {
+  if ((error as { details?: { sqlstate?: unknown } } | null)?.details?.sqlstate !== '57014') return error;
+  return new CollabError('upstream_unavailable', 'this search took too long and was stopped; use a rarer word, or narrow it by kind', {
+    details: { reason: 'search_too_long', sqlstate: '57014' }, retryable: false,
+  });
+}
+
 interface IndexState {
+  /** Every entity written before search was switched on has been read once. */
+  complete: boolean;
   pending: number;
   docs: number;
   embeddable: number;
@@ -324,7 +341,8 @@ export class SearchEngine {
       : Promise.resolve(null);
 
     const gathered = await this.db.tx(claims, async (q) => {
-      // First call: refuses a caller who is not a member of the Space.
+      await q.query("select set_config('statement_timeout', $1, true)", [String(STATEMENT_LIMIT_MS)]);
+      // First door: refuses a caller who is not a member of the Space.
       const state = await this.indexState(q, query.spaceId);
 
       if (parsed.entityId !== null) {
@@ -335,11 +353,19 @@ export class SearchEngine {
         }
       }
 
+      if (!state.complete) {
+        warnings.push({
+          code: 'index_incomplete',
+          message: 'this node is still reading what was written before it had search, so older content can be missing here;'
+            + ' do not conclude from this answer that something does not exist',
+        });
+      }
+
       const want = Math.min(SEARCH_MAX_RANK, offset + limit);
       const fetch = Math.min(400, Math.max(this.tuning.candidates, want * 3));
       const lexical = parsed.empty
         ? { passages: [] as Passage[], corrected: [] as string[] }
-        : await this.keywordLeg(q, query.spaceId, parsed, filters, fetch, want, state, warnings);
+        : await this.keywordLeg(q, query.spaceId, parsed, filters, fetch, want, state, warnings, left);
       const titles = parsed.empty ? [] : await this.titleLeg(q, query.spaceId, parsed, filters);
 
       let nearest: NearestRow[] = [];
@@ -374,7 +400,7 @@ export class SearchEngine {
         ranked.push({ ...candidate, entity, chunk });
       }
       return { state, direct: null, ranked, hybrid, needles: needlesOf(parsed, lexical.corrected) };
-    });
+    }).catch((error: unknown) => { throw sayTooLong(error); });
 
     const index = {
       pending: gathered.state.pending,
@@ -435,6 +461,7 @@ export class SearchEngine {
   private async indexState(q: Querier, spaceId: string): Promise<IndexState> {
     const raw = (await q.rpc<Record<string, unknown> | null>('public.search_index_state', [spaceId])) ?? {};
     return {
+      complete: raw['backfilled'] === true,
       pending: asNumber(raw['pending']),
       docs: asNumber(raw['docs']),
       embeddable: asNumber(raw['embeddable']),
@@ -456,7 +483,7 @@ export class SearchEngine {
 
   private async keywordLeg(
     q: Querier, spaceId: string, parsed: ParsedQuery, filters: string, fetch: number, want: number,
-    state: IndexState, warnings: ResultWarning[],
+    state: IndexState, warnings: ResultWarning[], left: () => number,
   ): Promise<{ passages: Passage[]; corrected: string[] }> {
     // Which words does this Space know, and what are the near misses?
     const vocabRaw = parsed.terms.length > 0
@@ -485,9 +512,10 @@ export class SearchEngine {
       });
     }
     if (unmatched.length > 0) {
+      const words = unmatched.map((term) => `"${term}"`).join(', ');
       warnings.push({
         code: 'unmatched_terms',
-        message: `nothing in this space holds ${unmatched.map((term) => `"${term}"`).join(', ')}`,
+        message: state.complete ? `nothing in this space holds ${words}` : `not in what is indexed so far: ${words}`,
       });
     }
 
@@ -526,9 +554,13 @@ export class SearchEngine {
     const strictEntities = new Set(strict.map((row) => row.entity_id)).size;
     const units = this.relaxedUnits(parsed, strictTerms, corrections, vocab, state);
     if (strictEntities < want && units.length > 1) {
-      const total = units.reduce((sum, unit) => sum + unit.weight, 0);
+      // The rarest word is always looked up. The common ones after it, which say
+      // the least and cost the most, only while there is time.
+      let total = 0;
       const coverage = new Map<string, { row: KeywordRow; weight: number; rank: number; viaId: boolean }>();
       for (const unit of units) {
+        if (total > 0 && left() <= 0) break;
+        total += unit.weight;
         const rows = await this.keyword(
           q, spaceId, unit.text, unit.ids, unit.prefixes, false, filters, Math.min(fetch, 120), parsed.excluded,
         );

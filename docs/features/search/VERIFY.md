@@ -312,6 +312,10 @@ they are for v1:
   is used somewhere in the Space, though not where or with which other words.
 - **Upgrading pgvector from 0.6 to 0.7 keeps the old column type** until the
   model is activated again.
+- **In a very large Space a deleted word leaves the word list late.** A recount
+  reads every passage. One that takes more than 3 seconds is left to the repair
+  pass, which runs every six hours, so that the index of all Spaces does not
+  wait for it. Until then the word can still be offered as a correction.
 
 ## 7. Where the build differs from the design
 
@@ -334,7 +338,8 @@ sees unless it says so.
   `search_apply` writes nothing when the entity changed after that. Text read
   before a redaction or an edit cannot be stored after it.
 - A Space that lost content (a delete or a redaction) has its vocabulary
-  recounted on the indexer's next quiet tick, at most once a minute per Space.
+  recounted on the indexer's next quiet tick, at most once a minute per Space
+  (a very large Space: see §6).
   The recount covers only content somebody can still read. The design left
   this to the six-hourly repair pass.
 - `search_index_state` answers members of the Space only; the node's admin
@@ -389,3 +394,22 @@ sees unless it says so.
 - The placement rule and the v1 worker prompt are unchanged; they are frozen.
 - `plugins/sadhan-chatgpt/plugin.json` is unchanged.
 - The open decisions in DESIGN.md §19 were taken at the document's defaults.
+
+## 8. Brought onto `main` again, 28 December 2026
+
+The tables above are from 24 December. Before the merge the whole change was
+reviewed once more, and these were found and fixed. Each has a test that fails
+without its fix, except the downloads, which were checked by running them.
+
+| Found | Now |
+|---|---|
+| A line of `# a`, 4,000 spaces and an `x` kept the server busy for half a minute, because texts are cut in its own process. Long runs of dashes or dots took seconds. | The longest text that is read takes about 0.1 s, whatever it holds. |
+| One entity whose text could not be read took back the whole claim, so nothing on the node was indexed any more. A drawing with `"isDeleted": "maybe"` was enough. | It fails alone and is parked with its error after five attempts. |
+| An update installed and started the model program and downloaded two models from the tip of a branch, without checksums. The program got the server's whole environment. | Only with `TM8_SEARCH_MODELS=on` (§2), pinned to a commit and a checksum per file, and without the server's secrets. |
+| Until the first walk over old content was done, a search said "nothing in this space holds" words that were there. | The answer carries `index_incomplete`, and the MCP tool `memory_search` asks the live list of memories until then. |
+| A search had no limit of its own: 18 common words took 2.7 s in a Space with 82,000 passages. | No statement runs longer than 2 s, and common words are looked up only while there is time. |
+| Recounting the word list of a large Space ran into the 12 s limit, lost its flag, and stopped the repair pass for the Spaces after it. | See §6. The flag stays until a recount is done, and one Space does not cost the others their turn. |
+| A text that is only a heading (`# Deploy is done`) was not in the index. | Its words are kept. |
+| The rollback files named the old migration numbers. | They name 510 and 511. |
+
+The keyword evaluation (§3) passes its gates after these changes.

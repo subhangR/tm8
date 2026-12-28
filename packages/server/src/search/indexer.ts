@@ -45,8 +45,12 @@ function asArray(value: unknown): unknown[] {
  * deadlock. That is not a failure: the next tick calls the door again.
  */
 function isLockTimeout(error: unknown): boolean {
+  return sqlstateOf(error) === '55P03';
+}
+
+function sqlstateOf(error: unknown): unknown {
   const candidate = error as { code?: unknown; details?: { sqlstate?: unknown } } | null;
-  return candidate?.details?.sqlstate === '55P03' || candidate?.code === '55P03';
+  return candidate?.details?.sqlstate ?? candidate?.code;
 }
 
 function isStale(raw: unknown): boolean {
@@ -113,8 +117,31 @@ export async function backfillStep(db: Db, claims: DbClaims, batch = 500): Promi
   return { done: raw?.['done'] === true, enqueued: Number(raw?.['enqueued'] ?? 0) };
 }
 
+/** A recount reads every passage of a Space. Between two batches of the queue it may take this long, */
+const QUICK_RECOUNT_MS = 3_000;
+/** and in the repair pass, which nobody waits for, this long. */
+const FULL_RECOUNT_MS = 5 * 60_000;
+
+/** Recount one Space, or `null` when it took longer than `limitMs`: its flags stay then, and nothing has changed. */
+async function recountSpace(
+  db: Db, claims: DbClaims, spaceId: string, limitMs: number,
+): Promise<{ updated: number; removed: number } | null> {
+  try {
+    const counted = await db.tx(claims, async (q) => {
+      await q.query("select set_config('statement_timeout', $1, true)", [String(limitMs)]);
+      return q.rpc<Record<string, unknown> | null>('public.search_recount_terms', [spaceId]);
+    });
+    return { updated: Number(counted?.['updated'] ?? 0), removed: Number(counted?.['removed'] ?? 0) };
+  } catch (error) {
+    if (sqlstateOf(error) === '57014') return null;
+    throw error;
+  }
+}
+
 export interface RecountResult {
   spaces: string[];
+  /** Too large to recount here: the repair pass does it. */
+  tooLarge: string[];
   termsUpdated: number;
   termsRemoved: number;
 }
@@ -122,18 +149,22 @@ export interface RecountResult {
 /**
  * Recount the vocabulary of Spaces that lost content (a delete, a redaction)
  * since the last call, so the words leave typo correction soon and not at the
- * next repair pass. `skip` names Spaces recounted too recently to do again;
- * their flags stay and are picked up by a later call.
+ * next repair pass. `skip` names Spaces not to do now; their flags stay and are
+ * picked up by a later call.
  */
 export async function recountFlagged(db: Db, claims: DbClaims, skip: readonly string[] = [], limit = 2): Promise<RecountResult> {
   const due = asArray(await db.rpc(claims, 'public.search_recount_due', [limit, skip.length > 0 ? [...skip] : null]));
-  const result: RecountResult = { spaces: [], termsUpdated: 0, termsRemoved: 0 };
+  const result: RecountResult = { spaces: [], tooLarge: [], termsUpdated: 0, termsRemoved: 0 };
   for (const spaceId of due) {
     if (typeof spaceId !== 'string') continue;
-    const counted = ((await db.rpc(claims, 'public.search_recount_terms', [spaceId])) ?? {}) as Record<string, unknown>;
+    const counted = await recountSpace(db, claims, spaceId, QUICK_RECOUNT_MS);
+    if (counted === null) {
+      result.tooLarge.push(spaceId);
+      continue;
+    }
     result.spaces.push(spaceId);
-    result.termsUpdated += Number(counted['updated'] ?? 0);
-    result.termsRemoved += Number(counted['removed'] ?? 0);
+    result.termsUpdated += counted.updated;
+    result.termsRemoved += counted.removed;
   }
   return result;
 }
@@ -171,9 +202,11 @@ export async function maintenance(db: Db, claims: DbClaims, signal?: AbortSignal
   for (const spaceId of asArray(raw['spaces'])) {
     if (signal?.aborted) break;
     if (typeof spaceId !== 'string') continue;
-    const counted = ((await db.rpc(claims, 'public.search_recount_terms', [spaceId])) ?? {}) as Record<string, unknown>;
-    result.termsUpdated += Number(counted['updated'] ?? 0);
-    result.termsRemoved += Number(counted['removed'] ?? 0);
+    // One Space that takes too long does not cost the others their turn.
+    const counted = await recountSpace(db, claims, spaceId, FULL_RECOUNT_MS);
+    if (counted === null) continue;
+    result.termsUpdated += counted.updated;
+    result.termsRemoved += counted.removed;
     result.spaces += 1;
   }
   return result;

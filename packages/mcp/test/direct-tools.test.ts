@@ -513,6 +513,32 @@ describe('memory tools', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('memory_search asks the live list while the index is not complete, so no old memory is missed', async () => {
+    const calls: string[] = [];
+    const incomplete = SearchResultSchema.parse({
+      schemaVersion: 'tm8.search.v1', mode: 'lexical', reranked: false, items: [],
+      nextCursor: null, omitted: 0, budget: { requested: 4096, used: 180 }, index: { pending: 0, vectorCoverage: 0 },
+      warnings: [{ code: 'index_incomplete', message: 'still reading' }],
+    });
+    const old = [
+      { id: 'm1', title: 'Deploys take a while', excerpt: 'the pipeline is slow', state: {} },
+      { id: 'm2', title: 'Scoped tsc is faster', excerpt: 'one package at a time', state: { mechanism: 'fewer files' } },
+    ];
+    const router = new Tm8ToolRouter({
+      invoke: async (operation, options) => {
+        calls.push(operation);
+        if (operation === 'search.query') return incomplete;
+        expect(options).toEqual({ body: {
+          spaceId: 'space-a', kinds: ['memory'], sort: 'updatedAt_desc', limit: 100, filters: { terms: ['scoped', 'tsc'] },
+        } });
+        return { page: { items: old } };
+      },
+    }, { mode: 'ask', spaceId: 'space-a' });
+    const out = await router.call('memory_search', { spaceId: 'space-a', query: 'Scoped TSC', limit: 1 });
+    expect(calls).toEqual(['search.query', 'collections.query']);
+    expect(out.structuredContent).toMatchObject({ query: 'Scoped TSC', items: [old[1]] });
+  });
+
   it('memory_search passes on warnings, and says when memories are still waiting to be indexed', async () => {
     const page = SearchResultSchema.parse({
       schemaVersion: 'tm8.search.v1', mode: 'lexical', reranked: false, items: [],

@@ -484,9 +484,11 @@ test('words of redacted and deleted content leave the vocabulary on the next rec
 
   // Skipping the Space leaves its flags for a later call.
   assert.deepEqual(json(`select public.search_recount_due(5, array[${uuid(world.spaceA)}])`, { claims: WORKER }), []);
-  const due = json('select public.search_recount_due(5)', { claims: WORKER });
-  assert.deepEqual(due, [world.spaceA]);
-  assert.deepEqual(json('select public.search_recount_due(5)', { claims: WORKER }), [], 'the flags were not taken');
+  const due = () => json('select public.search_recount_due(5)', { claims: WORKER });
+  assert.deepEqual(due(), [world.spaceA]);
+  // Asking does not take the flags, and a recount that fails gives them back.
+  denied('a recount that is stopped half way', `select public.search_recount_terms(${uuid(world.spaceA)}), 1 / 0`, { claims: WORKER });
+  assert.deepEqual(due(), [world.spaceA], 'a recount that did not finish lost the flags');
 
   // The message on the deleted task is still indexed (a restore brings it back),
   // but nobody can read it, so its words do not count.
@@ -498,6 +500,7 @@ test('words of redacted and deleted content leave the vocabulary on the next rec
   assert.equal(term('zyzzyva'), 0, 'a redacted word stayed in the vocabulary');
   assert.equal(term('axolotl'), 0, 'a deleted word stayed in the vocabulary');
   assert.equal(term('marmoset'), 0, 'a word of a message nobody can read stayed in the vocabulary');
+  assert.deepEqual(due(), [], 'the recount did not take its flags');
   drain();
 });
 

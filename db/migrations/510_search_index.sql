@@ -1111,6 +1111,9 @@ end
 $$;
 
 -- Recount one Space's vocabulary and drop words that no longer occur.
+--
+-- It takes the Space's flags first, in its own transaction: a recount that does
+-- not finish leaves them for the next one, and a flag raised meanwhile stays.
 create function public.search_recount_terms(p_space_id uuid)
 returns jsonb
 language plpgsql
@@ -1122,6 +1125,7 @@ declare
   removed integer := 0;
 begin
   perform internal.search_require_worker();
+  delete from internal.search_recount_flags f where f.space_id = p_space_id;
 
   -- One statement and no work table: a temporary table inside a definer
   -- function is resolved through the caller's pg_temp, which the caller owns.
@@ -1169,15 +1173,13 @@ begin
 end
 $$;
 
--- Rebuild: forget one Space's index (or every Space's, with null) and queue
--- everything again.
--- The Spaces that lost content since they were last asked about, oldest first.
--- Their flags are taken here, in this short transaction; the caller then
--- recounts each one in a transaction of its own, so no writer waits behind a
--- recount. p_skip names Spaces the caller recounted too recently to do again.
+-- The Spaces that lost content since their last recount, oldest first. The
+-- caller recounts each one in a transaction of its own, so no writer waits
+-- behind a recount. p_skip names Spaces the caller does not want to do now.
 create function public.search_recount_due(p_limit integer default 2, p_skip uuid[] default null)
 returns jsonb
 language plpgsql
+stable
 security definer
 set search_path = public, internal, pg_temp
 as $$
@@ -1195,14 +1197,12 @@ begin
        order by min(f.flagged_at)
        limit least(greatest(coalesce(p_limit, 2), 1), 50)
     ) d;
-
-  if cardinality(due) > 0 then
-    delete from internal.search_recount_flags f where f.space_id = any (due);
-  end if;
   return to_jsonb(due);
 end
 $$;
 
+-- Rebuild: forget one Space's index (or every Space's, with null) and queue
+-- everything again.
 -- lock_timeout: this door writes many rows in one statement. If a writer holds
 -- one of them it gives up after a tenth of a second and the job calls it again,
 -- so it is never
