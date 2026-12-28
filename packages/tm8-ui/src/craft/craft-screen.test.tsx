@@ -384,6 +384,33 @@ describe('the tab strip', () => {
     expect(targets).toEqual([]);
   });
 
+  it('a page of a kind the space added opens its tab too: by a click, from its address, and until it leaves the craft', async () => {
+    const ids: EntityId[] = [];
+    const port = memoryCraftWorkspacesPort();
+    const setup = async (seam: Seam, source: Source) => {
+      const made = await seam.commands.createEntity({
+        clientMutationId: 't-post', spaceId: SPACE, kind: 'c:campaign_post', title: 'First post', content: { fields: { stage: 'draft' } },
+      });
+      ids.push(made.entity!.id as EntityId);
+      await source.placePage(CRAFT, ids[0]!, 1);
+    };
+    const { view, targets } = await mountCraft(setup, undefined, port);
+    openFromPages(view, 'First post');
+    await waitFor(() => expect(tabTitles(view)).toEqual(['Overview', 'First post']));
+    expect(tabAt(view, 1).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(targets.at(-1)).toEqual({ craftId: CRAFT, pageId: ids[0] }));
+    expect(view.getByTestId('dsn-plain-page').textContent).toContain('First post');
+    fireEvent.click(view.getByTestId('craft-pages-btn'));
+    fireEvent.click(view.getByTestId('craft-remove-page'));
+    await waitFor(() => expect(tabTitles(view)).toEqual(['Overview']));
+    cleanup();
+
+    ids.length = 0;
+    const linked = await mountCraft(setup, () => ({ craftId: CRAFT, pageId: ids[0] }));
+    await waitFor(() => expect(tabTitles(linked.view)).toEqual(['Overview', 'First post']));
+    expect(tabAt(linked.view, 1).getAttribute('aria-selected')).toBe('true');
+  });
+
   it('a page outside a Workspace host says what it is and offers Open', async () => {
     const { view } = await threePages();
     openFromPages(view, 'Brief');

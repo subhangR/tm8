@@ -21,8 +21,10 @@
 // Fail-closed by construction: no candidate → null → the caller refuses the
 // resume. There is deliberately no `--last` fallback anywhere downstream.
 
-import { open, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+
+import { readConversationHead, rolloutFiles } from '../transcript/conversation-file.js';
 
 /** How much of a rollout head is read. The marker rides the END of the first
  *  user turn (the task prompt), so the window must hold session_meta + that
@@ -134,10 +136,9 @@ export async function resolveCodexRollout(opts: {
   }
 
   const candidates: CodexRollout[] = [];
-  for (const entry of entries) {
-    if (!entry.endsWith('.jsonl')) continue;
+  for (const entry of rolloutFiles(entries)) {
     const path = join(root, entry);
-    const head = await readHead(path, HEAD_WINDOW_BYTES);
+    const head = await readConversationHead(path, HEAD_WINDOW_BYTES);
     if (head === null) continue;
     const identity = extractCodexRolloutIdentity(head, opts.tm8SessionId);
     if (identity !== null) candidates.push({ ...identity, path });
@@ -151,20 +152,4 @@ export async function resolveCodexRollout(opts: {
     return (b.timestamp ?? '').localeCompare(a.timestamp ?? '');
   });
   return candidates[0] ?? null;
-}
-
-/** First `bytes` of a file as utf8, or null when unreadable. */
-async function readHead(path: string, bytes: number): Promise<string | null> {
-  try {
-    const handle = await open(path, 'r');
-    try {
-      const buffer = Buffer.alloc(bytes);
-      const { bytesRead } = await handle.read(buffer, 0, bytes, 0);
-      return buffer.subarray(0, bytesRead).toString('utf8');
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    return null;
-  }
 }

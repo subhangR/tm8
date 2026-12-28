@@ -367,6 +367,25 @@
   border-radius: var(--pn-r-xs);
   background: var(--pn-surface);
 }
+/* The film's own shape, upright or wide, inside what the dialog has. */
+.fn-lightbox__video {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin-inline: auto;
+  border-radius: var(--pn-r-xs);
+  background: var(--pn-surface);
+}
+.fn-lightbox__audio {
+  display: block;
+  width: 420px;
+  max-width: 100%;
+}
+.fn-lightbox__failed {
+  margin: 0;
+  font-size: 12px;
+  color: var(--pn-ink-2);
+}
 .fn-lightbox__info {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -412,6 +431,14 @@
 .fn-lightbox__btn:hover {
   background: var(--pn-hover);
   color: var(--pn-ink);
+}
+/* On a phone this window is where a picture or a film is seen: room for a thumb. */
+[data-shell='mobile'] .fn-lightbox__btn,
+[data-shell='mobile'] .fn-lightbox__close {
+  box-sizing: border-box;
+  justify-content: center;
+  min-inline-size: var(--mobile-touch-min, 44px);
+  min-block-size: var(--mobile-touch-min, 44px);
 }
 .fn-lightbox__btn--remove:hover:not(:disabled) {
   border-color: var(--pn-block);

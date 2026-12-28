@@ -41,8 +41,8 @@ await page.goto('http://127.0.0.1:4612/');
 
 // ── 1. the entry gate, local node ──────────────────────────────────────────
 await page.waitForSelector('[data-testid="auth-frame"][data-frame="1d"]', { timeout: 20_000 });
-await page.getByLabel('HANDLE').fill('subhang');
-await page.getByLabel('PASSWORD').fill(LOCAL_PASSWORD);
+await page.getByLabel('Username').fill('subhang');
+await page.getByLabel('Password', { exact: true }).fill(LOCAL_PASSWORD);
 await page.getByRole('button', { name: /^sign in$/i }).click();
 await page.waitForSelector('[data-testid="workspace-grid"]', { timeout: 30_000 });
 await page.screenshot({ path: `${OUT}/1-local-workspace.png` });
@@ -62,8 +62,8 @@ console.log(
 await page.screenshot({ path: `${OUT}/2-utho-prod-login-frame.png` });
 
 // ── 4. real prod sign-in through the frame ────────────────────────────────
-await page.getByLabel('HANDLE').fill('subhang');
-await page.getByLabel('PASSWORD').fill(PROD_PASSWORD);
+await page.getByLabel('Username').fill('subhang');
+await page.getByLabel('Password', { exact: true }).fill(PROD_PASSWORD);
 await page.getByRole('button', { name: /^sign in$/i }).click();
 await page.waitForSelector('[data-testid="workspace-grid"]', { timeout: 60_000 });
 await page.screenshot({ path: `${OUT}/3-utho-prod-workspace.png` });

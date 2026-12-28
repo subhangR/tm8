@@ -11,7 +11,7 @@ import {
   recordPush,
   recordReplace,
   resetPhoneHistory,
-  resetToChatFloor,
+  resetToHomeFloor,
   saveTopPlace,
   topEntry,
 } from './phoneHistory';
@@ -85,13 +85,13 @@ describe('phoneHistory — the projection the phone ‹ reads (CONTRACT §5)', (
     expect(topEntry()?.place).toBeNull();
   });
 
-  it('the drawer resets to [Chat, destination]: ‹ from the destination is "chat" (ruling 3)', () => {
+  it('the drawer resets to [Home, destination]: ‹ from the destination is "home" (ruling 3)', () => {
     recordInbound(list('tasks'));
     recordPush(ent('A'));
-    resetToChatFloor();
+    resetToHomeFloor();
     recordPush(list('docs'));
     expect(dests()).toEqual(['k:docs']);
-    expect(step()).toBe('chat');
+    expect(step()).toBe('home');
     recordPush(ent('D'));
     expect(step()).toBe('back');
   });

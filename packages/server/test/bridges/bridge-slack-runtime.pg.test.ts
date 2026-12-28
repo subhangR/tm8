@@ -567,6 +567,19 @@ describe('a Slack channel end to end (lane A ac3)', () => {
     expect(unknown.body).toMatchObject({ status: 'ignored', reason: 'unknown_message' });
   });
 
+  it('an app\'s message (no sender) can still be deleted: the sender check is WhatsApp\'s (494)', async () => {
+    const ext = '1790000000.000777';
+    const stored = await inbound({ externalMessageId: ext, body: 'app said secret thing',
+      sender: { externalId: null, altId: null, name: 'Deploy bot', fromMe: false, bot: true } });
+    expect(stored.status, stored.raw).toBe(200);
+    expect(stored.body.status).toBe('stored');
+    const res = await inbound({ externalMessageId: ext, body: '', deleted: true,
+      sender: { externalId: null, altId: null, name: null, fromMe: false, bot: true } });
+    expect(res.body.status, res.raw).toBe('deleted');
+    const [row] = await database.query<{ body: string }>('select body from public.messages where entity_id = $1', [res.body.messageId]);
+    expect(row!.body).toBe('[deleted]');
+  });
+
   it('deleting a routed message withdraws the chat turn still queued on it', async () => {
     const ext = '1790000000.000500';
     const res = await inbound({ externalMessageId: ext, body: `<@${BOT_USER}> never mind this`, mentions: [BOT_USER],

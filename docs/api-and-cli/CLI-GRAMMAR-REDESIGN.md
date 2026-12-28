@@ -609,6 +609,8 @@ tm8 file download <file-entity-id>
 
 For stdin uploads, name, MIME, size, and checksum are required unless the CLI safely spools the input before initializing.
 
+Without `--mime`, the type comes from the ending of the name or the path, else from the first bytes. A type that is named always wins.
+
 ### 4.11 Inbox and saved views
 
 ```text

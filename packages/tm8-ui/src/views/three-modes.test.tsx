@@ -4,8 +4,7 @@
  * lands on Work, and every retired desktop address lands in Work. Driven
  * through the real GateApp and router, as a link or a reload would arrive.
  *
- * The phone and the legacy desktop (`shell/desktop-modes.ts`) are pinned NOT
- * to change: the phone keeps Home as its chat screen (D16).
+ * The phone is NOT redirected: `/home` is its Home and `/home/chat` its chat screen.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
@@ -160,16 +159,15 @@ describe('retired desktop addresses land in Work (replace history)', () => {
 });
 
 describe('who is NOT redirected', () => {
-  it('the phone keeps Home as its chat screen (D16)', async () => {
+  it.each([['/home', 'home', 'chat-home-screen'], ['/home/chat', 'chat-home-screen', 'home']])('the phone has a page of its own at %s', async (path, page, other) => {
     storage.set(SHELL_OVERRIDE_KEY, 'mobile');
-    const target = at('/home');
+    const target = at(path);
     const view = mount(target);
     await settle(200);
     expect(view.queryByTestId('tab-workspace')).toBeNull();
-    expect(target.getHash()).toBe(`#/s/${SPACE}/home`);
-    /* The phone's /home is its chat screen, never the removed desktop Home. */
-    await waitFor(() => view.getByTestId('chat-home-screen'));
-    expect(view.queryByTestId('home-rail')).toBeNull();
+    expect(target.getHash()).toBe(`#/s/${SPACE}${path}`);
+    await waitFor(() => view.getByTestId(page));
+    expect(view.queryByTestId(other)).toBeNull();
   });
 
   it('the legacy desktop does NOT keep Home: the dashboard is removed, /home is the tabs view', async () => {

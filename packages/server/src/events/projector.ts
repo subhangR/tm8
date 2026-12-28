@@ -43,7 +43,6 @@ import {
   type EntityAttentionSummary,
   type EntityKind,
   type FormStatus,
-  type CustomEntityState,
   type StyleDoc,
   type EntityState,
   type EntitySummary,
@@ -55,7 +54,7 @@ import type { Querier } from '../db/types.js';
 // The ONE unread definition, shared with the facade assembler on purpose — see
 // the `channel` arm of stateOf. `entity-read.ts` imports nothing from `events/`,
 // so this direction adds no cycle.
-import { bootPhaseFacts, bridgeEntityOf, bridgeTitleOf, chatContextOf, isEndedKind, outcomeFacts, loadChatSubjects, loadUnreadCounts, storySummaryOf, craftSummaryOf, labelFactsOf, labelsFragment, taskProgressOf, type ChatSubject } from '../facade/entity-read.js';// The ONE narrowing of the status columns, shared with the read path. Both
+import { bootPhaseFacts, bridgeEntityOf, bridgeTitleOf, chatContextOf, isEndedKind, outcomeFacts, loadChatSubjects, loadUnreadCounts, storySummaryOf, craftSummaryOf, customFieldsOf, customTitleOf, labelFactsOf, labelsFragment, taskProgressOf, type ChatSubject } from '../facade/entity-read.js';// The ONE narrowing of the status columns, shared with the read path. Both
 // files used to narrow `work_status` on their own and DISAGREED about an
 // unrecognised value; `facade/status.ts` is the fix and its docblock is the
 // argument. `WorkStatusDriftError` is re-exported below because it was this
@@ -435,6 +434,7 @@ interface SummaryRow {
   artifact_name: string | null;
   artifact_description: string | null;
   artifact_revision_number: number | null;
+  custom_title: string | null;
   custom_fields: Record<string, unknown> | null;
 }
 
@@ -691,6 +691,7 @@ select
   art.name           as artifact_name,
   art.description    as artifact_description,
   arev.revision_number as artifact_revision_number,
+  cev.title          as custom_title,
   cev.fields         as custom_fields
 from public.entities e
 left join public.entity_counters c   on c.entity_id   = e.id
@@ -1298,9 +1299,9 @@ export class PgEntityProjector implements EntityProjector {
         // Never the target's name (P8) — MIRRORS entity-read.ts titleOf.
         return 'Space link';
       default:
-        // Custom c:* kinds: no title column exists. `fields.title` is the
-        // convention when the kind schema declares one.
-        return String(r.custom_fields?.['title'] ?? '');
+        // Custom c:* kinds: `custom_entities.title` (017), never a field that
+        // happens to be called `title` — MIRRORS entity-read.ts titleOf.
+        return customTitleOf(r);
     }
   }
 
@@ -1791,10 +1792,7 @@ export class PgEntityProjector implements EntityProjector {
         // as a custom one with empty fields.
         const kind = entityKind(r.kind, r.id);
         if (!kind.startsWith('c:')) throw new EntityKindDriftError(r.kind, r.id);
-        return {
-          kind: kind as CustomEntityKind,
-          fields: (r.custom_fields ?? {}) as CustomEntityState['fields'],
-        };
+        return { kind: kind as CustomEntityKind, fields: customFieldsOf(r) };
       }
     }
   }

@@ -4,22 +4,16 @@
  * an approval in its craft, a form in the form. Whoever asked can be told
  * something with a note, and a note never does what was asked.
  *
- * The answer is for the words that stood here when it was begun (`useRead`).
- * When they change meanwhile the card shows both, keeps the note, and sends once
- * the person says that they read them. When the request is settled elsewhere the
- * note stays on the screen: the words are the person's.
+ * What an answer is for, and what happens to the note when the words change or
+ * the request is settled elsewhere, is the same on every surface (`useAnswer`).
  */
-import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { AttentionRequest, EntityId } from '@tm8/contract';
-import { getKind } from '../domain';
-import { connectorAsks, tm8Asks } from '../domain/attention-kinds';
 import { Timestamp } from '../kit';
 import { useMobileSurface } from '../mobile';
 import type { NavView } from '../routes';
-import { answeredThere, askerOf, isActionable, levelOf, namedIn, screenOf, shortHandle } from './attention-selectors';
-import { useAttention } from './attention-store';
-import { noteGoesTo } from './attention-subtitles';
-import { useRead } from './use-read';
+import { answeredThere, askerOf, levelOf, namedIn, screenOf } from './attention-selectors';
+import { goes, useAnswer } from './use-answer';
 
 /** What the page around it can open, and whom it knows by name. */
 export interface NeedsYouDoors {
@@ -44,85 +38,12 @@ export interface RequestCardProps {
 
 const LEVEL = { urgent: 'Urgent', high: 'High priority', normal: null, fyi: null } as const;
 
-/** tm8's own words can end with a command for the command line. The way there is a button here. */
-const COMMAND = /:? tm8 (?:bridge|loop) [^"]*$/;
-
 export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAnswered }: RequestCardProps) {
-  const api = useAttention();
   const { oneSurface } = useMobileSurface();
-  /* Kept while the person looks at something else, with the words it is for. And beyond the answer: Undo brings both back. */
-  const [draft] = useState(() => api.drafts.get(request.id));
-  /* The card may stand where one was just answered: a second press meant for that one is not for this. */
-  const { begin, read, stands, send, end, changed: [changed] } = useRead(useMemo(() => [request], [request]),
-    { cameByItself: true, begun: draft ? [draft.read] : null, place: `${above} ${gone}` });
-
-  const nameOf = (id: EntityId) => {
-    const name = api.nameOf(id);
-    return { id, title: name?.title ?? shortHandle(id), kind: name?.kind, label: name ? getKind(name.kind).label : null };
-  };
-  const session = request.sourceWorkSessionId ? nameOf(request.sourceWorkSessionId) : null;
-  const pinned = nameOf(request.entityId);
-  const asks = tm8Asks(request.signal) ?? (session ? null : connectorAsks(pinned.kind, request.actionType));
-  const acts = isActionable(request);
-  const question = !asks && acts;
-  const [note, setNote] = useState(draft?.note ?? '');
-  const [opened, setOpened] = useState(note !== '');
-  const writing = question || opened || note !== '';
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const box = useRef<HTMLElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
+  const {
+    api, nameOf, session, pinned, asks, acts, question, words, box, field, note, write, cancel, busy, problem, changed, writing, openNote, readAgain, putAway, settle, form,
+  } = useAnswer({ request, above, gone, onAnswered });
   const title = useId();
-
-  const write = (text: string) => {
-    begin(true);
-    setNote(text);
-    setProblem(null);
-    if (text) api.drafts.set(request.id, { note: text, read: read()[0] ?? request });
-    else api.drafts.delete(request.id);
-  };
-  const cancel = () => {
-    write('');
-    setOpened(false);
-    end();
-  };
-  const readAgain = () => {
-    if (!stands()) return;
-    end();
-    if (note) api.drafts.set(request.id, { note, read: request });
-    (field.current ?? box.current)?.focus();
-  };
-  const putAway = () => {
-    if (!stands()) return;
-    api.drafts.delete(request.id);
-    onAnswered();
-  };
-  /* A note that is opened takes the keyboard. Two questions on one page do not fight for it. */
-  const wasOpened = useRef(opened);
-  useLayoutEffect(() => {
-    if (opened !== wasOpened.current) (field.current ?? box.current)?.focus();
-    wasOpened.current = opened;
-  }, [opened]);
-
-  const settle = async (said?: string) => {
-    const [answered] = send();
-    if (busy || !answered) return;
-    setBusy(true);
-    setProblem(null);
-    const refused = await api.answer(answered, said, () => box.current !== null);
-    setBusy(false);
-    if (!refused) return onAnswered();
-    setProblem(refused);
-    /* A button that was off has lost the keyboard. */
-    box.current?.focus();
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (changed || gone || !stands()) return;
-    if (note.trim()) return void settle(note.trim());
-    setProblem(question ? 'Write an answer first, or resolve it without a note.' : 'Write the note first.');
-    field.current?.focus();
-  };
 
   const sessionLabel = session?.label ?? 'Session';
   const sessionWord = sessionLabel.toLowerCase();
@@ -145,7 +66,7 @@ export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAns
   const button = (label: string, press: () => void, look?: 'primary' | 'quiet') => (
     <button key={label} type="button" className={look ? `ny-btn ny-btn--${look}` : 'ny-btn'} disabled={busy} onClick={press}>{label}</button>
   );
-  const resolve = button('Resolve without a note', () => void settle(), 'quiet');
+  const resolve = button('Resolve without a note', settle, 'quiet');
 
   return (
     <section ref={box} className="ny-ask" data-testid="needs-you-request" data-level={levelOf(request)} aria-labelledby={title} tabIndex={-1}>
@@ -158,7 +79,7 @@ export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAns
         <Timestamp at={request.createdAt} prefix="Asked" />
         {onPageOf && pinned.id !== onPageOf && pinned.label ? <span>About the {pinned.label.toLowerCase()} <Door onOpen={() => doors.openEntity(pinned.id, pinned.kind)}>{pinned.title}</Door></span> : null}
       </p>
-      <h3 id={title} className="ny-ask__title">{asks ? request.reason.replace(COMMAND, '.') : request.reason}</h3>
+      <h3 id={title} className="ny-ask__title">{words}</h3>
       {onPageOf ? null : (
         <dl className="ny-ask__facts">
           <div>
@@ -174,16 +95,7 @@ export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAns
           {next ? <div><dt>What happens next</dt><dd>{next}</dd></div> : null}
         </dl>
       )}
-      <form
-        className="ny-ask__answer"
-        onSubmit={submit}
-        onFocus={() => begin()}
-        onPointerDown={() => begin()}
-        onBlur={(event) => {
-          // Touched and left without a word: the next touch begins anew.
-          if (note === '' && !event.currentTarget.contains(event.relatedTarget)) end();
-        }}
-      >
+      <form className="ny-ask__answer" {...form}>
         {writing ? (
           <label className="ny-ask__note">
             {question ? 'Your answer' : 'Your note'}
@@ -219,8 +131,8 @@ export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAns
               <>
                 {asks
                   ? button((!elsewhere && asks.open) || `Open the ${pinned.label?.toLowerCase() ?? noun}`, () => (screen && !elsewhere ? doors.openView(screen) : doors.openEntity(request.entityId, pinned.kind)), 'primary')
-                  : button('Resolve', () => void settle(), 'primary')}
-                {listens ? button('Answer with a note', () => setOpened(true)) : null}
+                  : button('Resolve', settle, 'primary')}
+                {listens ? button('Answer with a note', openNote) : null}
                 {asks && !only ? resolve : null}
               </>
             )}
@@ -234,10 +146,4 @@ export function RequestCard({ request, noun, above, gone, onPageOf, doors, onAns
 /** Words that open the thing they name. */
 export function Door({ onOpen, children }: { onOpen(): void; children: ReactNode }) {
   return <button type="button" className="ny-door" onClick={onOpen}>{children}</button>;
-}
-
-/** Where what is written here goes, said before it is written. */
-function goes(request: AttentionRequest, session: string, noun: string): string {
-  if (noteGoesTo([request]).sessions.length > 0) return `goes to the ${session} that asked`;
-  return `is posted on this ${noun}${request.sourceWorkSessionId ? `, because the ${session} that asked has ended` : ''}`;
 }

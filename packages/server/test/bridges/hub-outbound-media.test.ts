@@ -28,7 +28,8 @@ async function dispatch(frame: Record<string, unknown>, protocolVersion = 3): Pr
 
 describe('BridgeRuntimeHub streamed outbound media', () => {
   it.each([['a.png', 'image/png', 2 * 1024 * 1024, 'image'], ['r.pdf', 'application/pdf', 2_000_000_000, 'document'],
-    ['huge.png', 'image/png', 32 * 1024 * 1024, 'document']] as const)('references %s without a whole-file frame ceiling', async (name, mime, size, kind) => {
+    ['huge.png', 'image/png', 32 * 1024 * 1024, 'document'], ['film.mp4', 'video/mp4', 16 * 1024 * 1024, 'video'],
+    ['long.mp4', 'video/mp4', 16 * 1024 * 1024 + 1, 'document'], ['clip.mov', 'video/quicktime', 1024, 'document']] as const)('references %s without a whole-file frame ceiling', async (name, mime, size, kind) => {
     const [sent] = await dispatch({ ...base, files: [file(name, mime, size)] });
     expect(sent).toEqual({ type: 'send', outboxId: 'ob1', connectionId: 'c1', conversationId: '1203@g.us',
       media: { kind, mime, fileName: name, caption: 'Owner: look', fileEntityId: `f-${name}` } });

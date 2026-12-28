@@ -3,7 +3,7 @@
  *
  * EVERYTHING DECISION-SHAPED LIVES IN `shell-for.ts` and is unit-tested there
  * without a DOM. This hook does only the three things that genuinely need a
- * live browser: read the pointer media query, read the viewport width, and
+ * live browser: read the pointer media query, read the viewport size, and
  * read the user's stored per-device override. It contains no rule of its own —
  * if a condition ever appears in this file, it belongs in the predicate.
  *
@@ -55,6 +55,8 @@ export const SHELL_OVERRIDE_KEY = 'tm8.shell-override';
 interface ViewportEnv {
   readonly pointer: PointerType;
   readonly width: number;
+  /** `min(screen.width, screen.height)`: the keyboard never changes it. */
+  readonly screenShortSide: number;
 }
 
 /**
@@ -63,9 +65,15 @@ interface ViewportEnv {
  * desktop — the honest answer when nothing has been measured.
  */
 function readEnv(): ViewportEnv {
-  if (typeof window === 'undefined') return { pointer: 'fine', width: Number.NaN };
+  if (typeof window === 'undefined') return { pointer: 'fine', width: Number.NaN, screenShortSide: Number.NaN };
   const coarse = typeof window.matchMedia === 'function' && window.matchMedia(COARSE_POINTER).matches;
-  return { pointer: coarse ? 'coarse' : 'fine', width: window.innerWidth };
+  return { pointer: coarse ? 'coarse' : 'fine', width: window.innerWidth, screenShortSide: screenShortSide() };
+}
+
+/** The short side of the device screen; NaN when there is no screen to read. */
+export function screenShortSide(): number {
+  const s = typeof window !== 'undefined' ? window.screen : undefined;
+  return s && s.width > 0 && s.height > 0 ? Math.min(s.width, s.height) : Number.NaN;
 }
 
 /**

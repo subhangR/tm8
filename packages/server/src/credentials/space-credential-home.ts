@@ -37,7 +37,7 @@ import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, unl
 import { basename, join, sep } from 'node:path';
 
 import { CollabError } from '@tm8/contract';
-import { extractCodexRolloutIdentity } from '@tm8/execution';
+import { extractCodexRolloutIdentity, isRolloutFile, readConversationHead } from '@tm8/execution';
 
 import { CREDENTIAL_DIRECTORY_MODE, credentialsRoot } from './agent-credential-home.js';
 
@@ -285,7 +285,8 @@ export class SpaceLoginHomes {
    *     `--session-id` writes and `ClaudeHeadlessAdapter` resumes from;
    *   - codex: a rollout under `<config>/sessions/` whose USER message carries
    *     the session's `<tm8_session_id>` marker (`extractCodexRolloutIdentity`,
-   *     the proof resume uses; a mention elsewhere in the file does not count).
+   *     the proof resume uses; a mention elsewhere in the file does not count),
+   *     plain or compressed, and both when both are there.
    * Anything not attributable stays: history, caches, the owner's transcripts
    * in the same directories. Symlinks are never followed, every target must
    * resolve under the config dir, and an auth file is never a target.
@@ -331,10 +332,10 @@ export class SpaceLoginHomes {
         throw error;
       }
       for (const entry of entries) {
-        if (!entry.endsWith('.jsonl')) continue;
+        if (!isRolloutFile(entry)) continue;
         const path = join(sessions, entry);
         if (!(await isContainedFile(root, path))) continue;
-        const head = await readHead(path, ROLLOUT_HEAD_BYTES);
+        const head = await readConversationHead(path, ROLLOUT_HEAD_BYTES);
         if (head === null) continue;
         if (ids.some((id) => extractCodexRolloutIdentity(head, id) !== null)) await drop(path);
       }
@@ -390,21 +391,6 @@ async function isContainedFile(root: string, path: string): Promise<boolean> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
-  }
-}
-
-async function readHead(path: string, bytes: number): Promise<string | null> {
-  try {
-    const handle = await open(path, 'r');
-    try {
-      const buffer = Buffer.alloc(bytes);
-      const { bytesRead } = await handle.read(buffer, 0, bytes, 0);
-      return buffer.subarray(0, bytesRead).toString('utf8');
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    return null;
   }
 }
 

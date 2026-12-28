@@ -51,6 +51,7 @@ import {
   decodeCursor,
   encodeCursor,
   headerReadMode,
+  type CustomFieldValue,
   type EntityContextAssignee,
   type EntityHeaderReadMode,
   type ResultWarning,
@@ -74,7 +75,7 @@ import { CRAFT_PAGE_GUIDES } from '@tm8/prompt';
 
 import type { Querier } from '../../../db/types.js';
 import { resolveAuthoredHeaderView, resolveHeaderViews } from '../../../headers/resolve.js';
-import { ENTITY_COLUMNS, ENTITY_FROM, MICROS, bootPhaseFacts, craftSummaryOf, iso, isoOrNull, storySummaryOf, titleOf, type EntityRow } from '../../entity-read.js';
+import { ENTITY_COLUMNS, ENTITY_FROM, MICROS, bootPhaseFacts, craftSummaryOf, customFieldsOf, iso, isoOrNull, storySummaryOf, titleOf, type EntityRow } from '../../entity-read.js';
 import { loadStoryChildren, loadStoryPage } from '../../story-page.js';
 
 /**
@@ -168,7 +169,10 @@ function sectionsFor(kind: string): readonly V2Section[] {
     case 'craft': return ['assignment', 'hierarchy', 'connections', 'messages', 'actions'];
     // c761 §3.2: a message is its body and its refs; no thread expansion.
     case 'message': return ['assignment', 'connections', 'actions'];
-    default: return ['hierarchy', 'connections', 'messages', 'actions'];
+    // A custom (c:*) kind: its fields are the assignment, one line each.
+    default: return kind.startsWith('c:')
+      ? ['assignment', 'hierarchy', 'connections', 'messages', 'actions']
+      : ['hierarchy', 'connections', 'messages', 'actions'];
   }
 }
 
@@ -483,7 +487,8 @@ const REF_COLUMNS = `
   pr.title pr_title, pr.repo pr_repo, pr.number pr_number, pr.state pr_state,
   cm.sha commit_sha, left(cm.message, 200) commit_message,
   left(memo.statement, 200) memory_statement,
-  left(msg.body, 400) message_body`;
+  left(msg.body, 400) message_body,
+  cev.title custom_title`;
 
 const REF_FROM = `
   from public.entities e
@@ -511,7 +516,8 @@ const REF_FROM = `
   left join public.pull_requests pr on pr.entity_id = e.id
   left join public.commits cm on cm.entity_id = e.id
   left join public.memories memo on memo.entity_id = e.id
-  left join public.messages msg on msg.entity_id = e.id`;
+  left join public.messages msg on msg.entity_id = e.id
+  left join public.custom_entities cev on e.kind like 'c:%' and cev.entity_id = e.id`;
 
 /** A `REF_COLUMNS` row: a sparse `EntityRow` that `titleOf` accepts. */
 type RefRow = Pick<EntityRow, 'id' | 'kind' | 'deleted_at'> & Partial<EntityRow>;
@@ -717,6 +723,19 @@ function acceptanceFields(root: EntityRow): Record<string, unknown> {
   };
 }
 
+/**
+ * A custom entry's fields as text: one `name: value` line each, in stored
+ * order, and `name:` for an empty one. The later lines of a value that has
+ * several are indented, so a line that starts at the margin is always a field:
+ * a caption that says `stage: approved` cannot pass for one.
+ */
+function fieldLines(fields: Record<string, CustomFieldValue>): string {
+  return Object.entries(fields).map(([name, value]) => {
+    const text = String(value ?? '').replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replace(/\n(?=[^\n])/g, '\n  ');
+    return text === '' ? `${name}:` : `${name}: ${text}`;
+  }).join('\n');
+}
+
 function bodyOf(row: EntityRow): string {
   switch (row.kind) {
     case 'task': return row.task_description ?? '';
@@ -724,7 +743,7 @@ function bodyOf(row: EntityRow): string {
     case 'message': return row.message_redacted_at ? '' : (row.message_body ?? '');
     case 'story': return row.story_description ?? '';
     case 'craft': return row.craft_description ?? '';
-    default: return '';
+    default: return row.kind.startsWith('c:') ? fieldLines(customFieldsOf(row)) : '';
   }
 }
 

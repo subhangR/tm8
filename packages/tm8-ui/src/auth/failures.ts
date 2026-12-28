@@ -68,12 +68,3 @@ export function failureCopy(failure: AuthFailure): { lead: string; body: string 
       };
   }
 }
-
-/**
- * The failed-sign-in banner names the handle that was tried, because "which
- * account" is the one piece of context that helps and leaks nothing the typist
- * did not just type themselves.
- */
-export function signInFailureLead(handle: string): string {
-  return handle ? `@${handle}` : 'that handle';
-}

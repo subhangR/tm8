@@ -10,9 +10,9 @@
  *   1. Is there an entry of OURS directly below this one? Then ‹ is Back
  *      (`history.back()`), and the page below comes back with its scroll and
  *      its draft (ruling 5).
- *   2. Is the entry below the drawer's Chat floor (ruling 3: a drawer
- *      destination resets the stack to [Chat, destination])? Then ‹ replaces
- *      this page with Chat.
+ *   2. Is the entry below the drawer's Home floor (ruling 3: a drawer
+ *      destination resets the stack to [Home, destination])? Then ‹ replaces
+ *      this page with Home.
  *   3. Neither — a cold link, or a walk older than the cap? Then ‹ is Up, and
  *      Up REPLACES the page with its kind's list (ruling 4).
  *
@@ -63,11 +63,11 @@ export type PhoneNavOp = 'push' | 'pop' | 'replace' | 'none';
 export interface PhoneHistoryState {
   readonly entries: readonly PhoneEntry[];
   /** True after a drawer reset, while the bottom entry is the drawer's destination. */
-  readonly chatFloor: boolean;
+  readonly homeFloor: boolean;
   readonly lastOp: PhoneNavOp;
 }
 
-const INITIAL: PhoneHistoryState = { entries: [], chatFloor: false, lastOp: 'none' };
+const INITIAL: PhoneHistoryState = { entries: [], homeFloor: false, lastOp: 'none' };
 
 export const phoneHistory: StoreApi<PhoneHistoryState> = createStore<PhoneHistoryState>()(() => INITIAL);
 
@@ -89,6 +89,9 @@ export function insideTalk({ view, session, group }: TalkPlace = {}): (string | 
 }
 export function destKeyOf(view: NavView): string {
   switch (view.view) {
+    /* The chat screen is a place of its own over Home. */
+    case 'home':
+      return view.root?.type === 'chats' ? 'v:home:chat' : 'v:home';
     case 'entity':
       return `e:${view.entityId}`;
     case 'kind':
@@ -122,7 +125,7 @@ export function recordPush(view: NavView): void {
   phoneHistory.setState((s) => ({
     entries: next.slice(-PHONE_STACK_CAP),
     /* The floor sat under the bottom entry; once that entry is gone, so is it. */
-    chatFloor: s.chatFloor && !dropped,
+    homeFloor: s.homeFloor && !dropped,
     lastOp: 'push',
   }));
 }
@@ -162,17 +165,17 @@ export function recordInbound(view: NavView): void {
     return;
   }
   ahead = [];
-  phoneHistory.setState({ entries: [entry(dest)], chatFloor: false, lastOp: 'none' });
+  phoneHistory.setState({ entries: [entry(dest)], homeFloor: false, lastOp: 'none' });
 }
 
 /**
  * A drawer destination is top-level navigation (ruling 3): the stack becomes
- * [Chat, destination]. Called just before the drawer navigates, so the push
+ * [Home, destination]. Called just before the drawer navigates, so the push
  * that follows lands as the only entry above the floor.
  */
-export function resetToChatFloor(): void {
+export function resetToHomeFloor(): void {
   ahead = [];
-  phoneHistory.setState({ entries: [], chatFloor: true });
+  phoneHistory.setState({ entries: [], homeFloor: true });
 }
 
 /** Keep where the reader is on the top entry, as they move. */
@@ -184,11 +187,11 @@ export function saveTopPlace(place: EntryPlace): void {
 }
 
 /** What ‹ does from here. See the module head for the three answers. */
-export type BackStep = 'back' | 'chat' | 'up';
+export type BackStep = 'back' | 'home' | 'up';
 
 export function backStepOf(state: PhoneHistoryState): BackStep {
   if (state.entries.length > 1) return 'back';
-  if (state.chatFloor) return 'chat';
+  if (state.homeFloor) return 'home';
   return 'up';
 }
 

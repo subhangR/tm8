@@ -73,11 +73,11 @@ async function createAccount(page, name, password) {
 }
 
 async function signIn(page, handle, password) {
-  if ((await page.getByLabel('HANDLE').count()) === 0) {
+  if ((await page.getByLabel('Username').count()) === 0) {
     await page.getByRole('button', { name: /already have an account.*sign in|back to sign in/i }).click();
   }
-  await page.getByLabel('HANDLE').fill(handle);
-  await page.getByLabel('PASSWORD').fill(password);
+  await page.getByLabel('Username').fill(handle);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await page.waitForSelector('[data-testid="auth-frame"]', { state: 'detached', timeout: 15000 });
 }

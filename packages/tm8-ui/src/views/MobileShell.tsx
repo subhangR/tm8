@@ -56,12 +56,13 @@ import { ChannelView } from './ChannelView';
 import { InboxView } from './InboxView';
 import { openEntityOnPhone, withEntityKind, type NavigateOptions } from './openEntityOnPhone';
 import { readFleetEntity } from '../chat-home/fleet/use-fleet-entities';
+import type { HomeGate } from './HomeScreen';
+import { PhoneChat, PhoneHome } from './PhoneHome';
 import { PhoneEntityPage } from '../mobile-pages';
 import { phoneBodyFor } from '../bridges/phone';
 import { usePagePlace } from '../mobile/usePagePlace';
 import { useEdgeSwipe } from '../mobile/useEdgeSwipe';
-import { backStepOf, phoneHistory, resetToChatFloor, topEntry, usePhoneHistory } from '../stores/phoneHistory';
-import { ChatHomeSurface } from '../chat-home';
+import { backStepOf, phoneHistory, resetToHomeFloor, topEntry, usePhoneHistory } from '../stores/phoneHistory';
 import { HelpScreen } from '../help';
 import type { ChatThreadSummary } from '../chat-home/types';
 import type { ChatHomeL2Bridge } from '../chat-home/real-port';
@@ -126,6 +127,11 @@ export interface MobileShellProps {
   placed?: PlacedScreen | null;
   /** The drawer's door to Observe. */
   onOpenObserve?: () => void;
+  /**
+   * HOME (`/home`), the first page, and over it the chat screen (`/home/chat`). `chatOpen`: the chat is the one that is
+   * on. Absent (a harness): the shell has only the chat there.
+   */
+  home?: { gate: HomeGate; chatOpen: boolean; openChat(): void } | undefined;
   /** The drawer's door to the agents board. */
   agentsBoard?: { open(): void; current: boolean } | undefined;
   /** The page Needs you, for the drawer and the bell's sheet. */
@@ -250,6 +256,7 @@ export interface MobileShellProps {
 
 /** The chevron's own geometry, on `VectorIcon`'s 16x16 grid. */
 const CHEVRON_UP_ART: KindArt = ['M10.4 3.6 5.6 8l4.8 4.4'];
+const CHEVRON_DOWN_ART: KindArt = ['M4.4 6.4 8 10l3.6-3.6'];
 
 /** ☰, on the same 16x16 grid. The short third rule is what distinguishes it
  *  from a list icon at a glance, and it is drawn rather than typed so it
@@ -287,9 +294,10 @@ const MENU_ART: KindArt = ['M2.5 4.25h11', 'M2.5 8h11', 'M2.5 11.75h7'];
  * the card explains which arrangement has no phone layout, and naming the thing
  * exactly is what makes that honest rather than vague.
  */
-function onChatScreenOf(activeTarget: MenuTarget | null): boolean {
+function onHomeAddress(activeTarget: MenuTarget | null): boolean {
   return activeTarget?.type === 'view' && activeTarget.ref === 'dashboard';
 }
+const HOME: MenuTarget = { type: 'view', ref: 'dashboard' };
 
 function titleOf(activeTarget: MenuTarget | null, nameOfEntity?: (target: { ref: string; kind: string }) => string | null): string {
   if (!activeTarget) return 'Not found';
@@ -478,7 +486,8 @@ export function MobileShell(props: MobileShellProps) {
    *   - an entry of ours is directly below → BACK, `history.back()` through the
    *     host. The page below returns with its scroll and draft, and the system
    *     Back and this button can never disagree, because they are one action.
-   *   - the drawer's Chat floor is below (ruling 3) → replace with Chat.
+   *   - the drawer's Home floor is below (ruling 3), or this is the chat screen, which stands over Home → replace with
+   *     Home.
    *   - nothing of ours below (a cold link, ruling 4) and an entity is open →
    *     UP, which REPLACES the page with its kind's list.
    *
@@ -486,13 +495,18 @@ export function MobileShell(props: MobileShellProps) {
    * original stack pop / step-up below, unchanged.
    */
   const backStep = usePhoneHistory(backStepOf);
+  /* Which of the two at Home's address. Nothing stands under Home, so it has no way back. */
+  const onChatScreen = onHomeAddress(activeTarget) && (!props.home || props.home.chatOpen);
+  const onHomeScreen = onHomeAddress(activeTarget) && !onChatScreen;
   const upList: MenuTarget | null =
     activeTarget?.type === 'kind' && screenStack.selected ? { type: 'kind', ref: activeTarget.ref } : upTarget;
   const chevron: { label: string; run: () => void } | null =
-    backStep === 'back' && props.onBack
+    onHomeScreen
+      ? null
+      : backStep === 'back' && props.onBack
       ? { label: 'Back', run: props.onBack }
-      : backStep === 'chat' && props.onReplace && !onChatScreenOf(activeTarget)
-        ? { label: 'Back to Chat', run: () => props.onReplace?.({ type: 'view', ref: 'dashboard' }) }
+      : props.onReplace && ((backStep === 'home' && !onChatScreen) || (onChatScreen && props.home))
+        ? { label: 'Back to Home', run: () => props.onReplace?.(HOME) }
         : upList && props.onReplace
           ? { label: `Up to ${getKind(upList.ref).labelPlural}`, run: () => props.onReplace?.(upList) }
           : (props.placed?.up ?? null);
@@ -588,8 +602,8 @@ export function MobileShell(props: MobileShellProps) {
   /*
    * ── THE CHAT SCREEN IS ONE SURFACE, AND ITS INVENTORY LIVES IN A SHEET ────
    *
-   * Home IS the chat (`ChatHomeSurface`, the `dashboard` arm below). The
-   * desktop screen puts its thread inventory in a permanent left column; at
+   * The chat (`PhoneChat`, in the `dashboard` arm below) is one step over
+   * Home. The desktop screen puts its thread inventory in a permanent left column; at
    * 390px that column has nowhere to be, so it collapsed ON TOP of the
    * conversation — a `Chats ＋` strip, a full-width search field, a refusal
    * card and a two-column empty state, all above the composer, before a single
@@ -661,16 +675,24 @@ export function MobileShell(props: MobileShellProps) {
      it with the rows it describes — see the hook's own note. */
   const { threads, setThreads, threadId, setThreadId } =
     useSpaceScopedChat(spaceId);
-  const onChatScreen = activeTarget?.type === 'view' && activeTarget.ref === 'dashboard';
+  /* A new chat, asked for from another screen: the chat screen would open the last one there was. */
+  const [freshChat, setFreshChat] = useState(false);
+  const goToChat = (id: EntityId | null) => {
+    setThreadId(id);
+    setFreshChat(id === null);
+    if (onChatScreen) return;
+    if (props.home) props.home.openChat();
+    else navigateTo(HOME);
+  };
 
   /*
    * THE DRAWER IS TOP-LEVEL NAVIGATION (CONTRACT §5 ruling 3, 2026-10-18): a
    * drawer destination — a kind tree's item or See all, a pin, a foot row —
-   * RESETS the stack to [Chat, destination] rather than pushing on top of
-   * whatever was open. Chat is the shell's floor (the `dashboard` root), so the
+   * RESETS the stack to [Home, destination] rather than pushing on top of
+   * whatever was open. Home is the shell's floor (the `dashboard` root), so the
    * reset is: empty every screen's entity stack, then navigate. An item then
    * opens as the ONLY entry on its kind's screen, so Up lands on that kind's
-   * list and the next Up on Chat, never on an entity left open before.
+   * list and the next Up on Home, never on an entity left open before.
    *
    * Browser history still gets its ordinary push (ruling 1: Back is real
    * history and is never fought); what resets is the in-app stack Up walks.
@@ -680,8 +702,8 @@ export function MobileShell(props: MobileShellProps) {
   const needsYouCount = useAttentionOptional()?.counts().mine ?? 0;
   const resetScreenStacks = useCallback(() => {
     screenStackStore.getState().clearAll();
-    /* The ‹ stack too: what follows lands as the only entry above Chat. */
-    resetToChatFloor();
+    /* The ‹ stack too: what follows lands as the only entry above Home. */
+    resetToHomeFloor();
   }, []);
   const drawerNavigateTo = useCallback(
     (target: MenuTarget) => {
@@ -799,6 +821,22 @@ export function MobileShell(props: MobileShellProps) {
       {/* The chat screen has no header at all now (see `header` above); on
           every screen that does, the title names something nothing else on
           the screen can (a channel, an entity, a refusal). */}
+      {onHomeScreen ? (
+        /* Home is named by its Space, and there the Space is changed. */
+        props.viewerActor ? (
+          <button
+            type="button"
+            className="mobile-header__home"
+            data-testid="mobile-header-space"
+            aria-haspopup="dialog"
+            aria-expanded={accountOpen}
+            onClick={() => setAccountOpen(true)}
+          >
+            <span>{props.spaceLabel ?? 'tm8'}</span>
+            <VectorIcon paths={CHEVRON_DOWN_ART} size={14} strokeWidth={1.6} />
+          </button>
+        ) : <span className="mobile-header__home"><span>{props.spaceLabel ?? 'tm8'}</span></span>
+      ) : (
       <span className="mobile-header__titles">
         <span className="mobile-header__space">{props.spaceLabel ?? 'tm8'}</span>
         {/*
@@ -819,6 +857,7 @@ export function MobileShell(props: MobileShellProps) {
         */}
         <span className="mobile-header__title">{title}</span>
       </span>
+      )}
       {/* COPY LINK IS IN THE DRAWER NOW (owner ruling, 2026-08-19).
           It sat here beside the title, and the reasoning held — the thing being
           shared is a PAGE — but the header is 53px shared by five things and
@@ -861,12 +900,19 @@ export function MobileShell(props: MobileShellProps) {
     </div>
   );
 
+  /* The chat screen stands over Home and has no header, so its way back floats beside the ☰. */
+  const floatBack = onChatScreen && chevron ? (
+    <button type="button" className="mobile-float-back" aria-label={chevron.label} data-testid="mobile-float-back" onClick={runUp}>
+      <VectorIcon paths={CHEVRON_UP_ART} size={20} strokeWidth={1.6} />
+    </button>
+  ) : null;
+
   return (
     /* NO `tabBar`. The region is still a frame slot and `MobileFrame` renders
        it conditionally, so an unfilled one leaves no dead band — see the block
        where `TABS` used to be for why it is unfilled. */
     <MobileFrame
-      {...(header ? { header } : { float: menuButton })}
+      {...(header ? { header } : { float: <>{menuButton}{floatBack}</> })}
       notices={props.notices}
       sheet={<div className="msheet-host" ref={setSheetHost} />}
     >
@@ -883,6 +929,8 @@ export function MobileShell(props: MobileShellProps) {
                that a space switch cannot leave the flag behind. */
             onThreadsChange: setThreads,
             onSelectionChange: setThreadId,
+            fresh: freshChat,
+            openNewChat: () => goToChat(null),
             openAccount: props.viewerActor ? () => setAccountOpen(true) : undefined,
           })}
           {/* THE DRAWER. Rendered beside the screen rather than inside it,
@@ -909,7 +957,7 @@ export function MobileShell(props: MobileShellProps) {
                  entity are shell state — and handed over as an element so the
                  drawer does not acquire a second opinion about routing. */
               share={
-                onChatScreen ? null : (
+                onHomeAddress(activeTarget) ? null : (
                   <CopyLinkControl
                     spaceId={spaceId}
                     target={activeTarget ?? { type: 'view', ref: 'workspace' }}
@@ -928,23 +976,22 @@ export function MobileShell(props: MobileShellProps) {
                 openEntityOnPhone(navigateTo, id, kind);
               }}
               /* PICKING A CONVERSATION ALSO NAVIGATES, exactly as the
-                 conversation list's pick does below. Chat is the stack's
-                 floor, so a reset leaves nothing above it. */
+                 conversation list's pick does below, and it stands over Home,
+                 the stack's floor. */
               onOpenChat={(id) => {
                 resetScreenStacks();
-                setThreadId(id);
-                if (!onChatScreen) navigateTo({ type: 'view', ref: 'dashboard' });
+                goToChat(id);
               }}
               onOpenChats={() => setChatsOpen(true)}
               observing={props.placed?.route.view === 'observe'}
               {...(props.onOpenObserve ? { onOpenObserve: () => { resetScreenStacks(); props.onOpenObserve?.(); } } : {})}
+              {...(props.home ? { home: { current: onHomeScreen, open: () => drawerNavigateTo(HOME) } } : {})}
               {...(props.agentsBoard ? { agentsBoard: { current: props.agentsBoard.current, open: () => { resetScreenStacks(); props.agentsBoard?.open(); } } } : {})}
               needsYouCount={needsYouCount}
               {...(props.onOpenNeedsYou ? { onOpenAttention: () => { resetScreenStacks(); props.onOpenNeedsYou?.(); } } : {})}
               onNewThread={() => {
                 resetScreenStacks();
-                setThreadId(null);
-                if (!onChatScreen) navigateTo({ type: 'view', ref: 'dashboard' });
+                goToChat(null);
                 closeDrawer();
               }}
               {...(props.viewerActor
@@ -995,17 +1042,15 @@ export function MobileShell(props: MobileShellProps) {
               threads={threads}
               selectedThreadId={threadId}
               onSelectThread={(id) => {
-                setThreadId(id);
                 /* PICKING ALSO NAVIGATES. Thread selection is shell state
                    (there is still no `?thread=` route), so a conversation
                    picked from the Docs screen has to send the viewer to the
                    chat screen or the pick would silently do nothing visible. */
-                if (!onChatScreen) navigateTo({ type: 'view', ref: 'dashboard' });
+                goToChat(id);
                 setChatsOpen(false);
               }}
               onNewThread={() => {
-                setThreadId(null);
-                if (!onChatScreen) navigateTo({ type: 'view', ref: 'dashboard' });
+                goToChat(null);
                 setChatsOpen(false);
               }}
               onDismiss={() => setChatsOpen(false)}
@@ -1146,6 +1191,9 @@ interface ChatHosting {
   /** The screen's RESOLVED selection coming back up — see the block over
    *  `threadId` for why a one-way push left "New conversation" inert. */
   readonly onSelectionChange: (rootId: EntityId | null) => void;
+  /** A new chat was asked for: the screen opens on its composer, and not on the last chat. */
+  readonly fresh: boolean;
+  readonly openNewChat: () => void;
   /** Opens the account sheet; absent where the shell has no viewer to show. */
   readonly openAccount: (() => void) | undefined;
 }
@@ -1337,6 +1385,7 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
           connections={data.connectionsOf(activeTarget.ref)}
           messages={data.messagesOf(activeTarget.ref)}
           onOpenEntity={(id, kind) => openEntityOnPhone(props.navigateTo, id as EntityId, kind)}
+          downloadHref={(id) => data.seam.files.downloadHref(id as EntityId)}
           bodySlot={phoneBodyFor(detail, data.seam.commands, (id) =>
             withEntityKind(
               id,
@@ -1435,8 +1484,12 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
       }
       return <RefusalCard target={activeTarget} navigateTo={props.navigateTo} />;
     case 'dashboard':
+      if (props.home && !props.home.chatOpen) {
+        return <PhoneHome data={data} spaceId={props.spaceId} gate={props.home.gate} openNewChat={chat.openNewChat} />;
+      }
       return (
-        <ChatHomeSurface
+        <PhoneChat
+          fresh={chat.fresh}
           seam={data.seam}
           spaceId={props.spaceId}
           nodeKey={props.nodeKey}

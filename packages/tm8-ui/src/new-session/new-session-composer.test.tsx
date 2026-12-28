@@ -168,6 +168,14 @@ describe('the footer knobs', () => {
     expect(props.onPickModel).toHaveBeenCalledWith('claude-opus-5');
   });
 
+  it('the model button wears the company of the picked model, whoever the teammate is', () => {
+    for (const teammateId of [null, 'tm-forge']) {
+      const view = renderComposer({ teammateId, models: [{ id: 'grok-4.7', label: 'Grok 4.7' }], model: 'grok-4.7' });
+      expect(view.getByTestId('nsx-model').querySelector('svg[data-tool-kind="grok"]')).not.toBeNull();
+      view.unmount();
+    }
+  });
+
   it('the effort dial cycles through the model’s own stops and wraps', () => {
     // Seeded at High — the owner's ruling (2026-09-07): the dial always names
     // a real stop, never an unpinned "Default".

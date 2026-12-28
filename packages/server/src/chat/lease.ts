@@ -91,9 +91,17 @@ export function isTransientDbError(error: unknown): boolean {
     && /timeout exceeded when trying to connect|Connection terminated|connection timeout/i.test(error.message);
 }
 
+/** The database was there but had no room: it ended a statement at its time limit, or no connection became free. */
+export function isDbBusy(error: unknown): boolean {
+  return sqlstateOf(error) === '57014'
+    || (error instanceof CollabError && error.details?.['reason'] === 'db_pool_exhausted');
+}
+
 export interface RetryOptions {
   /** Epoch milliseconds after which no further attempt starts. */
   readonly until: () => number;
+  /** Rejects when further attempts are pointless (`TurnLease.whenLost`): ends the wait at once, with its error. */
+  readonly interrupt?: Promise<never>;
   readonly baseMs?: number;
   readonly capMs?: number;
   readonly retryable?: (error: unknown) => boolean;
@@ -122,7 +130,7 @@ export async function retryTransient<T>(operation: () => Promise<T>, options: Re
       const delay = Math.min(cap, base * 2 ** (attempt - 1));
       if (!retryable(error) || Date.now() + delay >= options.until()) throw error;
       options.onRetry?.(error, attempt, delay);
-      await sleep(delay);
+      await (options.interrupt ? Promise.race([sleep(delay), options.interrupt]) : sleep(delay));
     }
   }
 }

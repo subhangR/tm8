@@ -82,6 +82,8 @@ describe('catalog (§3.4)', () => {
       'bridges.handover.offer', 'bridges.handover.accept', 'bridges.handover.decline', 'bridges.handover.withdraw', // Q7/Q8 (424)
       'bridges.work.start', // B1b-6 (v2 §4.3)
       'bridges.asks.open', 'bridges.asks.get', 'bridges.asks.consume', // L4 (448)
+      'bridges.postApprovals.open', 'bridges.postApprovals.get', 'bridges.postApprovals.consume', // 494
+      'bridges.postApprovals.policy.get', 'bridges.postApprovals.policy.set',
       'bridges.groups.fork', // D83 (432)
       // Bridges R (416): /remember proposals, listed and decided in tm8 (D29, D61-D63).
       'bridges.memories.proposals.list', 'bridges.memories.proposals.resolve',
@@ -94,6 +96,7 @@ describe('catalog (§3.4)', () => {
       'bridges.connections.begin', 'bridges.connections.offer', 'bridges.connections.withdraw',
       'bridges.connections.remove', 'bridges.conversations.list', 'bridges.conversations.create',
       'bridges.handover.offer', 'bridges.handover.accept', 'bridges.handover.decline', 'bridges.handover.withdraw', // Q7/Q8 (424)
+      'bridges.postApprovals.policy.set', // 494: the Buffer key's owner, by hand
       'bridges.memories.proposals.resolve', 'bridges.links.begin', 'bridges.links.revoke',
     ]);
   });

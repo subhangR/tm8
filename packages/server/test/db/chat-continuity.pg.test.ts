@@ -69,11 +69,11 @@ async function caller<T>(fn: (q: PoolClient) => Promise<T>): Promise<T> {
     return fn(q);
   });
 }
-async function chat(): Promise<string> {
+async function chat(aboutId: string | null = null): Promise<string> {
   const id=randomUUID();
   await caller(q => q.query(`select public.start_chat($1,$2,$3,'gpt-5.6-sol','openai','codex','explain',
-    'scratch',null,$4,$5,null,'original input','{}'::uuid[],null,$6)`,
-    [id,fixture.spaceId,fixture.teammateId,randomUUID(),`/tmp/${id}`,randomUUID()]));
+    'scratch',null,$4,$5,null,'original input','{}'::uuid[],$7,$6)`,
+    [id,fixture.spaceId,fixture.teammateId,randomUUID(),`/tmp/${id}`,randomUUID(),aboutId]));
   return id;
 }
 const target={model:'claude-opus-4-6',provider:'anthropic',agentTool:'claude-code',reasoningEffort:null,
@@ -548,8 +548,9 @@ async function waitFor<T>(read:()=>Promise<T>,done:(value:T)=>boolean,label:stri
     await new Promise(r=>setTimeout(r,50));
   }
 }
-/** A codex harness that answers every turn at once, and a resolver that mints a real grant. */
-async function answeringHarness(db:import('../../src/db/types.js').Db,id:string) {
+/** A codex harness that answers every turn at once with `pieces`, and a resolver that mints a real grant. */
+async function answeringHarness(db:import('../../src/db/types.js').Db,id:string,pieces=(text:string):any[]=>[
+  {kind:'text',itemId:'answer',revision:1,operation:'append',phase:'final',text:`answered: ${text}`}]) {
   const {HarnessRegistry}=await import('@tm8/execution');
   const caps={schemaVersion:1,harness:'codex',binaryVersion:'test',protocolRevision:'v2',nativeResume:'unknown',portableBootstrap:'supported',
     cancelActiveTurn:'supported',nativeTurnIds:'supported',usage:'supported',contextReading:'supported',interactiveRequests:'unsupported',
@@ -564,8 +565,8 @@ async function answeringHarness(db:import('../../src/db/types.js').Db,id:string)
         observedModel:null,observedEffort:null,observedServiceTier:null,evidence:'protocol_echo'},
       seed:{...input.mode.context,transport:'instructions',acknowledgement:'launch_materialized'}},
       observations:(async function*(){ await submitted; const base={fence:input.fence,attempt:command.attempt,nativeTurnId:'native-turn',observedAt:new Date().toISOString()};
-        yield {...base,adapterSeq:1,payload:{kind:'text',itemId:'answer',revision:1,operation:'append',phase:'final',text:`answered: ${command.text.split('\n').pop()}`}};
-        yield {...base,adapterSeq:2,payload:{kind:'terminal',outcome:'completed',evidence:'provider_terminal'}};
+        for (const [n,payload] of [...pieces(command.text.split('\n').pop()),{kind:'terminal',outcome:'completed',evidence:'provider_terminal'}].entries())
+          yield {...base,adapterSeq:n+1,payload};
       })(),
       submit:async(value:any)=>{command=value;prompts.push(value.text);ready();return {delivery:'sent',acknowledgement:'native_ack',nativeTurnId:'native-turn'};},
       cancel:async()=>({disposition:'requested',nativeTurnId:'native-turn'}),respond:async()=>{},close:async()=>({exited:true,nativeUsable:null})};
@@ -584,6 +585,29 @@ async function answeringHarness(db:import('../../src/db/types.js').Db,id:string)
 }
 const turnStates=(id:string)=>database.query<{state:string;failure:any;body:string}>(
   `select t.state,t.failure,t.input_snapshot->>'body' as body from chat_turns t where t.chat_id=$1 order by t.turn_ordinal`,[id]);
+
+it('tells the agent the title of the custom entry a chat is about, not its kind',{timeout:60_000},async () => {
+  const {PgDb}=await import('../../src/db/client.js');
+  const {ChatOrchestrator}=await import('../../src/chat/orchestrator.js');
+  const {ChatTurnPublisher}=await import('../../src/chat/publisher.js');
+  const {SubscriptionRegistry}=await import('../../src/events/subscriptions.js');
+  const campaign=randomUUID();
+  await database.transaction(async q=>{
+    await q.query('set local role tm8_graph_owner');
+    await q.query("insert into public.entity_kinds(kind,origin,space_id) values('c:campaign','custom',$1)",[fixture.spaceId]);
+    await q.query("insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'c:campaign',9,$3)",[campaign,fixture.spaceId,fixture.memberA]);
+    await q.query("insert into public.custom_entities(entity_id,title) values($1,'Spring launch, week one')",[campaign]);
+  });
+  const db=new PgDb({databaseUrl:database.url}); const id=await chat(campaign);
+  const {registry,resolver,prompts}=await answeringHarness(db,id); const errors:unknown[]=[];
+  const orchestrator=new ChatOrchestrator({db,registry,resolvePreparedLaunch:resolver as any,nodeId:'node-a',bootId:'boot-a',
+    publisher:new ChatTurnPublisher(new SubscriptionRegistry()),onError:error=>errors.push(error)});
+  try {
+    await orchestrator.wake(id,fixture.identityA);
+    expect(errors).toEqual([]); expect(prompts).toHaveLength(1);
+    expect(prompts[0]!.split('\n')[1]).toBe(`[about c:campaign ${campaign} \u00b7 "Spring launch, week one"]`);
+  } finally { orchestrator.stopRecoverySweep(); await db.end(); }
+});
 
 it('fails a frozen launch preparation with its reason and runs the queue behind it, though the main pool is exhausted',{timeout:60_000},async () => {
   const {PgDb}=await import('../../src/db/client.js');
@@ -665,4 +689,107 @@ it('recovers a chat already frozen in prepared with an expired lease at boot, wi
       where snapshot_id=$1`,[p.snapshot]))[0]).toEqual({phase:'settled',evidence:'durable_prepared'});
     expect(errors).toEqual([]);
   } finally { orchestrator.stopRecoverySweep(); await db.end(); await leaseDb.end(); }
+});
+
+/*
+ * 25 December 2026: the server was so busy that Postgres ended single saves of a
+ * reply at the statement limit (SQLSTATE 57014), and each of them ended its turn.
+ * Here the limit is real too. Another session holds a lock while a call runs, so
+ * Postgres itself ends the call. Only such a call gets the short limit; the rest
+ * keep the usual one, however slow the machine is.
+ */
+const LIMIT_MS=400;
+const CHAT_ROW='select 1 from public.chats where entity_id=$1 for update';
+/** Stops the insert of a piece and nothing else: the renewal of the lease needs only the chat's row. */
+const PIECES='lock table public.message_parts in share mode';
+const REPLY=()=>[
+  {kind:'text',itemId:'a',revision:1,operation:'append',phase:'commentary',text:'One. '},
+  {kind:'tool',tool:{toolKey:'k',nativeCallId:'k',name:'read',args:{path:'notes'},state:'completed',result:'the notes',origin:'native',evidence:'completion_only'}},
+  {kind:'text',itemId:'b',revision:1,operation:'append',phase:'final',text:'Two. '},
+  {kind:'text',itemId:'b',revision:2,operation:'append',phase:'final',text:'Three.'}];
+interface Try { call:string; nth:number; ended:string; leaseUntil:number }
+/** Runs one chat turn. `held` names the lock that another session holds during the nth try of a call. */
+async function busyTurn(held:(call:string,nth:number)=>string|null,timeouts:Record<string,number>={}) {
+  const {PgDb}=await import('../../src/db/client.js');
+  const {ChatOrchestrator}=await import('../../src/chat/orchestrator.js');
+  const {ChatTurnPublisher}=await import('../../src/chat/publisher.js');
+  const {SubscriptionRegistry}=await import('../../src/events/subscriptions.js');
+  const id=await chat(); const tries:Try[]=[];
+  const run=async <T>(q:import('../../src/db/types.js').Querier,name:string,args:readonly unknown[]):Promise<T>=>{
+    const call=name==='append_chat_message_part' ? String(args[6]).replace(/^server:.*:/,'server:') : name;
+    const [chatRow]=await database.query<{until:number}>('select extract(epoch from runtime_lease_expires_at)::float8 until from chats where entity_id=$1',[id]);
+    const one:Try={call,nth:tries.filter(t=>t.call===call).length+1,ended:'stored',leaseUntil:chatRow!.until}; tries.push(one);
+    const lock=held(call,one.nth); if (!lock) return q.rpc<T>(name,args);
+    const other=await database.pool.connect();
+    try {
+      await other.query('begin'); await other.query(lock,lock===CHAT_ROW ? [id] : []);
+      await q.query("select set_config('statement_timeout',$1,true)",[String(LIMIT_MS)]);
+      return await q.rpc<T>(name,args);
+    } catch (error) { one.ended=(error as any).details?.sqlstate ?? String(error); throw error; }
+    finally { await other.query('rollback'); other.release(); }
+  };
+  const real=new PgDb({databaseUrl:database.url}); const leaseDb=new PgDb({databaseUrl:database.url,max:2});
+  const db:import('../../src/db/types.js').Db={
+    query:(auth,sql,params)=>real.query(auth,sql,params),
+    rpc:(auth,name,args=[])=>real.tx(auth,q=>run(q,name,args)),
+    tx:(auth,fn)=>real.tx(auth,q=>fn({query:(sql,params)=>q.query(sql,params),rpc:(name,args=[])=>run(q,name,args)}))};
+  const {registry,resolver}=await answeringHarness(real,id,REPLY);
+  const orchestrator=new ChatOrchestrator({db,leaseDb,registry,resolvePreparedLaunch:resolver as any,nodeId:'node-a',bootId:'boot-a',
+    publisher:new ChatTurnPublisher(new SubscriptionRegistry()),turnTimeouts:{writeRetry:20,heartbeat:50,...timeouts}});
+  try { await orchestrator.wake(id,fixture.identityA); }
+  finally { orchestrator.stopRecoverySweep(); await real.end(); await leaseDb.end(); }
+  const [turn]=await database.query<{state:string;failure:any;body:string}>(
+    'select t.state,t.failure,m.body from chat_turns t left join messages m on m.entity_id=t.agent_message_id where t.chat_id=$1',[id]);
+  const parts=await database.query<{kind:string;payload:any}>(
+    'select p.kind,p.payload from message_parts p join chat_turns t on t.agent_message_id=p.message_id where t.chat_id=$1 order by p.seq',[id]);
+  return {turn:turn!,tries,parts:parts.map(p=>p.kind),said:parts.filter(p=>p.kind==='text').map(p=>p.payload.text),
+    error:parts.find(p=>p.kind==='error')?.payload};
+}
+
+it('saves a reply in full and in order while single saves run into the statement limit, and keeps its lease',{timeout:60_000},async()=>{
+  // The second piece runs into the limit three times.
+  const {turn,tries,parts,said}=await busyTurn((call,nth)=>call==='adapter:2:call' && nth<=3 ? PIECES : null);
+  expect(turn).toEqual({state:'completed',failure:null,body:'One. Two. Three.'});
+  expect(parts).toEqual(['text','tool_call','tool_result','text','text','done']);
+  expect(said).toEqual(['One. ','Two. ','Three.']);
+  // Postgres's own answer, and nothing overtook the piece that waited.
+  expect(tries.filter(t=>t.call.startsWith('adapter:')).map(t=>`${t.call} ${t.ended}`)).toEqual(['adapter:1 stored',
+    'adapter:2:call 57014','adapter:2:call 57014','adapter:2:call 57014','adapter:2:call stored','adapter:2:result stored',
+    'adapter:3 stored','adapter:4 stored','adapter:5 stored']);
+  const waited=tries.filter(t=>t.call==='adapter:2:call');
+  expect(waited[3]!.leaseUntil).toBeGreaterThan(waited[0]!.leaseUntil);
+});
+
+it('completes a turn although every one of its writes runs into the statement limit once',{timeout:60_000},async()=>{
+  const notHeld=new Set(['claim_next_chat_turn','chat_turn_team','bind_chat_agent_message']);
+  const {turn,tries,parts,said}=await busyTurn((call,nth)=>nth===1 && !notHeld.has(call) ? CHAT_ROW : null);
+  expect(turn).toEqual({state:'completed',failure:null,body:'One. Two. Three.'});
+  expect(parts).toEqual(['text','tool_call','tool_result','text','text','done']);
+  expect(said).toEqual(['One. ','Two. ','Three.']);
+  expect(tries.filter(t=>t.ended==='57014').map(t=>t.call).sort()).toEqual(['adapter:1','adapter:2:call','adapter:2:result','adapter:3',
+    'adapter:4','adapter:5','begin_chat_dispatch','complete_chat_turn','record_chat_acceptance','record_chat_open','record_chat_terminal',
+    'reserve_chat_continuity','seal_chat_turn_snapshot','w2_post_message_batch']);
+});
+
+it('gives a save up when its time is over, and says in plain words that the server was too busy',{timeout:60_000},async()=>{
+  // The second piece never gets through. The note about it does, at its second try.
+  const {turn,tries,parts,said,error}=await busyTurn((call,nth)=>
+    call==='adapter:2:call' || call==='server:error' && nth===1 ? PIECES : null,{write:1_500});
+  const words='The server was too busy to save the rest of this reply, so the agent was stopped. Steps it already took may have taken effect. Please try again.';
+  expect(turn).toMatchObject({state:'error',body:'One.',failure:{code:'delivery_unknown',message:words,
+    detail:{step:'agent output',rpc:'append_chat_message_part',error:{sqlstate:'57014'}}}});
+  expect(error).toEqual({code:'delivery_unknown',message:words});
+  expect(parts).toEqual(['text','error','done']); expect(said).toEqual(['One. ']);
+  const waited=tries.filter(t=>t.call==='adapter:2:call');
+  expect(waited.length).toBeGreaterThanOrEqual(2); expect(waited.every(t=>t.ended==='57014')).toBe(true);
+  expect(JSON.stringify([turn,error])).not.toMatch(/internal database error|canceling statement/);
+});
+
+it('passes a real statement timeout on as a retryable error in plain words',async()=>{
+  const {PgDb}=await import('../../src/db/client.js'); const db=new PgDb({databaseUrl:database.url,statementTimeoutMillis:100});
+  try {
+    const error=await db.query({identityId:fixture.identityA},'select pg_sleep(5)').catch((e:unknown)=>e);
+    expect(error).toMatchObject({code:'upstream_unavailable',status:503,retryable:true,details:{sqlstate:'57014'},
+      message:'The server was too busy to finish this in time. Please try again.'});
+  } finally { await db.end(); }
 });

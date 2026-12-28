@@ -12,7 +12,7 @@ import type { createChatPreparedLaunchResolver, PreparedChatLaunch } from './har
 import { chatCredentialRoute, chatHarnessForAgentTool } from './credentials.js';
 import { historyDigest, projectHistory, readPortableHistory } from './continuity.js';
 import { GROUP_CONTEXT_MAX_BYTES, readGroupContext, type GroupContextRecord } from '../bridges/summary.js';
-import { ChatLeaseLostError, ChatPhaseTimeoutError, StepTimeoutError, TurnLease, deadline, retryTransient } from './lease.js';
+import { ChatLeaseLostError, ChatPhaseTimeoutError, StepTimeoutError, TurnLease, deadline, isDbBusy, retryTransient } from './lease.js';
 
 export interface TurnAuthority {
   identityId: string; authKind: string; authSessionId: string | null; memberId: string;
@@ -73,12 +73,13 @@ export interface FencedTurnOptions {
    * tool call is in flight, because a running tool emits no observation of its
    * own (see `consume` below). `phase` bounds every other pre-launch step
    * (agent message, reservation, history, seal, open receipt, recheck,
-   * dispatch barrier). `heartbeat`, `lease`, `leaseSafety` and
-   * `heartbeatRetry` are only overridden by tests.
+   * dispatch barrier). `heartbeat`, `lease`, `leaseSafety`, `heartbeatRetry`,
+   * `write` (WRITE_RETRY_MS) and `writeRetry` (the first pause) are only
+   * overridden by tests.
    */
   timeouts?: { preparation?: number; open?: number; submit?: number; observation?: number;
     tool?: number; heartbeat?: number; close?: number; cleanupRetry?: number; phase?: number;
-    lease?: number; leaseSafety?: number; heartbeatRetry?: number };
+    lease?: number; leaseSafety?: number; heartbeatRetry?: number; write?: number; writeRetry?: number };
 }
 
 export { StepTimeoutError, deadline } from './lease.js';
@@ -97,6 +98,20 @@ export { StepTimeoutError, deadline } from './lease.js';
  */
 const RETRYABLE_SQLSTATES=new Set(['40P01','40001']);
 const FENCED_RPC_ATTEMPTS=4;
+/**
+ * A server out of breath is another matter: Postgres ended the write at its
+ * statement limit (57014), or no connection became free. It was rolled back
+ * too, but run again at once it would only add to the load. So it is repeated
+ * with growing pauses (1s, doubling up to 30s) and no new try starts after this
+ * long. At 12s for each try that is about ten of them.
+ */
+const WRITE_RETRY_MS=5*60_000;
+/**
+ * The time one try may take, which is the statement limit (db/client.ts). Before
+ * dispatch a repeat also has to END within its step's budget: one that landed
+ * after the step was given up would act on a turn that has already failed.
+ */
+const ONE_TRY_MS=12_000;
 export function sqlStateOf(error: unknown): string | undefined {
   if (!error || typeof error!=='object') return undefined;
   const details=(error as {details?:{sqlstate?:unknown}}).details;
@@ -289,27 +304,55 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
         .catch(failure=>options.onError?.(failure));
     },
   });
-  // Every write is fenced by the lease; a refusal anywhere means it is gone.
-  const rpc=async <T>(name:string,args:readonly unknown[]): Promise<T> => {
+  const onRetry=(name:string) => (error:unknown,attempt:number,delay:number) => {
+    console.error(`[chat] ${name} failed for ${label} (attempt ${attempt}, retrying in ${delay}ms): ${
+      error instanceof Error ? error.message : String(error)}`);
+    options.onError?.(error);
+  };
+  /** Writes on their way to the database, the pauses between their tries included. */
+  let writing=0;
+  /**
+   * One write of the turn, repeated until it is stored, its time is over or the
+   * lease is lost. A repeat is exact (see RETRYABLE_SQLSTATES), and the caller
+   * waits for it, so no later piece of the reply can overtake one that waits.
+   * The lease is renewed meanwhile, on its own lane.
+   */
+  const write=async <T>(name:string,run:() => Promise<T>): Promise<T> => {
+    const until=Date.now()+(barrier ? options.timeouts?.write ?? WRITE_RETRY_MS : (options.timeouts?.phase ?? 30_000)-ONE_TRY_MS);
+    writing++;
+    try {
+      return await retryTransient(run,{until:() => Math.min(until,lease.safeUntil),interrupt:lease.whenLost,
+        baseMs:options.timeouts?.writeRetry ?? 1_000,capMs:30_000,onRetry:onRetry(name)});
+    } catch (error) {
+      // Every write is fenced by the lease; a refusal anywhere means it is gone.
+      failedRpc=name; lease.observe(error); throw error;
+    } finally { writing--; }
+  };
+  const rpc=<T>(name:string,args:readonly unknown[]) => write(name,async (): Promise<T> => {
     for (let attempt=1;;attempt++) {
       try { return await db.rpc<T>(auth,name,args); }
       catch (error) {
         const state=sqlStateOf(error);
-        if (!state || !RETRYABLE_SQLSTATES.has(state) || attempt>=FENCED_RPC_ATTEMPTS) {
-          failedRpc=name; lease.observe(error); throw error;
-        }
+        if (!state || !RETRYABLE_SQLSTATES.has(state) || attempt>=FENCED_RPC_ATTEMPTS) throw error;
         await new Promise(resolve=>setTimeout(resolve,20*attempt+Math.random()*40));
       }
+    }
+  });
+  /**
+   * Waits for the reader of the agent's output after the agent was closed. The
+   * output has `close` to end. While a piece of it is still being saved the wait
+   * goes on, or the failure note would overtake that piece.
+   */
+  const outputRead=async (what:string) => {
+    const until=Date.now()+(options.timeouts?.write ?? WRITE_RETRY_MS);
+    for (;;) {
+      try { await deadline(observed!.catch(()=>undefined),options.timeouts?.close ?? 15_000,what); return; }
+      catch (error) { if (!writing || Date.now()>=until) throw error; }
     }
   };
   /** Lease-critical writes: the reserved lane, retried while the lease can still be live. */
   const leaseWrite=<T>(name:string,args:readonly unknown[]) => retryTransient(
-    () => leaseDb.rpc<T>(auth,name,args),
-    {until:() => lease.safeUntil,onRetry:(error,attempt,delay) => {
-      console.error(`[chat] ${name} failed for ${label} (attempt ${attempt}, retrying in ${delay}ms): ${
-        error instanceof Error ? error.message : String(error)}`);
-      options.onError?.(error);
-    }});
+    () => leaseDb.rpc<T>(auth,name,args),{until:() => lease.safeUntil,onRetry:onRetry(name)});
   /**
    * Every pre-launch step has a budget and ends the moment the lease is lost.
    * A step that times out fails the turn with its own name in the thread
@@ -417,7 +460,7 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
     settled=true;
   };
   try {
-    agentMessageId ??= await bounded('creating the reply message',options.createAgentMessage());
+    agentMessageId ??= await bounded('creating the reply message',write('w2_post_message_batch',options.createAgentMessage));
     // The same runner the launch was prepared for (`chatCredentialRoute`): a Grok
     // or Kimi turn runs on the provider's own API, not on its catalog tool's CLI.
     let harness: ReturnType<typeof chatHarnessForAgentTool> = null;
@@ -593,7 +636,7 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
     if (dispatched.delivery!=='sent') {
       knownNotSent=dispatched.delivery==='not_sent';
       await deadline(current.close('failure'),options.timeouts?.close ?? 15_000,'failed dispatch close');
-      await deadline(observed.catch(()=>undefined),options.timeouts?.close ?? 15_000,'failed dispatch observations');
+      await outputRead('failed dispatch observations');
       throw new Error(dispatched.delivery==='not_sent' ? 'provider_not_sent' : 'delivery_unknown');
     }
     step='agent output';
@@ -609,7 +652,7 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
   } catch (error) {
     if (barrier && session) {
       await deadline(session.close('failure'),options.timeouts?.close ?? 15_000,'failed turn close').catch(error=>options.onError?.(error));
-      if (observed) await deadline(observed.catch(()=>undefined),options.timeouts?.close ?? 15_000,'failed turn observations').catch(error=>options.onError?.(error));
+      if (observed) await outputRead('failed turn observations').catch(error=>options.onError?.(error));
     }
     if (!stoppedBeforeDispatch) options.onError?.(error);
     // A harness refusal (e.g. attachments it cannot take) carries a safe reason.
@@ -628,15 +671,19 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
       const silent=error instanceof AgentSilentError ? error : null;
       const lost=lease.lost ?? (error instanceof ChatLeaseLostError ? error : null);
       const timedOut=error instanceof ChatPhaseTimeoutError ? error : null;
+      const busy=isDbBusy(error);
       failure=stoppedBeforeDispatch
         ? {code:'interrupted',message:'Stopped before the agent received this message.'}
         : knownNotSent ? {code:'provider_not_sent',message:'The provider confirmed this input was not sent.'}
         : lost ? {code:lost.code,message:barrier ? `${lost.message} ${EFFECTS_NOTE}` : lost.message,detail}
         : silent ? {code:silent.code,message:silent.message}
         : refused ? failure!
-        : barrier ? {code:'delivery_unknown',message:`Chat delivery was interrupted (${failedRpc
+        : barrier ? {code:'delivery_unknown',message:busy
+            ? `The server was too busy to save the rest of this reply, so the agent was stopped. ${EFFECTS_NOTE} Please try again.`
+            : `Chat delivery was interrupted (${failedRpc
             ? 'the server could not save the agent\'s output' : `${step} failed`}: ${shortReason(error)}); recorded effects may have occurred.`,detail}
         : timedOut ? {code:timedOut.code,message:timedOut.message,detail}
+        : busy ? {code:'preparation_failed',message:'The server was too busy to start this reply. Please send your message again.',detail}
         : error instanceof StepTimeoutError
           ? {code:'preparation_failed',message:`Chat runtime could not prepare this turn: ${error.step} timed out.`,detail}
         : {code:'preparation_failed',message:`Chat runtime could not prepare this turn: ${step} failed (${shortReason(error)}).`,detail};

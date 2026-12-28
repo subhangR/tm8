@@ -6,7 +6,7 @@
  * And multiple workspaces (API doc 01a115c4 §7.6, decision E's S10 cases):
  * per-workspace queues, the switch, and the capless protocol until proof.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { reduce, toStoredState, type WorkspaceHooks, type WorkspaceState } from '@tm8/contract/workspace';
 
 import { createWorkspaceRuntime } from '../runtime/dispatch';
@@ -61,6 +61,21 @@ describe('WorkspaceSync', () => {
     expect(apply).toMatchObject({ type: 'workspace.apply', instanceId: 'win-1', env: { command: 'workspace.tabs.open' } });
     expect((apply['ids'] as string[]).length).toBe(1);
     expect(runtime.store.getState().tabs[(apply['ids'] as string[])[0]!]).toBeDefined();
+  });
+
+  it('opens a new window on the tab that was in front last, and one that was left on Home there', () => {
+    const { runtime, sync } = setup();
+    const stored = nodeApply({ ...runtime.store.getState(), revision: 1 }, open('e1'), ['tab-1']);
+    const frame = { type: 'workspace.state', spaceId: SPACE, revision: 1, state: { ...stored, revision: 1 } } as never;
+    sync.onFrame(frame);
+    expect(runtime.store.getState().presentation).toEqual({ surface: 'tab', tabId: 'tab-1' });
+
+    const again = setup();
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => (key === `tm8.ws.home.v1:${again.runtime.viewerId}:${SPACE}` ? '1' : null) });
+    again.sync.onFrame(frame);
+    vi.unstubAllGlobals();
+    expect(again.runtime.store.getState().presentation).toEqual({ surface: 'start' });
+    expect(again.runtime.store.getState().orderedTabIds).toEqual(['tab-1']);
   });
 
   it('rebases on the node’s state, keeps its own active tab and re-applies what is in flight', () => {

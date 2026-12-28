@@ -392,12 +392,7 @@ export class WorktreeManager {
     if (baseRef !== undefined && baseRef !== '') {
       assertSafeRefName(baseRef);
       const { oid, stderr } = await this.revParseCommit(repoRoot, baseRef);
-      if (oid === null) {
-        throw new WorktreeError(
-          `base ref not found: ${baseRef}`,
-          'invalid_input', 'base_ref_not_found', { stderr },
-        );
-      }
+      if (oid === null) throw await this.baseNotFound(repoRoot, baseRef, stderr);
       return { ref: baseRef, oid };
     }
 
@@ -410,13 +405,25 @@ export class WorktreeManager {
     // branches are all named something this code refuses. Resolve HEAD itself,
     // exactly as before, so a legitimate repository still provisions.
     const { oid, stderr } = await this.revParseCommit(repoRoot, 'HEAD');
-    if (oid === null) {
-      throw new WorktreeError(
-        'base ref not found: HEAD',
-        'invalid_input', 'base_ref_not_found', { stderr },
+    if (oid === null) throw await this.baseNotFound(repoRoot, 'HEAD', stderr);
+    return { ref: 'HEAD', oid };
+  }
+
+  /**
+   * The refusal for a base that does not resolve. A project without a single
+   * commit is a refusal of its own: that is every new project on its first
+   * launch, no ref in it can resolve, and what the person has to do is not to
+   * look for a ref. Asked only once a ref has failed, so no launch pays for it.
+   */
+  private async baseNotFound(repoRoot: string, ref: string, stderr: string): Promise<WorktreeError> {
+    const anyCommit = await runGit(['-C', repoRoot, 'rev-list', '-n', '1', '--all'], this.gitOpts());
+    if (anyCommit.code === 0 && anyCommit.stdout.trim() === '') {
+      return new WorktreeError(
+        'This project has no commits yet, so there is nothing to make a worktree from. Make a first commit, or start in the shared checkout.',
+        'invalid_input', 'repository_has_no_commits', { stderr },
       );
     }
-    return { ref: 'HEAD', oid };
+    return new WorktreeError(`base ref not found: ${ref}`, 'invalid_input', 'base_ref_not_found', { stderr });
   }
 
   /**

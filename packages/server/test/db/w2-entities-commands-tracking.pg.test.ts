@@ -1,10 +1,16 @@
 import { spawnSync } from 'node:child_process';
 
-import { EntityDetailSchema, getOperation, type OperationName } from '@tm8/contract';
+import {
+  EntityDetailSchema, EntitySummarySchema, getOperation,
+  type CollectionQuery, type CommandResult, type EntitySummary, type OperationName,
+} from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PgDb } from '../../src/db/client.js';
 import type { Querier } from '../../src/db/types.js';
+import { PgEntityProjector } from '../../src/events/projector.js';
+import { queryCollection } from '../../src/facade/handlers/collections.js';
+import { commandsUndo } from '../../src/facade/handlers/w2/graph-undo.js';
 import { buildUniversalDetail, queryConnections } from '../../src/facade/services/w2/entities-commands-tracking.js';
 import { W2EntitiesCommandsTrackingService } from '../../src/facade/services/w2/entities-commands-tracking.js';
 import type { RequestContext } from '../../src/http/types.js';
@@ -911,6 +917,127 @@ describe.sequential('W2.G02 entities, commands, and tracking PostgreSQL semantic
       `select count(*)::integer total from public.channels where name='members-rollback'`,
     );
     expect(orphans[0]!.total).toBe(0);
+  });
+
+  /**
+   * A custom (`c:*`) entry keeps its title and fields in `custom_entities`.
+   * Only `entities.get` read them: a list titled every entry `c:campaign_post`
+   * with no fields, search never matched one, and a live update sent the FIELD
+   * named `title`, or nothing. Every door is read here and held to one answer.
+   */
+  describe('a custom entry reads the same through every door', () => {
+    const KIND = 'c:campaign_post';
+    // A field called `title` on purpose: it is a field, not the entry's title.
+    const FIELDS = {
+      stage: 'draft', network: 'LinkedIn', caption: 'No sequel planned.', made_with_ai: false, views: 12,
+      title: 'A field, not the title',
+    };
+
+    beforeAll(async () => {
+      await database.transaction(async (client) => {
+        await client.query('set local role tm8_graph_owner');
+        await client.query(
+          `insert into public.entity_kinds(kind,origin,space_id,field_schema,capabilities)
+           values($1,'custom',$2,$3::jsonb,'{}')`,
+          [KIND, fixture.spaceId, JSON.stringify([
+            { name: 'stage', type: 'enum', values: ['draft', 'approved'], required: true },
+            { name: 'network', type: 'enum', values: ['YouTube', 'X', 'LinkedIn'] },
+            { name: 'caption', type: 'text' }, { name: 'title', type: 'text' },
+            { name: 'made_with_ai', type: 'bool' }, { name: 'views', type: 'number' },
+          ])],
+        );
+      });
+    });
+
+    async function create(title: string, fields: Record<string, unknown> = FIELDS): Promise<string> {
+      const created = await service.createEntity(request('entities.create', { body: {
+        clientMutationId: `custom-doors-${title}`, spaceId: fixture.spaceId, kind: KIND, title, content: { fields },
+      } })) as CommandResult;
+      return created.entity!.id;
+    }
+
+    const list = (query: Partial<CollectionQuery> = {}) => asApp(database, fixture.identityId, (q) =>
+      queryCollection(q, { spaceId: fixture.spaceId, kinds: [KIND], ...query }, fixture.identityId));
+
+    async function listed(id: string, query: Partial<CollectionQuery> = {}): Promise<EntitySummary> {
+      const row = (await list(query)).page.items.find((item) => item.id === id);
+      expect(row, `${id} is not in the list`).toBeDefined();
+      return row!;
+    }
+
+    const live = async (id: string): Promise<EntitySummary> => (await asApp(database, fixture.identityId, (q) =>
+      new PgEntityProjector().entitySummaries(q, [id]))).get(id)!;
+
+    it('gives a list row, entities.get and a live update the same title and fields', async () => {
+      const id = await create('Spring launch, week one');
+      const detail = await service.getEntity(request('entities.get', { params: { id } }));
+      expect(EntityDetailSchema.safeParse(detail).success).toBe(true);
+      expect(detail).toMatchObject({ title: 'Spring launch, week one', state: { kind: KIND, fields: FIELDS } });
+      expect(detail.content).toEqual(detail.state);
+
+      for (const [door, row] of [['list', await listed(id)], ['live update', await live(id)]] as const) {
+        expect(EntitySummarySchema.safeParse(row).success, door).toBe(true);
+        expect(row.title, door).toBe(detail.title);
+        expect(row.state, door).toEqual(detail.state);
+      }
+    });
+
+    it('finds an entry by its title, as one text and as words in any order, and counts it', async () => {
+      const first = await create('The article about Post-Mortems');
+      const second = await create('Post-mortems, part two');
+      const found = async (filters: CollectionQuery['filters']) =>
+        (await list({ filters })).page.items.map((item) => item.id).sort();
+      expect(await found({ titleContains: 'about post-mort' })).toEqual([first]);
+      expect(await found({ words: 'mortems article' })).toEqual([first]);
+      expect(await found({ words: 'POST mortems' })).toEqual([first, second].sort());
+      // With another page to come, the total is a count of its own over the same predicate.
+      expect((await list({ filters: { words: 'mortems' }, limit: 1 })).page).toMatchObject({ total: 2 });
+      // By its title only: a word that stands in a field is not a hit, and neither is the kind.
+      expect(await found({ words: 'sequel' })).toEqual([]);
+      expect(await found({ titleContains: 'campaign_post' })).toEqual([]);
+    });
+
+    it('returns a 3,000-character text whole', async () => {
+      const caption = 'Zeile für Zeile. '.repeat(200).slice(0, 3_000);
+      const id = await create('Long caption', { stage: 'draft', caption });
+      expect((await listed(id)).state).toEqual({ kind: KIND, fields: { stage: 'draft', caption } });
+    });
+
+    it('names an entry that has no title by its kind in words, never by the raw kind', async () => {
+      // The write door refuses a blank title, so this is an envelope without its detail row.
+      await expect(create('   ')).rejects.toMatchObject({ code: 'invariant_violation' });
+      const id = await database.transaction(async (client) => {
+        await client.query('set local role tm8_graph_owner');
+        return (await client.query<{ id: string }>(
+          `insert into public.entities(space_id,kind,position,created_by) values($1,$2,500,$3) returning id::text id`,
+          [fixture.spaceId, KIND, fixture.memberId],
+        )).rows[0]!.id;
+      });
+      const detail = await service.getEntity(request('entities.get', { params: { id } }));
+      for (const row of [detail, await listed(id), await live(id)]) {
+        expect([row.title, row.state]).toEqual(['Campaign post', { kind: KIND, fields: {} }]);
+      }
+    });
+
+    it('shows a deleted entry as any other deleted entry, and undo brings its fields back', async () => {
+      const id = await create('Gone by morning');
+      const deleted = await service.deleteEntity(request('entities.delete', { params: { id } }));
+      const patch = deleted.patches.find((row) => row.id === id)!;
+      for (const row of [patch, await listed(id, { filters: { deleted: 'only' } }), await live(id)]) {
+        expect([row.title, row.state]).toEqual(['Deleted', { kind: KIND, fields: {} }]);
+      }
+      expect((await list({ filters: { deleted: 'include', words: 'morning' } })).page.items).toEqual([]);
+
+      // `commands.undo` answers through the other detail assembler, `contentOf`.
+      const undo = commandsUndo({ db: facadeDb, config: {} as never, owner: async () => ({
+        identityId: fixture.identityId, accountId: '00000000-0000-7000-8000-000000000299',
+        username: 'g02-owner', isNodeAdmin: false, isOwner: true,
+      }) });
+      const undone = await undo(request('commands.undo', { body: { token: deleted.undo!.token } })) as CommandResult;
+      expect(undone.entity).toMatchObject({
+        id, title: 'Gone by morning', state: { fields: FIELDS }, content: { kind: KIND, fields: FIELDS },
+      });
+    });
   });
 });
 

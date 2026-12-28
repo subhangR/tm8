@@ -417,7 +417,7 @@ export class CraftWorkspaceService {
     switch (command) {
       case 'tabs.open': {
         const kind = craftTabKind(args['kind']);
-        if (kind === null) throw new Refused('unsupported_kind', `a craft tab is one of ${CRAFT_TAB_KINDS.join(', ')}`);
+        if (kind === null) throw new Refused('unsupported_kind', `a craft tab is one of ${CRAFT_TAB_KINDS.join(', ')}, or a kind this Space added (c:...)`);
         const entityId = args['entityId'] as string;
         const activate = args['activate'] !== false;
         const existing = tabs.find((t) => t.entityId === entityId);

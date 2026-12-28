@@ -43,6 +43,9 @@
 .qn-bar__actions { display: inline-flex; flex-wrap: wrap; gap: var(--pn-space-2); }
 .qn-bar--foot { border-top: 1px solid var(--pn-line); padding-top: var(--pn-space-2); }
 .qn-fill, .qn-build, .qn-detail { display: flex; flex-direction: column; gap: var(--pn-space-3); }
+/* The submitted view takes focus after Submit (FillTab) so a screen reader hears it; the page, not a ring, shows where it is. */
+.qn-fill[tabindex="-1"]:focus { outline: none; }
+.qn-fill { scroll-margin-top: var(--pn-space-3); }
 
 .qn-notice {
   display: flex;

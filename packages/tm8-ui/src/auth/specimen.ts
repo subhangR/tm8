@@ -37,13 +37,6 @@ export const SERVER = {
   endpoint: 'wss://forge.tm8.dev',
   /** Oracle L309 — how a resolved server identifies itself. */
   resolvedMeta: 'tm8-server v0.9.2 · protocol v3',
-  /* GATE COPY — not oracle. The chrome must claim exactly what it has: a
-     server-backed sign-in against the node this browser is pointed at.
-     It says so in words rather than by naming the operation — this line is
-     rendered in the LIVE gate (SignInFrames' AuthStage meta), so `auth.login`
-     was implementation vocabulary shown to somebody about to type a password. */
-  localMeta: 'sign in to this tm8 server',
-  localEndpoint: 'account on this server',
 } as const;
 
 /** 1a — the claim step. Oracle L39–L44. */
@@ -161,26 +154,24 @@ export const FIRST_SPACE = {
 
 /** 1d — the returning-member login. Oracle L106–L123. */
 export const LOGIN = {
-  title: 'Welcome back.',
+  title: 'Sign in to tm8',
+  lead: 'A shared workspace for people and AI agents',
+  /** Under "Sign in to {name}", for a server that was added to this one. */
+  leadElsewhere: 'With your account on that server',
+  usernameLabel: 'Username',
+  passwordLabel: 'Password',
+  tokenLabel: 'Access token',
+  passwordAction: 'Sign in',
+  busyAction: 'Signing in…',
+  tokenAction: 'Sign in with token',
+  toToken: 'Use an access token',
+  toPassword: 'Use a password',
+  toCreateAnother: 'Create another account',
+  noAccount: 'No account yet? Ask your tm8 admin.',
+  /* What stands in the fields on the review board. */
   handle: '@amber',
   password: '••••••••••',
   token: 'tm8_tok_9f2kq…',
-  tokenHint: 'created under Account → Access tokens on this server',
-  passwordAction: 'Sign in',
-  busyAction: 'Signing in…',
-  toCreateAnother: 'create another account',
-  tokenAction: 'Sign in with token',
-  toToken: 'use an access token instead',
-  toPassword: 'use a password instead',
-  footer:
-    'No self-serve signup — accounts on forge are created by invite. Have a link? It opens flow C.',
-  /* GATE COPY — not oracle. The oracle footer names "forge" (a specimen
-     server) and "flow C" (reviewer vocabulary), neither of which a real
-     signed-out viewer should be shown. The live gate says what is actually
-     true of THIS node: sign-in mints a session (auth.login), and a new
-     account here is a node-admin act, not self-serve. */
-  gateFooter:
-    'No self-serve signup here — a node admin creates accounts. Signing in starts a session on this node (auth.login).',
 } as const;
 
 /**

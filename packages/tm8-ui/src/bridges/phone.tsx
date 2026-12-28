@@ -3,6 +3,7 @@ import type { EntityDetail } from '@tm8/contract';
 import type { WorkBoardPort } from '../agents-board';
 import { getKind } from '../domain';
 import type { LoopsClient } from '../loops/api';
+import { PhoneFormBody } from '../forms/PhoneFormBody';
 import { PullRequestBlock } from '../panels/bodies/GenericBody';
 import type { BridgesPort } from './api';
 import { BridgePageBlock } from './BridgePage';
@@ -32,6 +33,8 @@ export function phoneBodyFor(
   if (blocks.some((b) => b.block === 'pull-request-page') && commands?.workBoard) {
     return <PullRequestBlock detail={detail} port={commands.workBoard} onOpenEntity={onOpenEntity} titled />;
   }
+  /* A form's page is its questions and Submit (PhoneFormBody); its text is only the description. */
+  if (blocks.some((b) => b.block === 'questionnaire')) return <PhoneFormBody detail={detail} onOpenEntity={onOpenEntity} />;
   if (!blocks.some((b) => b.block === 'bridge-page')) return undefined;
   return <BridgePageBlock detail={detail} port={commands?.bridges} loops={commands?.loops} onOpenEntity={onOpenEntity} />;
 }

@@ -18,8 +18,13 @@ describe('what a tool run may not do as the person who ran it', () => {
       expect(refused(person, name), name).toBe(false);
     }
   });
+  it('refuses answers in forms, which an agent gives in its own name', () => {
+    for (const name of ['forms.responses.save', 'forms.responses.submit', 'forms.responses.discard'] as const) {
+      expect([refused(toolRun, name), refused(person, name), refused(agent, name)], name).toEqual([true, false, false]);
+    }
+  });
   it('leaves ordinary work and reads alone', () => {
-    for (const name of ['entities.create', 'messages.post', 'tools.run', 'execution.spawn', 'mcp.tokens.list', 'entities.markSeen'] as const) expect(refused(toolRun, name), name).toBe(false);
+    for (const name of ['entities.create', 'messages.post', 'tools.run', 'execution.spawn', 'mcp.tokens.list', 'entities.markSeen', 'forms.create', 'forms.responses.get'] as const) expect(refused(toolRun, name), name).toBe(false);
   });
   it('lets only a person change a password', () => {
     expect([refused(person, 'auth.password.change'), refused(toolRun, 'auth.password.change'), refused(agent, 'auth.password.change')]).toEqual([false, true, true]);

@@ -30,6 +30,8 @@
  *    `DrawingBlock`'s adopt-guard is written against (QA: v14 banked over
  *    white, the yellow v14 never drawn).
  * 5. NOTHING IS ASKED FOR AN ENTITY NOBODY HAS OPEN.
+ * 6. THE PHONE'S PAGE DOES THE SAME. It is another component than the panel, and
+ *    it kept the text it had when it was first opened.
  */
 import { describe, expect, it } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
@@ -42,6 +44,7 @@ import type {
   SpaceId,
 } from '@tm8/contract';
 import type { Seam } from '../data/seam';
+import { PhoneEntityPage } from '../mobile-pages';
 import { EntityDetailPanel, type DetailReasons } from '../panels';
 import { DetailFreshnessProvider, FRESHEN_DEBOUNCE_MS } from '../panels/detail/freshness';
 import { useGateData } from './useGateData';
@@ -327,5 +330,53 @@ describe('an open doc converges on a remote edit', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, FRESHEN_DEBOUNCE_MS + 200)); });
 
     expect(h.reads(), 'an entity nobody has open is never re-read').toBe(before);
+  });
+});
+
+/** The phone's page behind the same data; `open` is a reader who goes away and comes back. */
+function PhoneScreen({ h, open = true }: { h: Harness; open?: boolean }) {
+  const data = useGateData({ leftKind: 'doc', rightKind: 'work_session', seam: h.seam });
+  const detail = data.detailOf(DOC);
+  if (data.ready && !detail) pull(data, DOC);
+  return (
+    <DetailFreshnessProvider staleDetails={data.staleDetails} freshenDetail={data.freshenDetail}>
+      {open ? <PhoneEntityPage detail={detail} onOpenEntity={() => {}} /> : null}
+    </DetailFreshnessProvider>
+  );
+}
+
+describe('a page open on the phone converges on a remote edit', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, FRESHEN_DEBOUNCE_MS + 200)); });
+
+  it('shows the new text within the settle, for one read, and asks for nothing from render', async () => {
+    const h = harness();
+    const { container, rerender } = render(<PhoneScreen h={h} />);
+    await waitFor(() => expect(container.textContent).toContain('the original body'));
+    const before = h.reads();
+    for (let i = 0; i < 10; i += 1) await act(async () => { rerender(<PhoneScreen h={h} />); });
+    expect(h.reads(), 'a re-rendering page with nothing stale must issue no reads').toBe(before);
+
+    h.publish(2, 'the body SOMEONE ELSE wrote');
+    await act(async () => { h.announce(2); await Promise.resolve(); });
+    await waitFor(() => expect(container.textContent).toContain('the body SOMEONE ELSE wrote'), { timeout: SETTLED });
+    expect(container.textContent).not.toContain('the original body');
+    await settle();
+    expect(h.reads(), 'exactly one re-read answers one version bump').toBe(before + 1);
+  });
+
+  it('shows an edit that came while the page was closed once it is opened again', async () => {
+    const h = harness();
+    const { container, rerender } = render(<PhoneScreen h={h} />);
+    await waitFor(() => expect(container.textContent).toContain('the original body'));
+    const before = h.reads();
+    await act(async () => { rerender(<PhoneScreen h={h} open={false} />); });
+    h.publish(3, 'written while nobody looked');
+    await act(async () => { h.announce(2); h.announce(3); await Promise.resolve(); });
+    await settle();
+    expect(h.reads(), 'a closed page asks for nothing').toBe(before);
+
+    await act(async () => { rerender(<PhoneScreen h={h} />); });
+    await waitFor(() => expect(container.textContent).toContain('written while nobody looked'), { timeout: SETTLED });
+    expect(h.reads(), 'two edits, one read').toBe(before + 1);
   });
 });

@@ -122,6 +122,7 @@ import { registerChatHandlers, type ChatHandlerDeps } from '../chat/handlers.js'
 import type { PasteGuard } from '../vault/paste-guard.js';
 import type { BridgeCommandHook } from '../bridges/runtime/command-hook.js';
 import type { BridgeAsks } from '../bridges/asks/service.js';
+import type { BridgePostApprovals } from '../bridges/post-approvals/service.js';
 
 export interface RegisterFacadeHandlersDeps {
   readonly tools?: ToolRuntime;
@@ -144,6 +145,8 @@ export interface RegisterFacadeHandlersDeps {
   readonly bridgeAsks?: BridgeAsks;
   /** What `search.query` may use beyond keyword search; becomes `FacadeDeps.search`. */
   readonly search?: SearchCapabilities;
+  /** 494 post approvals; becomes `FacadeDeps.bridgePostApprovals`. */
+  readonly bridgePostApprovals?: BridgePostApprovals;
   /**
    * Loops PR2: the executor port `loops.runNow` fires through and
    * `loops.runs.stop` stops through — the SAME instance the scheduler job
@@ -282,6 +285,7 @@ export function registerFacadeHandlers(
     ...(deps.bridgeCommands ? { bridgeCommands: deps.bridgeCommands } : {}),
     ...(deps.bridgeAsks ? { bridgeAsks: deps.bridgeAsks } : {}),
     ...(deps.search ? { search: deps.search } : {}),
+    ...(deps.bridgePostApprovals ? { bridgePostApprovals: deps.bridgePostApprovals } : {}),
   };
 
   /**
@@ -328,7 +332,7 @@ export function registerFacadeHandlers(
   registerW2ServerConnectionHandlers(registry, facade);
   registerW2EdgesPlacementsHandlers(registry, facade);
   registerW2CollectionsGraphUndoHandlers(registry, facade);
-  // search.query (494/495): the reserved slot, built. Keyword search needs only
+  // search.query (510/511): the reserved slot, built. Keyword search needs only
   // the database; vectors and reranking arrive through `facade.search`.
   registerSearchHandlers(registry, facade);
   registerW2ProjectsAssociationsHandlers(registry, facade);

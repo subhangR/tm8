@@ -19,7 +19,8 @@
 import { useCallback, useState, type ComponentType } from 'react';
 import { useTheme } from '../theme/useTheme';
 import { FrameClaim, FrameFirstSpace, FrameNameServer } from './FirstRunFrames';
-import { FrameExpired, FrameLogin, FrameLoginFailed, FrameSignedOut } from './SignInFrames';
+import { FrameLogin } from './LoginPage';
+import { FrameExpired, FrameLoginFailed, FrameSignedOut } from './SignInFrames';
 import { FrameInviteDead, FrameInviteRedeem, FrameOrientation } from './InviteFrames';
 import {
   FrameAddServer,
@@ -140,6 +141,7 @@ export function AuthFlow(props: AuthFlowProps) {
       data-frame={current}
       data-testid="auth-frame"
     >
+      {props.above}
       <Frame
         identity={props.identity}
         liveSessionCount={props.liveSessionCount}

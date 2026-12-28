@@ -1049,6 +1049,14 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
    */
   const pagesInFlight = useRef(new Set<string>());
   /**
+   * FIRST PAGES ON THEIR WAY, by row key, whoever asked: boot, `ensureKind`, or
+   * the drain of what `rowsFor` missed. Each used to know only of its own
+   * reads, so a page that asks for a kind AND draws it read that list twice —
+   * the start page does it for 13 kinds — and the panels' lists were read again
+   * right after boot had read them (01a2af25, measured on a production build).
+   */
+  const listReads = useRef(new Set<string>());
+  /**
    * THE COORDINATES OF EVERY LIVE ROW KEY, kept so a cached read can be ASKED
    * AGAIN. `pending` cannot serve this — the drain effect clears it before it
    * dispatches — and the key is a pure identity function, so it cannot be
@@ -1484,13 +1492,25 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
 
       const load = async (kind: string, limit?: number) => {
         const query = { spaceId: space, kinds: [kind], ...(limit ? { limit } : {}) } as unknown as CollectionQuery;
-        const result = await seam.query(query);
         // Same key shape rowsFor reads: an unfiltered, unsorted read is the
         // all-defaults key.
         const key = rowsKey(kind, undefined, undefined);
-        rowReads.current.set(key, { kind, filter: undefined });
-        absorb(key, result.page, false, generation);
-        return result.page.items;
+        // Not for a space that was left: its queued reads still run, and must
+        // not mark the new space's lists as on their way.
+        if (generation === spaceGeneration.current) listReads.current.add(key);
+        try {
+          const result = await seam.query(query);
+          rowReads.current.set(key, { kind, filter: undefined });
+          absorb(key, result.page, false, generation);
+          return result.page.items;
+        } catch (error) {
+          // A miss recorded meanwhile was left to this read. Hand it back, or
+          // its claim would keep that list empty until the next resync.
+          if (generation === spaceGeneration.current && claimedReads.current.delete(key)) setPendingTick((n) => n + 1);
+          throw error;
+        } finally {
+          if (generation === spaceGeneration.current) listReads.current.delete(key);
+        }
       };
       // BOUNDED, not `Promise.all`: these are the collections.query calls that
       // boot fires per kind, and unbounded they arrive at the node together —
@@ -1905,7 +1925,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
     claimedReads.current.clear();
     pending.current.clear();
     rowReads.current.clear();
-    inFlight.current.clear();
+    listReads.current.clear();
     pagesInFlight.current.clear();
     pulledDetails.current.clear();
     pulledMessages.current.clear();
@@ -2263,13 +2283,6 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
     [seam, entities],
   );
 
-  /**
-   * Hydrate a kind the viewer has just selected. The side-panel selectors are
-   * live (LLD §3.1), so a kind can be asked for that boot never loaded — this
-   * fetches it once and leaves it cached. Re-entrant by the `rows` guard, so a
-   * re-render mid-flight does not issue a second query.
-   */
-  const inFlight = useRef(new Set<string>());
   /** Detail and Discussion hydrate independently. A command can populate the
       detail cache before the panel ever reads its messages, so one shared id
       guard would make that thread permanently look empty. */
@@ -2321,11 +2334,17 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
    */
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  /**
+   * Hydrate a kind the viewer has just selected. The side-panel selectors are
+   * live (LLD §3.1), so a kind can be asked for that boot never loaded — this
+   * fetches it once and leaves it cached. Re-entrant by the `rows` guard and
+   * `listReads`, so a re-render mid-flight does not issue a second query.
+   */
   const ensureKind = useCallback(
     (kind: string) => {
       const key = rowsKey(kind, undefined, undefined);
-      if (!spaceId || rowsRef.current[key] || inFlight.current.has(kind)) return;
-      inFlight.current.add(kind);
+      if (!spaceId || rowsRef.current[key] || listReads.current.has(key)) return;
+      listReads.current.add(key);
       const generation = spaceGeneration.current;
       const query = { spaceId, kinds: [kind] } as unknown as CollectionQuery;
       rowReads.current.set(key, { kind, filter: undefined });
@@ -2339,7 +2358,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           rowRecency.current.touch(key);
           setRows((current) => boundRows({ ...current, [key]: EMPTY_PAGE }));
         })
-        .finally(() => inFlight.current.delete(kind));
+        .finally(() => { if (generation === spaceGeneration.current) listReads.current.delete(key); });
     },
     [seam, spaceId, absorb, boundRows],
   );
@@ -2821,13 +2840,17 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
   );
 
   // Drains the misses recorded during render. Each (kind, filter, sort) key is
-  // read once and cached; `onResync` clearing `rows` re-arms every key.
+  // read once and cached; `onResync` clearing `rows` re-arms every key. A miss
+  // that boot or `ensureKind` has answered since, or is answering, is not read
+  // again: see `listReads`.
   useEffect(() => {
     if (!ready || !spaceId || pending.current.size === 0) return;
     const reads = [...pending.current.entries()];
     const generation = spaceGeneration.current;
     pending.current.clear();
     for (const [key, read] of reads) {
+      if (rowsRef.current[key] !== undefined || listReads.current.has(key)) continue;
+      listReads.current.add(key);
       void seam
         .query(queryFor(spaceId, read))
         .then((result) => absorb(key, result.page, false, generation))
@@ -2836,7 +2859,8 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
             rowRecency.current.touch(key);
             setRows((current) => boundRows({ ...current, [key]: EMPTY_PAGE }));
           }
-        });
+        })
+        .finally(() => { if (generation === spaceGeneration.current) listReads.current.delete(key); });
     }
   }, [ready, spaceId, seam, pendingTick, absorb, boundRows]);
 

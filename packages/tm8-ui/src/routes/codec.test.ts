@@ -461,17 +461,12 @@ describe('the unified Home root and the Trail (task 01a00932, re-seated by 01a0c
     expect(back.target).toEqual({ view: 'home', root: { type: 'chats', threadId: 'th-1' } });
   });
 
-  it('canonicalizes chats-with-no-thread to bare /home — one address per place', () => {
-    const denormal = routeOf({
-      target: { view: 'home', root: { type: 'chats', threadId: null } },
-    });
-    expect(normalize(denormal).target).toEqual({ view: 'home' });
-    expect(build(normalize(denormal)).hash.endsWith('/home')).toBe(true);
-    // And a hand-typed /home/chat parses to that same denormal form.
-    expect(parse('#/s/sp/home/chat').route?.target).toEqual({
-      view: 'home',
-      root: { type: 'chats', threadId: null },
-    });
+  it('keeps the chat screen without a chosen chat apart from /home: that is Home, and the chat stands over it', () => {
+    const chat = { view: 'home', root: { type: 'chats', threadId: null } } as const;
+    expect(normalize(routeOf({ target: chat })).target).toEqual(chat);
+    expect(build(normalize(routeOf({ target: chat }))).hash.endsWith('/home/chat')).toBe(true);
+    expect(parse('#/s/sp/home/chat').route?.target).toEqual(chat);
+    expect(parse('#/s/sp/home').route?.target).toEqual({ view: 'home' });
   });
 
   /* THE COMPATIBILITY GUARANTEE. Every link that exists today was written
@@ -689,14 +684,11 @@ describe('the chat subject param `?about=`', () => {
     expect(parse(hash).route?.target).toEqual(route.target);
   });
 
-  it('survives normalization: a subject-bearing root is NOT the bare Home form', () => {
+  it('survives normalization', () => {
     const route = routeOf({
       target: { view: 'home', root: { type: 'chats', threadId: null, aboutId: id(9) } },
     });
     expect(normalize(route).target).toEqual(route.target);
-    // …while a root with neither a thread, a stage nor a subject still is.
-    const bare = routeOf({ target: { view: 'home', root: { type: 'chats', threadId: null } } });
-    expect(normalize(bare).target).toEqual({ view: 'home' });
   });
 
   it('LOSSY-TOLERANT: a value that is not plausibly an id is silently ignored', () => {
@@ -809,11 +801,7 @@ describe('the Cockpit stage param `?stage=`', () => {
     }
   });
 
-  it('normalize still collapses a bare chats root, but never one holding a stage', () => {
-    const bare = routeOf({
-      target: { view: 'home', root: { type: 'chats', threadId: null } },
-    });
-    expect(normalize(bare).target).toEqual({ view: 'home' });
+  it('normalize keeps a stage', () => {
     const staged = routeOf({
       target: { view: 'home', root: { type: 'chats', threadId: null, stage: 'fleet' } },
     });

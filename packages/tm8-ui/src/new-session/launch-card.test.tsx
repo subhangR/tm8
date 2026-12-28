@@ -543,6 +543,17 @@ describe('the bottom band', () => {
     expect(stops).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
   });
 
+  it('the model button wears the company of the picked model, not of the tool it runs on', () => {
+    const view = renderPopup();
+    const company = () => view.getByTestId('nsx-model').querySelector('[data-tool-kind]')?.getAttribute('data-tool-kind');
+    expect(company()).toBe('claude');
+    for (const [label, kind] of [['Grok 4.7', 'grok'], ['Kimi K3.1 Pro', 'kimi'], ['OpenAI GPT 6.2 Sol', 'codex']] as const) {
+      fireEvent.click(view.getByTestId('nsx-model'));
+      fireEvent.click(within(view.getByTestId('nsx-model-menu')).getByText(label));
+      expect(company(), label).toBe(kind);
+    }
+  });
+
   it('a teammate saved with a retired model opens on the replacement and says why; Ultra says what it costs', () => {
     const view = renderPopup({ teammates: [{ id: 'tm-codex', label: 'Codex Teammate', agentTool: 'codex', model: 'gpt-6.2-sol', modelNote: 'GPT 5.6 was retired.' }] });
     expect(view.getByTestId('nsx-model').getAttribute('aria-label')).toBe('Model: OpenAI GPT 6.2 Sol');

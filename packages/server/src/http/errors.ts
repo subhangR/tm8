@@ -60,6 +60,11 @@ export const SQLSTATE_TO_ERROR_CODE: Readonly<Record<string, CommandErrorCode>> 
   '40001': 'version_conflict',
   '53400': 'limit_exceeded',
   '54000': 'payload_too_large',
+  // 57014 query_canceled: Postgres ended the statement at `statement_timeout`
+  // (db/client.ts) and rolled it back. Not a refusal, the same call can succeed
+  // a moment later, so it stays the retryable 503 it was in the catch-all.
+  // db/errors.ts gives it a text of its own.
+  '57014': 'upstream_unavailable',
   '0A000': 'not_implemented',
   // Forms (migration 209). Custom class TF, one SQLSTATE per refusal, so the
   // code is still decided by SQLSTATE alone. TFD01 is a second draft in flight.

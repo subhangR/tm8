@@ -1,11 +1,11 @@
 -- =============================================================================
--- 494_search_index.down.sql — undoes db/migrations/494_search_index.sql.
+-- 510_search_index.down.sql — undoes db/migrations/510_search_index.sql.
 --
 -- Run by hand, never by the migration runner:
---   psql "$TM8_DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f db/rollback/494_search_index.down.sql
+--   psql "$TM8_DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f db/rollback/510_search_index.down.sql
 --
 -- The index holds nothing that is not derived from the graph, so dropping it
--- loses no user data: re-applying 494 and letting the indexer backfill rebuilds
+-- loses no user data: re-applying 510 and letting the indexer backfill rebuilds
 -- it. The boot-time vector index (search_embeddings_hnsw_m*) goes with its
 -- table. pg_trgm and unaccent (schema `extensions`) are left installed; other
 -- database objects may have come to use them.
@@ -63,4 +63,4 @@ drop function if exists public.search_fold(text);
 
 reset role;
 
-delete from public.applied_migrations where filename = '494_search_index.sql';
+delete from public.applied_migrations where filename = '510_search_index.sql';

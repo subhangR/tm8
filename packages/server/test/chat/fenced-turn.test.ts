@@ -6,6 +6,7 @@ import { AgentSilentError, DEFAULT_CHAT_IDLE_TIMEOUT_MS, DEFAULT_CHAT_TOOL_TIMEO
 import type { Db, DbClaims, Querier } from '../../src/db/types.js';
 import { CollabError } from '@tm8/contract';
 import { DbPoolExhaustedError } from '../../src/db/client.js';
+import { translateDbError } from '../../src/db/errors.js';
 
 const caps: HarnessCapabilities={schemaVersion:1,harness:'codex',binaryVersion:'test',protocolRevision:'v2',
   nativeResume:'unknown',portableBootstrap:'supported',cancelActiveTurn:'supported',nativeTurnIds:'supported',usage:'supported',
@@ -533,4 +534,110 @@ it('ends a running turn the moment its lease is lost, cancels the agent, and han
   expect(f.calls.map(c=>c.name)).not.toContain('heartbeat_chat_runtime');
   expect(f.publish.mock.calls.some(call=>call[1].type==='chat.turn.done')).toBe(false);
   f.gate.resolve();
+});
+
+/*
+ * A database too busy to take a write (25 December 2026). The same with a real
+ * statement limit is in test/db/chat-continuity.pg.test.ts.
+ */
+const timedOut=()=>translateDbError(Object.assign(new Error('canceling statement due to statement timeout'),{code:'57014'})) as Error;
+interface Try { call:string; args:readonly unknown[]; at:number; failed:boolean }
+/** The first `times` tries of the write `call` fail, each after `takes` ms. Returns every try of every write, in order. */
+function busy(f:ReturnType<typeof fixture>,call:string,times:number,error:()=>Error=timedOut,takes=0):Try[] {
+  vi.spyOn(console,'error').mockImplementation(()=>{});
+  const rpc=f.options.db.rpc.bind(f.options.db); const tries:Try[]=[]; let left=times;
+  f.options.db.rpc=async(auth,name,args=[])=>{
+    const one:Try={call:name==='append_chat_message_part' ? String(args[6]).replace(/^server:.*:/,'server:') : name,args,at:Date.now(),failed:false};
+    tries.push(one);
+    if (one.call===call && left-->0) { one.failed=true; if (takes) await sleep(takes); throw error(); }
+    return rpc(auth,name,args);
+  };
+  return tries;
+}
+/** The pieces of the reply that `fixture()` streams, as they must be stored. */
+const PIECES=['adapter:2','adapter:3','adapter:4:call','adapter:4:result','adapter:5'];
+const pieces=(tries:Try[])=>tries.filter(t=>/^(adapter|server):/.test(t.call) && !t.failed).map(t=>t.call);
+
+it.each([['ran into the statement limit',timedOut],['found no free connection',poolExhausted]] as const)(
+  'repeats a save that %s: the same piece, after growing pauses, with the lease renewed and nothing overtaking it',async(_what,error)=>{
+  const f=fixture(); Object.assign(f.options.timeouts!,{writeRetry:20,heartbeat:10});
+  const tries=busy(f,'adapter:3',4,error);
+  await executeFencedTurn(f.options);
+  const waited=tries.filter(t=>t.call==='adapter:3'); expect(waited.map(t=>t.failed)).toEqual([true,true,true,true,false]);
+  // Same sequence number, content and event id, or the database could not recognise the repeat.
+  for (const t of waited) expect(t.args).toEqual(waited[0]!.args);
+  const pauses=waited.slice(1).map((t,n)=>t.at-waited[n]!.at);
+  for (const [n,least] of [20,40,80,160].entries()) expect(pauses[n]).toBeGreaterThanOrEqual(least-2);
+  expect(tries.filter(t=>t.call==='heartbeat_chat_runtime' && t.at>waited[0]!.at && t.at<waited[4]!.at).length).toBeGreaterThanOrEqual(3);
+  expect(pieces(tries)).toEqual(PIECES);
+  const done=f.calls.find(c=>c.name==='complete_chat_turn')!; expect(done.args[1]).toBe('completed'); expect(done.args[5]).toBeNull();
+});
+it.each(['w2_post_message_batch','reserve_chat_continuity','seal_chat_turn_snapshot','record_chat_open','begin_chat_dispatch',
+  'record_chat_acceptance','adapter:5','record_chat_terminal','complete_chat_turn'])('completes the turn although %s runs into the statement limit at first',async call=>{
+  const f=fixture(); f.options.timeouts!.writeRetry=1;
+  const tries=busy(f,call,2); let creations=0;
+  if (call==='w2_post_message_batch') f.options.createAgentMessage=async()=>{ if (++creations<=2) throw timedOut(); return randomUUID(); };
+  await executeFencedTurn(f.options);
+  expect(creations || tries.filter(t=>t.call===call).length).toBeGreaterThanOrEqual(3);
+  expect(pieces(tries)).toEqual(PIECES);
+  expect(f.calls.filter(c=>c.name==='complete_chat_turn').map(c=>c.args[1])).toEqual(['completed']);
+});
+it.each([
+  ['its time is over',{write:100}],
+  // No renewal in this test, and no loss declared either: the lease simply runs out.
+  ['the lease has no time left for another try',{lease:200,leaseSafety:100,heartbeat:60_000}],
+] as const)('gives a save up when %s, and the note about it says that the server was too busy',async(_when,limits)=>{
+  const f=fixture(); Object.assign(f.options.timeouts!,{writeRetry:10,...limits});
+  const tries=busy(f,'adapter:3',Infinity); const started=Date.now();
+  await executeFencedTurn(f.options);
+  expect(Date.now()-started).toBeLessThan(4_000);
+  expect(pieces(tries)).toEqual(['adapter:2','server:error','server:done']);
+  const done=f.calls.find(c=>c.name==='complete_chat_turn')!;
+  expect(done.args[5]).toMatchObject({code:'delivery_unknown',detail:{step:'agent output',rpc:'append_chat_message_part',error:{sqlstate:'57014'}},
+    message:'The server was too busy to save the rest of this reply, so the agent was stopped. Steps it already took may have taken effect. Please try again.'});
+  expect(tries.find(t=>t.call==='server:error')!.args[3]).toEqual({code:'delivery_unknown',message:(done.args[5] as {message:string}).message});
+});
+it.each([
+  ['a repeat with other content',()=>new CollabError('invariant_violation','normalized event replay mismatch',{details:{sqlstate:'23514'}})],
+  ['a stale fence',staleFence],
+] as const)('never repeats %s',async(_what,error)=>{
+  const f=fixture(); f.options.timeouts!.writeRetry=1;
+  const tries=busy(f,'adapter:3',Infinity,error);
+  await executeFencedTurn(f.options);
+  expect(tries.filter(t=>t.call==='adapter:3')).toHaveLength(1);
+});
+it('stops repeating the moment the lease is lost, even in the middle of a pause',async()=>{
+  const f=fixture(); Object.assign(f.options.timeouts!,{writeRetry:20_000,heartbeat:30});
+  const tries=busy(f,'adapter:3',Infinity); const rpc=f.options.db.rpc; let lost=false;
+  leaseLane(f,name=>{ if (name==='heartbeat_chat_runtime') { lost=true; return staleFence(); } return undefined; });
+  f.options.db.rpc=async(auth,name,args)=>{ if (lost) throw staleFence(); return rpc(auth,name,args); };
+  const abandoned=vi.fn(); f.options.onAbandoned=abandoned; const started=Date.now();
+  await expect(executeFencedTurn(f.options)).rejects.toThrow('stale chat execution fence');
+  expect(Date.now()-started).toBeLessThan(4_000);
+  expect(tries.filter(t=>t.call==='adapter:3')).toHaveLength(1);
+  expect(abandoned).toHaveBeenCalledOnce();
+});
+it('waits for a piece that is still being saved when the acknowledgement is lost, instead of writing past it',async()=>{
+  const f=fixture('reject',true); Object.assign(f.options.timeouts!,{writeRetry:20,close:5});
+  const tries=busy(f,'adapter:2',4);
+  await executeFencedTurn(f.options);
+  expect(pieces(tries)).toEqual(PIECES);
+  expect(f.calls.find(c=>c.name==='complete_chat_turn')!.args[1]).toBe('completed');
+});
+it('with the shipped limits, tries a save ten times in five minutes, and a write before the agent starts twice',async()=>{
+  vi.useFakeTimers();
+  try {
+    // Every try takes the 12s that Postgres gives a statement.
+    const starts=async(call:string)=>{
+      const f=fixture(); delete f.options.timeouts; const tries=busy(f,call,Infinity,timedOut,12_000);
+      const run=executeFencedTurn(f.options); await vi.advanceTimersByTimeAsync(11*60_000); await run;
+      const own=tries.filter(t=>t.call===call); return {f,seconds:own.map(t=>(t.at-own[0]!.at)/1_000)};
+    };
+    expect((await starts('adapter:3')).seconds).toEqual([0,13,27,43,63,91,133,175,217,259]);
+    // The step has 30s. A third try could end after them, on a turn that has already failed.
+    const {f,seconds}=await starts('seal_chat_turn_snapshot'); expect(seconds).toEqual([0,13]);
+    expect(f.calls.find(c=>c.name==='fail_chat_preparation')!.args[2]).toMatchObject({code:'preparation_failed',
+      message:'The server was too busy to start this reply. Please send your message again.',detail:{step:'snapshot seal',error:{sqlstate:'57014'}}});
+    expect(f.open).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });

@@ -9,6 +9,7 @@ import { canCreateKind } from '../adapters/registry';
 import { getWorkspaceRuntime } from '../runtime/dispatch';
 import { installDevHook } from '../runtime/devHook';
 import { initPersistence } from '../runtime/persistence';
+import { rememberHome } from '../runtime/home';
 import { initUrlSync, type RouteFile } from '../runtime/url';
 import { drainWorkArrival, onWorkArrival } from '../runtime/arrival';
 import { onLaunchTabQueued } from '../runtime/launchTabs';
@@ -90,6 +91,7 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
   useEffect(() => installDevHook(runtime), [runtime]);
   useAbandonedSweep(runtime, gate.data);
   useEffect(() => initPersistence(runtime, { viewerId, spaceId }), [runtime, viewerId, spaceId]);
+  useEffect(() => rememberHome(runtime), [runtime]);
   /* The URL carries only an entity id; its kind comes from the data layer.
      A cold id is fetched once and polled briefly (the read lands in `data`). */
   const dataRef = useRef(gate.data);

@@ -716,7 +716,6 @@
   min-width: 0;
   padding-block: 0;
 }
-.cv2-root[data-shell='mobile'] .pn-st .pn-st__model,
 .cv2-root[data-shell='mobile'] .pn-st .pn-st__statusglyph {
   display: none;
 }

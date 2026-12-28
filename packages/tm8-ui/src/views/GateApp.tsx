@@ -74,6 +74,7 @@ import {
   WorkspacePrompts,
   WorkspaceSwitcher,
   TabWorkspaceView,
+  showWorkspaceHome,
   useWorkspaceShareRoute,
   type WorkspaceGateHandles,
 } from '../tab-workspace';
@@ -121,6 +122,7 @@ import { useGateData } from './useGateData';
 import { useSidePanelKinds } from './useSidePanelKinds';
 import { useLaunchSheet } from './useLaunchSheet';
 import { REFERENCE_KINDS } from '../domain/launch-selection';
+import type { HomeGate } from './HomeScreen';
 import { useLaunchPort } from './useLaunchPort';
 import { setLaunchLanding } from './useLaunchHandoff';
 import { useTheme } from '../theme/useTheme';
@@ -167,6 +169,7 @@ import {
   readSetupDismissed,
   setupNudgeOf,
   shouldOfferSetup,
+  mayOfferSetupOnBoot,
   writeSetupDismissed,
 } from '../settings-credentials';
 import { SpaceLinksSection, spaceLinksPortFromSeam } from '../settings-space-links';
@@ -232,7 +235,7 @@ const WORKSPACE_TARGET: MenuTarget = { type: 'view', ref: 'workspace' };
 const LEGACY_BAR = !isPinnedRailEnabled() && topBarVersion() === 'legacy';
 const TopBar = LEGACY_BAR ? SpaceTabBarLegacy : SpaceTabBar;
 /**
- * The PHONE's landing with no remembered place: its chat screen (D16). The
+ * The PHONE's landing with no remembered place: its Home (`PhoneHome`). The
  * desktop Home dashboard is removed (navigator design, decision 2) — every
  * desktop arrival at `dashboard` lands in the workspace (Work) instead.
  */
@@ -641,10 +644,13 @@ export function GateApp(props: GateAppProps = {}) {
   // A kind chosen after boot (or restored from storage) may never have been
   // queried — hydrate it on demand rather than rendering an empty panel that
   // looks like "this kind has no rows".
+  // Not before the space is ready: opening it starts from a clean slate, so a
+  // read sent earlier is dropped and boot sends it again (01a2af25).
   useEffect(() => {
+    if (!data.ready) return;
     data.ensureKind(kinds.leftKind);
     data.ensureKind(kinds.rightKind);
-  }, [data.ensureKind, kinds.leftKind, kinds.rightKind]);
+  }, [data.ready, data.ensureKind, kinds.leftKind, kinds.rightKind]);
 
   // A pass minted from the in-workspace sign-in must be keyed by this server's
   // ORIGIN, not the `name:<id>` fallback. Normally the registry caches the
@@ -698,6 +704,10 @@ export function GateApp(props: GateAppProps = {}) {
      decided anything. It is deliberately three-valued: `false` is "read, and
      this member is finished", and only that closes the question. */
   const [setupOpen, setSetupOpen] = useState<boolean | null>(null);
+  /* Read once, from the address this tab was opened on: a link to one item, or
+     a touch screen, never gets the setup flow put over it (mayOfferSetupOnBoot). */
+  const [setupMayInterrupt] = useState(() => typeof window === 'undefined'
+    || mayOfferSetupOnBoot(window.location, window.matchMedia?.('(pointer: coarse)').matches === true));
   /* The account-menu row's sentence. Null = nothing to say (finished, or
      never read). It is refreshed when the flow closes so a member who has
      just connected everything does not keep being told they have not. */
@@ -1318,8 +1328,8 @@ export function GateApp(props: GateAppProps = {}) {
     /* D31: the desktop lands on Work — with nothing remembered, with Work
        remembered, and with a retired view (Home, the old Work, Board)
        remembered. Home is gone from every desktop, so the legacy desktop
-       treats a remembered `dashboard` the same way. The phone keeps its chat
-       screen as its landing (D16). */
+       treats a remembered `dashboard` the same way. The phone has a Home of its
+       own, and lands there. */
     const retired =
       stored?.type === 'view' && (threeModes ? RETIRED_VIEW_REFS.has(stored.ref) : stored.ref === 'dashboard');
     if (shell !== 'mobile' && (!stored || stored.type === 'work' || retired)) {
@@ -2094,13 +2104,13 @@ export function GateApp(props: GateAppProps = {}) {
       (status) => {
         if (!live) return;
         const dismissed = readSetupDismissed(nodeKey, authAccount.handle);
-        setSetupOpen(shouldOfferSetup(status, dismissed));
+        setSetupOpen(setupMayInterrupt && shouldOfferSetup(status, dismissed));
         setSetupNudge(setupNudgeOf(credentialSetupState(status)));
       },
       () => { if (live) setSetupOpen(false); },
     );
     return () => { live = false; };
-  }, [credentialsPort, authAccount, nodeKey, setupOpen]);
+  }, [credentialsPort, authAccount, nodeKey, setupOpen, setupMayInterrupt]);
 
   /* Re-read after the flow closes, so the menu row stops nagging the moment
      the member is actually finished. Read-only: it never re-opens the dialog
@@ -2515,6 +2525,16 @@ export function GateApp(props: GateAppProps = {}) {
       who={`${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`} doors={agentsDoors} />
   ) : null;
   const agentsBoard = agents ? { open: () => navigateRouteView(AGENTS_VIEW), current: navView.view === 'agents' } : undefined;
+  /* HOME, on both shells: the readers of the Agents page and the doors of Needs you. */
+  const home = useMemo<HomeGate>(() => ({
+    agents,
+    who: `${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`,
+    viewerId: viewerMemberId,
+    doors: needsYouDoors,
+    ...(agents ? { openAgents: () => navigateRouteView(AGENTS_VIEW) } : {}),
+  }), [agents, nodeKey, data.spaceId, viewerMemberId, needsYouDoors, navigateRouteView]);
+  /* The phone's chat screen, over its Home. */
+  const openChatScreen = useCallback(() => navigateRouteView({ view: 'home', root: { type: 'chats', threadId: null } }), [navigateRouteView]);
   /* Secure Vault's paste warning (vault/paste-warning.ts): the seam reports it and this shell shows it.
      It offers to open the vault only where the settings below mount a vault section. */
   useEffect(() => registerPasteWarningHost({
@@ -2564,12 +2584,12 @@ export function GateApp(props: GateAppProps = {}) {
     (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId, design: true }),
     [],
   );
-  /* D31: the tm8 mark goes to the desktop's landing, Work (legacy desktop
-     too, now that Home is gone); the phone's is its chat screen. */
-  const goHomeTarget = useCallback(
-    () => (shell !== 'mobile' ? navStore.getState().navigate(WORK_VIEW) : navigateTo(HOME_TARGET)),
-    [shell, navigateTo],
-  );
+  /* The tm8 mark goes Home: on the desktop to the Workspace with no tab in front, and every tab kept. */
+  const goHomeTarget = useCallback(() => {
+    if (shell === 'mobile') return navigateTo(HOME_TARGET);
+    if (viewerMemberId && data.spaceId) showWorkspaceHome(viewerMemberId, data.spaceId);
+    navStore.getState().navigate(WORK_VIEW);
+  }, [shell, navigateTo, viewerMemberId, data.spaceId]);
   const openInboxView = useCallback(() => navigateTo({ type: 'view', ref: 'inbox' }), [navigateTo]);
 
   /* Spec C (doc 01a1111d-589e): this window is a live Workspace instance that
@@ -2599,7 +2619,7 @@ export function GateApp(props: GateAppProps = {}) {
    * Home, the old Work (`/workspace`), Board, and — for kinds Work hosts —
    * `k/{slug}` and `e/{id}` are answered by ONE table, `workRedirectOf` in the
    * codec, and applied HERE because only here is the shell known: the phone
-   * keeps Home as its chat screen (D16) and is never redirected. Every
+   * has its own Home and chat screen there and is never redirected. Every
    * redirect is a replace, so an old link leaves no back entry to bounce on.
    *
    * This also catches the in-app navigations that still say "old Work, then
@@ -2899,6 +2919,7 @@ export function GateApp(props: GateAppProps = {}) {
           onOpenObserve={() => navigateRouteView(OBSERVE_LIST)}
           onOpenNeedsYou={() => navigateRouteView(NEEDS_YOU)}
           onOpenView={openRequestScreen}
+          home={{ gate: home, chatOpen: navView.view === 'home' && navView.root?.type === 'chats', openChat: openChatScreen }}
           agentsBoard={agentsBoard}
           placed={placedOnPhone()}
           openByKind={openByKind}
@@ -3247,6 +3268,7 @@ export function GateApp(props: GateAppProps = {}) {
     openInbox: openInboxView,
     viewTabs,
     shellTabs,
+    home,
     agentsBoard,
     atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents' || (navView.view === 'craft' && navView.craftId !== undefined))),
     activeViewTabId: activeGroupId,

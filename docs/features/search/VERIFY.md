@@ -10,7 +10,7 @@ difference and the reason.
 
 | Part | Where |
 |---|---|
-| The index: passages, titles, identifiers, the work queue, the vector table and the query doors | `db/migrations/494_search_index.sql`, `495_search_query.sql` |
+| The index: passages, titles, identifiers, the work queue, the vector table and the query doors | `db/migrations/510_search_index.sql`, `511_search_query.sql` |
 | The indexer job (fills and refreshes the index, backfills, removes) | `packages/server/src/search/indexer.ts`, `document.ts`, `chunk.ts`, `identifiers.ts` |
 | The query engine (parse, keyword, title and vector legs, fusion, priors, rerank, snippets, byte budget) | `packages/server/src/search/query.ts`, `parse.ts`, `snippet.ts` |
 | The model host client and the embedding stage | `packages/server/src/search/model-host.ts`, `vectors.ts` |
@@ -173,8 +173,9 @@ Run on the build machine on 2026-12-24, on the branch merged with `main` at
 | Three-way evaluation with the stand-in models, `search-eval-hybrid.pg.test.ts` | pass |
 | `install.sh --dry-run`; `bash -n` on the installer and both deploy scripts | clean |
 
-The two migrations were numbered 475 and 476 until `main` took 475; they are
-now 494 and 495, the next free numbers after `main`'s 493.
+The two migrations were numbered 475 and 476, then 494 and 495, until `main`
+took those numbers. They are now 510 and 511. The gap before them is on purpose:
+it leaves numbers to pull requests that are open at the same time.
 
 The three failures are not from this work. Each fails the same way on `main`
 at `6d4b58c`, checked in a separate checkout on the same machine:

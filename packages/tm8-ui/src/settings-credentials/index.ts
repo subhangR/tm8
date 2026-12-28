@@ -27,6 +27,7 @@ export {
   credentialSetupState,
   setupNudgeOf,
   shouldOfferSetup,
+  mayOfferSetupOnBoot,
   GIT_PROVIDER,
   type CredentialSetupState,
   type ProviderStanding,

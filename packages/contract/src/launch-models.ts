@@ -540,3 +540,14 @@ export function launchModel(model: string | null | undefined): LaunchModelCatalo
 export function storedLaunchModel(model: string | null | undefined): LaunchModelCatalogEntry | undefined {
   return launchModel(model) ?? RETIRED_LAUNCH_MODELS.find((entry) => entry.model === model);
 }
+
+/**
+ * Whose model it is, for showing it. An id the catalog dropped or never listed goes by
+ * its family: every other `kimi-` is Moonshot's, so `kimi-k2-thinking` is too. That is a
+ * guess, so no launch and no key may depend on it: those ask `storedLaunchModel`.
+ */
+export function launchModelProvider(model: string | null | undefined): LaunchModelCatalogEntry['provider'] | null {
+  const family = (id: string | null | undefined) => id?.split('-')[0];
+  const entry = storedLaunchModel(model) ?? LAUNCH_MODEL_CATALOG.find((known) => family(known.model) === family(model));
+  return entry?.provider ?? null;
+}

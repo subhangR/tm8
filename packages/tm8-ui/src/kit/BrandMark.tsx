@@ -27,7 +27,7 @@ import { RibbonMark } from './RibbonMark';
  * ACCESSIBILITY. The whole thing is one image with the accessible name "tm8":
  * the "8" is a drawing, so without a name a reader would announce a bare "tm".
  * Call sites that already label a wrapping control (the tab bar's door button
- * says "tm8 — back to conversations") nest this inside that label rather than
+ * says "tm8, Home") nest this inside that label rather than
  * doubling it.
  */
 export function BrandMark() {
