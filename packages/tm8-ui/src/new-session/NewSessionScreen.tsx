@@ -2,16 +2,13 @@ import { McpPicker, usePickerGate } from '../mcp/McpPicker';
 import type { McpSelection } from '../mcp/port';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getKind } from '../domain';
 import {
-  buildSpawnInput,
   canLaunch,
   pluginFactsOf,
   type LaunchCapacity,
   type LaunchProject,
   type LaunchTeammate,
 } from '../domain/launch';
-import { createdIdOf, newEntityInput } from '../authoring';
 import { AlwaysDark, LiveTerminal, TerminalHost } from '../terminal';
 import type {
   CommandResult, CreateEntityInput, EntityId, ExecutionSpawnInput, SpaceId,
@@ -20,7 +17,8 @@ import type { TriggerOption } from '../rich-input';
 import type { FileUploadTask } from '../files/upload';
 import { NewSessionComposer } from './NewSessionComposer';
 import { useLaunchComposerState } from './useLaunchComposerState';
-import { canDeriveTitle, deriveTitle, promptBody } from './prompt-title';
+import { launchPrompt } from './launch-prompt';
+import { canDeriveTitle, deriveTitle } from './prompt-title';
 import './new-session.css';
 
 /**
@@ -205,40 +203,30 @@ export function NewSessionScreen({
     try {
       /* PRE-FLIGHT ALREADY DONE: `canLaunch` gates `ready`, so a refusal
          cannot leave an orphan task behind — the task is only minted once the
-         spawn is known to be permissible. */
-      const taskKind = getKind('task');
-      const created = await commands.createEntity(
-        newEntityInput(spaceId, taskKind.kind as never, title, null, {
-          description: promptBody(draft),
-        }),
-      );
-      taskId = createdIdOf(created) as EntityId | null;
-      if (taskId === null) {
-        /* Created, but we do not know WHAT. Distinct from a failure: something
-           exists on the node. Say so rather than inventing either outcome. */
-        throw new Error('The task was created but the node did not return its id.');
-      }
+         spawn is known to be permissible.
 
-      /* Q13: A LAUNCH CHOICE APPLIES TO THAT LAUNCH ONLY.
+         Q13: A LAUNCH CHOICE APPLIES TO THAT LAUNCH ONLY.
          This used to write an `equips` edge per picked connector onto the task
          it had just minted, so choosing Gmail for one session quietly made it
          a default for every future session on that task — and there was no
          undo anywhere near the launch screen. Task defaults are set through
          `McpEquipment` on the task itself, where they can be seen and removed;
-         the launch sends its choice as `mcpSelections` and nothing else.
-
-         STEP 2 — the host is mounted by this render, before the spawn below.
-         See the docblock: the paint must happen first. */
-      setPhase('spawning');
-      await new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); });
-
-      const id = await spawn(buildSpawnInput({
-        clientMutationId: `ns-${taskId}`,
+         the launch sends its choice as `mcpSelections` and nothing else. */
+      const id = await launchPrompt({
+        commands,
+        spawn,
         spaceId,
-        config: { ...config, mcpSelections },
-        taskIds: [taskId],
+        prompt: draft,
         title,
-      }));
+        config: { ...config, mcpSelections },
+        onTask: async (created) => {
+          taskId = created;
+          /* STEP 2 — the host is mounted by this render, before the spawn.
+             See the docblock: the paint must happen first. */
+          setPhase('spawning');
+          await new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); });
+        },
+      });
 
       if (onSpawned) {
         setPhase('idle');
