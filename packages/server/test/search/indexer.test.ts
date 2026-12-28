@@ -43,7 +43,7 @@ describe('a Space too large to recount between two batches', () => {
     expect(await maintenance(all.db, claims)).toMatchObject({ spaces: 1, termsUpdated: 1, termsRemoved: 2 });
   });
 
-  it('comes first in the repair pass when it lost content, and every hour, not only when all are recounted', async () => {
+  it('comes first in the repair pass when it lost content; the pass runs an hour after the start and then every six', async () => {
     const order: unknown[] = [];
     const doors = {
       'public.search_reconcile': { spaces: ['a', 'b', 'c'] }, 'public.search_recount_due': ['c'],
@@ -51,10 +51,14 @@ describe('a Space too large to recount between two batches', () => {
     };
     const job = createSearchMaintenanceJob({ db: fakeDb(doors).db, claims: async () => claims });
     const context = { signal: new AbortController().signal } as JobContext;
-    await job.run(context);
-    expect(order.splice(0)).toEqual(['c', 'a', 'b']);
-    await job.run(context);
-    expect(order).toEqual(['c']);
+    expect(job).toMatchObject({ intervalMs: 60 * 60_000, runOnStart: false });
+    const recounted: number[] = [];
+    for (let hour = 1; hour <= 8; hour += 1) {
+      await job.run(context);
+      if (order.length > 0) recounted.push(hour);
+      if (order.length > 0) expect(order.splice(0)).toEqual(['c', 'a', 'b']);
+    }
+    expect(recounted).toEqual([1, 7]);
   });
 
   it('is tried once by the job, not once a minute', async () => {

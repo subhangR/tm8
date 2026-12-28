@@ -314,8 +314,10 @@ they are for v1:
   model is activated again.
 - **In a very large Space a deleted word leaves the word list late.** A recount
   reads every passage. One that takes more than 3 seconds is left to the repair
-  pass, which runs every six hours, so that the index of all Spaces does not
-  wait for it. Until then the word can still be offered as a correction.
+  pass, so that the index of all Spaces does not wait for it. That pass runs an
+  hour after a start and then every six hours. Until then the word can still be
+  offered as a correction. A recount of 82,900 passages took 43 s on a busy
+  machine, and one is given up after 5 minutes.
 
 ## 7. Where the build differs from the design
 
@@ -334,6 +336,9 @@ sees unless it says so.
 - The queue has a sequence number and a priority; the indexer polls it about
   once a second. The design used LISTEN/NOTIFY.
 - Backfill keeps one watermark for the node, not one per Space.
+- A claim returns which entities are queued, not their texts. Each text is read
+  by a call of its own (`search_read`), for at most 5 seconds, so that one that
+  fails or is slow is counted on that entity alone.
 - The indexer hands back the queue sequence number it claimed, and
   `search_apply` writes nothing when the entity changed after that. Text read
   before a redaction or an edit cannot be stored after it.
@@ -398,18 +403,23 @@ sees unless it says so.
 ## 8. Brought onto `main` again, 28 December 2026
 
 The tables above are from 24 December. Before the merge the whole change was
-reviewed once more, and these were found and fixed. Each has a test that fails
+reviewed twice more, and these were found and fixed. Each has a test that fails
 without its fix, except the downloads, which were checked by running them.
 
 | Found | Now |
 |---|---|
 | A line of `# a`, 4,000 spaces and an `x` kept the server busy for half a minute, because texts are cut in its own process. Long runs of dashes or dots took seconds. | The longest text that is read takes about 0.1 s, whatever it holds. |
-| One entity whose text could not be read took back the whole claim, so nothing on the node was indexed any more. A drawing with `"isDeleted": "maybe"` was enough. | It fails alone and is parked with its error after five attempts. |
+| One entity whose text could not be read, or took too long to read, took back the whole claim, so nothing on the node was indexed any more. A drawing with `"isDeleted": "maybe"` was enough, or one of 7 MB with 50 comments. | It fails alone and is parked with its error after five attempts. The name of what a message is about is looked up without reading the thing itself. |
 | An update installed and started the model program and downloaded two models from the tip of a branch, without checksums. The program got the server's whole environment. | Only with `TM8_SEARCH_MODELS=on` (§2), pinned to a commit and a checksum per file, and without the server's secrets. |
-| Until the first walk over old content was done, a search said "nothing in this space holds" words that were there. | The answer carries `index_incomplete`, and the MCP tool `memory_search` asks the live list of memories until then. |
+| Until the first walk over old content was done, a search said "nothing in this space holds" words that were there. | The answer carries `index_incomplete`, and the MCP tool `memory_search` asks the live list of memories until then. The sentence is said only when nothing is waiting for the index and nothing is parked. |
 | A search had no limit of its own: 18 common words took 2.7 s in a Space with 82,000 passages. | No statement runs longer than 2 s, and common words are looked up only while there is time. |
+| With that limit, eight people searching for common words at once all got an error. | A look-up that is stopped takes back itself alone. Stop words are looked up only where a query has nothing else. |
+| A passage and a query made for each other took 1.9 s to cut the snippets of one page. | All words together look at 200 places in a passage. |
 | Recounting the word list of a large Space ran into the 12 s limit, lost its flag, and stopped the repair pass for the Spaces after it. | See §6. The flag stays until a recount is done, and one Space does not cost the others their turn. |
 | A text that is only a heading (`# Deploy is done`) was not in the index. | Its words are kept. |
 | The rollback files named the old migration numbers. | They name 510 and 511. |
 
-The keyword evaluation (§3) passes its gates after these changes.
+The keyword evaluation (§3) passes its gates after these changes. Of its 126
+questions one moved, "what time do the movers arrive" from the first to the
+second place, because "what" and "the" are not looked up any more: MRR@8 is
+0.860, and 0.750 for `message_content`.
