@@ -146,7 +146,8 @@ as $$
   select string_agg(el ->> 'text', E'\n')
     from jsonb_array_elements(case when jsonb_typeof(p_elements) = 'array' then p_elements else '[]'::jsonb end) el
    where el ->> 'type' = 'text'
-     and coalesce((el ->> 'isDeleted')::boolean, false) is not true
+     -- Compared as text: nothing checks what a drawing holds, and a cast fails.
+     and coalesce(el ->> 'isDeleted', 'false') <> 'true'
      and nullif(btrim(el ->> 'text'), '') is not null
 $$;
 
@@ -709,6 +710,12 @@ end
 $$;
 
 -- Claim up to p_limit queued entities and hand back what each one says now.
+--
+-- One entity that cannot be read fails alone. Its error goes on its queue row,
+-- as search_fail writes it, and after five attempts it is parked. Were the texts
+-- read in the statement that claims, one bad entity would take back the whole
+-- claim, its own attempt too, and the next claim would meet it again: nothing on
+-- the node would be indexed any more.
 create function public.search_claim(p_limit integer default 50)
 returns jsonb
 language plpgsql
@@ -717,7 +724,9 @@ set search_path = public, internal, pg_temp
 as $$
 declare
   batch integer := least(greatest(coalesce(p_limit, 50), 1), 500);
-  result jsonb;
+  item record;
+  source jsonb;
+  result jsonb[] := '{}';
 begin
   perform internal.search_require_worker();
 
@@ -733,33 +742,44 @@ begin
               and s.claimed_at < now() - interval '5 minutes'
               for update skip locked);
 
-  with picked as (
-    select q.entity_id
-      from internal.search_queue q
-     where q.claimed_at is null
-       and q.attempts < 5
-     order by q.priority, q.seq
-     limit batch
-       for update skip locked
-  ), claimed as (
-    update internal.search_queue q
-       set claimed_at = now(), attempts = q.attempts + 1
-      from picked
-     where q.entity_id = picked.entity_id
-    returning q.entity_id, q.space_id, q.seq, q.priority
-  )
-  select coalesce(jsonb_agg(jsonb_build_object(
-           'entityId', c.entity_id,
-           'spaceId', c.space_id,
-           'seq', c.seq,
-           'hash', encode(d.content_hash, 'hex'),
-           'source', internal.search_source(c.entity_id)
-         ) order by c.priority, c.seq), '[]'::jsonb)
-    into result
-    from claimed c
-    left join public.search_docs d on d.entity_id = c.entity_id;
+  for item in
+    with picked as (
+      select q.entity_id
+        from internal.search_queue q
+       where q.claimed_at is null
+         and q.attempts < 5
+       order by q.priority, q.seq
+       limit batch
+         for update skip locked
+    ), claimed as (
+      update internal.search_queue q
+         set claimed_at = now(), attempts = q.attempts + 1
+        from picked
+       where q.entity_id = picked.entity_id
+      returning q.entity_id, q.space_id, q.seq, q.priority
+    )
+    select c.entity_id, c.space_id, c.seq, encode(d.content_hash, 'hex') as hash
+      from claimed c
+      left join public.search_docs d on d.entity_id = c.entity_id
+     order by c.priority, c.seq
+  loop
+    begin
+      source := internal.search_source(item.entity_id);
+    exception when others then
+      update internal.search_queue
+         set claimed_at = null, last_error = left(sqlerrm, 500)
+       where entity_id = item.entity_id;
+      continue;
+    end;
+    result := result || jsonb_build_object(
+      'entityId', item.entity_id,
+      'spaceId', item.space_id,
+      'seq', item.seq,
+      'hash', item.hash,
+      'source', source);
+  end loop;
 
-  return result;
+  return to_jsonb(result);
 end
 $$;
 

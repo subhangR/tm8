@@ -120,4 +120,12 @@ describe('chunkText', () => {
     expect(first?.heading).toBe('');
     expect(first?.body).toContain('word79');
   });
+
+  it('keeps the words of a heading with nothing under it', () => {
+    expect(chunkText('# Deploy is done', 'markdown')).toEqual([{ ord: 0, heading: '', body: 'Deploy is done' }]);
+    // An outline: every line of it can be found.
+    expect(chunkText('# Plan\n## Build\n## Measure\n### Load', 'markdown')).toEqual([{ ord: 0, heading: 'Plan', body: 'Build\n\nMeasure\n\nLoad' }]);
+    const last = chunkText(`# Top\n\n${para(60, 'w')}\n\n## Open questions`, 'markdown');
+    expect(last.map((chunk) => chunk.body).join('\n')).toContain('Open questions');
+  });
 });

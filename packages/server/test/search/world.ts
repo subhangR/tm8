@@ -48,8 +48,10 @@ export async function buildSearchWorld(db: Db, tag: string): Promise<SearchWorld
   };
 }
 
-export async function createDoc(db: Db, claims: DbClaims, spaceId: string, title: string, body: string): Promise<string> {
-  const result = await db.rpc<CommandResult>(claims, 'public.create_document', [spaceId, title, null, body]);
+export async function createDoc(
+  db: Db, claims: DbClaims, spaceId: string, title: string, body: string, format: 'markdown' | 'excalidraw' = 'markdown',
+): Promise<string> {
+  const result = await db.rpc<CommandResult>(claims, 'public.create_document', [spaceId, title, null, body, format]);
   return result.entity.id;
 }
 

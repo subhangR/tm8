@@ -123,6 +123,20 @@ function parseBlocks(text: string, format: TextFormat): Block[] {
   return blocks;
 }
 
+/**
+ * A heading with nothing under it is text itself: a message that says only
+ * `# Deploy is done`, or an outline. A heading is stored with the passage below
+ * it, so without this its words would be nowhere.
+ */
+function keepBareHeadings(blocks: readonly Block[]): Block[] {
+  return blocks.map((block, index) => {
+    if (block.type !== 'heading' || block.text.length === 0) return block;
+    const next = blocks[index + 1];
+    if (next && (next.type !== 'heading' || next.path.startsWith(`${block.path} › `))) return block;
+    return { type: 'text', text: block.text, path: block.path.slice(0, Math.max(0, block.path.length - block.text.length - 3)) };
+  });
+}
+
 /** Greedy pack: units joined with `joiner`, each group at most `target` long. */
 function pack(units: readonly string[], joiner: string, target: number): string[] {
   const groups: string[] = [];
@@ -228,7 +242,7 @@ export function chunkText(text: string, format: TextFormat = 'text', options: Ch
     parts.push(piece);
   };
 
-  for (const block of parseBlocks(normalised, format)) {
+  for (const block of keepBareHeadings(parseBlocks(normalised, format))) {
     if (block.type === 'heading') {
       if (length >= min) {
         flush();

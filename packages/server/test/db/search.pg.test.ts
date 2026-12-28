@@ -325,6 +325,40 @@ describe('the indexer job', () => {
     expect((await search('narwhal')).items).toEqual([]);
   });
 
+  it('indexes everybody else when one entity cannot be read, and parks that one with its error', async () => {
+    const tick = () => runSearchIndexerTick({ db, claims: async () => world.worker }, new AbortController().signal);
+    const scene = (text: string, isDeleted: unknown): string => JSON.stringify({ elements: [{ type: 'text', text, isDeleted }] });
+
+    // Nothing checks what a drawing holds. A flag that is no boolean stopped the index of every Space.
+    const odd = await createDoc(db, world.b, world.spaceB, 'Odd drawing', scene('walrus migration', 'maybe'), 'excalidraw');
+    const erased = await createDoc(db, world.b, world.spaceB, 'Tidy drawing', scene('beluga leftovers', true), 'excalidraw');
+    await tick();
+    expect(idsOf(await search('walrus', { spaceId: world.spaceB }, world.b))).toEqual([odd]);
+    expect(idsOf(await search('beluga', { spaceId: world.spaceB }, world.b))).toEqual([]);
+
+    // Whatever else makes a text unreadable: that entity waits, and nobody waits for it.
+    const [reader] = await database.query<{ def: string }>(
+      `select pg_get_functiondef('internal.search_scene_text(jsonb)'::regprocedure) as def`,
+    );
+    await database.query(`create or replace function internal.search_scene_text(p_elements jsonb) returns text
+      language plpgsql immutable as $$ begin raise exception 'this drawing cannot be read'; end $$`);
+    try {
+      await database.query('update public.entities set version = version + 1 where id = $1', [erased]);
+      const page = await createDoc(db, world.a, world.spaceA, 'Written after it', 'A page about the okapi survey.');
+      await tick();
+      expect(idsOf(await search('okapi'))).toEqual([page]);
+      for (let i = 0; i < 6; i += 1) await tick();
+      expect(await database.query('select attempts, claimed_at, last_error from internal.search_queue where entity_id = $1', [erased]))
+        .toEqual([{ attempts: 5, claimed_at: null, last_error: 'this drawing cannot be read' }]);
+    } finally {
+      await database.query(reader!.def);
+    }
+    // Saved again, it gets another chance.
+    await database.query('update public.entities set version = version + 1 where id = $1', [erased]);
+    await tick();
+    expect(await database.query('select 1 from internal.search_queue where entity_id = $1', [erased])).toEqual([]);
+  });
+
   it('does not deadlock with a write that holds the entity and then queues it again', async () => {
     // What a writer does: lock the entity's row, change it, and (from the
     // trigger) touch its queue row. The indexer must not sit on the queue row
