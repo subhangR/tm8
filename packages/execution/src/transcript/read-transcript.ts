@@ -41,6 +41,7 @@ import {
   normalizeAntigravityLine,
   resolveAntigravityTranscript,
 } from './antigravity-transcript.js';
+import { openConversation, type ConversationFile } from './conversation-file.js';
 import { collectFileChanges } from './file-changes.js';
 
 /** Tail window, doubled up to MAX when a window parses to nothing — a single
@@ -877,23 +878,15 @@ interface TailResult {
  * string arithmetic would drift the cursor off the boundary it is supposed to
  * be exact about.
  */
-async function readTail(path: string, before?: number): Promise<TailResult> {
-  const { size } = await stat(path);
+async function readTail(file: ConversationFile, before?: number): Promise<TailResult> {
+  const { size } = file;
   const windowEnd = before === undefined ? size : Math.max(0, Math.min(before, size));
   let windowBytes = Math.min(TAIL_BYTES, windowEnd || TAIL_BYTES);
 
   for (;;) {
     const offset = Math.max(0, windowEnd - windowBytes);
-    const length = windowEnd - offset;
-    const handle = await open(path, 'r');
-    let buffer: Buffer;
-    let bytesRead: number;
-    try {
-      buffer = Buffer.alloc(length);
-      ({ bytesRead } = await handle.read(buffer, 0, length, offset));
-    } finally {
-      await handle.close();
-    }
+    const buffer = await file.read(offset, windowEnd);
+    const bytesRead = buffer.length;
 
     // Skip the partial record a seek lands in. `indexOf` bounded by bytesRead:
     // a window with no newline at all holds one record's middle and no
@@ -1136,9 +1129,12 @@ export async function readSessionTranscript(
   const { path, agentTool, searchedPaths } = located;
 
   const pagingBack = opts.before !== undefined;
+  let file: ConversationFile;
   let tail: TailResult;
   try {
-    tail = await readTail(path, opts.before);
+    // The walk below never leaves these bytes, so a compressed conversation is decoded once for a page.
+    file = await openConversation(path, { before: opts.before, reach: PAGE_BACK_SCAN_BYTES + MAX_TAIL_BYTES });
+    tail = await readTail(file, opts.before);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     return unavailable(
@@ -1174,7 +1170,7 @@ export async function readSessionTranscript(
     let scanned = tail.windowEnd - windowStart;
     let entriesSoFar = (codex ? extractCodexEntries : extractClaudeEntries)(lines, maxChars).length;
     while (entriesSoFar < last && windowStart > 0 && scanned < PAGE_BACK_SCAN_BYTES) {
-      const older = await readTail(path, windowStart);
+      const older = await readTail(file, windowStart);
       // No progress means the window held one record's middle and `readTail`
       // exhausted its doubling — walking again would spin on the same bytes.
       if (older.windowStart >= windowStart) break;
