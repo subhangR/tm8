@@ -368,38 +368,74 @@ describe('the indexer job', () => {
     expect((await search('narwhal')).items).toEqual([]);
   });
 
-  it('indexes everybody else when one entity cannot be read, and parks that one with its error', async () => {
+  it('indexes a drawing whatever its flags hold', async () => {
     const tick = () => runSearchIndexerTick({ db, claims: async () => world.worker }, new AbortController().signal);
     const scene = (text: string, isDeleted: unknown): string => JSON.stringify({ elements: [{ type: 'text', text, isDeleted }] });
 
-    // Nothing checks what a drawing holds. A flag that is no boolean stopped the index of every Space.
+    // Nothing checks what a drawing holds. One flag that is no boolean stopped the index of every Space.
     const odd = await createDoc(db, world.b, world.spaceB, 'Odd drawing', scene('walrus migration', 'maybe'), 'excalidraw');
     const erased = await createDoc(db, world.b, world.spaceB, 'Tidy drawing', scene('beluga leftovers', true), 'excalidraw');
     await tick();
     expect(idsOf(await search('walrus', { spaceId: world.spaceB }, world.b))).toEqual([odd]);
     expect(idsOf(await search('beluga', { spaceId: world.spaceB }, world.b))).toEqual([]);
+  });
 
-    // Whatever else makes a text unreadable: that entity waits, and nobody waits for it.
+  /** What the queue says of an entity that is still in it. */
+  const waiting = (id: string) => database.query<{ attempts: number; claimed_at: string | null; last_error: string }>(
+    'select attempts, claimed_at, last_error from internal.search_queue where entity_id = $1', [id],
+  );
+
+  it.each([
+    ['cannot be read', `perform 'maybe'::boolean`, /invalid input syntax for type boolean/],
+    // A limit on the whole claim would have taken back the attempt of all its entities, again and again.
+    ['takes too long to read', 'perform pg_sleep(20)', /too busy/],
+  ])('an entity that %s waits alone, and is set aside after five attempts', async (name, trouble, said) => {
+    const tick = () => runSearchIndexerTick(
+      { db, claims: async () => world.worker, readLimitMs: 400 }, new AbortController().signal,
+    );
+    const drawing = await createDoc(db, world.b, world.spaceB, 'Drawing', '{"elements":[{"type":"text","text":"harbour"}]}', 'excalidraw');
+    await tick();
     const [reader] = await database.query<{ def: string }>(
       `select pg_get_functiondef('internal.search_scene_text(jsonb)'::regprocedure) as def`,
     );
     await database.query(`create or replace function internal.search_scene_text(p_elements jsonb) returns text
-      language plpgsql immutable as $$ begin raise exception 'this drawing cannot be read'; end $$`);
+      language plpgsql immutable as $$ begin ${trouble}; return null; end $$`);
     try {
-      await database.query('update public.entities set version = version + 1 where id = $1', [erased]);
-      const page = await createDoc(db, world.a, world.spaceA, 'Written after it', 'A page about the okapi survey.');
+      await database.query('update public.entities set version = version + 1 where id = $1', [drawing]);
+      const word = name.startsWith('cannot') ? 'okapi' : 'numbat';
+      const page = await createDoc(db, world.a, world.spaceA, 'Written after it', `A page about the ${word} survey.`);
       await tick();
-      expect(idsOf(await search('okapi'))).toEqual([page]);
+      expect(idsOf(await search(word))).toEqual([page]);
       for (let i = 0; i < 6; i += 1) await tick();
-      expect(await database.query('select attempts, claimed_at, last_error from internal.search_queue where entity_id = $1', [erased]))
-        .toEqual([{ attempts: 5, claimed_at: null, last_error: 'this drawing cannot be read' }]);
+      expect(await waiting(drawing)).toEqual([{ attempts: 5, claimed_at: null, last_error: expect.stringMatching(said) }]);
     } finally {
       await database.query(reader!.def);
     }
     // Saved again, it gets another chance.
-    await database.query('update public.entities set version = version + 1 where id = $1', [erased]);
+    await database.query('update public.entities set version = version + 1 where id = $1', [drawing]);
     await tick();
-    expect(await database.query('select 1 from internal.search_queue where entity_id = $1', [erased])).toEqual([]);
+    expect(await waiting(drawing)).toEqual([]);
+  });
+
+  it('takes the name of what a message is about without reading the thing itself', async () => {
+    // A drawing holds its pictures: 50 comments on one of 7 MB meant reading it 50 times.
+    const comments = [
+      await postMessage(db, world.a, ids['design']!, 'The narrowboat clause is still open.', world.memberA),
+      await postMessage(db, world.a, ids['billing']!, 'The narrowboat invoice is attached.', world.memberA),
+    ];
+    const [content] = await database.query<{ def: string }>(
+      `select pg_get_functiondef('internal.entity_content(uuid)'::regprocedure) as def`,
+    );
+    await database.query(`create or replace function internal.entity_content(target uuid) returns jsonb
+      language plpgsql stable as $$ begin raise exception 'the whole entity was read'; end $$`);
+    try {
+      await runSearchIndexerTick({ db, claims: async () => world.worker }, new AbortController().signal);
+    } finally {
+      await database.query(content!.def);
+    }
+    const found = await search('narrowboat', { include: ['duplicates'] });
+    expect(idsOf(found).sort()).toEqual([...comments].sort());
+    expect(found.items.map((item) => item.at).sort()).toEqual(['Billing export', 'Matchmaking design']);
   });
 
   it('does not deadlock with a write that holds the entity and then queues it again', async () => {

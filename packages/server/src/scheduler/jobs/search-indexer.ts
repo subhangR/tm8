@@ -30,6 +30,8 @@ export interface SearchIndexerOptions {
   claims: () => Promise<DbClaims>;
   intervalMs?: number;
   batchSize?: number;
+  /** How long reading one entity's text may take. */
+  readLimitMs?: number;
   /** How long one tick may keep draining before it yields. */
   tickBudgetMs?: number;
   backfillBatch?: number;
@@ -52,7 +54,7 @@ export async function runSearchIndexerTick(options: SearchIndexerOptions, signal
 
   let queueEmpty = false;
   while (!signal.aborted && left() > 0) {
-    const batch = await indexBatch(options.db, claims, options.batchSize ?? 50);
+    const batch = await indexBatch(options.db, claims, options.batchSize ?? 50, options.readLimitMs);
     totals.indexed += batch.indexed;
     totals.unchanged += batch.unchanged;
     totals.removed += batch.removed;

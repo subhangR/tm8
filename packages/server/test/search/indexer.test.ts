@@ -64,16 +64,16 @@ describe('a Space too large to recount between two batches', () => {
 describe('the indexer and a busy database', () => {
   it('counts a claim a newer write overtook as stale, not as indexed or failed', async () => {
     const { db, calls } = fakeDb({
-      'public.search_claim': [{ entityId: 'e1', seq: 3, hash: null, source: null }],
+      'public.search_claim': [{ entityId: 'e1', seq: 3, hash: null }],
       'public.search_apply': { stale: true },
     });
     expect(await indexBatch(db, claims)).toEqual({ claimed: 1, indexed: 0, unchanged: 0, removed: 0, failed: 0, stale: 1 });
-    expect(calls).toEqual(['public.search_claim', 'public.search_apply']);
+    expect(calls).toEqual(['public.search_claim', 'public.search_read', 'public.search_apply']);
   });
 
   it('counts an entity with nothing to index as removed when its claim held', async () => {
     const { db } = fakeDb({
-      'public.search_claim': [{ entityId: 'e1', seq: 3, hash: null, source: null }],
+      'public.search_claim': [{ entityId: 'e1', seq: 3, hash: null }],
       'public.search_apply': { removed: true },
     });
     expect(await indexBatch(db, claims)).toMatchObject({ removed: 1, stale: 0, failed: 0 });

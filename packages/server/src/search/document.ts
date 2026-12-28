@@ -2,7 +2,7 @@
  * Search v1 — from an entity's source text to the rows the index stores
  * (DESIGN.md §5 to §7).
  *
- * `public.search_claim` hands the indexer one JSON source per entity; this
+ * `public.search_read` hands the indexer one JSON source per entity; this
  * turns it into the document `public.search_apply` takes. Pure and
  * deterministic: no clock, no database, no model.
  *
@@ -70,7 +70,7 @@ function clean(value: unknown, max: number): string {
   return text.length > max ? text.slice(0, max).trimEnd() : text;
 }
 
-/** Narrow the JSON a claim returned. Unknown shapes become an empty source. */
+/** Narrow the JSON a read returned. Unknown shapes become an empty source. */
 export function parseSource(raw: unknown): SearchSource | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;

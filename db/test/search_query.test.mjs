@@ -41,7 +41,7 @@ function drain() {
     const claimed = json('select public.search_claim(200)', { claims: WORKER });
     if (claimed.length === 0) break;
     for (const item of claimed) {
-      const source = item.source;
+      const source = json(`select coalesce(public.search_read(${uuid(item.entityId)}), 'null'::jsonb)`, { claims: WORKER });
       let doc = null;
       if (source) {
         const text = [source.title, source.header, source.body].join('\n');

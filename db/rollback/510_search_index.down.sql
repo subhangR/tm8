@@ -37,6 +37,7 @@ drop function if exists public.search_reconcile(integer);
 drop function if exists public.search_backfill(integer);
 drop function if exists public.search_fail(uuid, bigint, text);
 drop function if exists public.search_apply(uuid, bigint, jsonb);
+drop function if exists public.search_read(uuid);
 drop function if exists public.search_claim(integer);
 drop function if exists internal.search_require_worker();
 drop function if exists internal.search_detail_enqueue();
@@ -44,6 +45,7 @@ drop function if exists internal.search_entities_enqueue();
 drop function if exists internal.search_flag_recount(uuid);
 drop function if exists internal.search_enqueue(uuid, uuid, smallint);
 drop function if exists internal.search_source(uuid);
+drop function if exists internal.search_title(uuid);
 
 drop table if exists public.search_embeddings;
 drop table if exists public.search_chunks;

@@ -360,6 +360,41 @@ grant select on public.search_docs, public.search_chunks, public.search_embeddin
 -- redacted message, a credential, or an entity with no text at all.
 -- ---------------------------------------------------------------------------
 
+-- An entity's title, read without the entity. internal.entity_content returns
+-- the whole row, and for a drawing that is every picture in it: a drawing of 7 MB
+-- with 50 comments was read 50 times for its name. The kinds that can be large
+-- or that people write under have an arm of their own.
+create function internal.search_title(p_entity uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = public, internal, pg_temp
+as $$
+  select nullif(btrim(case
+      when e.kind = 'task' then (select t.title from public.tasks t where t.entity_id = e.id)
+      when e.kind = 'work_session' then (select ws.title from public.work_sessions ws where ws.entity_id = e.id)
+      when e.kind = 'chat' then (select ch.title from public.chats ch where ch.entity_id = e.id)
+      when e.kind = 'channel' then (select cn.name from public.channels cn where cn.entity_id = e.id)
+      when e.kind = 'doc' then (select d.title from public.documents d where d.entity_id = e.id)
+      when e.kind = 'drawing' then (select dr.title from public.drawings dr where dr.entity_id = e.id)
+      when e.kind = 'graph' then (select gr.title from public.graphs gr where gr.entity_id = e.id)
+      when e.kind = 'form' then (select fm.title from public.forms fm where fm.entity_id = e.id)
+      when e.kind = 'artifact' then (select ar.name from public.artifacts ar where ar.entity_id = e.id)
+      when e.kind = 'skill' then (select sk.name from public.skills sk where sk.entity_id = e.id)
+      when e.kind = 'team_member' then (select tm.name from public.team_members tm where tm.entity_id = e.id)
+      when e.kind = 'story' then (select st.title from public.stories st where st.entity_id = e.id)
+      when e.kind = 'craft' then (select cr.title from public.crafts cr where cr.entity_id = e.id)
+      when e.kind = 'loop' then (select lp.title from public.loops lp where lp.entity_id = e.id)
+      when e.kind = 'pull_request' then (select pr.title from public.pull_requests pr where pr.entity_id = e.id)
+      when e.kind = 'memory' then (select m.statement from public.memories m where m.entity_id = e.id)
+      when e.kind like 'c:%' then (select ce.title from public.custom_entities ce where ce.entity_id = e.id)
+      else nullif(internal.entity_display_title(internal.entity_content(e.id)), 'Untitled')
+    end), '')
+    from public.entities e
+   where e.id = p_entity
+$$;
+
 create function internal.search_source(p_entity uuid)
 returns jsonb
 language sql
@@ -386,8 +421,7 @@ as $$
       'body', coalesce(s.body, ''),
       'format', s.format,
       'anchorId', s.anchor_id,
-      'anchorTitle', case when s.anchor_id is null then null
-                          else nullif(internal.entity_display_title(internal.entity_content(s.anchor_id)), 'Untitled') end)
+      'anchorTitle', internal.search_title(s.anchor_id))
     end
     from public.entities e
     left join public.entity_headers h on h.entity_id = e.id
@@ -709,13 +743,14 @@ begin
 end
 $$;
 
--- Claim up to p_limit queued entities and hand back what each one says now.
+-- Claim up to p_limit queued entities: which ones, and what is stored of them.
 --
--- One entity that cannot be read fails alone. Its error goes on its queue row,
--- as search_fail writes it, and after five attempts it is parked. Were the texts
--- read in the statement that claims, one bad entity would take back the whole
--- claim, its own attempt too, and the next claim would meet it again: nothing on
--- the node would be indexed any more.
+-- Their texts are not read here. A claim is one statement for all of them, so an
+-- entity whose text cannot be read, or takes too long to read, would take back
+-- the claim of the others and its own attempt with it. The next claim would meet
+-- it again, and nothing on the node would be indexed any more. The indexer reads
+-- each text on its own (search_read), and whatever goes wrong there is counted
+-- on that entity alone (search_fail).
 create function public.search_claim(p_limit integer default 50)
 returns jsonb
 language plpgsql
@@ -724,9 +759,7 @@ set search_path = public, internal, pg_temp
 as $$
 declare
   batch integer := least(greatest(coalesce(p_limit, 50), 1), 500);
-  item record;
-  source jsonb;
-  result jsonb[] := '{}';
+  result jsonb;
 begin
   perform internal.search_require_worker();
 
@@ -742,44 +775,47 @@ begin
               and s.claimed_at < now() - interval '5 minutes'
               for update skip locked);
 
-  for item in
-    with picked as (
-      select q.entity_id
-        from internal.search_queue q
-       where q.claimed_at is null
-         and q.attempts < 5
-       order by q.priority, q.seq
-       limit batch
-         for update skip locked
-    ), claimed as (
-      update internal.search_queue q
-         set claimed_at = now(), attempts = q.attempts + 1
-        from picked
-       where q.entity_id = picked.entity_id
-      returning q.entity_id, q.space_id, q.seq, q.priority
-    )
-    select c.entity_id, c.space_id, c.seq, encode(d.content_hash, 'hex') as hash
-      from claimed c
-      left join public.search_docs d on d.entity_id = c.entity_id
-     order by c.priority, c.seq
-  loop
-    begin
-      source := internal.search_source(item.entity_id);
-    exception when others then
-      update internal.search_queue
-         set claimed_at = null, last_error = left(sqlerrm, 500)
-       where entity_id = item.entity_id;
-      continue;
-    end;
-    result := result || jsonb_build_object(
-      'entityId', item.entity_id,
-      'spaceId', item.space_id,
-      'seq', item.seq,
-      'hash', item.hash,
-      'source', source);
-  end loop;
+  with picked as (
+    select q.entity_id
+      from internal.search_queue q
+     where q.claimed_at is null
+       and q.attempts < 5
+     order by q.priority, q.seq
+     limit batch
+       for update skip locked
+  ), claimed as (
+    update internal.search_queue q
+       set claimed_at = now(), attempts = q.attempts + 1
+      from picked
+     where q.entity_id = picked.entity_id
+    returning q.entity_id, q.space_id, q.seq, q.priority
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'entityId', c.entity_id,
+           'spaceId', c.space_id,
+           'seq', c.seq,
+           'hash', encode(d.content_hash, 'hex')
+         ) order by c.priority, c.seq), '[]'::jsonb)
+    into result
+    from claimed c
+    left join public.search_docs d on d.entity_id = c.entity_id;
 
-  return to_jsonb(result);
+  return result;
+end
+$$;
+
+-- What one claimed entity says now, or null when there is nothing to index. What
+-- was written after the claim makes search_apply answer "stale".
+create function public.search_read(p_entity_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, internal, pg_temp
+as $$
+begin
+  perform internal.search_require_worker();
+  return internal.search_source(p_entity_id);
 end
 $$;
 
@@ -1324,8 +1360,7 @@ begin
            'header', case when c.ord = 0 then d.header else '' end,
            'heading', c.heading,
            'body', c.body,
-           'anchorTitle', case when c.anchor_id is null then null
-                               else nullif(internal.entity_display_title(internal.entity_content(c.anchor_id)), 'Untitled') end
+           'anchorTitle', internal.search_title(c.anchor_id)
          ) order by c.chunk_id desc), '[]'::jsonb)
     into result
     from (select * from public.search_chunks
@@ -1452,6 +1487,7 @@ revoke all on function internal.search_tsv(text, text, text, text, text[], text[
 revoke all on function internal.search_words(text) from public;
 revoke all on function internal.search_scene_text(jsonb) from public;
 revoke all on function internal.search_scene_text_of_body(text) from public;
+revoke all on function internal.search_title(uuid) from public;
 revoke all on function internal.search_source(uuid) from public;
 revoke all on function internal.search_enqueue(uuid, uuid, smallint) from public;
 revoke all on function internal.search_flag_recount(uuid) from public;
@@ -1459,6 +1495,7 @@ revoke all on function internal.search_entities_enqueue() from public;
 revoke all on function internal.search_detail_enqueue() from public;
 revoke all on function internal.search_require_worker() from public;
 revoke all on function public.search_claim(integer) from public;
+revoke all on function public.search_read(uuid) from public;
 revoke all on function public.search_apply(uuid, bigint, jsonb) from public;
 revoke all on function public.search_fail(uuid, bigint, text) from public;
 revoke all on function public.search_backfill(integer) from public;
@@ -1473,6 +1510,7 @@ revoke all on function public.search_index_state(uuid) from public;
 
 grant execute on function public.search_fold(text) to tm8_app;
 grant execute on function public.search_claim(integer) to tm8_app;
+grant execute on function public.search_read(uuid) to tm8_app;
 grant execute on function public.search_apply(uuid, bigint, jsonb) to tm8_app;
 grant execute on function public.search_fail(uuid, bigint, text) to tm8_app;
 grant execute on function public.search_backfill(integer) to tm8_app;

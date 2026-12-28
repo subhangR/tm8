@@ -37,6 +37,9 @@ const WORKER = claimsFor(world.identityA, null, true);
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 
+/** What a claimed entity says now, as the indexer reads it. `null` is spelled out: json() cannot see an empty line. */
+const read = (id) => json(`select coalesce(public.search_read(${uuid(id)}), 'null'::jsonb)`, { claims: WORKER });
+
 /** Claim everything queued and index it, one passage per entity. */
 function drain() {
   let indexed = 0;
@@ -44,7 +47,7 @@ function drain() {
     const claimed = json('select public.search_claim(200)', { claims: WORKER });
     if (claimed.length === 0) break;
     for (const item of claimed) {
-      const source = item.source;
+      const source = read(item.entityId);
       let doc = null;
       if (source) {
         const text = [source.title, source.header, source.body].join('\n');
@@ -143,7 +146,7 @@ test('a write that lands while the indexer works keeps its place in the queue', 
   ok(
     `select public.search_apply(${uuid(doc.id)}, ${claimed.seq}, ${literal(
       JSON.stringify({
-        version: claimed.source.version,
+        version: read(doc.id).version,
         hash: sha('stale'),
         title: 'Queue race',
         header: '',
@@ -322,6 +325,7 @@ test('the index is read-only to the app role', () => {
 test('the doors refuse a space member who is not the node', () => {
   const calls = [
     'select public.search_claim(1)',
+    `select public.search_read(${uuid(world.memberA)})`,
     `select public.search_apply(${uuid(world.taskA)}, 1, null)`,
     `select public.search_fail(${uuid(world.taskA)}, 1, 'x')`,
     'select public.search_backfill(1)',
@@ -362,17 +366,18 @@ test('a document read before a redaction is not written back after it', () => {
   }).messageIds[0];
   // The indexer reads the message...
   const claimed = json('select public.search_claim(200)', { claims: WORKER }).find((item) => item.entityId === messageId);
-  assert.ok(claimed && claimed.source, 'the message was not claimed with its text');
+  const source = read(messageId);
+  assert.ok(claimed && source, 'the message was not claimed, or has no text');
   // ...the author redacts it...
   ok(`select public.w2_tombstone_message(${uuid(messageId)}, null, ${uuid(world.memberA)}, ${literal(cmid('redact-race'))})`, {
     claims: A,
   });
   // ...and the indexer then tries to store what it read.
-  const text = [claimed.source.title, claimed.source.header, claimed.source.body].join('\n');
+  const text = [source.title, source.header, source.body].join('\n');
   const doc = {
-    version: claimed.source.version, hash: sha(text), title: claimed.source.title, header: claimed.source.header,
-    titleIds: [], anchorId: claimed.source.anchorId,
-    chunks: [{ ord: 0, hash: sha(`0:${text}`), heading: '', body: claimed.source.body, embed: true, ids: [] }],
+    version: source.version, hash: sha(text), title: source.title, header: source.header,
+    titleIds: [], anchorId: source.anchorId,
+    chunks: [{ ord: 0, hash: sha(`0:${text}`), heading: '', body: source.body, embed: true, ids: [] }],
   };
   const result = json(
     `select public.search_apply(${uuid(messageId)}, ${claimed.seq}, ${literal(JSON.stringify(doc))}::jsonb)`,

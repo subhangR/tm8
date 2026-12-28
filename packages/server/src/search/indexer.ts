@@ -1,15 +1,17 @@
 /**
  * Search v1 — the indexer (DESIGN.md §8).
  *
- * Claims queued entities through `public.search_claim`, builds each one's
- * document in this process and writes it back with `public.search_apply`. All
- * three doors are node-admin only; the claims come from the scheduler, never
+ * Claims queued entities through `public.search_claim`, reads each one with
+ * `public.search_read`, builds its document in this process and writes it back
+ * with `public.search_apply`. Whatever goes wrong with one of them, also that it
+ * takes too long, is counted on that one by `public.search_fail`. These doors
+ * are node-admin only; the claims come from the scheduler, never
  * from a request.
  *
  * Nothing here calls a model or a network service. Embedding is a later stage
  * with its own claim (`embed-stage.ts`), so a node with no model still indexes.
  */
-import type { Db, DbClaims } from '../db/types.js';
+import type { Db, DbClaims, Querier } from '../db/types.js';
 import { buildDocument, parseSource } from './document.js';
 
 export interface ClaimedEntity {
@@ -17,7 +19,17 @@ export interface ClaimedEntity {
   readonly spaceId: string;
   readonly seq: number | string;
   readonly hash: string | null;
-  readonly source: unknown;
+}
+
+/** Reading one text may take this long. A longer one fails, like any other that cannot be read. */
+const READ_LIMIT_MS = 5_000;
+
+/** Work in a transaction of its own, of which no statement runs longer than `limitMs`. */
+function within<T>(db: Db, claims: DbClaims, limitMs: number, work: (q: Querier) => Promise<T>): Promise<T> {
+  return db.tx(claims, async (q) => {
+    await q.query("select set_config('statement_timeout', $1, true)", [String(limitMs)]);
+    return work(q);
+  });
 }
 
 export interface IndexBatchResult {
@@ -64,9 +76,9 @@ function messageOf(error: unknown): string {
 
 /** Index one claimed entity. Throws on failure; the caller records it. */
 export async function indexClaimed(
-  db: Db, claims: DbClaims, item: ClaimedEntity,
+  db: Db, claims: DbClaims, item: ClaimedEntity, readLimitMs = READ_LIMIT_MS,
 ): Promise<'indexed' | 'unchanged' | 'removed' | 'stale'> {
-  const source = parseSource(item.source);
+  const source = parseSource(await within(db, claims, readLimitMs, (q) => q.rpc('public.search_read', [item.entityId])));
   if (source === null) {
     // Tombstoned, redacted, or a kind that is not indexed: drop any rows.
     const gone = await db.rpc(claims, 'public.search_apply', [item.entityId, item.seq, null]);
@@ -86,12 +98,12 @@ export async function indexClaimed(
 }
 
 /** Claim up to `limit` entities and index them. One failure does not stop the batch. */
-export async function indexBatch(db: Db, claims: DbClaims, limit = 50): Promise<IndexBatchResult> {
+export async function indexBatch(db: Db, claims: DbClaims, limit = 50, readLimitMs = READ_LIMIT_MS): Promise<IndexBatchResult> {
   const claimed = asArray(await db.rpc(claims, 'public.search_claim', [limit])) as ClaimedEntity[];
   const result: IndexBatchResult = { claimed: claimed.length, indexed: 0, unchanged: 0, removed: 0, failed: 0, stale: 0 };
   for (const item of claimed) {
     try {
-      const outcome = await indexClaimed(db, claims, item);
+      const outcome = await indexClaimed(db, claims, item, readLimitMs);
       result[outcome] += 1;
     } catch (error) {
       result.failed += 1;
@@ -127,10 +139,9 @@ async function recountSpace(
   db: Db, claims: DbClaims, spaceId: string, limitMs: number,
 ): Promise<{ updated: number; removed: number } | null> {
   try {
-    const counted = await db.tx(claims, async (q) => {
-      await q.query("select set_config('statement_timeout', $1, true)", [String(limitMs)]);
-      return q.rpc<Record<string, unknown> | null>('public.search_recount_terms', [spaceId]);
-    });
+    const counted = await within(db, claims, limitMs, (q) => (
+      q.rpc<Record<string, unknown> | null>('public.search_recount_terms', [spaceId])
+    ));
     return { updated: Number(counted?.['updated'] ?? 0), removed: Number(counted?.['removed'] ?? 0) };
   } catch (error) {
     if (sqlstateOf(error) === '57014') return null;
