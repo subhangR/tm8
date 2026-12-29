@@ -446,22 +446,27 @@
   gap: 3px;
   width: 76px;
   min-width: 0;
-  height: 44px;
+  height: auto;
+  min-height: 44px;
   color: var(--pn-ink-2);
   font: 500 var(--pn-fs-sm) / 1.2 var(--pn-ui);
 }
 .cv2-root .fr-root .tws-astrip :is(.pn-btn, .pn-surface-switch__tab, .kit-iconbtn)[aria-label]:not(.pn-actions__flow *, .tws-astrip-menu *, .pn-surface-more__menu *)::after {
   content: attr(aria-label);
+}
+/* A name of two words stands on two lines, and none is cut. */
+.cv2-root .fr-root .tws-astrip :is(.pn-btn, .pn-surface-switch__tab, .kit-iconbtn)[aria-label]:not(.pn-actions__flow *, .tws-astrip-menu *, .pn-surface-more__menu *)::after,
+.tws-astrip-word {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-align: center;
+  white-space: normal;
 }
 /* Beside a chat it is as narrow as its longest word there, Messages: with the list open on a screen of 1440 the chat box
    keeps its 840. `chat-width.test.ts` does the sum. */
 .cv2-root .fr-root .tws-astrip[data-chat] { width: 64px; }
 .cv2-root .fr-root .tws-astrip[data-chat] :is(.tws-astrip-btn, .pn-btn, .kit-iconbtn):not(.pn-actions__flow *, .tws-astrip-menu *) { width: 63px; padding-inline: 0; }
-.tws-astrip-word { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-root .tws-astrip-badge { top: 2px; right: 16px; }
 /* The phone is there while a test runs on it, or while it is open; the tester of a website while it is open. */
 .fr-root .tws-astrip-phone:not([data-live], [aria-expanded='true']),

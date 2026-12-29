@@ -128,7 +128,7 @@ describe('the channel panel offers the two verbs its registry row declares', () 
     const bar = screen.getByTestId('panel-action-bar');
     const live = [...bar.querySelectorAll('button')].map((b) => b.textContent?.trim());
     const refused = [...bar.querySelectorAll('[data-testid="disabled-with-reason"]')];
-    expect(live).not.toContain('Run');
+    expect(live).not.toContain('Start an agent');
     expect(refused.length).toBeGreaterThan(0);
   });
 });

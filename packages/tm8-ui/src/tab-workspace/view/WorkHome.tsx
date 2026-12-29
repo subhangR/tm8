@@ -19,7 +19,7 @@ export function WorkHome() {
     openNeedsYou: (item) => navigateView({ view: 'needsYou', ...(item ? { rootId: item as EntityId } : {}) }),
     openAgents: () => (agentsBoard ? agentsBoard.open() : openType(AGENT_TYPE)),
   }), [openEntity, navigateView, agentsBoard, openType]);
-  return <Home data={data} doors={doors} notices={<><SetupNotice offer={setup} /><RestoreOffer /></>} />;
+  return <Home data={data} doors={doors} notices={<RestoreOffer />} setup={<SetupNotice offer={setup} />} />;
 }
 
 /** A link names an entry that is not open here yet: it is being read, or the server gave nothing for it. */

@@ -72,3 +72,20 @@ describe('Markdown images', () => {
     expect((getByTestId('markdown-image') as HTMLImageElement).getAttribute('alt')).toBe('image');
   });
 });
+
+describe('Markdown tables', () => {
+  const table = (...columns: string[]) => [columns, columns.map(() => '---'), columns.map((_, i) => `cell ${i + 1}`)].map((row) => `| ${row.join(' | ')} |`).join('\n');
+
+  it('more than three columns: every cell carries the name of its column, so that a row can stand by itself on a phone', () => {
+    const { container } = render(<Markdown source={table('Step', '**Who** does it', 'Until', '')} />);
+    expect(container.querySelector('table')!.hasAttribute('data-wide')).toBe(true);
+    expect([...container.querySelectorAll('td')].map((cell) => [cell.textContent, cell.getAttribute('data-col')]))
+      .toEqual([['cell 1', 'Step'], ['cell 2', 'Who does it'], ['cell 3', 'Until'], ['cell 4', '']]);
+  });
+
+  it('up to three stand side by side everywhere, and carry nothing', () => {
+    const { container } = render(<Markdown source={table('Step', 'Who', 'Until')} />);
+    expect(container.querySelector('[data-wide], [data-col]')).toBeNull();
+    expect(container.querySelectorAll('td')).toHaveLength(3);
+  });
+});

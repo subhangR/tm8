@@ -227,6 +227,19 @@
   white-space: nowrap;
 }
 
+/* ON A PHONE nothing scrolls sideways (mobile/mobile-noscroll.css), and more than three columns side by side
+   would break words into letters. So each row stands by itself: its first cell as the heading, and under it a
+   line for each other column, "Who: proofreader". */
+.cv2-root[data-shell='mobile'] .md-table[data-wide],
+.cv2-root[data-shell='mobile'] .md-table[data-wide] :is(tbody, tr, td) { display: block; }
+.cv2-root[data-shell='mobile'] .md-table[data-wide] :is(thead, td:empty) { display: none; }
+.cv2-root[data-shell='mobile'] .md-table[data-wide] tr { padding-block: var(--pn-space-2); border-top: 1px solid var(--pn-line); }
+.cv2-root[data-shell='mobile'] .md-table[data-wide] tr:last-child { border-bottom: 1px solid var(--pn-line); }
+/* A column that is aligned to the right is aligned to nothing here, and markdown writes that on the cell itself. */
+.cv2-root[data-shell='mobile'] .md-table[data-wide] td { padding: 0; border: 0; overflow-wrap: break-word; text-align: start !important; }
+.cv2-root[data-shell='mobile'] .md-table[data-wide] td:first-child { color: var(--pn-ink); font-weight: 600; }
+.cv2-root[data-shell='mobile'] .md-table[data-wide] td:not(:first-child, [data-col=''])::before { content: attr(data-col) ': '; color: var(--pn-ink-3); }
+
 /* --- images ---------------------------------------------------------------
    The cap is on the ELEMENT, not just on `.md-img`: an image that escaped the
    override still must not widen the reading column. */

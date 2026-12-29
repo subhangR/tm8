@@ -42,8 +42,8 @@ export interface UseChatChangesInput {
   chatId: EntityId | null;
   /** The chat's settings as the server's own reads carry them. */
   served: ChatThreadConfig | null;
-  /** The name and the maker of a model, for the answers. */
-  describe: (model: string) => { name: string; maker: string | null };
+  /** The name of a model and of the account it runs on, for the answers. */
+  describe: (model: string) => { name: string; account: string | null };
   /** The name of the person who started the chat, when tm8 knows it. */
   startedBy?: string | null;
   /** The server stored a change. */
@@ -154,10 +154,10 @@ export function useChatChanges({ port, chatId, served, describe, startedBy = nul
         live.current.onStored?.(job);
       } else if (!waiting()) {
         const model = job.what === 'login' ? live.current.served?.model ?? '' : job.model;
-        const { name, maker } = live.current.describe(model);
+        const { name, account } = live.current.describe(model);
         // `facts` is null when tm8 asked about the chat and was not answered either.
         const unsure = facts === null && (code === 'not_found' || neverAnswered(error));
-        fail(changeAnswer(error, { what: job.what, stays: stays(), asked: name, maker, unsure }));
+        fail(changeAnswer(error, { what: job.what, stays: stays(), asked: name, account, unsure }));
       }
       if (code === 'version_conflict') live.current.onStale?.(job.chatId);
     }

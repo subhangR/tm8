@@ -156,6 +156,15 @@ describe('the style library', () => {
     expect(screen.queryByTestId('style-library')).toBeNull();
   });
 
+  it('is dark where the app is, though it hangs outside of it', async () => {
+    selectStyle('builtin:signal-dark');
+    render(<StyleLibrary seam={null} spaceId={null} members={[]} onClose={() => {}} onOpenEditor={() => {}} />);
+    const sheet = screen.getByTestId('style-library');
+    expect(sheet.closest('[data-theme="dark"]')).not.toBeNull();
+    await act(async () => { selectStyle('builtin:signal-light'); });
+    expect(sheet.closest('[data-theme="dark"]')).toBeNull();
+  });
+
   it('offers one light slot and one dark slot when matching the system', async () => {
     await chooseStylePair('builtin:signal-light', 'builtin:signal-dark');
     await act(async () => {

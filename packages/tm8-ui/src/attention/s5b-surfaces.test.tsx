@@ -3,7 +3,7 @@
  * WHAT WAITS IN THE LISTS OF THINGS, against a hand-written `AttentionApi` (no seam): the line on a tile, whom a note reaches,
  * and the filter "Needs me", which is the reader's queue.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AttentionRequest, EntityId, EntitySummary } from '@tm8/contract';
 import { AttentionApiProvider, type AttentionApi, type AttentionChip, type AttentionQueueRow } from './index';
@@ -112,6 +112,13 @@ describe('the line on a tile, through the real tile of the list', () => {
     expect(getKind('work_session').list.tile.anatomy).toBe('session-tree');
     expect(getKind('task').list.tile.anatomy).toBe('control-card');
     expect(['session-tree', 'control-card']).not.toContain(getKind('doc').list.tile.anatomy);
+  });
+
+  /* The row is not filled for it (`panels/list/tile-fill-parity.test.ts`), so this is all that says it. */
+  it.each(['work_session', 'task', 'doc'])('%s: that something is asked is a lamp and words in the row', (kind) => {
+    const row = of(kind);
+    panel(fakeApi([request({ id: 'a', entityId: row.id, rootId: row.id, sourceWorkSessionId: null })]), kind, row);
+    expect(within(screen.getByTestId('list-tile')).getByTestId('attention-chip').textContent).toBe('Asks, 3 h');
   });
 
   it('session-tree: the agent that asks carries its question, while the task counts once', () => {

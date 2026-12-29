@@ -100,7 +100,7 @@
 .nsx-refusal { margin: var(--pn-space-3) var(--pn-space-1) 0; color: color-mix(in srgb, var(--pn-block) 82%, var(--pn-ink)); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); overflow-wrap: anywhere; }
 .nsx-answer { margin-top: var(--pn-space-3); }
 /* In the middle of a page of its own the box stays where it is when something is said under it: that takes no room there. */
-.cv2-root:not([data-shell='mobile']) .nsx-root:not([data-bare]) .nsx-answer { height: 0; }
+.cv2-root:not([data-shell='mobile']) .nsx-root:not([data-bare]) .nsx-answer { height: 0; margin-bottom: calc(var(--pn-space-3) * -1); }
 .nsx-said summary { width: fit-content; min-height: 24px; color: var(--pn-ink-3); line-height: 24px; cursor: pointer; }
 .cv2-root .nsx-composer-wrap > .nsx-note { padding-inline: var(--pn-space-1); }
 
@@ -162,7 +162,7 @@
 .nsx-beside .nsx-start { flex: none; margin-inline-start: auto; }
 .cv2-root[data-shell='mobile'] .nsx-beside .nsx-start { flex: none; min-width: 88px; }
 .cv2-root[data-shell='mobile'] .nsx-beside .nsx-choice--all { flex: 0 1 auto; max-width: none; min-height: var(--mobile-touch-min, 44px); font-size: var(--pn-fs-body); }
-.cv2-root .nsx-sheet .tch-pop__trigger { min-height: var(--mobile-touch-min, 44px); margin-inline-end: calc(var(--pn-space-2) * -1); color: var(--pn-ink); font-size: var(--pn-fs-body); }
+.cv2-root .nsx-sheet .tch-pop__trigger { min-height: var(--mobile-touch-min, 44px); max-width: calc(100% + var(--pn-space-2)); margin-inline-end: calc(var(--pn-space-2) * -1); color: var(--pn-ink); font-size: var(--pn-fs-body); }
 
 /* The button that opened the card keeps a place for what it opens. The card is over the page, so that place is empty. */
 .pn-actions__flow:empty { display: none; }

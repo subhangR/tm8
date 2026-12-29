@@ -94,7 +94,7 @@ describe('WorkSessionContent', () => {
     slot.remove();
   });
 
-  it('walks the vertical strip through More views and reopens on the selected view', async () => {
+  it('walks the vertical strip through the door Technical and reopens on the selected view', async () => {
     const slot = document.body.appendChild(document.createElement('div'));
     slot.className = 'tws-astrip';
     render(
@@ -107,7 +107,7 @@ describe('WorkSessionContent', () => {
       />,
     );
     expect(screen.getByRole('tablist').getAttribute('aria-orientation')).toBe('vertical');
-    const more = screen.getByRole('tab', { name: 'More views' });
+    const more = screen.getByRole('tab', { name: 'Technical' });
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Changes' }), { key: 'ArrowDown' });
     expect(document.activeElement).toBe(more);
     expect(screen.getByTestId('work-session-content').dataset.surface).toBe('terminal');

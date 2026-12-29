@@ -75,7 +75,6 @@ export type { MobileFrameProps } from './MobileFrame';
  */
 export { MobileSurfaceProvider, useMobileSurface } from './surface';
 export type { MobileSurface, MobileSurfaceProviderProps, PhoneUp } from './surface';
-export { MessagesDoorProvider, useMessagesDoor, type MessagesDoor } from './messagesDoor';
 
 export { MobileSheet } from './MobileSheet';
 export type { MobileSheetProps } from './MobileSheet';

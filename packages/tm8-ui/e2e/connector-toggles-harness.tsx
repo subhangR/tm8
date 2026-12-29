@@ -19,7 +19,7 @@ import { McpProvider } from '../src/mcp/context';
 import { ConnectorToggleList } from '../src/mcp/ConnectorToggleList';
 import { McpPicker } from '../src/mcp/McpPicker';
 import { AddToTurnMenu } from '../src/chat-home/composer/AddToTurnMenu';
-import { ChatConnectorsSheet, ConnectorsChip, useChatConnectors } from '../src/chat-home/composer/ChatConnectors';
+import { ChatConnectorsSheet, ConnectorsChip, useChatConnectors, useConnectorsOn } from '../src/chat-home/composer/ChatConnectors';
 import { installActiveStyle } from '../src/theme/style-store';
 import type { McpAccount, McpCatalog, McpPort, McpSelection, McpServer } from '../src/mcp/port';
 // THE REAL STYLESHEETS, in the app's own order. Without the tokens every
@@ -101,6 +101,7 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 
 function App() {
   const chat = useChatConnectors('019f0000-0000-7000-8000-0000000000d1');
+  const on = useConnectorsOn(chat);
   const [launch, setLaunch] = useState<McpSelection[] | undefined>();
   const [readOnly, setReadOnly] = useState<McpSelection[] | undefined>([{ serverId: 'gmail' }, { serverId: 'figma' }]);
   return (
@@ -108,7 +109,7 @@ function App() {
       <Block title="§10.4 chat — the plus menu and the chip in the box">
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <AddToTurnMenu connectors={{ value: '2 on', list: <ChatConnectorsSheet state={chat} /> }} />
-          <ConnectorsChip state={chat} />
+          <ConnectorsChip state={chat} on={on} />
           <span style={{ font: '13px system-ui' }}>Open the plus, then Connectors. The chip opens the same list.</span>
         </div>
       </Block>

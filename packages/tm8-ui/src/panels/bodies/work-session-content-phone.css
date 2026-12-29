@@ -41,7 +41,8 @@
 
 /* What is written to the agent stays one line high until somebody writes. Files and errors have a line of their own above it. */
 .cv2-root[data-shell='mobile'] .pn-work-session-content .tr-surface__foot { padding: var(--pn-space-1); }
-.cv2-root[data-shell='mobile'] .pn-work-session-content .tr-surface__foot .ri-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.cv2-root[data-shell='mobile'] .pn-work-session-content .tr-surface__foot .ri-card { display: grid; grid-template-columns: 1fr auto; align-items: end; }
+.cv2-root[data-shell='mobile'] .pn-work-session-content .tr-surface__foot .ri-host { min-width: 0; }
 .cv2-root[data-shell='mobile'] .pn-work-session-content .tr-surface__foot .ri-card > :not(.ri-host, .ri-card__foot) { grid-column: 1 / -1; }
 .cv2-root[data-shell='mobile'] .pn-work-session-content .tr-surface__foot .ri-card textarea { min-height: 44px; padding: 10px 8px; }
 .cv2-root[data-shell='mobile'] .pn-work-session-content .tr-surface__foot .ri-card textarea:focus { max-height: calc(4 * 1.4em + 20px); }

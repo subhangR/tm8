@@ -16,6 +16,7 @@ import type {
 } from '@tm8/contract';
 import {
   credentialSetupState,
+  gapToClose,
   setupNudgeOf,
   shouldOfferSetup,
 } from './setup-gate';
@@ -222,6 +223,18 @@ describe('a flow that cannot be finished is not offered', () => {
       connection('github', { status: 'unavailable' }),
     ]);
     expect(shouldOfferSetup(gitGone, false)).toBe(true);
+  });
+});
+
+describe('what is named is what can be connected here', () => {
+  it('is GitHub, and not a login, where no agent tool is installed', () => {
+    const noTool = credentialSetupState(status([connection('anthropic', { status: 'unavailable' }), connection('github')]));
+    expect(gapToClose(noTool)).toBe('github');
+  });
+
+  it('is a login first, and nothing where nothing can be done', () => {
+    expect(gapToClose(credentialSetupState(status([connection('anthropic'), connection('github')])))).toBe('login');
+    expect(gapToClose(credentialSetupState(status([connected('anthropic'), connection('github', { status: 'unavailable' })])))).toBeNull();
   });
 });
 

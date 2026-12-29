@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EntityId } from '@tm8/contract';
 import { ChatHomeScreen } from './ChatHomeScreen';
 import { McpProvider } from '../mcp/context';
@@ -98,6 +98,19 @@ describe('Chat Home', () => {
     fireEvent.click(await view.findByRole('button', { name: /new chat/i }));
     fireEvent.click(view.getByTestId('tch-add'));
     expect(view.queryByTestId('tch-add-connectors')).toBeNull();
+  });
+
+  it('reads the connectors of a chat twice when it opens: for what may hold Send, and for how many are on', async () => {
+    const { port } = createChatHomeFixturePort();
+    const catalog = vi.fn(async (..._scope: Parameters<McpPort['catalog']>) => ({ canRegister: true, canAttach: true, defaults: [], attachedServerIds: [], servers: [] }));
+    const connectors = { catalog, chatSelections: async () => null, setChatSelections: async () => null } as unknown as McpPort;
+    const view = render(<McpProvider port={connectors}><ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} /></McpProvider>);
+    await view.findByText(OPENED_FIXTURE_TURN);
+    const teammate = CHAT_HOME_FIXTURE_THREAD.summary.config.teammateId;
+    await waitFor(() => expect(catalog.mock.calls.filter((scope) => scope[1] === teammate)).toHaveLength(2));
+    // Every read is of something: none is made only to learn whether the server has connectors at all.
+    const reads = catalog.mock.calls.map((scope) => JSON.stringify(scope));
+    expect(Math.max(...reads.map((one) => reads.filter((other) => other === one).length))).toBe(2);
   });
   /**
    * THE PANEL IS THE NAVIGATION (revision 14). The surface is two panes and

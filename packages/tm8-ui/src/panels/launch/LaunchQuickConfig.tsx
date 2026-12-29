@@ -23,6 +23,7 @@ import {
   type LaunchProjectOption,
   type ProfileResolution,
   type TeammateLaunchState,
+  WORDS,
 } from '../../domain';
 import { DisabledAction, DisabledIconControl, toReason } from '../honesty/DisabledWithReason';
 import { useDismissable } from '../useDismissable';
@@ -223,21 +224,17 @@ export function LaunchQuickConfig({
   return (
     <div className="lq" ref={ref} data-testid="launch-quick-config">
       <div className="lq__head">
-        {/* THE CARD NAMES THE VERB THAT OPENED IT. One config serves Run,
-            Coordinate and Launch session, and this said "Run configuration"
-            verbatim — so pressing Coordinate opened a card naming the OTHER
-            verb, over a payload that (once the mode fix landed) really did
-            coordinate. Same naming-one-act-performing-another class as the
-            mode bug, moved into the copy. The word comes from the caller's
-            own `ActionDef.label`, so it cannot drift from the button. */}
+        {/* THE CARD NAMES THE VERB THAT OPENED IT, in the words of its button
+            (`ActionDef.label`): one card serves starting an agent and
+            Coordinate, and it once named the other of the two. */}
         <span className="lq__heading" data-testid="launch-heading">
-          {`${verbLabel ?? 'Run'} configuration`}
+          {verbLabel ?? WORDS.startAgent}
         </span>
         <span className="lq__subject" title={subject.title}>
           {subject.title}
         </span>
         {onDismiss ? (
-          <button type="button" className="lq__close" aria-label="Close run configuration" onClick={onDismiss}>
+          <button type="button" className="lq__close" aria-label="Close" onClick={onDismiss}>
             ×
           </button>
         ) : null}

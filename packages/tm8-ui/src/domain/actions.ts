@@ -43,7 +43,8 @@ const disabled = (reason: string): ActionAvailability => ({ kind: 'disabled', re
  */
 export const REASONS = {
   noEntity: 'Nothing is selected.',
-  unknownCapabilities: 'Waiting for this entry to load. What you may do with it is not known yet.',
+  /* Said of one that never loads too, because it is gone or closed to this person: so it promises no loading. */
+  unknownCapabilities: 'This entry has not loaded, so what you may do with it is not known.',
   cannotEdit: 'You do not have permission to edit this entry.',
   cannotArchive: 'You do not have permission to archive this entry.',
   // D67. `entities.restore` shares `canDelete` — the facade publishes ONE
@@ -93,7 +94,7 @@ export const REASONS = {
    * with and the sentence the body prints cannot drift into two wordings of
    * one rule.
    */
-  containerCapabilitiesUnknown: 'Waiting for this container to load. What may be done with it is not known yet.',
+  containerCapabilitiesUnknown: 'This container has not loaded, so what may be done with it is not known.',
   containerScreenDeferred: 'Showing the screen of a container is not built yet.',
   // T0-4 kind primaries (Surface Audit): drawn, ledgered, not yet executable. "From here": some have a place of their own.
   equipDeferred: 'Equipping from here is not built yet.',
@@ -620,17 +621,14 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
   // ANY MEMBER WHO CAN SPAWN may run a task (owner, launch card v3 answers
   // 01a0df30): the server gates `execution.spawn`, not an edit right on the
   // subject — the card never writes onto the task, so `canEdit` is not asked.
-  run: {
-    ...launching(
-      define(
-        'run',
-        'Run',
-        '▶',
-        (ctx) => opGate(ctx, 'execution.spawn') ?? AVAILABLE,
-      ),
+  run: launching(
+    define(
+      'run',
+      WORDS.startAgent,
+      '▶',
+      (ctx) => opGate(ctx, 'execution.spawn') ?? AVAILABLE,
     ),
-    says: WORDS.startAgent,
-  },
+  ),
 
   coordinate: launching(
     define(

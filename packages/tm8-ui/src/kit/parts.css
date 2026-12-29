@@ -294,11 +294,8 @@
 .cv2-root .kit-notice[data-tone='note'] .kit-btn { border-color: transparent; background: none; }
 .cv2-root .kit-notice[data-tone='note'] .kit-btn:hover { background: var(--pn-hover); }
 .cv2-root .kit-notice .kit-btn--quiet { color: var(--pn-ink-3); font-weight: 500; }
-/* On a phone the quiet one is a line and its two buttons; why is read out, and stands on the laptop. */
-.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] { flex-wrap: nowrap; justify-content: space-between; gap: var(--pn-space-1); }
-.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-notice__text { flex: 0 1 auto; line-height: 1.25; }
-.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-notice__body { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-notice__acts { flex: none; flex-wrap: nowrap; margin-inline-end: calc(var(--pn-space-2) * -1); }
+/* On a phone its buttons stand under it, on its own edge: they have no line round them, so their padding would show. */
+.cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-notice__acts { flex: none; flex-wrap: nowrap; margin-inline: calc(-1 * var(--pn-space-2) - 1px); }
 .cv2-root[data-shell='mobile'] .kit-notice[data-tone='note'] .kit-btn { padding-inline: var(--pn-space-2); font-size: var(--pn-fs-sm); }
 
 /* --- StateMark ------------------------------------------------------------

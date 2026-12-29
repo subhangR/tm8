@@ -26,7 +26,7 @@ export interface WordRow {
 
 export const WORD_TABLE: readonly WordRow[] = [
   { was: ['Session', 'Work session'], use: 'Agent', why: 'People start agents, not sessions.', old: /\b(?:work )?sessions?\b/i },
-  { was: ['New session', 'Spawn', 'Launch'], use: 'Start an agent', why: 'It says what happens.', old: /\b(?:spawn(?:s|ed|ing)?|launch(?:es|ed|ing)?)\b/i },
+  { was: ['New session', 'Spawn', 'Launch', 'Run, on an entry'], use: 'Start an agent', why: 'It says what happens. In the card that it opens the button is "Start".', old: /\b(?:spawn(?:s|ed|ing)?|launch(?:es|ed|ing)?)\b/i },
   { was: ['Worktree'], use: 'Its own copy of the project', why: 'That is what it is. In a list: project copy.', old: /\bworktrees?\b/i },
   { was: ['Access mode', 'Auto', 'fullAccess'], use: 'What it may do without asking', why: 'The question the person answers, not the setting that holds it.', old: /\b(?:access mode|full ?access)\b/i },
   { was: ['Reasoning effort'], use: 'Effort', why: 'Its two ends are quick and thorough.', old: /\breasoning effort\b/i },
@@ -150,6 +150,8 @@ export const WORDS = {
   agentsNeedYou: 'Agents that need you',
   agents: 'Agents',
   more: 'More',
+  /** What can be done with an open entry, in the strip beside it. "More" is the last place of the bar. */
+  actions: 'Actions',
   search: 'Search',
   new: 'New',
   settings: 'Settings',

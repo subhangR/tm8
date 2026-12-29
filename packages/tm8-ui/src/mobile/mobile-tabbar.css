@@ -64,8 +64,14 @@
 }
 /* One yellow at a time: while the plate of what waits is on the page, the number is only written. */
 .mobile-frame:has(.kit-plate) .mobile-bar__count { background: var(--pn-active); color: var(--pn-ink); }
-/* What was just done can be taken back for a moment. It stands over the bar and not on it. */
-.cv2-root[data-shell='mobile']:has(.mobile-bar) .att-toast { bottom: calc(var(--mobile-safe-bottom, env(safe-area-inset-bottom, 0px)) + 64px + var(--pn-space-2)); }
+/* What was just done can be taken back for a moment. It stands over what is pressed at the bottom and never on it: the bar,
+   the box of a chat (120 high), the line to an agent (72 with its room). */
+.cv2-root[data-shell='mobile'] .att-toast { bottom: calc(var(--mobile-safe-bottom, env(safe-area-inset-bottom, 0px)) + var(--toast-over, 0px) + var(--pn-space-3)); }
+.cv2-root[data-shell='mobile']:has(.mobile-bar) .att-toast { --toast-over: 64px; }
+.cv2-root[data-shell='mobile']:has(.tch-composer):not(:has(.mobile-bar)) .att-toast { --toast-over: 132px; }
+.cv2-root[data-shell='mobile']:has(.tr-surface__foot):not(:has(.mobile-bar)) .att-toast { --toast-over: 72px; }
+/* The keyboard's ring is ink on the phone's own frame too. A part with a ring of its own keeps it. */
+.cv2-root[data-shell='mobile'] :where(.mobile-frame__header, .msheet) :where(button, a, [tabindex='0']):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
 /* What is typed needs the height, and nobody goes elsewhere in the middle of a word. */
 .mobile-frame[data-keyboard='up'] .mobile-frame__tabbar { display: none; }
 

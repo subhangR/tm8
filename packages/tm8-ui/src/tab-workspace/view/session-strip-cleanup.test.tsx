@@ -2,7 +2,7 @@
 /**
  * THE SESSION'S STRIP, CLEANED UP (task 01a181e2, option B): Terminal,
  * Transcript and Changes stand in the strip and the other views open from
- * "More views"; Run and the phone and website testers live in ⋯; the side
+ * "Technical"; Run and the phone and website testers live in ⋯; the side
  * column reads Messages, Chat, Links.
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -43,14 +43,14 @@ function Session({ slot }: { slot: HTMLElement }) {
 }
 
 describe('the session view switch in the action strip', () => {
-  it('stands Terminal, Transcript and Changes, and keeps the rest behind More views', () => {
+  it('stands Terminal, Transcript and Changes, and keeps the rest behind Technical', () => {
     const slot = stripSlot();
     render(<Session slot={slot} />);
     const tabs = within(slot).getAllByRole('tab');
-    expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Terminal', 'Transcript', 'Changes', 'More views']);
+    expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Terminal', 'Transcript', 'Changes', 'Technical']);
 
     fireEvent.click(within(slot).getByTestId('work-session-more-views'));
-    const menu = within(slot).getByRole('menu', { name: 'More views' });
+    const menu = within(slot).getByRole('menu', { name: 'Technical' });
     expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Git', 'Debug', 'Graph', 'What it started with']);
 
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Git' }));
@@ -58,11 +58,11 @@ describe('the session view switch in the action strip', () => {
     expect(screen.getByTestId('work-session-content').dataset.surface).toBe('git');
     const more = within(slot).getByTestId('work-session-more-views');
     expect(more.getAttribute('aria-selected')).toBe('true');
-    expect(more.getAttribute('aria-label')).toBe('Git (more views)');
+    expect(more.getAttribute('aria-label')).toBe('Git');
 
     fireEvent.click(within(slot).getByRole('tab', { name: 'Terminal' }));
     expect(more.getAttribute('aria-selected')).toBe('false');
-    expect(more.getAttribute('aria-label')).toBe('More views');
+    expect(more.getAttribute('aria-label')).toBe('Technical');
   });
 
   it('keeps every view as its own tab outside the strip', () => {

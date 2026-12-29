@@ -144,7 +144,7 @@ export function credentialSetupState(
 }
 
 /**
- * Is there a missing half the member can actually ACT ON from this flow?
+ * WHICH missing half can the member actually ACT ON from this flow? A login for an agent first; null is none.
  *
  * A provider whose binary is absent renders an inert row with NO Connect
  * button — correctly, since starting a login for a binary that is not there
@@ -152,13 +152,11 @@ export function credentialSetupState(
  * `unavailable` a dead end: every row inert, `Done` refused, and nothing on
  * the screen that can change it.
  */
-function hasActionableGap(state: CredentialSetupState): boolean {
+export function gapToClose(state: CredentialSetupState): 'login' | 'github' | null {
   // A stranded backend is no more actionable than an absent binary: signing in
   // to it would succeed and still leave the member unable to launch anything.
-  const agentGap =
-    !state.hasAgent && state.agents.some((a) => !a.unavailable && !a.borrowsMissingBinary);
-  const gitGap = !state.hasGit && state.git !== null && !state.git.unavailable;
-  return agentGap || gitGap;
+  if (!state.hasAgent && state.agents.some((a) => !a.unavailable && !a.borrowsMissingBinary)) return 'login';
+  return !state.hasGit && state.git !== null && !state.git.unavailable ? 'github' : null;
 }
 
 /**
@@ -192,7 +190,7 @@ export function shouldOfferSetup(
   const state = credentialSetupState(status);
   if (state.unreadable) return false;
   if (state.complete) return false;
-  return hasActionableGap(state);
+  return gapToClose(state) !== null;
 }
 
 /**

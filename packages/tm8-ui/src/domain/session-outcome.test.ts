@@ -119,6 +119,17 @@ describe('the twenty-two cases, each in one of five states', () => {
     expect([...new Set(all.map((one) => AGENT_STATE_WORDS[wordOf(one).state].word))].sort()).toEqual(['Did not finish', 'Done', 'Idle', 'Needs you', 'Working']);
   });
 
+  /* The list of what waits and a press on several agents at once are one rule: what needs a person is theirs, and what is
+     not theirs never needs them. Only a question can go to somebody who did not start the agent. */
+  it('whatever needs a reader is theirs to decide, and nothing of others is, whoever started it and for whom', () => {
+    const who = [ME, OTHER, 'a-teammate', null];
+    const seen = all.filter(([id]) => id !== 'waiting').flatMap(([id, [state, liveness, how]]) => who.flatMap((startedBy) => who.map((startedFor) => ({ id, startedBy, startedFor, said: sessionRowWord(state, liveness, { ...how, viewerId: ME, startedBy, startedFor })! }))));
+    expect(seen.filter(({ said }) => said.state === 'needs-you' && !said.theirs)).toEqual([]);
+    expect(seen.filter(({ startedBy, startedFor, said }) => said.theirs && startedBy !== ME && startedFor !== ME)).toEqual([]);
+    const outside = ['limit', 'limit_over', 'cut_off'];
+    expect([...new Set(seen.filter(({ startedBy, startedFor, said }) => said.theirs && startedBy === 'a-teammate' && startedFor === ME).map(({ id }) => id))].sort()).toEqual([...outside].sort());
+  });
+
   it('only what tm8 has confirmed is Working: what it does not know reads "Checking" and is not counted as working', () => {
     const unsure = all.filter((one) => !wordOf(one).sure);
     expect(unsure.map(([id]) => id)).toEqual(['stale', 'unverified']);
@@ -294,8 +305,10 @@ describe('the account is used up', () => {
   });
 
   it('knows an account by its maker', () => {
-    expect(['claude-opus-5-5', 'claude-opus-5-5[1m]', 'gpt-6.3-astra', 'kimi-k3', 'grok-4.7', 'deepseek-v4-pro', 'a-model-of-tomorrow', null].map(accountNameOf))
+    expect(['claude-opus-5-5', 'claude-opus-5-5[1m]', 'gpt-6.3-astra', 'kimi-k3', 'grok-4.7', 'deepseek-v4-pro', 'a-model-of-tomorrow', null].map((model) => accountNameOf(model)))
       .toEqual(['Claude', 'Claude', 'OpenAI', 'Kimi', 'Grok', 'DeepSeek', null, null]);
+    // One that somebody added to tm8 themselves: by the provider they gave.
+    expect([accountNameOf('claude-of-our-own', 'Anthropic'), accountNameOf('a-model-of-tomorrow', 'custom')]).toEqual(['Claude', null]);
   });
 });
 

@@ -252,7 +252,7 @@ describe('finished work is looked at and answered in one place', () => {
     expect([commands.complete, commands.completeSession, commands.work, commands.postMessage].map((command) => command.mock.calls.length)).toEqual([0, 0, 0, 0]);
   });
 
-  it('says before the press what Accept does, and that a pull request stays as it is', async () => {
+  it('says before the press what Accept does, and that it does not bring the work into the project', async () => {
     await look();
     expect(screen.getByTestId('look-at-work').textContent).toContain('Accept marks its task as done and closes the agent.');
     const pulls = (n: number) => Array.from({ length: n }, (_, i) => row(i + 1));
@@ -261,7 +261,7 @@ describe('finished work is looked at and answered in one place', () => {
       does({ pullRequests: pulls(1) }), does({ pullRequests: pulls(2) }), does({ pullRequests: [row(1, { state: 'merged' })] }), does({ tasks: 3 }), does({ tasks: 0, task: null }),
       does({ status: 'exited', endedAt: back(5) }), does({ task: { ...TASK, status: 'done' } }),
     ]).toEqual([
-      'Accept marks its task as done and closes the agent. Pull request #1 stays open.', 'Accept marks its task as done and closes the agent. Its pull requests stay open.', 'Accept marks its task as done and closes the agent.',
+      'Accept marks its task as done and closes the agent. What it changed is not in the project yet: that comes when somebody merges pull request #1.', 'Accept marks its task as done and closes the agent. What it changed is not in the project yet: that comes when somebody merges its pull requests.', 'Accept marks its task as done and closes the agent.',
       'Accept marks the tasks it handed in as done and closes the agent.', 'Accept closes the agent.', 'Accept marks its task and the agent as done.', 'Accept closes the agent.',
     ]);
   });
@@ -463,16 +463,64 @@ describe('every address of the agents still opens something', () => {
     expect(lines(part('What broke'))).toHaveLength(9);
   });
 
-  it('what broke is let go all at once, after one question, also what stands in the list above', async () => {
-    const some = [session(1, { ...cutOff, endedAt: back(30) }), session(2, { ...cutOff, endedAt: back(40) }), session(20, finished)];
-    const { commands } = await show(some, { records: (s) => record(s, s.id === session(2).id ? OTHER : ME) });
-    expect([lines(part(NEEDS)).map(([name]) => name), part('Ended').querySelector('h2')!.textContent]).toEqual([['Work 1'], 'Ended 2']);
+  /* Mira's own, one that a teammate of hers started for her, and Noor's. */
+  const mixed = (some: (n: number) => Partial<BoardSession>) => [1, 2, 3, 4].map((n) => session(n, some(n)));
+  const NOOR = { ...OTHER, displayName: 'Noor' };
+  const byWhom = (state?: object, forge = { ...MATE, displayName: 'forge' }) => (s: BoardSession) => record(s, [ME, ME, forge, NOOR][[1, 2, 3, 4].findIndex((n) => session(n).id === s.id)]!, state);
+
+  it('what broke is let go all at once, after one question: what is the reader’s to decide, and nothing of others', async () => {
+    const { commands } = await show([...mixed((n) => ({ ...cutOff, endedAt: back(30 + n) })), session(20, finished)], { records: byWhom() });
+    expect([lines(part(NEEDS)).map(([name]) => name), part('Ended').querySelector('h2')!.textContent]).toEqual([['Work 1', 'Work 2'], 'Ended 3']);
     press(part('Ended'), 'Only what broke');
-    expect([part('What broke').querySelector('h2')!.textContent, lines(part('What broke')).map(([name]) => name)]).toEqual(['What broke 2', ['Work 1', 'Work 2']]);
-    press(part('What broke'), 'Let all 2 go');
-    expect(within(part('What broke')).getByRole('group').textContent).toBe('Let 2 agents go? They count as stopped then, and nobody is asked about them any more.Let all 2 goKeep them');
-    await act(async () => { press(within(part('What broke')).getByRole('group'), 'Let all 2 go'); });
+    const broke = () => part('What broke');
+    expect([broke().querySelector('h2')!.textContent, lines(broke()).map(([name]) => name)]).toEqual(['What broke 4', ['Work 1', 'Work 2', 'Work 3', 'Work 4']]);
+    expect(broke().querySelector('.al-letgo .an-keys')!.textContent).toBe('Let all 2 go2 more were started by others.');
+    press(broke(), 'Let all 2 go');
+    expect(within(broke()).getByRole('group').textContent).toBe('Let 2 agents go? They count as stopped then, and nobody is asked about them any more.Let all 2 goKeep them');
+    await act(async () => { press(within(broke()).getByRole('group'), 'Let all 2 go'); });
     expect(commands.terminate.mock.calls.map(([id, input]) => [id, (input as { outcome: string }).outcome])).toEqual([[session(1).id, 'stop'], [session(2).id, 'stop']]);
+    cleanup();
+    await show(mixed((n) => ({ ...cutOff, endedAt: back(30 + n) })), { page: 'cut-off', records: byWhom(undefined, ME as never) });
+    expect(broke().querySelector('.al-letgo .an-keys')!.textContent).toBe('Let all 3 go1 more was started by Noor.');
+  });
+
+  it('and the list says what became of them, as soon as the server does', async () => {
+    const some = mixed((n) => ({ ...cutOff, endedAt: back(30 + n) }));
+    const over = new Set<string>();
+    const { commands } = await show(some, { page: 'cut-off', records: byWhom(), answers: { board: async () => board(some.map((s) => (over.has(s.id) ? { ...s, outcome: 'stopped' } : s))) } });
+    commands.terminate.mockImplementation(async (id) => { over.add(id as string); return {}; });
+    const broke = () => part('What broke');
+    press(broke(), 'Let all 2 go');
+    await act(async () => { press(within(broke()).getByRole('group'), 'Let all 2 go'); });
+    await waitFor(() => expect(lines(broke()).map(([name]) => name)).toEqual(['Work 3', 'Work 4']));
+    expect([within(broke()).getByRole('status').textContent, has(NEEDS), within(broke()).queryByRole('button', { name: /^Let/ })]).toEqual(['2 agents count as stopped now.', false, null]);
+  });
+
+  it('each is let go once, however often somebody presses, also while the list has not been read again', async () => {
+    const { commands } = await show(mixed((n) => ({ ...cutOff, endedAt: back(30 + n) })), { page: 'cut-off', records: byWhom() });
+    const broke = () => part('What broke');
+    let answer: (value: unknown) => void = () => undefined;
+    commands.terminate.mockImplementationOnce(() => new Promise((done) => { answer = done; }));
+    press(broke(), 'Let all 2 go');
+    await act(async () => { press(within(broke()).getByRole('group'), 'Let all 2 go'); });
+    const button = within(broke()).getByRole('button', { name: 'Letting go…' });
+    fireEvent.click(button);
+    expect([button.getAttribute('aria-disabled'), within(broke()).queryByRole('group'), commands.terminate.mock.calls.length]).toEqual(['true', null, 1]);
+    await act(async () => { answer({}); });
+    // This server says of them what it said before. They are not asked about a second time.
+    expect([lines(broke()).length, within(broke()).queryByRole('button', { name: /^Let/ }), within(broke()).getByRole('status').textContent]).toEqual([4, null, '2 agents count as stopped now.']);
+    expect(commands.terminate.mock.calls.map(([id]) => id)).toEqual([session(1).id, session(2).id]);
+  });
+
+  it('what a restart cut off is told to go on, and stopped, by the person it acts for: also one that a teammate started, and none of others', async () => {
+    const { commands } = await show(mixed(() => idle()), { records: byWhom({ stoppedBy: 'restart', cameBackAt: back(4) }) });
+    expect([lines(part(NEEDS)).map(([name]) => name), lines(part('Working')).map(([name]) => name)]).toEqual([['3 agents'], ['Work 4']]);
+    await act(async () => { press(part(NEEDS), /^Tell them to go on/); });
+    expect(commands.postMessage.mock.calls.map(([input]) => input.anchorIds[0])).toEqual([1, 2, 3].map((n) => session(n).id));
+    open(part(NEEDS), /3 agents/);
+    press(part(NEEDS), 'Stop all 3');
+    await act(async () => { press(within(part(NEEDS)).getByRole('group', { name: /^Stop 3/ }), 'Stop all 3'); });
+    expect(commands.terminate.mock.calls.map(([id]) => id)).toEqual([1, 2, 3].map((n) => session(n).id));
   });
 
   it('one agent at its address: its name, how far it is, and the way to its terminal', async () => {

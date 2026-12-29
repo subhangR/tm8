@@ -39,7 +39,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConnectorToggleList } from '../../mcp/ConnectorToggleList';
 import { connectorRows, needsAttention, readyCount } from '../../mcp/row-model';
-import { useMcpCatalog } from '../../mcp/context';
+import { useMcpCatalog, useMcpPort } from '../../mcp/context';
 import type { McpSelection } from '../../mcp/port';
 import { Button } from '../../kit';
 import { CHAT_WORDS } from '../words';
@@ -70,7 +70,8 @@ export interface ChatConnectorsState {
  * of bug that silently lends an account to the wrong conversation.
  */
 export function useChatConnectors(chatId: string | null): ChatConnectorsState {
-  const { port } = useMcpCatalog();
+  // The port alone: whoever asks for the catalog reads it, and here nobody looks at it.
+  const port = useMcpPort();
   const [local, setLocal] = useState<McpSelection[] | undefined>();
   const [stored, setStored] = useState<McpSelection[] | undefined>();
   const [busy, setBusy] = useState(false);
@@ -124,8 +125,10 @@ export function useChatConnectors(chatId: string | null): ChatConnectorsState {
   };
 }
 
-/** How many connectors this chat has on and ready, and whether one of them needs its person. */
-export function useConnectorsOn(state: ChatConnectorsState, targetId?: string, teamMemberId?: string): { count: number; attention: boolean } {
+export interface ConnectorsOn { count: number; attention: boolean }
+
+/** How many connectors this chat has on and ready, and whether one of them needs its person. It reads them: ask once, and hand the answer on. */
+export function useConnectorsOn(state: ChatConnectorsState, targetId?: string, teamMemberId?: string): ConnectorsOn {
   const { catalog } = useMcpCatalog(targetId, teamMemberId);
   const rows = catalog ? connectorRows(catalog, state.value ?? catalog.defaults, state.value !== undefined) : [];
   return { count: readyCount(rows), attention: needsAttention(rows) };
@@ -207,13 +210,13 @@ export function ChatConnectorsSheet({
  */
 export function ConnectorsChip({
   state,
+  on: { count, attention },
   targetId,
   teamMemberId,
   streaming = false,
   disabled = false,
   testId = 'tch-connectors-chip',
-}: ChatConnectorsSheetProps) {
-  const { count, attention } = useConnectorsOn(state, targetId, teamMemberId);
+}: ChatConnectorsSheetProps & { on: ConnectorsOn }) {
   if (!state.available || (state.value === undefined && count === 0)) return null;
   const words = CHAT_WORDS.connectorCount(count);
   return (

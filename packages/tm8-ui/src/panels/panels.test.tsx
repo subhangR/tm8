@@ -1617,7 +1617,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     // open the card (owner, launch card v3), and with nothing wired its
     // Launch refuses inside it with the reason — not enabled-inert.
     const live = [...tile.querySelectorAll<HTMLElement>('.lp__rowaction')];
-    expect(live.map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '').every((w) => /\b(Run|Coordinate)\b/.test(w))).toBe(true);
+    expect(live.map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '').every((w) => /^(Start an agent|Coordinate)$/.test(w))).toBe(true);
     expect(tile.querySelectorAll('[data-testid="disabled-with-reason"]').length).toBeGreaterThan(0);
   });
 
@@ -1777,7 +1777,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       />,
     );
     const bar = getByTestId('panel-action-bar');
-    const run = within(bar).getByRole('button', { name: /run/i });
+    const run = within(bar).getByRole('button', { name: 'Start an agent' });
     // A flow verb is live WITHOUT `onAction`: it configures, it does not
     // dispatch. Wiring it to the dispatcher would have been the wrong fix.
     expect(run.getAttribute('aria-expanded')).toBe('false');
@@ -1807,7 +1807,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
         launch={LAUNCH_SOURCES}
       />,
     );
-    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: /run/i }));
+    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }));
     const slot = getByTestId('panel-action-flow');
     expect(slot.className).toContain('pn-actions__flow');
     // And the slot lives inside the bar, so the bar is still the only row.
@@ -1864,7 +1864,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       />,
     );
     fireEvent.click(
-      within(view.getByTestId('panel-action-bar')).getByRole('button', { name: /^Run$/i }),
+      within(view.getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }),
     );
     // The card names its subject in the pinned title-row chip.
     expect(view.getByTestId('lcd3-subject').textContent).toContain('a task without a name');
@@ -1897,7 +1897,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       />,
     );
     fireEvent.click(
-      within(view.getByTestId('panel-action-bar')).getByRole('button', { name: /^Run$/i }),
+      within(view.getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }),
     );
     view.rerender(
       <EntityDetailPanel
@@ -1941,7 +1941,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(view.getByTestId('launch-quick-config').getAttribute('aria-label')).toBe('Split the work');
 
     // Switch verbs WITHOUT closing the card — two clicks, no navigation.
-    fireEvent.click(within(bar).getByRole('button', { name: /^Run$/i }));
+    fireEvent.click(within(bar).getByRole('button', { name: 'Start an agent' }));
     expect(view.getByTestId('launch-quick-config').getAttribute('aria-label')).toBe('Start an agent');
 
     fireEvent.click(view.getByTestId('nsx-send')); // one press commits
@@ -1962,7 +1962,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       />,
     );
     const bar = view.getByTestId('panel-action-bar');
-    fireEvent.click(within(bar).getByRole('button', { name: /^Run$/i }));
+    fireEvent.click(within(bar).getByRole('button', { name: 'Start an agent' }));
     fireEvent.click(within(bar).getByRole('button', { name: /^Coordinate$/i }));
     fireEvent.click(view.getByTestId('nsx-send')); // one press commits
     await waitFor(() => expect(onSpawn).toHaveBeenCalled());
@@ -2017,7 +2017,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(toolbar.contains(getByRole('button', { name: 'Close panel' }))).toBe(true);
     expect(toolbar.querySelector('[aria-label="More actions"]')).toBeNull();
     expect(toolbar.querySelector('[aria-label="Pin panel"]')).toBeNull();
-    expect(actions.textContent).toContain('Run');
+    expect(actions.textContent).toContain('Start an agent');
     for (const removed of ['Coordinate', 'Complete', 'Points', 'Link', 'Add child']) {
       expect(actions.textContent).not.toContain(removed);
     }

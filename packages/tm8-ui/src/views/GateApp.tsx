@@ -168,6 +168,7 @@ import {
   filesystemAccessPortFromSeam,
   serviceKeysPortFromSeam,
   readSetupDismissed,
+  gapToClose,
   setupNudgeOf,
   shouldOfferSetup,
   mayOfferSetupOnBoot,
@@ -2114,14 +2115,14 @@ export function GateApp(props: GateAppProps = {}) {
      louder of two wrong answers.
 
      THE WINDOW NO LONGER COVERS THE FIRST SCREEN (28 December 2026). What
-     is missing stands as one line on Home, under the same three conditions,
-     and its button opens the window. In the classic layouts it still opens
-     itself. */
+     is missing stands as one line on Home, under its lists and under the same
+     three conditions, and its button opens the window. In the classic layouts
+     it still opens itself. */
   const readSetup = useCallback((status: Parameters<typeof credentialSetupState>[0]) => {
     const state = credentialSetupState(status);
     const offered = authAccount !== null && shouldOfferSetup(status, readSetupDismissed(nodeKey, authAccount.handle));
     setSetupNudge(setupNudgeOf(state));
-    setSetupMissing(!offered ? null : state.hasAgent ? 'github' : 'login');
+    setSetupMissing(offered ? gapToClose(state) : null);
     return offered;
   }, [authAccount, nodeKey]);
   useEffect(() => {
@@ -2870,7 +2871,7 @@ export function GateApp(props: GateAppProps = {}) {
       openNeedsYou: (item) => navigateRouteView(item ? { view: 'needsYou', rootId: item as EntityId } : NEEDS_YOU),
       openAgents: () => (agentsBoard ? agentsBoard.open() : navigateTo({ type: 'kind', ref: AGENT_TYPE })),
     };
-    return <Home data={data} doors={doors} notices={<SetupNotice offer={setupOffer} />} />;
+    return <Home data={data} doors={doors} setup={<SetupNotice offer={setupOffer} />} />;
   }
 
   /**

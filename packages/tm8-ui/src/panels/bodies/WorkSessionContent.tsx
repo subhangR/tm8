@@ -58,13 +58,15 @@ const PHONE_REFUSED: Readonly<Partial<Record<ContentSurface, string>>> = {
 /**
  * IN THE WORKSPACE ACTION STRIP FOUR VIEWS STAND (task 01a181e2, option B).
  * Progress, Terminal, Transcript and Changes are the everyday moves; Git, Debug,
- * Graph and Context open from one "More views" tab, which wears the open view's
- * mark while one of them is shown. Only the strip: the panel bar and the
+ * Graph and Context open from one tab named "Technical", which wears the open
+ * view's mark and name while one of them is shown. It says what is behind it:
+ * the bar has a More of its own, and three doors of one name lead nowhere. Only the strip: the panel bar and the
  * phone row keep their own arrangements.
  */
 const STRIP_PINNED: readonly AgentView[] = ['progress', 'terminal', 'transcript', 'changes'];
 
-/** Four panes: the views kept behind the tab. */
+/** The door to them, and four panes for its mark. */
+const TECHNICAL = 'Technical';
 const MORE_VIEWS_ART = ['M3 3h4v4H3z', 'M9 3h4v4H9z', 'M3 9h4v4H3z', 'M9 9h4v4H9z'] as const;
 
 /**
@@ -332,7 +334,7 @@ export function WorkSessionContent({
   );
   const pageDoors = useMemo<AgentPageDoors>(() => ({ openEntity: onOpenEntity, show: (view) => select(view) }), [onOpenEntity, select]);
 
-  // In the action strip the rest of the views sit behind "More views".
+  // In the action strip the rest of the views sit behind "Technical".
   const inStrip = switchSlot !== null && !oneSurface && switchSlot.closest('.tws-astrip') !== null;
   const tabSurfaces = inStrip ? surfaces.filter((s) => STRIP_PINNED.includes(s)) : surfaces;
   const moreSurfaces = inStrip ? surfaces.filter((s) => !STRIP_PINNED.includes(s)) : [];
@@ -785,7 +787,7 @@ function writePreference(key: string, surface: AgentView): void {
 }
 
 /**
- * The strip's "More views" tab: a tab in the switch that opens a menu of the
+ * The strip's tab "Technical": a tab in the switch that opens a menu of the
  * views that do not stand in the strip. While one of them is shown it is the
  * selected tab, wearing that view's mark and name, so the strip always says
  * which view is open.
@@ -825,7 +827,7 @@ function MoreViews({
     event.preventDefault();
     items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
   };
-  const label = shown ? `${labelOf(shown)} (more views)` : 'More views';
+  const label = shown ? labelOf(shown) : TECHNICAL;
   return (
     <div className="pn-surface-more" ref={root} role="none">
       <button
@@ -851,7 +853,7 @@ function MoreViews({
         <div
           className="tws-astrip-menu pn-overflow__menu pn-surface-more__menu"
           role="menu"
-          aria-label="More views"
+          aria-label={TECHNICAL}
           data-testid="work-session-more-views-menu"
           onKeyDown={onMenuKey}
         >

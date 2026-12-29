@@ -7,15 +7,16 @@
  *    registry verbs (Edit, Terminate…, Transfer), Connectors and Attach;
  *  - between them, a session's or chat's token reading, stacked;
  *  - bottom, the actions every kind shares: Links · Messages · Chat (each
- *    opens the side column beside the body — task 01a122b9), Run, Expand ·
- *    More. A split strip (Craft) keeps Entity · Links · Messages instead.
+ *    opens the side column beside the body — task 01a122b9), Start an agent,
+ *    Expand · Actions. A split strip (Craft) keeps Entity · Links · Messages
+ *    instead.
  * The panel's verbs and controls are its own components, portalled into the
  * slots here, so permissions, confirmations and flows are unchanged. One
  * component for every kind. Workstream E.
  *
  * IN THE FRAME (28 December 2026) every control has its word under
  * its icon, and fewer stand there at rest: full screen and the two testers are
- * rows of More. The phone's button is there while a test runs on it. The words
+ * rows of Actions. The phone's button is there while a test runs on it. The words
  * of the panel's own controls are the names a screen reader reads (frame.css).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -460,7 +461,7 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
           <button
             type="button"
             className="tws-astrip-btn tws-astrip-more"
-            aria-label="More actions"
+            aria-label={WORDS.actions}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             data-testid="tws-more"
@@ -471,7 +472,7 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
               <circle cx="8" cy="8" r="1.25" fill="currentColor" />
               <circle cx="12.5" cy="8" r="1.25" fill="currentColor" />
             </svg>
-            <Word>{WORDS.more}</Word>
+            <Word>{WORDS.actions}</Word>
           </button>
           {menuOpen ? (
             <div className="tws-astrip-menu pn-overflow__menu" role="menu" data-testid="tws-more-menu">

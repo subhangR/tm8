@@ -311,7 +311,15 @@ export interface SessionWord {
   reason: string | null;
   /** What helps. Null where there is nothing for this person to do. */
   press: AgentPress | null;
+  /**
+   * Whose question it is when it stops, breaks or finishes: this reader's. The
+   * same rule puts it into their Needs you, for as long as it asks. A press
+   * that takes several agents at once takes these and no others.
+   */
+  theirs: boolean;
 }
+/** Before it is known who reads. Only what stopped it from outside says already whose question that is. */
+type Unread = Omit<SessionWord, 'theirs'> & { theirs?: boolean };
 
 export interface SessionWordContext {
   /**
@@ -415,9 +423,9 @@ const ACCOUNT_NAME: Readonly<Record<string, string>> = {
   anthropic: 'Claude', openai: 'OpenAI', kimi: 'Kimi', grok: 'Grok', groq: 'Groq', antigravity: 'Antigravity', deepseek: 'DeepSeek',
 };
 
-/** "Claude" for an agent on Opus: whose account it works with. Null: tm8 does not know the model. */
-export function accountNameOf(model: string | null | undefined): string | null {
-  const provider = model ? chatCredentialProviderForModel(model) : null;
+/** "Claude" for an agent on Opus: whose account it works with. A model that somebody added goes by the provider it was added with. Null: tm8 does not know it. */
+export function accountNameOf(model: string | null | undefined, addedWith?: string): string | null {
+  const provider = (model ? chatCredentialProviderForModel(model) : null) ?? addedWith?.trim().toLowerCase();
   return provider ? ACCOUNT_NAME[provider] ?? null : null;
 }
 
@@ -455,6 +463,7 @@ function limitReason(rec: SessionRecord, now: number): string {
  *   (`startedFor`).
  *   One that finished or broke is asked about of whoever started it (`startedBy`).
  * Where a caller does not say who reads, a row speaks to whoever does.
+ * Needs you and every press on several agents ask here (`SessionWord.theirs`).
  */
 const theirs = (ctx: SessionWordContext, who = ctx.startedBy): boolean => ctx.viewerId == null || (who != null && who === ctx.viewerId);
 
@@ -501,8 +510,8 @@ function word(
   look: Look,
   reason: string | null = null,
   press: AgentPress | null = null,
-  more: Partial<Pick<SessionWord, 'sure' | 'attention'>> = {},
-): SessionWord {
+  more: Partial<Pick<SessionWord, 'sure' | 'attention' | 'theirs'>> = {},
+): Unread {
   const [colour, icon, dot] = look;
   // The colour that asks is for whoever is asked. What broke stays red for everybody.
   const tone = colour === 'wait' && state !== 'needs-you' ? 'idle' : colour;
@@ -527,6 +536,11 @@ export function sessionRowWord(
   liveness?: SessionLiveness,
   ctx: SessionWordContext = {},
 ): SessionWord | null {
+  const said = wordOf(state, liveness, ctx);
+  return said && { theirs: theirs(ctx), ...said };
+}
+
+function wordOf(state: EntityState | unknown, liveness: SessionLiveness | undefined, ctx: SessionWordContext): Unread | null {
   const rec = sessionRecordOf(state);
   if (!rec) return null;
   const now = ctx.now ?? Date.now();
@@ -557,11 +571,11 @@ export function sessionRowWord(
   const whose: AgentState = recordedLive ? (outside ? 'needs-you' : 'idle') : endedAsksReader(rec, ctx, now) ? 'needs-you' : 'unfinished';
   if (rec.stoppedBy === 'provider_limit' && !limitIsOver(rec, now)) {
     // Ended: for as long as the limit lasts. When nobody knows how long that is, as any other that broke, or it would ask for ever.
-    return word('limit', outside && rec.limitEndsAt ? 'needs-you' : whose, 'Account used up', LOOK.broke, limitReason(rec, now), 'account');
+    return word('limit', outside && rec.limitEndsAt ? 'needs-you' : whose, 'Account used up', LOOK.broke, limitReason(rec, now), 'account', { theirs: recordedLive || rec.limitEndsAt ? outside : theirs(ctx) });
   }
   if (rec.stoppedBy === 'login_failed') {
     const name = accountNameOf(rec.model);
-    return word('credential', whose, 'Login does not work', LOOK.broke, `${name ? `The ${name} login` : 'Its login'} was refused.`, 'login');
+    return word('credential', whose, 'Login does not work', LOOK.broke, `${name ? `The ${name} login` : 'Its login'} was refused.`, 'login', { theirs: recordedLive ? outside : theirs(ctx) });
   }
 
   if (recordedLive) {
@@ -576,7 +590,7 @@ export function sessionRowWord(
     if (ctx.waiting) return word('waiting', 'needs-you', 'Has a question', LOOK.asks, 'It waits for an answer.', 'answer');
     if (rec.status === 'idle' && rec.stoppedBy === 'restart') {
       return word('cut_off', whose, 'Cut off by a restart', LOOK.asks,
-        `It ${rec.cameBackAt ? `came back ${atWords(rec.cameBackAt, now)}` : 'is back'} and waits to be told to go on.`, 'go-on');
+        `It ${rec.cameBackAt ? `came back ${atWords(rec.cameBackAt, now)}` : 'is back'} and waits to be told to go on.`, 'go-on', { theirs: outside });
     }
     // Only once it rests: while it moves it may still be writing down what it did.
     if (rec.status === 'idle' && isReadyToComplete(ctx.claims)) {
@@ -588,7 +602,7 @@ export function sessionRowWord(
        would stand still for ever, and on 27 December 2026 three did while every
        list called them idle. So it asks, as long as one that broke does. */
     if (rec.status === 'idle' && rec.stoppedBy === 'provider_limit') {
-      return word('limit_over', outside && isLately(Date.parse(rec.limitEndsAt!), now) ? 'needs-you' : 'idle', 'Account works again', LOOK.asks, 'It waits to be told to go on.', 'go-on');
+      return word('limit_over', outside && isLately(Date.parse(rec.limitEndsAt!), now) ? 'needs-you' : 'idle', 'Account works again', LOOK.asks, 'It waits to be told to go on.', 'go-on', { theirs: outside });
     }
     // Idle: its process runs, and nothing has moved in its terminal for a
     // while. That it has finished a turn is not known: one that a restart cut

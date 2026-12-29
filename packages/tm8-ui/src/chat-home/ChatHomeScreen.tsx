@@ -15,6 +15,7 @@ import { CHATS_ROOT, KindIcon, getKind, homeQuickBirthKinds, type HomeRoot } fro
 import { typeWords } from '../domain/words';
 import { composerPicksScope, lastComposerPicks, rememberChatStart, rememberComposerPick, type ComposerPick } from '../chat-defaults/lastUsed';
 import { modelName, shortModelList, usedLast } from '../domain/model-catalog';
+import { accountNameOf } from '../domain/session-outcome';
 import { Notice, RibbonMark, Timestamp, useNow } from '../kit';
 import { ListRootHeader, quickBirthLabel, rootBirthAction, type ListRootOption } from '../panels/ListRootHeader';
 import { EntityHelpOverlay } from '../entity-help/EntityHelpOverlay';
@@ -1478,7 +1479,8 @@ export function ChatHomeScreen({
   const describeModel = useCallback((id: string) => {
     const known = models.find((model) => model.model === id);
     const label = known?.label ?? (servedConfig?.model === id ? servedConfig.modelLabel : undefined);
-    return { name: modelName(id, label), maker: knownMaker(known ?? { model: id, provider: '' }) };
+    // Whose account it runs on, by the name people know it by, as everywhere else: "Claude".
+    return { name: modelName(id, label), account: accountNameOf(id, known?.provider) ?? knownMaker(known ?? { model: id, provider: '' }) };
   }, [models, servedConfig?.model, servedConfig?.modelLabel]);
   /* THE MODEL, THE EFFORT AND THE LOGIN OF AN OPEN CHAT, and what happens when a
      change of one is refused, lost or late: `useChatChanges`. */
@@ -2504,7 +2506,7 @@ export function ChatHomeScreen({
       /* The failure is filed under the thread whose draft it returned, and
          shows beside those words wherever the viewer is now — never under an
          unrelated conversation. An acked post did not fail. */
-      if (!acked) fileSubmitFailure(originRoot ?? 'new-thread', sendAnswer(error, { maker: describeModel(shownModelId).maker }));
+      if (!acked) fileSubmitFailure(originRoot ?? 'new-thread', sendAnswer(error, describeModel(shownModelId).account));
     }
   }, [
     aboutId,
@@ -2662,7 +2664,7 @@ export function ChatHomeScreen({
       : canStartNew ? { 'new-chat': () => { startNewChat(); onThreadSelected?.(null); } } : {}),
   };
   const close = CHAT_WORDS.close;
-  const account = { maker: describeModel(shownModelId).maker, whose: whoseLogin(shownCredential, changes.lock?.kind !== 'not-yours') };
+  const runsOn = { account: describeModel(shownModelId).account, whose: whoseLogin(shownCredential, changes.lock?.kind !== 'not-yours') };
   const handled = stop ? stopHandling[stop.messageId] : undefined;
   const answerAbove: ReactNode = changes.answer ? (
     <ChatNotice answer={changes.answer} doors={{ ...doors, 'try-again': changes.again }} dismiss={{ label: close, run: changes.dismiss }} />
@@ -2674,7 +2676,7 @@ export function ChatHomeScreen({
     />
   ) : stop && handled === 'waiting' ? (
     <p className="tch-note" data-testid="tch-account-waiting">
-      {accountAnswer(stop, { ...account, back: false, now }).title}{' '}
+      {accountAnswer(stop, { ...runsOn, back: false, now }).title}{' '}
       <button type="button" className="tch-textbtn" onClick={() => handleStop(stop.messageId, 'open')}>{CHAT_WORDS.showChoices}</button>
     </p>
   ) : stop && handled !== 'done' ? (
@@ -2682,7 +2684,7 @@ export function ChatHomeScreen({
       testId="tch-account"
       tone="wait"
       answer={{
-        ...accountAnswer(stop, { ...account, back: backInBox !== null && backInBox === unanswered.latest, now }),
+        ...accountAnswer(stop, { ...runsOn, back: backInBox !== null && backInBox === unanswered.latest, now }),
         ...(changes.lock?.kind === 'not-yours'
           ? { why: `${startedBy ?? 'The person who started this chat'} can use another login or another model here.` } : {}),
         doors: stop.by === 'login_failed' ? ['add-login', 'another-login', 'another-model'] : ['another-login', 'another-model'],
@@ -2993,6 +2995,7 @@ export function ChatHomeScreen({
             {phoneCard ? null : (
               <ConnectorsChip
                 state={connectors}
+                on={connectorsOn}
                 {...(aboutId ? { targetId: aboutId } : {})}
                 {...(shownTeammateId ? { teamMemberId: shownTeammateId } : {})}
                 streaming={thinking}

@@ -7,7 +7,8 @@
  * fifteen seconds, whoever asked last, and nobody asks while an answer is on its way.
  *
  * One set for a Space also means one for the whole app: the bar's number, Needs you and the page of the agents read the
- * same answer (`workReads` gives back the set it made).
+ * same answer (`workReads` gives back the set it made). So whichever of them asks again asks for all: it is one request, and
+ * its answer is on every one of them. A press on the page changes the list under it and the number on the bar together.
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { BoardSession, EntitySummary } from '@tm8/contract';
@@ -24,13 +25,13 @@ export const AFTER_MOVE_MS = 1_500;
 /** The least time between two reads. For as long an answer is as good as a new one. */
 export const AT_MOST_EVERY_MS = 15_000;
 
-/** A read that knows when the server was asked last, and when that one is answered. */
-interface WorkRead<I, T> extends SharedRead<I, T> { readonly last: { at: number; answered: Promise<unknown> } }
+/** A read that knows when the server was asked last, when that one is answered, and who on the screen shows it. */
+interface WorkRead<I, T> extends SharedRead<I, T> { readonly last: { at: number; answered: Promise<unknown> }; readonly shown: Set<(input: I) => void> }
 function workRead<I, T>(ask: (input: I) => Promise<T>, keyOf: (input: I) => string): WorkRead<I, T> {
   const last: WorkRead<I, T>['last'] = { at: -Infinity, answered: Promise.resolve() };
   const read = sharedRead((input: I) => { last.at = Date.now(); return ask(input); }, keyOf, { freshForMs: AT_MOST_EVERY_MS });
   const call = (input: I): Promise<T> => { const answer = read(input); last.answered = answer.catch(() => undefined); return answer; };
-  return Object.assign(call, read, { last });
+  return Object.assign(call, read, { last, shown: new Set<(input: I) => void>() });
 }
 
 /* ---------------------------------------------------- what the board leaves out */
@@ -121,18 +122,29 @@ export interface WorkLive<T> extends Live<T> {
 export function useWork<I, T>(read: WorkRead<I, T>, input: I, onMoved: WorkBoardPort['onMoved']): WorkLive<T> {
   const live = useLive(read, input);
   const { retry } = live;
-  const readAgain = useCallback(() => { read.forget(input); retry(); }, [read, input, retry]);
+  useEffect(() => {
+    const again = (about: I) => { if (about === input) retry(); };
+    read.shown.add(again);
+    return () => { read.shown.delete(again); };
+  }, [read, input, retry]);
+  const readAgain = useCallback(() => {
+    read.forget(input);
+    read.last.at = Date.now();
+    read.shown.forEach((again) => again(input));
+  }, [read, input]);
   useEffect(() => {
     let closed = false;
     const early = () => read.last.at + AT_MOST_EVERY_MS - Date.now();
     const again = createCoalescedTrigger({ quietMs: AFTER_MOVE_MS, maxWaitMs: AFTER_MOVE_MS, run: async () => {
-      // What is on its way may be from before the move, so it is shown first and then asked for anew. Somebody else may
-      // have asked meanwhile, and then it is their fifteen seconds.
+      const heard = Date.now();
+      /** Nobody has asked since the move. Whoever does asks for this page too. */
+      const open = () => !closed && read.last.at < heard;
+      // What is on its way may be from before the move, so it is shown first and then asked for anew.
       do {
         await read.last.answered;
-        if (early() > 0) await new Promise((done) => setTimeout(done, early()));
-      } while (!closed && early() > 0);
-      if (!closed) readAgain();
+        if (open() && early() > 0) await new Promise((done) => setTimeout(done, early()));
+      } while (open() && early() > 0);
+      if (open()) readAgain();
     } });
     const stop = onMoved(again.note);
     return () => { closed = true; stop(); again.dispose(); };

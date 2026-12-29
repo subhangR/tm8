@@ -132,7 +132,7 @@ function Ended({ lists: { ended, endedCount, faults, faultsCount }, since, look,
     <section className="al-part ag-list" aria-label={only ? BROKE : WORDS.ended}>
       <ListHeading count={only ? faultsCount : total} door={only ? { label: 'All that ended', onOpen: () => { setOnly(false); setAll(false); } } : faults.length > 0 ? { label: 'Only what broke', onOpen: () => { setOnly(true); setAll(true); } } : null}>{only ? BROKE : WORDS.ended}</ListHeading>
       {fresh > 0 ? <p className="al-quiet">{fresh} since you last looked, {dayAndTime(look.at, now)}</p> : null}
-      {only && agents.length > 1 ? <LetGo agents={agents} /> : null}
+      {only ? <LetGo agents={agents} /> : null}
       {agents.length === 0 ? <EmptyState>{only ? 'Nothing that broke is left.' : 'No agent has ended in the last days.'}</EmptyState>
         : !all ? <Rows label={WORDS.ended}>{agents.slice(0, ENDED).map((agent) => <AgentRow key={agent.id} agent={agent} now={now} />)}</Rows>
         : daysOf(agents).map((day) => (
@@ -147,14 +147,30 @@ function Ended({ lists: { ended, endedCount, faults, faultsCount }, since, look,
   );
 }
 
-/** All that broke, for whoever wants none of it any more: one by one that is a press on each page. */
+const asItStood = ({ id, since }: Agent): string => `${id} ${since}`;
+
+/**
+ * All that broke, for whoever wants none of it any more: one by one that is a press on each page. It takes the agents that
+ * are this reader's question, as Needs you does, and no work of somebody else. How many others stand here is said beside it.
+ */
 function LetGo({ agents }: { agents: readonly Agent[] }) {
   const { acts } = useNeedsYou();
   const { busy, problem, run } = useAct();
+  /* Those that were let go from here, each as it stood. They are asked about no more, also before the list is read again. */
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const own = agents.filter((agent) => agent.word.theirs && !gone.has(asItStood(agent)));
+  const others = agents.filter(({ word }) => !word.theirs);
+  const starters = new Set(others.map(({ record }) => record?.createdBy.displayName ?? 'somebody else'));
   if (!acts) return null;
+  const end = (all: readonly Agent[]) => void run('end', eachOf(all, async (agent) => { await acts.letGo(agent.id); setGone((was) => new Set([...was, asItStood(agent)])); }));
   return (
     <div className="al-letgo">
-      <Ending agents={agents} busy={busy} onEnd={(all) => void run('end', eachOf(all, ({ id }) => acts.letGo(id)))} />
+      {own.length > 1 ? (
+        <Ending agents={own} busy={busy} onEnd={end}
+          after={others.length > 0 ? <span className="wd-quiet">{others.length} more {others.length === 1 ? 'was' : 'were'} started by {starters.size === 1 ? [...starters][0] : 'others'}.</span> : null} />
+      ) : null}
+      {/* The lines are gone with the press, so it is said where they went. */}
+      <p className="wd-quiet" role="status">{gone.size > 0 && !busy ? `${count(gone.size, 'agent')} ${gone.size === 1 ? 'counts' : 'count'} as stopped now.` : ''}</p>
       {problem ? <p className="an-problem" role="alert">{problem}</p> : null}
     </div>
   );

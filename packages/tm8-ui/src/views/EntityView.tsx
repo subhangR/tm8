@@ -74,7 +74,7 @@ import { PhoneMore } from './PhoneMore';
 import { useEntityVerbs } from './useEntityVerbs';
 import { screenKeyOf, useScreenStack } from '../stores/screenStackStore';
 import { navStore } from '../stores/navStore';
-import { MessagesDoorProvider, MobileSheet, useMobileSurface, type MessagesDoor } from '../mobile';
+import { MobileSheet, useMobileSurface } from '../mobile';
 import { PhoneEntityList, openedFromList } from '../mobile-lists';
 import { MESSAGES_ON_PAGE, PhoneEntityPage, PhoneMessages, hasPhoneScreen } from '../mobile-pages';
 import { phoneBodyFor } from '../bridges/phone';
@@ -854,15 +854,6 @@ export function EntityView(props: EntityViewProps) {
         onViewAll={viewAllMessages}
       />
     ) : undefined;
-  /* The same reading as a DOOR, for the session page: its terminal owns the
-     screen down to the composer dock, so the section above would land under
-     the dock. The terminal archetype skips the section and draws this in its
-     surface row (`WorkSessionContent`). */
-  const messagesCount = phoneMessages && detail ? countMessages(detail, messages) : null;
-  const messagesDoor = useMemo<MessagesDoor | null>(
-    () => (messagesCount === null ? null : { count: messagesCount, open: () => setAux({ sort: 'tab', tab: 'discussion' }) }),
-    [messagesCount],
-  );
   const genericPage =
     oneSurface && selectedId && detail && !hasPhoneScreen(detail.kind) ? (
       <PhoneEntityPage
@@ -1450,7 +1441,7 @@ export function EntityView(props: EntityViewProps) {
               combined into one row. Deliberately NOT filtered to `kind` —
               attention lives on entities, so a doc waiting on you must show
               while the Tasks list is open. */}
-          {detailPanel ? <MessagesDoorProvider value={messagesDoor}>{detailPanel}</MessagesDoorProvider> : (attentionApi ? (
+          {detailPanel ?? (attentionApi ? (
             /* Attention v2 (chapter 4): the SAME list as the top-bar popover.
                A host rendered without the shell's store shows an empty column. */
             <div className="att-centre" data-testid="attention-inbox">

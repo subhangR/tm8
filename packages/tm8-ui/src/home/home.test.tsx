@@ -60,11 +60,11 @@ interface World {
   live?: string;
   /** The agents of a server that has their page. Absent: it has none. */
   agents?: BoardSession[] | 'silent';
-  notices?: ComponentProps<typeof Home>['notices'];
+  setup?: ComponentProps<typeof Home>['setup'];
   /** Who looks. */
   viewer?: string;
 }
-function mount({ asks = [], attention = {}, tasks = [], working = [], ended = [], totals = {}, loading = false, live = 'live', agents, notices, viewer = 'me' }: World = {}) {
+function mount({ asks = [], attention = {}, tasks = [], working = [], ended = [], totals = {}, loading = false, live = 'live', agents, setup, viewer = 'me' }: World = {}) {
   const isWorking = (filter: unknown) => (filter as { sessionStatus: string[] }).sessionStatus.includes('running');
   const api = { status: 'ready', viewerId: 'me', queue: () => asks, nameOf: () => null, readNames: vi.fn(), refresh: vi.fn(), ...attention } as unknown as AttentionApi;
   const port = agents && workPort(agents === 'silent' ? {} : { board: async () => board(agents), doing: async () => new Map([[agents[0]!.id, { step: { words: 'Writes the second draft' }, helpers: 0 }]]) as never });
@@ -82,7 +82,7 @@ function mount({ asks = [], attention = {}, tasks = [], working = [], ended = []
   render(
     <AttentionApiProvider api={api}>
       <NeedsYouProvider seam={data.seam as never} spaceId="sp-home">
-        <Home data={data} doors={doors} notices={notices} />
+        <Home data={data} doors={doors} setup={setup} />
       </NeedsYouProvider>
     </AttentionApiProvider>,
   );
@@ -336,8 +336,10 @@ describe('the agents of a server without their page', () => {
 describe('the first run', () => {
   it('is one line with one thing to do, and can be put off', () => {
     const offer = { missing: 'login' as const, open: vi.fn(), later: vi.fn() };
-    mount({ notices: <SetupNotice offer={offer} /> });
+    mount({ setup: <SetupNotice offer={offer} />, asks: [ask(1)], ended: [sessionExited] });
     const line = within(screen.getByTestId('home-setup'));
+    /* What needs the person comes first, and the lists too: this can wait. */
+    expect(screen.getByTestId('home-ended').compareDocumentPosition(screen.getByTestId('home-setup')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(line.getByText('No login is connected')).toBeTruthy();
     fireEvent.click(line.getByRole('button', { name: 'Connect a login' }));
     expect(offer.open).toHaveBeenCalledOnce();
@@ -346,8 +348,13 @@ describe('the first run', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('of GitHub says for whom it is, so that whoever has no code can leave it', () => {
+    mount({ setup: <SetupNotice offer={{ missing: 'github', open: vi.fn(), later: vi.fn() }} /> });
+    expect(screen.getByTestId('home-setup').textContent).toContain('You need it only when agents work on code');
+  });
+
   it('is not there once everything is connected', () => {
-    mount({ notices: <SetupNotice offer={null} /> });
+    mount({ setup: <SetupNotice offer={null} /> });
     expect(screen.queryByTestId('home-setup')).toBeNull();
   });
 });

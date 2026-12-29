@@ -72,7 +72,7 @@ const SPACE_LOGIN: Readonly<Record<string, string>> = {
  * login, the space or the server had against it. Null when the code says nothing
  * a person could use.
  */
-function reasonOf(error: unknown, maker: string | null): Pick<ChatAnswer, 'why' | 'doors'> | null {
+function reasonOf(error: unknown, account: string | null): Pick<ChatAnswer, 'why' | 'doors'> | null {
   if (!(error instanceof CollabError)) return null;
   const reason = typeof error.details?.reason === 'string' ? error.details.reason : null;
   switch (error.code as CommandErrorCode) {
@@ -80,10 +80,10 @@ function reasonOf(error: unknown, maker: string | null): Pick<ChatAnswer, 'why' 
       // Every `conflict` of this operation is about the login the model would run on.
       return reason && SPACE_LOGIN[reason]
         ? { why: SPACE_LOGIN[reason]!, doors: ['another-login', 'add-login'] }
-        : { why: `${maker ?? 'This model'} has no login here.`, doors: ['add-login', 'another-model'] };
+        : { why: `${account ?? 'This model'} has no login here.`, doors: ['add-login', 'another-model'] };
     case 'forbidden':
       return typeof error.details?.provider === 'string'
-        ? { why: `This space does not allow that login for ${maker ?? 'this model'}.`, doors: ['another-login', 'another-model'] }
+        ? { why: `This space does not allow that login for ${account ?? 'this model'}.`, doors: ['another-login', 'another-model'] }
         : { why: 'You may not change this chat.', doors: [] };
     case 'limit_exceeded':
     case 'rate_limited':
@@ -132,8 +132,8 @@ export interface ChangeContext {
   stays: string;
   /** The name of the model that was asked for. */
   asked: string;
-  /** Who makes the model the login is for; null when tm8 does not know. */
-  maker: string | null;
+  /** The account the login is for, by the name people know it by ("Claude"); null when tm8 does not know. */
+  account: string | null;
   /** tm8 asked again how the chat stands and was not answered: which model is stored is not known. */
   unsure?: boolean;
 }
@@ -152,7 +152,7 @@ const NOT_CHANGED: Readonly<Record<ChangeContext['what'], string>> = {
  * chat is gone, it is somebody else's, this server has no such operation), and the
  * screen asks the server which before it says anything (`useChatChanges`).
  */
-export function changeAnswer(error: unknown, { what, stays, asked, maker, unsure = false }: ChangeContext): ChatAnswer {
+export function changeAnswer(error: unknown, { what, stays, asked, account, unsure = false }: ChangeContext): ChatAnswer {
   const title = NOT_CHANGED[what];
   const still = what === 'model' ? ` This chat still uses ${stays}.` : '';
   const details = detailsOf(error);
@@ -167,7 +167,7 @@ export function changeAnswer(error: unknown, { what, stays, asked, maker, unsure
   if (neverAnswered(error)) {
     return { title, why: `${offline() ? 'There is no connection.' : 'tm8 did not answer.'}${still}`, doors: ['try-again'], details };
   }
-  const known = reasonOf(error, maker);
+  const known = reasonOf(error, account);
   if (known) return { title, why: `${known.why}${still}`, doors: known.doors, details };
   if (error instanceof CollabError) {
     if (error.code === 'invalid_input') {
@@ -190,12 +190,12 @@ export function chatDeleted(error: unknown): ChatAnswer {
 }
 
 /** A message that was not sent. It is back in the box. */
-export function sendAnswer(error: unknown, { maker }: { maker: string | null }): ChatAnswer {
+export function sendAnswer(error: unknown, account: string | null): ChatAnswer {
   const title = 'Your message was not sent.';
   const kept = ' It is still in the box.';
   const details = detailsOf(error);
   if (neverAnswered(error)) return { title, why: `${offline() ? 'There is no connection.' : 'tm8 did not answer.'}${kept}`, doors: ['try-again'], details };
-  const known = reasonOf(error, maker);
+  const known = reasonOf(error, account);
   if (known) return { title, why: `${known.why}${kept}`, doors: known.doors, details };
   return { title, why: `tm8 does not know why.${kept}`, doors: ['try-again'], details };
 }
@@ -258,14 +258,14 @@ export function whoseLogin(selection: ChatCredentialSelection, mine: boolean): s
 /** The same above the box: what holds now, and what helps. */
 export function accountAnswer(
   stop: { by: 'provider_limit' | 'login_failed'; endsAt: string | null },
-  { maker, whose = null, back, now }: { maker: string | null; whose?: string | null; back: boolean; now?: number },
+  { account, whose = null, back, now }: { account: string | null; whose?: string | null; back: boolean; now?: number },
 ): { title: string; why: string } {
   const message = back ? 'Your message is back in the box. ' : '';
-  const of = maker ? `${maker} ` : '';
+  const of = account ? `${account} ` : '';
   if (stop.by === 'login_failed') {
     return { title: whose ? `${whose} ${of}login no longer works.` : `The ${of}login of this chat no longer works.`, why: `${message}Sign it in again, or use another login or model.` };
   }
   return stop.endsAt
     ? { title: `${whose ?? 'This'} ${of}account is used up until ${untilWords(stop.endsAt, now)}.`, why: `${message}Use another login or another model, or wait until then.` }
-    : { title: `${whose ?? 'This'} ${of}account is used up.`, why: `${message}${maker ?? 'Its maker'} did not say until when. Use another login or another model, or try again later.` };
+    : { title: `${whose ?? 'This'} ${of}account is used up.`, why: `${message}${account ?? 'Its provider'} did not say until when. Use another login or another model, or try again later.` };
 }

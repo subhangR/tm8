@@ -194,6 +194,26 @@ describe('asked again when something moved', () => {
     expect(shown()).toBe('Work 2');
   });
 
+  /* The list under a press stood still for fifteen seconds after it, while the number on the bar had fallen: each of the two
+     asked for itself. */
+  it('for everybody who shows it: one request, and its answer is on every page', async () => {
+    const pages: WorkLive<AgentsRead>[] = [];
+    function Page({ reads, n }: { reads: ReturnType<typeof workReads>; n: number }) { pages[n] = useWork(reads.agents, null, reads.onMoved); return null; }
+    let answers = 0;
+    const ask = vi.fn(async () => { answers += 1; return board([session(answers)]); });
+    const port = workPort({ board: ask, live: async () => new Set() });
+    render(<><Page reads={workReads(port, SPACE)} n={0} /><Page reads={workReads(port, SPACE)} n={1} /></>);
+    await pass(0);
+    const both = () => pages.map((page) => page.data?.board.sessions[0]?.title);
+    expect([ask.mock.calls.length, both()]).toEqual([1, ['Work 1', 'Work 1']]);
+    await act(async () => { pages[1]!.readAgain(); await vi.advanceTimersByTimeAsync(0); });
+    expect([ask.mock.calls.length, both()]).toEqual([2, ['Work 2', 'Work 2']]);
+    // What moves is heard by both, and is asked about once as well.
+    port.move();
+    await pass(4 * AT_MOST_EVERY_MS - 1);
+    expect([ask.mock.calls.length, both()]).toEqual([3, ['Work 3', 'Work 3']]);
+  });
+
   it('and nobody is asked any more once the page is closed', async () => {
     const { ask, port, view } = await start();
     view.unmount();

@@ -108,13 +108,16 @@ type With = AgentNeedsProps & { acts: AgentActs };
 
 /* ---------------------------------------------------------- finished work */
 
-/** What a press on Accept changes, and what it leaves as it is: a pull request is merged by itself, and by nobody here. */
+/**
+ * What a press on Accept changes, and what it does not: that the work is good does not bring it into the project. That is said
+ * in words that also hold for somebody who has never merged anything, and then with the pull request that it takes.
+ */
 export function acceptDoes({ session: s }: Pick<Agent, 'session'>): string {
   const open = s.pullRequests.filter(({ state }) => state === 'open' || state === 'draft');
   const over = s.task?.status === 'done' || s.task?.status === 'cancelled';
   const tasks = s.tasks > 1 ? 'the tasks it handed in' : s.tasks === 1 && !over ? 'its task' : null;
   const does = s.endedAt !== null ? `marks ${tasks ? `${tasks} and the agent` : 'the agent'} as done` : tasks ? `marks ${tasks} as done and closes the agent` : 'closes the agent';
-  return `Accept ${does}.${open.length === 0 ? '' : open.length === 1 ? ` Pull request #${open[0]!.number} stays open.` : ' Its pull requests stay open.'}`;
+  return `Accept ${does}.${open.length === 0 ? '' : ` What it changed is not in the project yet: that comes when somebody merges ${open.length === 1 ? `pull request #${open[0]!.number}` : 'its pull requests'}.`}`;
 }
 
 /**

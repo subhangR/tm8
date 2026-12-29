@@ -101,7 +101,7 @@ describe('the account is used up', () => {
   it('says so above the box, with the time and what helps; the provider’s words are one press away', async () => {
     const { view } = await openStopped(stopped('provider_limit', inHours(2)));
     const above = notice(view)!;
-    expect(above.textContent).toMatch(/^This Anthropic account is used up until .*\d\d:\d\d\./);
+    expect(above.textContent).toMatch(/^This Claude account is used up until .*\d\d:\d\d\./);
     expect(within(above).getAllByRole('button').map((button) => button.textContent)).toEqual(['Use another login', 'Use another model', 'Wait']);
     // In the conversation: what happened then. The sentence of the provider is not the agent speaking.
     expect(answerOf(view).textContent).toContain('Stopped. The account was used up.');
@@ -112,8 +112,8 @@ describe('the account is used up', () => {
 
   it('invents no time when the provider named none', async () => {
     const { view } = await openStopped(stopped('provider_limit'));
-    expect(notice(view)!.textContent).toContain('This Anthropic account is used up.');
-    expect(notice(view)!.textContent).toContain('Anthropic did not say until when.');
+    expect(notice(view)!.textContent).toContain('This Claude account is used up.');
+    expect(notice(view)!.textContent).toContain('Claude did not say until when.');
     expect(notice(view)!.textContent).not.toMatch(/\d/);
   });
 
@@ -206,7 +206,7 @@ describe('the account is used up', () => {
     const { view } = await openStopped(stopped('provider_limit', inHours(2)), {
       later, thread: { config: { ...CHAT_HOME_FIXTURE_THREAD.summary.config, credentialSelection: { source: 'space' } } },
     });
-    await waitFor(() => expect(notice(view)!.textContent).toContain(`This space’s Anthropic account is used up until ${untilWords(later[1]!.limitEndsAt!)}.`));
+    await waitFor(() => expect(notice(view)!.textContent).toContain(`This space’s Claude account is used up until ${untilWords(later[1]!.limitEndsAt!)}.`));
   });
 
   it('“Wait” makes one line of it, which opens again, also after a reload', async () => {
@@ -214,7 +214,7 @@ describe('the account is used up', () => {
     const { view } = await openStopped(answer);
     press(notice(view)!, 'Wait');
     expect(notice(view)).toBeNull();
-    expect(view.getByTestId('tch-account-waiting').textContent).toMatch(/^This Anthropic account is used up until/);
+    expect(view.getByTestId('tch-account-waiting').textContent).toMatch(/^This Claude account is used up until/);
     cleanup();
     const again = await openStopped(answer);
     expect(notice(again.view)).toBeNull();
@@ -242,7 +242,7 @@ describe('the account is used up', () => {
 describe('the other causes', () => {
   it('a login that no longer works is not a limit', async () => {
     const { view } = await openStopped(stopped('login_failed'));
-    expect(notice(view)!.textContent).toContain('The Anthropic login of this chat no longer works.');
+    expect(notice(view)!.textContent).toContain('The Claude login of this chat no longer works.');
     expect(notice(view)!.textContent).not.toContain('used up');
     expect(within(notice(view)!).getAllByRole('button').map((button) => button.textContent)).toEqual(['Add a login', 'Use another login', 'Use another model', 'Close']);
     expect(answerOf(view).textContent).toContain('Stopped. The login no longer worked.');

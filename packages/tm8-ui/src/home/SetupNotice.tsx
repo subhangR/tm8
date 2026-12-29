@@ -8,7 +8,10 @@ export interface SetupOffer {
   later(): void;
 }
 
-/** The first run, as one line on Home. Before, a window covered the page on every start until it was answered. */
+/**
+ * The first run, as one line under the lists of Home, with what it is good for: whoever has no use for it reads that too.
+ * Before, a window covered the page on every start until it was answered.
+ */
 export function SetupNotice({ offer }: { offer: SetupOffer | null | undefined }) {
   if (!offer) return null;
   const login = offer.missing === 'login';
@@ -20,7 +23,7 @@ export function SetupNotice({ offer }: { offer: SetupOffer | null | undefined })
       dismiss={{ label: 'Not now', run: offer.later }}
       testId="home-setup"
     >
-      {login ? 'An agent works with yours at Claude, OpenAI or another provider.' : 'Agents cannot push their work or open a pull request without it.'}
+      {login ? 'An agent works with yours at Claude, OpenAI or another provider.' : 'You need it only when agents work on code: with it they push their work and open pull requests.'}
     </Notice>
   );
 }

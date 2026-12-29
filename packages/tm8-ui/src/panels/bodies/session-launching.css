@@ -17,6 +17,4 @@
 
 .cv2-root .slaunch__failure p { margin: 0; color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cv2-root .slaunch__acts { display: flex; flex-wrap: wrap; gap: var(--pn-space-2); margin-top: var(--pn-space-4); }
-/* It says its name and how it stands, so the panel's own head over it does not say both again. */
-.cv2-root[data-shell='mobile'] .pn-panel:has(.slaunch) > .pn-head { display: none; }
 .cv2-root[data-shell='mobile'] .slaunch li { min-height: var(--mobile-touch-min, 44px); }

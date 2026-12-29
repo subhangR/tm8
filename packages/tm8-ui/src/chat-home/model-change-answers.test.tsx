@@ -80,7 +80,7 @@ describe('a change that is refused', () => {
   });
 
   it.each<[string, CommandErrorCode, Record<string, unknown> | undefined, string]>([
-    ['the space does not allow the login', 'forbidden', { provider: 'anthropic' }, 'This space does not allow that login for Anthropic.'],
+    ['the space does not allow the login', 'forbidden', { provider: 'anthropic' }, 'This space does not allow that login for Claude.'],
     ['too many changes', 'rate_limited', undefined, 'Too many changes at once.'],
     ['a model this server does not have', 'invalid_input', undefined, 'This server does not offer Opus 4.1.'],
     ['no part of the server that runs chats', 'upstream_unavailable', { httpStatus: 503 }, 'This server cannot do it right now.'],

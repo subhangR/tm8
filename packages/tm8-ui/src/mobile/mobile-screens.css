@@ -109,6 +109,8 @@
   border: none;
   border-radius: 0;
 }
+/* The page of an entry has the ground of every other page here, and not that of the header over it. */
+.cv2-root[data-shell='mobile'] .pn-panel:not(.pn-panel--tombstone) { background: var(--pn-paper); }
 
 .cv2-root[data-shell='mobile'] .ev-list {
   border-right: none;

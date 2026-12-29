@@ -43,11 +43,13 @@ export interface HomeDoors {
 export interface HomeProps {
   data: GateData;
   doors: HomeDoors;
-  /** One line each, above everything: a login that is missing, tabs to bring back. */
+  /** One line above everything: tabs to bring back. */
   notices?: ReactNode;
+  /** One line under the lists: what is not set up yet. It never stands over what needs the person. */
+  setup?: ReactNode;
 }
 
-export function Home({ data, doors, notices }: HomeProps) {
+export function Home({ data, doors, notices, setup }: HomeProps) {
   const board = data.seam.commands.workBoard;
   const { spaceId } = data;
   const reads = useMemo(() => (board && spaceId ? workReads(board, spaceId) : null), [board, spaceId]);
@@ -62,6 +64,7 @@ export function Home({ data, doors, notices }: HomeProps) {
         <Box key={`box:${spaceId}`} data={data} doors={doors} />
         <Tasks data={data} doors={doors} />
         {reads ? <Agents key={`agents:${spaceId}`} reads={reads} doors={doors} /> : <OlderAgents data={data} doors={doors} />}
+        <div className="hm-notices">{setup}</div>
       </div>
     </div>
   );
