@@ -230,4 +230,38 @@ describe('307 task and story progress', () => {
       expect(await story('storyLate')).toMatchObject({ percent: 75 });
     });
   });
+
+  describe('495: what one task costs', () => {
+    /** Rows read from entities and tasks while the app works out one task's progress, row rules and all. */
+    async function rowsRead(key: string): Promise<number> {
+      return database.transaction(async (c) => {
+        await c.query(`select set_config('tm8.identity_id', $1, true), set_config('tm8.auth_kind', 'browser', true),
+          set_config('role', 'tm8_app', true)`, [IDENTITY]);
+        const read = async () => Number((await c.query<{ n: string }>(
+          `select sum(coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0)) n
+             from pg_stat_xact_user_tables where relname in ('entities', 'tasks')`)).rows[0]!.n);
+        const before = await read();
+        expect((await c.query(`select internal.task_progress($1) p`, [id[key]])).rows[0]!.p.tasks).toBeGreaterThan(0);
+        return await read() - before;
+      });
+    }
+
+    it('the rows of its own subtree, not every task of the Space', async () => {
+      await database.transaction(async (c) => {
+        await c.query('set local session_replication_role = replica');
+        await c.query(`with m as (insert into public.entities(id, space_id, kind, position, created_by)
+             values (internal.new_id(), $1, 'member', 900, $2) returning id)
+           insert into public.members(entity_id, space_id, identity_id, role, display_name) select id, $1, $3, 'owner', 'probe' from m`,
+          [id['space'], id['anchor'], IDENTITY]);
+        await c.query(`with t as (insert into public.entities(id, space_id, kind, position, created_by, status_category)
+             select internal.new_id(), $1, 'task', 1000 + i, $2, 'to_do' from generate_series(1, 500) i returning id)
+           insert into public.tasks(entity_id, title, work_status) select id, 'another task', 'open' from t`, [id['space'], id['anchor']]);
+        await c.query('analyze public.entities');
+        await c.query('analyze public.tasks');
+      });
+      // 307 read all 500 of them, twice for each task of a list.
+      expect(await rowsRead('e1')).toBeLessThan(20);
+      expect(await rowsRead('live1')).toBeLessThan(60); // it and two open subtasks
+    });
+  });
 });

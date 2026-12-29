@@ -95,7 +95,7 @@ describe('the status board', () => {
     // sentence is measured on `pulled`, which still has none.
     expect(column(view, 'working').getByText(GUIDE)).toBeTruthy();
     expect(column(view, 'open').getByText('Name the empty states')).toBeTruthy();
-    expect(column(view, 'pulled').getByText('nothing in Pulled')).toBeTruthy();
+    expect(column(view, 'pulled').getByText('nothing in Picked up')).toBeTruthy();
     view.unmount();
   });
 

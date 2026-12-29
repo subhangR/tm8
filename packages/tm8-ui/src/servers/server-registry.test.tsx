@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { REAL_SEAM_STORAGE_KEY } from '../views/realSeamFlag';
 import { useServerRegistry } from './server-registry';
 
 /**
@@ -165,6 +166,20 @@ describe('useServerRegistry revalidation', () => {
       () => expect(result.current.servers.map((server) => server.id)).toEqual(['local', 'staging']),
       WAIT,
     );
+  });
+
+  it('asks nobody on the sample data, also when the tab regains focus: there is no server behind it', async () => {
+    window.localStorage.setItem(REAL_SEAM_STORAGE_KEY, '0');
+    const fetchMock = mockFetch({ connections: [STAGING] });
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useServerRegistry());
+    await waitFor(() => expect(result.current.loading).toBe(false), WAIT);
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    window.localStorage.removeItem(REAL_SEAM_STORAGE_KEY);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.current.servers.map((server) => server.id)).toEqual(['local']);
   });
 });
 

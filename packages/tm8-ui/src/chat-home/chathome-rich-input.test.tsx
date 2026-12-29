@@ -131,17 +131,14 @@ describe('a pasted file rides the chat prompt', () => {
     await waitFor(() => expect(view.queryByText('report.pdf')).toBeNull());
   });
 
-  it('no attach port ⇒ the control says why, and paste stays inert', async () => {
+  it('where no file can go with a message none is offered, and paste stays inert', async () => {
     const { port } = createChatHomeFixturePort();
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} />);
     await waitFor(() => expect(view.getByLabelText('Message the chat agent')).toBeTruthy());
 
-    /* Attach lives in the ＋ menu now ("add to this turn"); the row is drawn
-       disabled WITH the reason, never dropped. */
-    fireEvent.click(view.getByRole('button', { name: 'Add to this turn' }));
-    const control = view.getByRole('button', { name: 'Attach a file' });
-    expect(control.getAttribute('aria-disabled')).toBe('true');
-    expect(document.body.textContent).toContain('this chat was mounted without an attachment port');
+    fireEvent.click(view.getByRole('button', { name: 'Add to your message' }));
+    expect(view.getByTestId('tch-add-all')).toBeTruthy();
+    expect(view.queryByTestId('tch-add-file')).toBeNull();
 
     fireEvent.paste(view.getByLabelText('Message the chat agent'), clipboard([pdf()]));
     expect(view.queryByText('report.pdf')).toBeNull();
@@ -149,7 +146,7 @@ describe('a pasted file rides the chat prompt', () => {
 });
 
 describe('/ references a skill in the prompt (R1)', () => {
-  it('commits a tm8://skill link into the body the agent reads', async () => {
+  it('writes the name in the field, and the message names the skill for the agent', async () => {
     const { port, controls } = createChatHomeFixturePort();
     const view = render(
       <ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} skillOptions={SKILLS} />,
@@ -159,13 +156,15 @@ describe('/ references a skill in the prompt (R1)', () => {
     const field = view.getByLabelText('Message the chat agent') as HTMLTextAreaElement;
     fireEvent.change(field, { target: { value: '/tri', selectionStart: 4, selectionEnd: 4 } });
     fireEvent.click(view.getByRole('option', { name: /triage/ }));
-    expect(field.value).toBe('[/triage](tm8://skill/skill-7) ');
+    // A person reads a word, never an address.
+    expect(field.value).toBe('/triage ');
+    expect(view.getByTestId('tch-ref-skill-7').textContent).toContain('triage');
 
-    fireEvent.change(field, { target: { value: '[/triage](tm8://skill/skill-7) do it' } });
+    fireEvent.change(field, { target: { value: '/triage do it' } });
     fireEvent.click(view.getByRole('button', { name: /send/i }));
     await waitFor(() => expect(controls.posts).toHaveLength(1));
     // The BODY carries it — the one channel delivered to the model verbatim.
-    expect(controls.posts[0]!.body).toBe('[/triage](tm8://skill/skill-7) do it');
+    expect(controls.posts[0]!.body).toBe('/triage do it\n\nSkills: [/triage](tm8://skill/skill-7)');
   });
 
   it('with no skills declared, / is ordinary text and the control is not drawn', async () => {

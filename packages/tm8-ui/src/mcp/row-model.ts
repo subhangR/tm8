@@ -27,6 +27,7 @@
  *    branch for it here would be a row state that cannot occur, which is worse
  *    than its absence — it would read as covered.
  */
+import type { StateTone } from '../domain/words';
 import type { McpAccount, McpCatalog, McpSelection, McpServer } from './port';
 
 /** Exactly the §10.0 table's rows, minus the one nothing can report. */
@@ -49,13 +50,11 @@ export type ConnectorAction = 'none' | 'connect' | 'reconnect' | 'approve' | 'te
 export interface ConnectorRow {
   server: McpServer;
   status: ConnectorStatus;
-  /** §10.0's glyph. Decorative — the text beside it carries the meaning. */
-  glyph: string;
-  /** §10.0's copy for this status, with the reason the catalog gave when it gave one. */
+  /** The lamp before the words: red for what broke, none for the rest. The words carry the meaning. */
+  tone: StateTone;
+  /** This status in words, or the reason the catalog gave when it gave one. */
   text: string;
-  /** The status in a chip's width ("Reconnect", "Not connected"). */
-  short: string;
-  /** "Just me", "Shared", or "—" for a connector that needs no account. */
+  /** Whose connection it opens; empty for a connector that needs no account. */
   access: string;
   /**
    * Can the switch be moved? §10.0: only `ready` and `server_unavailable` are
@@ -165,19 +164,22 @@ function credentialStatus(server: McpServer): ConnectorStatus {
   return 'credential_required';
 }
 
-/** `short` is the same status in a chip's width; `text` stays the sentence (and the chip's tooltip). */
-const COPY: Record<ConnectorStatus, { glyph: string; text: string; short: string }> = {
-  ready: { glyph: '●', text: 'Ready', short: 'Ready' },
-  credential_required: { glyph: '○', text: 'Not connected', short: 'Not connected' },
-  credential_expired: { glyph: '⚠', text: 'Needs reconnect — the connection expired', short: 'Reconnect' },
-  credential_revoked: { glyph: '⚠', text: 'Needs reconnect — the connection was revoked', short: 'Reconnect' },
-  needs_reconnect: { glyph: '⚠', text: 'Needs reconnect', short: 'Reconnect' },
-  credential_definition_changed: { glyph: '⚠', text: 'Connector settings changed', short: 'Reconnect' },
-  not_approved: { glyph: '⏳', text: 'Awaiting approval', short: 'Awaiting approval' },
-  disabled: { glyph: '⦸', text: 'Disabled', short: 'Disabled' },
-  stdio_not_trusted: { glyph: '⛔', text: 'Local command not trusted on this node', short: 'Not trusted' },
-  server_unavailable: { glyph: '⚠', text: 'Can’t reach this connector', short: 'Unreachable' },
-  access_denied: { glyph: '⛔', text: 'You can’t use this connection', short: 'No access' },
+/**
+ * Each status in words. Red is for what worked once and broke; what was never
+ * connected, or waits for an admin, is nothing that went wrong.
+ */
+const COPY: Record<ConnectorStatus, { tone: StateTone; text: string }> = {
+  ready: { tone: 'quiet', text: 'Ready' },
+  credential_required: { tone: 'quiet', text: 'Not connected' },
+  credential_expired: { tone: 'trouble', text: 'Access has run out' },
+  credential_revoked: { tone: 'trouble', text: 'Access was taken back' },
+  needs_reconnect: { tone: 'trouble', text: 'Connection lost' },
+  credential_definition_changed: { tone: 'trouble', text: 'Settings have changed' },
+  not_approved: { tone: 'quiet', text: 'Waits for an admin' },
+  disabled: { tone: 'quiet', text: 'Switched off by an admin' },
+  stdio_not_trusted: { tone: 'quiet', text: 'Not allowed on this server yet' },
+  server_unavailable: { tone: 'trouble', text: 'Does not answer' },
+  access_denied: { tone: 'quiet', text: 'Not open to you' },
 };
 
 /**
@@ -236,7 +238,7 @@ export function connectorStatus(server: McpServer): ConnectorStatus {
 }
 
 /**
- * "Just me" / "Shared" / "Shared with you" — WHOSE connection a pick opens,
+ * WHOSE connection a pick opens: your own, this space's, or one shared with you,
  * read off the account it would actually use (the usable pin, else §3's
  * choice; nothing for a dead pin). A Space-owned connection has `ownerId: null`
  * by construction (G2), and a member's row is the viewer's own exactly when
@@ -244,9 +246,9 @@ export function connectorStatus(server: McpServer): ConnectorStatus {
  * WITH the viewer.
  */
 function accessOf(server: McpServer, account: McpAccount | undefined): string {
-  if (server.auth === 'none' || !account) return '—';
-  if (account.ownerId === undefined) return 'Shared';
-  return account.canManage ? 'Just me' : 'Shared with you';
+  if (server.auth === 'none' || !account) return '';
+  if (account.ownerId === undefined) return 'This space’s';
+  return account.canManage ? 'Yours' : 'Shared with you';
 }
 
 /**
@@ -276,11 +278,10 @@ export function connectorRows(
     return {
       server,
       status,
-      glyph: copy.glyph,
+      tone: copy.tone,
       // A catalog that named its own reason says it, rather than being
       // paraphrased into the generic line.
       text: status === 'access_denied' && server.unavailableReason ? server.unavailableReason : copy.text,
-      short: copy.short,
       access: accessOf(server, account),
       toggle: status === 'ready' || status === 'server_unavailable' || Boolean(pick),
       on: Boolean(pick),
@@ -295,7 +296,7 @@ export function connectorRows(
   });
 }
 
-/** The chip's count (§10.4): switched on AND ready. */
+/** "2 on", in a chat and at a start (§10.4): switched on AND ready. */
 export function readyCount(rows: readonly ConnectorRow[]): number {
   return rows.filter(row => row.on && row.status === 'ready').length;
 }

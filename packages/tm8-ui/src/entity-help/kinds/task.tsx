@@ -14,6 +14,7 @@
  * THE SIGNATURE is the gate: a hand-written `done` is refused, criteria tick,
  * the tracked PR merges, and only then does `task complete` land its stamp.
  */
+import { taskStateWord } from '../../domain/words';
 import type { KindHelpModule } from '../types';
 import { SignatureStage, at } from './SignatureStage';
 
@@ -138,13 +139,13 @@ export const TASK_HELP: KindHelpModule = {
       },
       {
         eyebrow: 'How work reaches it',
-        title: 'Run it, and the graph fills itself in',
+        title: 'Start an agent on it, and the graph fills itself in',
         body: (
           <p>
-            <strong>Run</strong> opens the launch configuration (teammate, model, project, mode) rather than spawning
-            blind. <strong>Coordinate</strong> is the same door with a coordinator at the helm. When the session
-            starts, the server writes the session&rsquo;s <em>working on</em> edge and the task&rsquo;s{' '}
-            <em>assigned to</em> edge, and moves a To Do task into its in-progress state. Launch anything that is not a
+            <strong>Start an agent</strong> asks first who it is, on which model and in which project.{' '}
+            <strong>Coordinate</strong> is the same door with a coordinator at the helm. When the agent
+            starts, the server writes its <em>working on</em> edge and the task&rsquo;s{' '}
+            <em>assigned to</em> edge, and moves a task from To do to In progress. Start an agent on anything that is not a
             task and the server derives one (&ldquo;Work on: …&rdquo;, linked by <em>launches</em>), so every session
             has a task to answer to.
           </p>
@@ -164,11 +165,11 @@ export const TASK_HELP: KindHelpModule = {
       },
     ],
     lifecycle: [
-      { name: 'Open', note: 'Waiting. With no unresolved hard dependencies, it shows up as ready to pull.' },
-      { name: 'Pulled', note: 'Claimed, not yet started, so it stays under To Do.' },
-      { name: 'Working', note: 'Someone is on it. A Run moves a To Do task here and records who.' },
-      { name: 'In review', note: 'Up for review. Blocked sits in In Progress too, set by hand when it is stuck.' },
-      { name: 'Done', note: 'Written only by task complete, once criteria and gate agree. Cancelled is the other way out.' },
+      { name: taskStateWord('open').word, note: 'Waiting. With no unresolved hard dependencies, it shows up as ready to pull.' },
+      { name: taskStateWord('pulled').word, note: 'Claimed, not yet started, so it stays under To do.' },
+      { name: taskStateWord('working').word, note: 'Someone is on it. An agent that starts on it moves it here and records who.' },
+      { name: taskStateWord('in_review').word, note: 'Up for review. Blocked sits in In progress too, set by hand when it is stuck.' },
+      { name: taskStateWord('done').word, note: 'Written only by task complete, once criteria and gate agree. Cancelled is the other way out.' },
     ],
   },
 
@@ -254,7 +255,7 @@ export const TASK_HELP: KindHelpModule = {
       </p>
     ),
     notes: {
-      assigned_to: 'Who the task belongs to. A Run writes it for the teammate it launches, marked as coming from the spawn.',
+      assigned_to: 'Who the task belongs to. An agent that starts on it writes it for its teammate, marked as coming from the start.',
       'working_on:incoming': 'The sessions (and people) on it right now. Written when a session spawns with the task, and moved by status changes.',
       tracks: 'Pull requests and commits linked with task link-pr or link-commit. Tracking is polled for you, and the pr_merged gate reads it.',
       completed_by: 'Written by task complete, one edge per completer. It is also who any points award goes to.',

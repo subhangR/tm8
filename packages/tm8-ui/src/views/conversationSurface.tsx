@@ -100,6 +100,8 @@ export interface ConversationSurfaceHost {
   viewerMemberId?: string | null | undefined;
   /** Opening an entity from the feed lands wherever this host reads sideways. */
   onOpenEntity(id: EntityId): void;
+  /** Opens a new chat, where this host can: the way on from a chat whose model cannot be changed. */
+  onNewChat?: (() => void) | undefined;
   /** The session surface's way back to the terminal — a REAL handler; the
    *  no-op ban's reasoning applies (see no-op-handler-ban.test.ts). */
   onSwitchToTerminal(): void;
@@ -293,6 +295,7 @@ export function chatThreadSurfaceFor(
             soloConversation
             routeThreadId={entityId}
             onOpenEntity={host.onOpenEntity}
+            {...(host.onNewChat ? { onNewChat: host.onNewChat } : {})}
             {...(host.skillOptions ? { skillOptions: host.skillOptions } : {})}
             {...(host.viewerName ? { viewerName: host.viewerName } : {})}
             {...(host.viewerMemberId ? { viewerId: host.viewerMemberId } : {})}

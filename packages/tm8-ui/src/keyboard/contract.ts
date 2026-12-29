@@ -272,7 +272,7 @@ const LIST_CHORDS: readonly Binding[] = (
     ['l', undefined, 'Focus the list'],
     ['t', 'task', 'List tasks'],
     ['d', 'doc', 'List docs'],
-    ['s', 'work_session', 'List sessions'],
+    ['s', 'work_session', 'List agents'],
     ['c', 'chat', 'List chats'],
     ['f', 'form', 'List forms'],
     ['a', 'artifact', 'List artifacts'],
@@ -303,7 +303,7 @@ const LIST_PIN_CHORDS: readonly Binding[] = ['1', '2', '3', '4', '5', '6', '7', 
   id: `l.pin.${n}`,
   layer: 'global' as const,
   keys: `l ${n}`,
-  label: `List pinned kind ${n}`,
+  label: `Type ${n} on the bar`,
   command: 'work.browser.focus' as const,
   ref: `${PIN_REF_PREFIX}${n}`,
   guaranteed: true,
@@ -336,12 +336,12 @@ const TAB_NTH: readonly Binding[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9'
  * `n t` New task), so one mnemonic serves both. `n n` is the New tab itself.
  */
 export const NEW_KINDS = [
+  { kind: 'work_session', key: 's', label: 'Start an agent' },
+  { kind: 'chat', key: 'c', label: 'New chat' },
   { kind: 'task', key: 't', label: 'New task' },
   { kind: 'doc', key: 'd', label: 'New doc' },
-  { kind: 'work_session', key: 's', label: 'New session' },
-  { kind: 'chat', key: 'c', label: 'New chat' },
-  { kind: 'form', key: 'f', label: 'New form' },
   { kind: 'drawing', key: 'x', label: 'New drawing' },
+  { kind: 'form', key: 'f', label: 'New form' },
   { kind: 'story', key: 'y', label: 'New story' },
   { kind: 'collection', key: 'o', label: 'New collection' },
   { kind: 'channel', key: 'h', label: 'New channel' },
@@ -393,16 +393,16 @@ export type LaunchKeyAction = keyof typeof LAUNCH_KEYS;
 
 const LAUNCH_ROWS: readonly Binding[] = (
   [
-    ['launch.card', 'Escape', 'Esc', 'Leave the prompt for the card (again: close the menu, then the card)'],
+    ['launch.card', 'Escape', 'Esc', 'Out of the text, so that the letters work'],
     ['launch.model', LAUNCH_KEYS.model, LAUNCH_KEYS.model, 'Model'],
-    ['launch.effort', LAUNCH_KEYS.effort, LAUNCH_KEYS.effort, 'Cycle reasoning effort'],
-    ['launch.permission', LAUNCH_KEYS.permission, LAUNCH_KEYS.permission, 'Permission mode'],
-    ['launch.teammate', LAUNCH_KEYS.teammate, LAUNCH_KEYS.teammate, 'Teammate (agent)'],
-    ['launch.workdir', LAUNCH_KEYS.workdir, LAUNCH_KEYS.workdir, 'Working directory'],
-    ['launch.worktree', LAUNCH_KEYS.worktree, LAUNCH_KEYS.worktree, 'Worktree ⇄ current branch'],
-    ['launch.options', LAUNCH_KEYS.options, LAUNCH_KEYS.options, 'More options (···)'],
-    ['launch.prompt', LAUNCH_KEYS.prompt, LAUNCH_KEYS.prompt, 'Back into the prompt'],
-    ['launch.submit', 'Enter', 'Enter', 'Launch'],
+    ['launch.effort', LAUNCH_KEYS.effort, LAUNCH_KEYS.effort, 'Effort'],
+    ['launch.permission', LAUNCH_KEYS.permission, LAUNCH_KEYS.permission, 'What it may do without asking'],
+    ['launch.teammate', LAUNCH_KEYS.teammate, LAUNCH_KEYS.teammate, 'Who does it'],
+    ['launch.workdir', LAUNCH_KEYS.workdir, LAUNCH_KEYS.workdir, 'Project'],
+    ['launch.worktree', LAUNCH_KEYS.worktree, LAUNCH_KEYS.worktree, 'Its own copy of the project, or not'],
+    ['launch.options', LAUNCH_KEYS.options, LAUNCH_KEYS.options, 'More options'],
+    ['launch.prompt', LAUNCH_KEYS.prompt, LAUNCH_KEYS.prompt, 'Back into the text'],
+    ['launch.submit', 'Enter', 'Enter', 'Start'],
     ['launch.menu.next', 'ArrowDown', '↓', 'Next option in the open menu'],
     ['launch.menu.prev', 'ArrowUp', '↑', 'Previous option in the open menu'],
   ] as const
@@ -427,7 +427,7 @@ export const BINDINGS: readonly Binding[] = [
     id: 'palette.slash',
     layer: 'global',
     keys: '/',
-    label: 'Command palette',
+    label: 'Search',
     command: 'palette.open',
     guaranteed: true,
     match: { type: 'plain', key: '/' },
@@ -436,7 +436,7 @@ export const BINDINGS: readonly Binding[] = [
     id: 'palette.mod-k',
     layer: 'global',
     keys: 'Mod+K',
-    label: 'Command palette',
+    label: 'Search',
     command: 'palette.open',
     guaranteed: false,
     // Chrome on Windows/Linux and Firefox everywhere own Mod+K (browser search).
@@ -447,14 +447,14 @@ export const BINDINGS: readonly Binding[] = [
     id: 'menu.toggle',
     layer: 'global',
     keys: 'Mod+\\',
-    label: 'Toggle menu rail',
+    label: 'Hide or show the list',
     command: 'menu.toggle',
     guaranteed: false,
     match: { type: 'mod', key: '\\' },
   },
   { id: 'g.home', layer: 'global', keys: 'g h', label: 'Home', command: 'nav.view', ref: 'home', guaranteed: true, match: chord('h') },
   { id: 'g.tasks', layer: 'global', keys: 'g t', label: 'Tasks', command: 'nav.kind', ref: 'tasks', guaranteed: true, match: chord('t') },
-  { id: 'g.sessions', layer: 'global', keys: 'g s', label: 'Sessions', command: 'nav.kind', ref: 'sessions', guaranteed: true, match: chord('s') },
+  { id: 'g.sessions', layer: 'global', keys: 'g s', label: 'Agents', command: 'nav.kind', ref: 'sessions', guaranteed: true, match: chord('s') },
   { id: 'g.docs', layer: 'global', keys: 'g d', label: 'Docs', command: 'nav.kind', ref: 'docs', guaranteed: true, match: chord('d') },
   { id: 'g.teammates', layer: 'global', keys: 'g m', label: 'Teammates', command: 'nav.kind', ref: 'teammates', guaranteed: true, match: chord('m') },
   { id: 'g.projects', layer: 'global', keys: 'g p', label: 'Projects', command: 'nav.kind', ref: 'projects', guaranteed: true, match: chord('p') },
@@ -479,18 +479,18 @@ export const BINDINGS: readonly Binding[] = [
   // Plain keys and chords only — browser-proof by construction, and dead while
   // typing (layer 4). Every one also has a pointer path in the Work view.
   // `d`, not `c` (Craft rename 2026-10-10): plain `c` is already create-here.
-  { id: 'work.craft', layer: 'global', keys: 'd', label: 'Toggle Craft mode', command: 'work.craft.toggle', guaranteed: true, match: plain('d') },
+  { id: 'work.craft', layer: 'global', keys: 'd', label: 'Craft, and back', command: 'work.craft.toggle', guaranteed: true, match: plain('d') },
   ...LIST_CHORDS,
   ...LIST_PIN_CHORDS,
   /* `l ;` — All kinds, under the same `l` lead every list door uses. */
-  { id: 'l.allkinds', layer: 'global', keys: 'l ;', label: 'All kinds', command: 'work.nav.kinds', guaranteed: true, match: listChord(';') },
+  { id: 'l.allkinds', layer: 'global', keys: 'l ;', label: 'More', command: 'work.nav.kinds', guaranteed: true, match: listChord(';') },
   { id: 'work.tab.next', layer: 'global', keys: ']', label: 'Next tab', command: 'work.tab.next', guaranteed: true, match: plain(']') },
   { id: 'work.tab.prev', layer: 'global', keys: '[', label: 'Previous tab', command: 'work.tab.prev', guaranteed: true, match: plain('[') },
   ...TAB_NTH,
   // Plain `w`, never Mod+W (browser-reserved: closes the browser tab).
   { id: 'work.tab.close', layer: 'global', keys: 'w', label: 'Close tab', command: 'work.tab.close', guaranteed: true, match: plain('w') },
   { id: 'work.chat', layer: 'global', keys: 'm', label: 'Focus chat', command: 'work.chat.focus', guaranteed: true, match: plain('m') },
-  { id: 'work.launch', layer: 'global', keys: 'r', label: 'Launch a session on this', command: 'work.launch', guaranteed: true, match: plain('r') },
+  { id: 'work.launch', layer: 'global', keys: 'r', label: 'Start an agent on this', command: 'work.launch', guaranteed: true, match: plain('r') },
   // `t` + a letter: the open tab's own controls (the action strip's buttons).
   { id: 't.entity', layer: 'global', keys: 't e', label: 'Tab: details', command: 'work.tab.section', ref: 'entity', guaranteed: true, match: tabChord('e') },
   // `t l` also FOCUSES the links list, where j/k move and Enter opens (the
@@ -499,7 +499,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: 't.messages', layer: 'global', keys: 't m', label: 'Tab: messages', command: 'work.tab.section', ref: 'messages', guaranteed: true, match: tabChord('m') },
   { id: 't.chat', layer: 'global', keys: 't c', label: 'Tab: open / close chat', command: 'work.tab.chat', guaranteed: true, match: tabChord('c') },
   { id: 't.fullscreen', layer: 'global', keys: 't f', label: 'Tab: full screen', command: 'work.tab.fullscreen', guaranteed: true, match: tabChord('f') },
-  { id: 't.launch', layer: 'global', keys: 't r', label: 'Tab: launch a session', command: 'work.launch', guaranteed: true, match: tabChord('r') },
+  { id: 't.launch', layer: 'global', keys: 't r', label: 'Tab: start an agent', command: 'work.launch', guaranteed: true, match: tabChord('r') },
   // `c` creates in the browser's current kind (the `list.create` meaning,
   // promoted to chrome so it works without a focused list).
   { id: 'work.create.here', layer: 'global', keys: 'c', label: 'New in the current list', command: 'list.create', guaranteed: true, match: plain('c') },
@@ -521,8 +521,8 @@ export const BINDINGS: readonly Binding[] = [
      stepped from the Work list's row cursor (task 01a1156f). */
   { id: 'list.status.prev', layer: 'focus', keys: '←', label: 'Previous status tab', command: 'list.status', ref: 'prev', guaranteed: true, surfaceOwned: true, match: { type: 'plain', key: 'ArrowLeft' } },
   { id: 'list.status.next', layer: 'focus', keys: '→', label: 'Next status tab', command: 'list.status', ref: 'next', guaranteed: true, surfaceOwned: true, match: { type: 'plain', key: 'ArrowRight' } },
-  { id: 'list.launch', layer: 'focus', keys: 'r', label: 'Launch a session on the selected item', command: 'work.launch', guaranteed: true, surfaceOwned: true, match: { type: 'plain', key: 'r' } },
-  { id: 'list.create', layer: 'focus', keys: 'c', label: 'Create in this kind', command: 'list.create', guaranteed: true, match: { type: 'plain', key: 'c' } },
+  { id: 'list.launch', layer: 'focus', keys: 'r', label: 'Start an agent on the selected entry', command: 'work.launch', guaranteed: true, surfaceOwned: true, match: { type: 'plain', key: 'r' } },
+  { id: 'list.create', layer: 'focus', keys: 'c', label: 'New in this list', command: 'list.create', guaranteed: true, match: { type: 'plain', key: 'c' } },
   /**
    * D36 — in-panel list search is `f`, NOT `/`.
    *
@@ -570,7 +570,7 @@ export const BINDINGS: readonly Binding[] = [
   // -- Text entry -----------------------------------------------------------
   // The ONLY plain key alive inside a text-entry control: Esc blurs, consumed.
   { id: 'text.blur', layer: 'text-entry', keys: 'Esc', label: 'Leave this field', command: 'text.blur', guaranteed: true, match: { type: 'plain', key: 'Escape' } },
-  { id: 'text.palette', layer: 'text-entry', keys: 'Mod+K', label: 'Command palette', command: 'palette.open', guaranteed: false, browserOwnedOn: ['other'], match: { type: 'mod', key: 'k' } },
+  { id: 'text.palette', layer: 'text-entry', keys: 'Mod+K', label: 'Search', command: 'palette.open', guaranteed: false, browserOwnedOn: ['other'], match: { type: 'mod', key: 'k' } },
 
   // -- Terminal -------------------------------------------------------------
   {

@@ -43,11 +43,11 @@ const opened = (dispatch: ReturnType<typeof vi.fn>) =>
   dispatch.mock.calls.map(([call]) => call as { command: string; args: Record<string, unknown> });
 
 describe('the New tab', () => {
-  it('offers task, doc, session and chat as cards, with their chords, and the rest under More', () => {
+  it('offers agent, chat, task and doc as cards, with their chords, and the rest under More', () => {
     newTab();
     const create = screen.getByRole('region', { name: 'Create' });
     const cards = within(create).getAllByRole('button').map((b) => b.textContent);
-    expect(cards).toEqual(['New taskn t', 'New docn d', 'New sessionn s', 'New chatn c', 'More▾']);
+    expect(cards).toEqual(['Start an agentn s', 'New chatn c', 'New taskn t', 'New docn d', 'More▾']);
     fireEvent.click(screen.getByTestId('tws-chooser-more'));
     const menu = screen.getByRole('menu');
     expect(within(menu).getAllByRole('menuitem').map((b) => b.getAttribute('data-testid'))).toEqual(

@@ -18,10 +18,12 @@
 import { useSyncExternalStore } from 'react';
 import type { ContentSurface } from '../../routes';
 
-const shown = new Map<string, ContentSurface>();
+/** What an agent's page can show: a surface an address names, or how far the agent is. */
+type ShownSurface = ContentSurface | 'progress';
+const shown = new Map<string, ShownSurface>();
 const listeners = new Set<() => void>();
 
-export function reportShownSurface(sessionId: string, surface: ContentSurface | null): void {
+export function reportShownSurface(sessionId: string, surface: ShownSurface | null): void {
   if ((shown.get(sessionId) ?? null) === surface) return;
   if (surface) shown.set(sessionId, surface);
   else shown.delete(sessionId);
@@ -34,7 +36,7 @@ function subscribe(notify: () => void): () => void {
 }
 
 /** The surface a mounted session body is showing, or null while none is. */
-export function useShownSurface(sessionId: string | null | undefined): ContentSurface | null {
+export function useShownSurface(sessionId: string | null | undefined): ShownSurface | null {
   return useSyncExternalStore(
     subscribe,
     () => (sessionId ? (shown.get(sessionId) ?? null) : null),
@@ -43,7 +45,7 @@ export function useShownSurface(sessionId: string | null | undefined): ContentSu
 }
 
 /** The one surface drawn in the always-dark scope. */
-export function isDarkSurface(surface: ContentSurface): boolean {
+export function isDarkSurface(surface: ShownSurface): boolean {
   return surface === 'terminal';
 }
 

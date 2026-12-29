@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
 /**
- * THE ⚙ CHIP NAMES WHO THE CHAT RUNS AS (task 01a181da, chat 3c534e72: "the
- * chat shows one teammate, starts with another").
+ * THE BOX NAMES WHO ANSWERS (task 01a181da, chat 3c534e72: "the chat shows one
+ * teammate, starts with another").
  *
- * The chip's word is a ROLE — Worker, Coordinator, Dispatcher — and those are
- * also the names of seeded house teammates. A new chat in `ask` read
- * "Coordinator" while `chat.start` bound the first-listed teammate (Worker on
- * the reporter's space), and the teammate actually chosen sat one click deep
- * in the panel's "Runs as" row. The chip now carries that teammate whenever
- * its name is not the role's own word, so what it says is who answers.
+ * The control used to read a role, Worker or Coordinator, and those are also the
+ * names of the house's own teammates: a new chat read "Coordinator" while
+ * `chat.start` bound Worker. It reads a sentence now, "Worker talks it through",
+ * and the name in it is the one the chat starts with.
  */
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -52,18 +50,18 @@ async function send(view: ReturnType<typeof render>, create: ReturnType<typeof r
   return create.mock.calls[0]![0].teammateId;
 }
 
-describe('the ⚙ chip names the teammate the chat runs as', () => {
-  it('a default new chat reads Coordinator but runs as Worker: the chip says Worker too', async () => {
+describe('the box names the teammate who answers', () => {
+  it('a new chat nobody set anything for says Worker, and starts with Worker', async () => {
     const { port, create } = rosterPort();
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} coldStart="composer" />);
     await waitFor(() => expect(view.getByTestId('tch-settings-runs-as').textContent).toContain('Worker'));
-    expect(view.getByTestId('tch-settings-role').textContent).toBe('Coordinator');
+    expect(chip(view)).toContain('Workertalks it through');
     const started = await send(view, create);
     expect(started).toBe(WORKER);
     expect(chip(view)).toContain(LABELS[started]!);
   });
 
-  it('an explicit "Runs as" pick is what the chip shows and what chat.start sends', async () => {
+  it('a pick of "Who answers" is what the box shows and what chat.start sends', async () => {
     const { port, create } = rosterPort();
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} coldStart="composer" />);
     await waitFor(() => view.getByTestId('tch-settings-runs-as'));
@@ -84,7 +82,7 @@ describe('the ⚙ chip names the teammate the chat runs as', () => {
     expect(await send(view, create)).toBe(REVIEWER);
   });
 
-  it('a teammate whose name IS the role word is not said twice', async () => {
+  it('a teammate called like an old role is a name like any other', async () => {
     const { port, create } = rosterPort();
     const view = render(
       <ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} coldStart="composer"
@@ -92,8 +90,7 @@ describe('the ⚙ chip names the teammate the chat runs as', () => {
     );
     fireEvent.click(view.getByTestId('tch-settings'));
     await waitFor(() => expect(view.getByTestId('tch-settings-teammate-value').textContent).toBe('CCoordinator'));
-    expect(view.getByTestId('tch-settings-role').textContent).toBe('Coordinator');
-    expect(view.queryByTestId('tch-settings-runs-as')).toBeNull();
+    expect(chip(view)).toContain('Coordinatortalks it through');
     expect(await send(view, create)).toBe(COORDINATOR);
   });
 });

@@ -70,14 +70,15 @@ import {
   useMemoryWorkingSet,
   useNewTask,
 } from '../authoring';
+import { PhoneMore } from './PhoneMore';
 import { useEntityVerbs } from './useEntityVerbs';
 import { screenKeyOf, useScreenStack } from '../stores/screenStackStore';
 import { navStore } from '../stores/navStore';
-import { EntityFab, MessagesDoorProvider, MobileSheet, useMobileSurface, type MessagesDoor } from '../mobile';
+import { MobileSheet, useMobileSurface } from '../mobile';
 import { PhoneEntityList, openedFromList } from '../mobile-lists';
 import { MESSAGES_ON_PAGE, PhoneEntityPage, PhoneMessages, hasPhoneScreen } from '../mobile-pages';
 import { phoneBodyFor } from '../bridges/phone';
-import type { SortKey } from '../domain';
+import { AGENT_TYPE, type SortKey } from '../domain';
 import type { ListPick } from '../routes/types';
 import type { Notice } from '../shell/notices';
 import type { GateData } from './useGateData';
@@ -85,7 +86,8 @@ import { attachmentsFor } from '../files/port';
 import { openEntityAndMarkRead } from './open-entity';
 import { useLaunchPort } from './useLaunchPort';
 import { mergePrPortFor } from './mergePrPort';
-import { LaunchSheet, type DispatchSelection, type LaunchSelection } from './LaunchSheet';
+import { LaunchComposerPopup } from '../new-session';
+import type { DispatchSelection, LaunchSelection } from './LaunchSheet';
 import { composePanelActions, panelSessionControlsFor, usePanelPrimaries } from './usePanelPrimaries';
 import { composeListActions, useChatAbout } from './useChatAbout';
 import { useSessionStart } from './useSessionStart';
@@ -448,6 +450,20 @@ export function EntityView(props: EntityViewProps) {
       ? { onFullOptions: (id: string) => props.onLaunchOpen?.(id as EntityId) }
       : {}),
   });
+
+  /* STARTING AN AGENT ON AN ENTRY: the one card of every page (`new-session`). The shell holds for which entry it is open.
+     A row's Run can name one whose detail was not read yet, and the card needs its name. Where the host has no verb of its
+     own, on a phone, the agent's page opens. */
+  const startOn = props.launchSubjectId ?? null;
+  const startSubject = startOn ? data.detailOf(startOn) : undefined;
+  const { pull } = data;
+  const unread = startOn !== null && startSubject === undefined ? startOn : null;
+  useEffect(() => { if (unread) pull?.(unread); }, [unread, pull]);
+  const startAgent = launchPort.onSpawn ?? (openPhonePage ? async (input: ExecutionSpawnInput) => {
+    const agent = await data.spawn(input);
+    props.onLaunchCancel?.();
+    openPhonePage(agent as EntityId, AGENT_TYPE);
+  } : undefined);
 
   /* The panel action bar's executor. Same hook the workspace uses, so the
      Terminate button behaves identically wherever a session panel is opened. */
@@ -838,15 +854,6 @@ export function EntityView(props: EntityViewProps) {
         onViewAll={viewAllMessages}
       />
     ) : undefined;
-  /* The same reading as a DOOR, for the session page: its terminal owns the
-     screen down to the composer dock, so the section above would land under
-     the dock. The terminal archetype skips the section and draws this in its
-     surface row (`WorkSessionContent`). */
-  const messagesCount = phoneMessages && detail ? countMessages(detail, messages) : null;
-  const messagesDoor = useMemo<MessagesDoor | null>(
-    () => (messagesCount === null ? null : { count: messagesCount, open: () => setAux({ sort: 'tab', tab: 'discussion' }) }),
-    [messagesCount],
-  );
   const genericPage =
     oneSurface && selectedId && detail && !hasPhoneScreen(detail.kind) ? (
       <PhoneEntityPage
@@ -864,6 +871,7 @@ export function EntityView(props: EntityViewProps) {
   const detailPanel = genericPage ?? (selectedId ? (
     <EntityDetailPanel
       {...(phoneMessages ? { beforeLinked: phoneMessages } : {})}
+      omitConnectors={oneSurface}
       detail={detail ?? null}
       serverBaseUrl={props.serverBaseUrl}
       loading={!detail}
@@ -1080,36 +1088,30 @@ export function EntityView(props: EntityViewProps) {
         }
         onAttached={() => selectedId && data.refetchDetail(selectedId)}
       />
-      {/* The full launch sheet, overlaying this screen the same way it
-          overlays the workspace centre (`.ls` is absolute against the view
-          root). Mounted only while the shell holds a subject. */}
-      {props.launchSubjectId && (
-        <LaunchSheet
-          refusal={props.launchRefusal}
-          launching={props.launchInFlight}
-          subjectId={props.launchSubjectId}
-          fromChip="◔ Run ▸"
-          fromCaption="subject pre-associated — the session links to it"
-          teammates={data.launch.teammates}
-          projects={data.launch.projects}
-          profiles={data.launch.profiles}
-          memories={data.launch.memories}
-          loadLaunchDefaults={data.launch.loadLaunchDefaults}
-          skillCandidates={data.launch.skillCandidates}
-          referenceCandidates={data.launch.referenceCandidates}
-          loadSkillPreview={data.launch.loadSkillPreview}
-          jev={data.launch.jev}
-          spaceId={data.spaceId}
-          capacity={data.launch.capacity}
-          loadCredentialStatus={data.seam.credentials.status}
-          loadSpaceCredentials={data.seam.credentials.space.list}
-          loadSpacePolicy={data.seam.credentials.space.policy}
-          loadSpaceReadiness={data.seam.credentials.space.readiness}
-          onCancel={() => props.onLaunchCancel?.()}
-          onLaunch={(config) => props.onLaunchSubmit?.(config)}
-          onDispatch={props.onLaunchDispatch}
+      {startOn && startSubject ? (
+        <LaunchComposerPopup
+          key={startOn}
+          subject={startSubject}
+          spaceId={launchPort.spaceId}
+          teammates={launchPort.teammates}
+          projects={launchPort.projects}
+          capacity={launchPort.capacity}
+          jev={launchPort.jev}
+          jevKeyStatus={launchPort.jevKeyStatus}
+          loadInstalledPlugins={launchPort.loadInstalledPlugins}
+          selection={launchPort.selection}
+          profileFor={launchPort.profileFor}
+          upload={launchPort.upload}
+          onDispatch={launchPort.dispatch ? (note, key) => launchPort.dispatch!(startOn, note, key) : undefined}
+          sessionsSince={launchPort.sessionsSince}
+          onSpawn={startAgent}
+          onLaunchStarted={launchPort.onLaunchStarted}
+          loadDescription={launchPort.descriptionOf ? () => launchPort.descriptionOf!(startOn) : undefined}
+          canEditSubject={Boolean(launchPort.onUpdateEntity)}
+          onDismiss={() => props.onLaunchCancel?.()}
+          newClientMutationId={() => launchPort.mutationId(startOn)}
         />
-      )}
+      ) : null}
       {/*
         THE CONTAINER BIRTH SHEET, in the same overlay slot the launch sheet
         uses and for the same reason: fixed over a scrim, so it belongs at the
@@ -1220,6 +1222,7 @@ export function EntityView(props: EntityViewProps) {
             pageStateOf: data.pageStateOf(kind),
             loadMore: data.loadMore(kind),
           })}
+          livenessOf={data.livenessOf}
           {...(data.countsFor(kind)?.total !== undefined ? { total: data.countsFor(kind)!.total } : {})}
           {...(data.viewerActor?.id ? { viewerActorId: data.viewerActor.id } : {})}
           {...(props.pick !== undefined ? { pick: props.pick } : {})}
@@ -1334,31 +1337,19 @@ export function EntityView(props: EntityViewProps) {
           the same `createFlow`, so there is still one create path. */}
 
       {/*
-        ── THE ENTITY'S OWN FAB — what the phone's tab row became ────────────
-
-        User ruling 2026-08-20. The panel bar cost ~90px of a 844px screen to
-        carry two navigational tabs and the kind's primary verbs; the tabs are
-        gone on this shell and their contents are here.
-
-        MOUNTED AT THE VIEW ROOT, BESIDE THE CREATE FAB, and that is the same
-        positioning argument `.ev-fab` records: the layer is `position: absolute`
-        against `.ev-root`, never `fixed`, because the frame SHRINKS by
-        `--mobile-keyboard-inset` and a fixed control stays where the viewport
-        was — under the soft keyboard. Mounting it inside the panel would have
-        resolved that `inset: 0` against a scrolling body instead.
-
-        IT CANNOT CO-EXIST WITH THE CREATE FAB. That one is gated
-        `!selectedId` and this one on `selectedId`: the list and the entity are
-        two different screens on this shell, never both.
+        ── MORE, in the phone's header: what a laptop has in the strip beside the tab ──
 
         WHAT IT CONTAINS IS `panelMenuItems`' ANSWER and nothing this file
         decides — registry data, the same refusal precedence the desktop action
         bar asks, and the same counts the desktop tab strip is given. No kind is
         named here and no action id is (§15.2).
+
+        Not of a chat: the frame has that one itself, the same on both of its addresses (`ChatMore`).
       */}
-      {oneSurface && selectedId && detail ? (
-        <EntityFab
-          label={`${getKind(detail.kind).label} actions`}
+      {oneSurface && selectedId && detail && getKind(detail.kind).panel.conversation !== 'chat-thread' ? (
+        <PhoneMore
+          connectorsOf={getKind(detail.kind).mcpEquipment ? selectedId : null}
+          label={getKind(detail.kind).label}
           items={panelMenuItems({
             config: getKind(detail.kind),
             /* Filled from the detail, so Terminate can see that a session has
@@ -1450,7 +1441,7 @@ export function EntityView(props: EntityViewProps) {
               combined into one row. Deliberately NOT filtered to `kind` —
               attention lives on entities, so a doc waiting on you must show
               while the Tasks list is open. */}
-          {detailPanel ? <MessagesDoorProvider value={messagesDoor}>{detailPanel}</MessagesDoorProvider> : (attentionApi ? (
+          {detailPanel ?? (attentionApi ? (
             /* Attention v2 (chapter 4): the SAME list as the top-bar popover.
                A host rendered without the shell's store shows an empty column. */
             <div className="att-centre" data-testid="attention-inbox">

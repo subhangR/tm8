@@ -4,17 +4,11 @@
  */
 import {
   HELD_BECAUSE, groupOf, pullRequestState, shortCommit, whyNotRead,
-  type PullRequestCheck, type PullRequestPage, type PullRequestRow, type PullRequestSentBack, type WorkPullRequest, type WorkTone,
+  type PullRequestCheck, type PullRequestPage, type PullRequestRow, type PullRequestSentBack, type PullRequestStateKey, type WorkPullRequest, type WorkTone,
 } from '@tm8/contract';
-import { ageAgo } from '../kit/time';
-import { count, instant, lasted } from '../observability/words';
-
-const DAY_MS = 86_400_000;
-/** "17 min ago", "26 h 17 min ago", and by the day from the second day on. */
-export function agoOf(at: string, now: number): string {
-  const ms = now - instant(at);
-  return ageAgo(ms < 2 * DAY_MS ? lasted(ms) : count(Math.floor(ms / DAY_MS), 'day'));
-}
+import type { StateTone } from '../domain/words';
+import { instant, lasted } from '../observability/words';
+import { past } from './agents';
 
 /** "1 of 14 checks failed". Null: tm8 has none for the newest commit. */
 export function checksLine(pr: WorkPullRequest): string | null {
@@ -31,7 +25,7 @@ const OLD_READ_MS = 2 * 3_600_000;
 export function lastAsked(pr: WorkPullRequest, now: number): { text: string; old: boolean } {
   const why = whyNotRead(pr);
   if (pr.lastPolledAt === null) return { text: why ?? 'Not recorded', old: true };
-  return { text: `${agoOf(pr.lastPolledAt, now)}${why ? `. ${why}` : ''}`, old: why !== null || now - instant(pr.lastPolledAt) > OLD_READ_MS };
+  return { text: `${past(instant(pr.lastPolledAt), now)}${why ? `. ${why}` : ''}`, old: why !== null || now - instant(pr.lastPolledAt) > OLD_READ_MS };
 }
 
 /** Nothing stops the merge in tm8, and the page still does not call it ready. The confirmation says why, in the same words. */
@@ -62,10 +56,10 @@ export function needsOf(pr: WorkPullRequest, now: number): Need[] {
   return [
     { id: 'checks', head: 'Checks', text: checks ? checks + at : `No result${at}`, tone: checks === null ? 'idle' : pr.checks.failed > 0 ? 'block' : pr.checks.running > 0 ? 'info' : 'run' },
     { id: 'conflicts', head: 'Conflicts', ...(conflicts[pr.mergeState ?? ''] ?? { text: 'Not known', tone: 'idle' }) },
-    ...(pr.openThreads > 0 ? [{ id: 'comments' as const, head: 'Comments', text: `${pr.openThreads} not resolved`, tone: 'wait' as const }] : []),
-    ...(held ? [{ id: 'github' as const, head: 'GitHub', text: `says that ${HELD_BECAUSE[pr.heldByGitHub!]}`, tone: 'info' as const }] : []),
+    ...(pr.openThreads > 0 ? [{ id: 'comments' as const, head: 'Comments', text: `${pr.openThreads} not resolved`, tone: 'idle' as const }] : []),
+    ...(held ? [{ id: 'github' as const, head: 'GitHub', text: `says that ${HELD_BECAUSE[pr.heldByGitHub!]}`, tone: 'idle' as const }] : []),
     // Where the state itself is about what nobody knows, it says this already.
-    ...(asked.old && notKnown(pr, now) === null ? [{ id: 'old' as const, head: 'Last asked', text: asked.text, tone: 'wait' as const }] : []),
+    ...(asked.old && notKnown(pr, now) === null ? [{ id: 'old' as const, head: 'Last asked', text: asked.text, tone: 'idle' as const }] : []),
   ];
 }
 
@@ -84,14 +78,37 @@ export function nextMove(pr: PullRequestRow, now: number): { text: string; perso
     case 'fix': {
       if (pr.session === null) return { text: 'Somebody has to pick it up. tm8 knows no agent that it belongs to.', person: true };
       if (pr.session.running) return { text: 'Its agent, which is running.', person: false };
-      return { text: `Somebody has to pick it up. Its agent ended${pr.session.endedAt ? ` ${agoOf(pr.session.endedAt, now)}` : ''}.`, person: true };
+      return { text: `Somebody has to pick it up. Its agent ended${pr.session.endedAt ? ` ${past(instant(pr.session.endedAt), now)}` : ''}.`, person: true };
     }
   }
 }
 
-export function settledLine(pr: PullRequestRow, now: number): string {
-  const { word } = pullRequestState(pr, now);
-  return pr.settledAt ? `${word} ${agoOf(pr.settledAt, now)}` : `${word}, when is not recorded`;
+/**
+ * How a pull request stands has one colour, on an agent's page, in the list and on its own page: green moves or is ready, red
+ * is broken. None is yellow: whoever is asked to merge one has that question in Needs you.
+ */
+export const PULL_TONE: Readonly<Record<PullRequestStateKey, StateTone>> = {
+  ready: 'run', running: 'run', failed: 'trouble', conflict: 'trouble', held: 'quiet', old: 'quiet', unknown: 'quiet', unread: 'quiet', draft: 'quiet', merged: 'quiet', closed: 'quiet',
+};
+
+/**
+ * One line for a pull request in a list. The heading over it says what it needs, so the line has what decides about that: the
+ * checks, what is in the way, and whether somebody is on it.
+ */
+export function pullLine(pr: PullRequestRow, now: number): { word: string; rest: string | null; tone: StateTone } {
+  const { key, word } = pullRequestState(pr, now);
+  const checks = checksLine(pr);
+  const tone = PULL_TONE[key];
+  switch (key) {
+    case 'ready': case 'running': return { word: checks ?? word, rest: null, tone };
+    case 'failed': case 'conflict': return {
+      word: key === 'failed' ? checks ?? word : `Conflicts with ${pr.baseRef ?? 'the branch it merges into'}`, tone,
+      rest: pr.session === null ? 'no agent is known for it' : pr.session.running ? 'its agent is on it' : 'its agent has ended',
+    };
+    case 'held': return { word: 'Held back', rest: `GitHub says that ${HELD_BECAUSE[pr.heldByGitHub!]}`, tone };
+    case 'merged': case 'closed': return { word, rest: null, tone };
+    default: return { word, rest: notKnown(pr, now) ?? checks, tone };
+  }
 }
 
 /** GitHub's word for a check that did not simply pass or fail: "Skipped". */
@@ -110,7 +127,7 @@ export const checkTook = (check: PullRequestCheck): string | null =>
 
 /* ----------------------------------------------------------------- its story */
 
-interface StoryLine { id: string; at: string; title: string; detail?: string; tone?: WorkTone }
+interface StoryLine { id: string; at: string; title: string; detail?: string }
 
 const FOUND: Readonly<Record<PullRequestSentBack['what'], (name: string | null) => string>> = {
   check: (name) => (name ? `The check “${name}” failed` : 'A check failed'),
@@ -126,12 +143,12 @@ export function storyOf({ pullRequest: pr, commit, sentBack, merge }: PullReques
   const told = (s: PullRequestSentBack): string =>
     (s.state === 'sent' ? 'tm8 sent it to its agent.' : s.state === 'waiting' ? waits : `tm8 did not send it${s.why ? `: ${DROPPED[s.why]}` : ''}.`);
   const end = merge
-    ? [{ id: 'end', at: merge.at, title: `${merge.by?.title ?? 'Somebody'} merged it in tm8`, tone: 'merged' as const, ...(merge.commit ? { detail: `Commit ${shortCommit(merge.commit)}.` } : {}) }]
-    : pr.settledAt ? [{ id: 'end', at: pr.settledAt, title: pr.state === 'merged' ? 'It was merged on GitHub' : 'It was closed without a merge', ...(pr.state === 'merged' ? { tone: 'merged' as const } : {}) }] : [];
+    ? [{ id: 'end', at: merge.at, title: `${merge.by?.title ?? 'Somebody'} merged it in tm8`, ...(merge.commit ? { detail: `Commit ${shortCommit(merge.commit)}.` } : {}) }]
+    : pr.settledAt ? [{ id: 'end', at: pr.settledAt, title: pr.state === 'merged' ? 'It was merged on GitHub' : 'It was closed without a merge' }] : [];
   return [
     { id: 'first', at: pr.firstSeenAt, title: 'tm8 heard of it for the first time' },
     ...(commit?.committedAt && pr.headSha ? [{ id: 'commit', at: commit.committedAt, title: `Commit ${shortCommit(pr.headSha)}: ${commit.message.split('\n', 1)[0]!}` }] : []),
-    ...sentBack.map((s, i) => ({ id: `sent-${i}`, at: s.at, title: FOUND[s.what](s.name) + (s.commit ? ` on ${shortCommit(s.commit)}` : ''), detail: told(s), tone: s.what === 'comment' ? 'wait' as const : 'block' as const })),
+    ...sentBack.map((s, i) => ({ id: `sent-${i}`, at: s.at, title: FOUND[s.what](s.name) + (s.commit ? ` on ${shortCommit(s.commit)}` : ''), detail: told(s) })),
     ...end,
   ].sort((a, b) => instant(a.at) - instant(b.at));
 }

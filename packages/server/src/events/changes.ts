@@ -808,7 +808,11 @@ export class PgChangeFeed {
     // a seq number, not content.
     const bounds = await this.db.tx(claims, (q) =>
       q.query<{ oldest: string | null; head: string | null }>(
-        'select min(seq)::text oldest, max(seq)::text head from public.workspace_events where space_id = $1',
+        // The few events that outlive the trim (499) do not count: after them, others are missing.
+        `select coalesce((select o.seq from public.workspace_events o
+                           where o.space_id = $1 and not internal.event_outlives_retention(o.event_type)
+                           order by o.seq limit 1), max(seq))::text oldest, max(seq)::text head
+           from public.workspace_events where space_id = $1`,
         [spaceId],
       ),
     );

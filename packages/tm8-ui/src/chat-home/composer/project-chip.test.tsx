@@ -41,22 +41,22 @@ async function newChat(projects: readonly ChatProjectOption[] | null = PROJECTS)
 const chipOf = (view: ReturnType<typeof render>) => view.getByTestId('tch-project-value').textContent;
 
 describe('the composer project chip', () => {
-  it('is on the row of a new chat before the first message, on Scratch when nothing was picked', async () => {
+  it('is on the row of a new chat before the first message, and says No project when nothing was picked', async () => {
     const { view } = await newChat();
-    expect(view.getByLabelText('Chat project')).toBeTruthy();
-    expect(chipOf(view)).toBe('Scratch');
+    expect(view.getByRole('button', { name: 'Project: No project' })).toBeTruthy();
+    expect(chipOf(view)).toBe('No project');
   });
 
-  it('lists Scratch and every project, and the pick is what the chat starts in', async () => {
+  it('lists No project and every project, and the pick is what the chat starts in', async () => {
     const { view, controls } = await newChat();
-    fireEvent.click(view.getByLabelText('Chat project'));
+    fireEvent.click(view.getByTestId('tch-project'));
     await waitFor(() => view.getByTestId('tch-project-p-api'));
     expect(view.getByTestId('tch-project-__scratch__')).toBeTruthy();
     fireEvent.click(view.getByTestId('tch-project-p-docs'));
     expect(chipOf(view)).toBe('Docs Site');
 
     /* Still changeable before the chat starts. */
-    fireEvent.click(view.getByLabelText('Chat project'));
+    fireEvent.click(view.getByTestId('tch-project'));
     fireEvent.click(view.getByTestId('tch-project-p-api'));
     expect(chipOf(view)).toBe('API');
 
@@ -66,34 +66,36 @@ describe('the composer project chip', () => {
     expect(controls.roots[0]).toMatchObject({ workdirMode: 'project', projectId: 'p-api' });
   });
 
-  it('reads the same value as the ⚙ panel row', async () => {
+  it('reads the same value as its row in "This chat"', async () => {
     const { view } = await newChat();
-    fireEvent.click(view.getByLabelText('Chat project'));
+    fireEvent.click(view.getByTestId('tch-project'));
     await waitFor(() => view.getByTestId('tch-project-p-docs'));
     fireEvent.click(view.getByTestId('tch-project-p-docs'));
     fireEvent.click(view.getByTestId('tch-settings'));
     expect(view.getByTestId('tch-settings-project-value').textContent).toBe('Docs Site');
   });
 
-  it('picking Scratch back starts the chat in scratch', async () => {
+  it('picking No project back starts the chat in a folder of its own', async () => {
     const { view, controls } = await newChat();
-    fireEvent.click(view.getByLabelText('Chat project'));
+    fireEvent.click(view.getByTestId('tch-project'));
     await waitFor(() => view.getByTestId('tch-project-p-docs'));
     fireEvent.click(view.getByTestId('tch-project-p-docs'));
-    fireEvent.click(view.getByLabelText('Chat project'));
+    fireEvent.click(view.getByTestId('tch-project'));
     fireEvent.click(view.getByTestId('tch-project-__scratch__'));
-    expect(chipOf(view)).toBe('Scratch');
+    expect(chipOf(view)).toBe('No project');
     fireEvent.change(view.getByLabelText('Message the chat agent'), { target: { value: 'pwd' } });
     fireEvent.click(view.getByRole('button', { name: /send/i }));
     await waitFor(() => expect(controls.roots).toHaveLength(1));
     expect(controls.roots[0]).toMatchObject({ workdirMode: 'scratch' });
   });
 
-  it('a surface that cannot list projects shows Scratch, refused with the reason', async () => {
+  it('a surface that cannot list projects says so on a press, and stays reachable', async () => {
     const { view } = await newChat(null);
-    const chip = view.getByLabelText('Chat project') as HTMLButtonElement;
-    expect(chip.disabled).toBe(true);
-    expect(chip.title).toMatch(/cannot list projects/);
-    expect(chipOf(view)).toBe('Scratch');
+    const chip = view.getByTestId('tch-project') as HTMLButtonElement;
+    await waitFor(() => expect(chip.getAttribute('aria-disabled')).toBe('true'));
+    expect(chip.disabled).toBe(false);
+    fireEvent.click(chip);
+    expect(view.getByTestId('tch-project-why').textContent).toContain('The projects could not be read.');
+    expect(chipOf(view)).toBe('No project');
   });
 });

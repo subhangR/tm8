@@ -39,6 +39,8 @@
  * TOOL NAMES NEVER REACH THE SURFACE (graph-seeds R8). They are read here for
  * classification only; nothing in the emitted model names a tool.
  */
+import { getKind } from '../domain/registry';
+import { typeWords } from '../domain/words';
 import type { EntityId } from '@tm8/contract';
 import { durableOutputToolName } from './explanation-tools';
 import { isEntityIdLike, walkPayload } from './payload-walk';
@@ -963,14 +965,16 @@ export function foldChatLedger(turns: readonly ChatTurn[]): ChatLedger {
  * and the ledger tree both speak through it.
  */
 export function kindWord(kind: string, count: number): string {
-  const base = kind.startsWith('c:') ? kind.slice(2) : kind;
-  const word =
-    base === 'work_session' ? 'session' : base === 'entity' ? 'entity' : base.replace(/_/g, ' ');
-  if (count === 1) return word;
-  if (word.endsWith('y')) return `${word.slice(0, -1)}ies`;
-  if (word.endsWith('s')) return word;
-  return `${word}s`;
+  // A create whose type the call does not name.
+  if (kind === 'entity') return count === 1 ? 'entry' : 'entries';
+  const words = typeWords(getKind(kind));
+  const word = count === 1 ? words.one : words.many;
+  // Inside a sentence; a name in capitals ("PR") keeps them.
+  return /^\p{Lu}\p{Ll}/u.test(word) ? word[0]!.toLowerCase() + word.slice(1) : word;
 }
+
+/** A word that stands on its own: "Working", "To do". */
+export const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
  * The counted read sentence's DATA — "3 tasks, 4 docs, 5 memories" as ordered

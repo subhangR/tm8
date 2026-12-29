@@ -91,8 +91,8 @@ const MOUNTED = {
  * UNMOUNTED deliberately DOES have a schema (`CreateEntityInputSchema`). That
  * is a second fact for free: if it answers 501 to a body its schema would
  * reject, handler lookup provably precedes validation for a NON-RESERVED v1
- * row. `test/w2/reserved-honesty.test.ts:211-240` proves that ordering only for
- * the two RESERVED rows.
+ * row. `test/w2/reserved-honesty.test.ts` proves that ordering only for the
+ * RESERVED row (`bridge.fetchBlob`, the one left since `search.query` was built).
  */
 const UNMOUNTED = {
   name: 'entities.create',
@@ -197,7 +197,7 @@ describe('W5.F observation soundness — a refusal decided before handler lookup
     // Free second fact: `{}` fails `CreateEntityInputSchema`, so a 501 here
     // proves handler lookup (server.ts:163) runs BEFORE zod validation
     // (server.ts:166) for a NON-RESERVED v1 row. reserved-honesty.test.ts
-    // proves this only for the two reserved rows.
+    // proves this only for the one reserved row.
     expect(unmounted.code, 'validation must not pre-empt the honest 501').not.toBe('invalid_input');
   }, 30_000);
 

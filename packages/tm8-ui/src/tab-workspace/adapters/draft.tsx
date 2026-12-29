@@ -35,7 +35,6 @@ import {
   type RefusedFailure,
 } from '../../authoring';
 import { ChatHomeSurface } from '../../chat-home/ChatHomeSurface';
-import { takeFirstWords } from '../../chat-home/first-words';
 import { KeptChatDraft, useKeptChatStore } from '../../chat-home/keptChatSurface';
 import { subscribeDrafts } from '../runtime/draftStore';
 import { nodeKeyOf } from '../../data/launch-cache';
@@ -700,7 +699,7 @@ function NewSessionDraftBody({ values, onValues, onCreated, onCancel, onSubmitti
 // ---------------------------------------------------------------------------
 
 function ChatDraftBody({ tab, onValues, onCreated }: DraftHostProps) {
-  const { gate, spaceId } = useWorkspace();
+  const { gate, spaceId, dispatch } = useWorkspace();
   const nodeKey = nodeKeyOf(gate.serverBaseUrl);
   const noun = getKindAdapter(tab.kind).noun.toLowerCase();
   const kept = useKeptChatStore();
@@ -716,12 +715,13 @@ function ChatDraftBody({ tab, onValues, onCreated }: DraftHostProps) {
     },
     [kept, tabId, onCreated, noun],
   );
-  const { seam, skillOptions } = gate.data;
-  /* What the person sent from Home is this chat's first message. */
-  const [seed] = useState(() => {
-    const text = takeFirstWords(tabId);
-    return text === null ? undefined : { text, nonce: 1, send: true };
-  });
+  /* This screen stays when the draft becomes the chat's tab, so it needs the way to another chat too. */
+  const chatKind = tab.kind;
+  const onNewChat = useCallback(
+    () => { dispatch({ command: 'workspace.drafts.open', args: { kind: chatKind }, source: 'click' }); },
+    [dispatch, chatKind],
+  );
+  const { seam, skillOptions, viewerActor } = gate.data;
   const surface = useMemo(
     () => (
       <ChatHomeSurface
@@ -731,11 +731,14 @@ function ChatDraftBody({ tab, onValues, onCreated }: DraftHostProps) {
         skillOptions={skillOptions}
         soloConversation
         coldStart="composer"
-        composerSeed={seed}
         onThreadSelected={onThreadSelected}
+        onNewChat={onNewChat}
+        viewerId={viewerActor?.id}
+        viewerName={viewerActor?.displayName}
+        viewerAvatar={viewerActor?.avatar}
       />
     ),
-    [seam, spaceId, nodeKey, skillOptions, seed, onThreadSelected],
+    [seam, spaceId, nodeKey, skillOptions, onThreadSelected, onNewChat, viewerActor],
   );
   return (
     // The composer keeps its own draft in the chat store (Spec B §8); any

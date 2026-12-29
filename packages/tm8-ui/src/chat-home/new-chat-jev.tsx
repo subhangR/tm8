@@ -14,12 +14,14 @@ import {
 } from '../jev';
 import type { LaunchContextRow, LaunchGroupEdit, LaunchSelectionDefaults, LaunchSelectionEdits } from '../domain/launch-selection';
 import type { CatalogModel } from '../domain/model-catalog';
-import { skillReference } from '../rich-input';
+import { Button } from '../kit';
+import type { MessageReference } from './references';
 import { roleOfMode, roleSpec } from './composer';
 import type { ChatModelOption } from './types';
+import { CHAT_WORDS, JEV_WORDS } from './words';
 
 /**
- * ✦ ASK JEV IN THE NEW-CHAT COMPOSER (Phase 1 of doc 01a154f2).
+ * ASK JEV IN THE NEW-CHAT COMPOSER (Phase 1 of doc 01a154f2).
  *
  * The same `launch.suggest` the Run popup asks, about the prompt being typed:
  * the subject is the chat's `about` entity, else the space's home anchor, and
@@ -68,7 +70,7 @@ export function withoutCodex(suggestion: ModelSuggestion): ModelSuggestion {
     ...suggestion,
     model,
     agentTool: 'claude-code',
-    reasons: [...suggestion.reasons, `no OpenAI (Codex) credential: Codex left out -> ${model} on claude-code`],
+    reasons: [...suggestion.reasons, JEV_WORDS.openAiLeftOut],
   };
 }
 
@@ -93,28 +95,8 @@ export function modeForWorkKind(workKind: string): ChatMode | null {
   }
 }
 
-/** One skill or context entity Apply put in the opening message. */
-export interface ChatJevReference {
-  id: EntityId;
-  kind: string;
-  title: string;
-  group: JevEntityGroup;
-}
-
-/**
- * The opening message with Jev's applied skills and context. Skills are the
- * composer's own `/` references; an entity is a code-span id beside its
- * title, which the transcript draws as an entity chip.
- */
-export function withJevReferences(body: string, refs: readonly ChatJevReference[]): string {
-  if (refs.length === 0) return body;
-  const skills = refs.filter((ref) => ref.group === 'skills').map((ref) => skillReference(ref.title, ref.id).trim());
-  const context = refs.filter((ref) => ref.group !== 'skills').map((ref) => `${ref.title.replace(/`/g, "'")} \`${ref.id}\``);
-  const lines = [body];
-  if (skills.length > 0) lines.push(`Skills: ${skills.join(' ')}`);
-  if (context.length > 0) lines.push(`Context: ${context.join(' · ')}`);
-  return lines.join('\n\n');
-}
+/** What a row of a group is, where the group alone says it. */
+const GROUP_KIND: Partial<Record<JevEntityGroup, string>> = { skills: 'skill', memories: 'memory' };
 
 const NO_EDIT: LaunchGroupEdit = { removed: [], added: [] };
 const NO_EDITS: LaunchSelectionEdits = { memories: NO_EDIT, skills: NO_EDIT, references: NO_EDIT };
@@ -126,9 +108,8 @@ const NOTHING_LOADED: LaunchSelectionDefaults = {
   references: { status: 'ready', rows: [], total: 0 },
 };
 
-export const CHAT_JEV_TITLE =
-  'Jev’s recommendations for this chat: model, mode, teammate, skills and context. Nothing changes until you apply it.';
-export const CHAT_JEV_NOTE = 'Only applied picks go with your first message.';
+export const CHAT_JEV_TITLE = JEV_WORDS.title;
+export const CHAT_JEV_NOTE = JEV_WORDS.note;
 
 export interface NewChatJevArgs {
   port?: ChatJevPort | undefined;
@@ -154,13 +135,10 @@ export interface NewChatJevArgs {
 
 export interface NewChatJev {
   /** What Apply put in the opening message, in apply order. */
-  references: readonly ChatJevReference[];
+  references: readonly MessageReference[];
   removeReference(id: EntityId): void;
-  /** The opening message with the applied references. */
-  composeBody(body: string): string;
-  /** The ✦ entry point and the applied strip, or null without a port. */
+  /** The way in, or null without a port. */
   entry: ReactElement | null;
-  strip: ReactElement | null;
 }
 
 export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
@@ -168,7 +146,7 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
 
   /* WHAT JEV IS ASKED ABOUT: the about entity, else the home anchor. Not the
      project: it is not an entity, and the server answers it `not_found`. */
-  const [homeAnchor, setHomeAnchor] = useState<EntityId | null>(null);
+  const [homeAnchor, setHomeAnchor] = useState<EntityId | null | undefined>(undefined);
   const [codex, setCodex] = useState(false);
   useEffect(() => {
     if (!port) return;
@@ -218,10 +196,13 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
     setTeammate: (id) => live.current.setTeammate(id),
     model: selected ? { model: selected.model, agentToolId: selected.agentTool, reasoningEffort: effort } : null,
     setModel: (choice: JevModelChoice) => live.current.setModel(choice.model, choice.reasoningEffort, modeRef.current),
-    modelRefusal: (suggestion) => modelApplyRefusal(suggestion, {
-      catalog,
-      credentialRefusal: (tool) => (tool === 'codex' && !codex ? 'You have no OpenAI (Codex) credential, so a Codex model can’t run this chat.' : null),
-    }),
+    modelRefusal: (suggestion) => {
+      const why = modelApplyRefusal(suggestion, {
+        catalog,
+        credentialRefusal: (tool) => (tool === 'codex' && !codex ? JEV_WORDS.noOpenAi : null),
+      });
+      return why === null || why === JEV_WORDS.noOpenAi ? why : JEV_WORDS.cannotRun;
+    },
   };
 
   const adjustModel = useCallback((s: ModelSuggestion) => (codex ? s : withoutCodex(s)), [codex]);
@@ -234,8 +215,8 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
     host,
     adjustModel,
     resetKey,
-    /* The teammate Jev ranks for is the person's pick: a change turns ✦
-       stale, and they ask again — no uninvited charged call. */
+    /* The teammate Jev ranks for is the person's pick: a change makes the answer
+       out of date, and they ask again — no uninvited charged call. */
     reaskOnChange: false,
   });
 
@@ -244,13 +225,13 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
   const suggestion = jev.groups.model.status === 'ok' ? jev.groups.model.value : null;
   const suggestedMode = suggestion ? modeForWorkKind(suggestion.workKind) : null;
   const modeRefusal = !suggestion
-    ? 'Jev hasn’t answered yet — ask, then apply.'
+    ? JEV_WORDS.notYet
     : modeLocked
-      ? 'This chat’s mode is fixed here.'
+      ? CHAT_WORDS.craftWay
       : !suggestedMode
-        ? `Jev read the work as “${suggestion.workKind}”, which names no mode — keep yours.`
+        ? JEV_WORDS.noWay
         : suggestedMode === mode && !modeApplied
-          ? 'The chat already starts in this mode.'
+          ? JEV_WORDS.already
           : null;
   const applyMode = useCallback((): boolean => {
     if (modeRefusal || !suggestedMode) return false;
@@ -279,6 +260,7 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
   /* Apply all and Undo all carry the mode too — first, so the model's effort lands under it. */
   const source: JevPanelSource = {
     ...jev,
+    askRefusal: jev.askRefusal === null || subjectId !== '' ? jev.askRefusal : homeAnchor === undefined ? JEV_WORDS.oneMoment : JEV_WORDS.nothingToGoBy,
     applyAll: () => {
       applyMode();
       return jev.applyAll();
@@ -289,16 +271,11 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
     },
   };
 
-  const references = useMemo<ChatJevReference[]>(() => {
-    const out: ChatJevReference[] = [];
-    for (const group of ['skills', 'memories', 'references'] as const) {
-      for (const id of edits[group].added) {
-        const row = rows.get(id);
-        out.push({ id, group, kind: row?.kind ?? group, title: row?.title ?? id });
-      }
-    }
-    return out;
-  }, [edits, rows]);
+  const references = useMemo<MessageReference[]>(() => (['skills', 'memories', 'references'] as const).flatMap((group) =>
+    edits[group].added.map((id) => {
+      const row = rows.get(id);
+      return { id, kind: GROUP_KIND[group] ?? row?.kind ?? 'doc', title: row?.title ?? CHAT_WORDS.entry };
+    })), [edits, rows]);
 
   const removeReference = useCallback((id: EntityId) => {
     setEdits((current) => {
@@ -310,35 +287,27 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
     });
   }, []);
 
-  const composeBody = useCallback((body: string) => withJevReferences(body, references), [references]);
-
   const modeRow = suggestion ? (
-    <section className="jev-panel__section" data-testid="jev-section-mode">
-      <div className="jev-panel__section-head">
-        <h3 className="jev-panel__eyebrow">Mode</h3>
-        <span className="jev-panel__spacer" />
+    <section className="jev-part" data-testid="jev-section-mode">
+      <h3 className="jev-part__name">{CHAT_WORDS.whatItDoes}</h3>
+      <div className="jev-part__body">
+        <p className="jev-part__value" data-testid="jev-panel-mode-value">
+          {suggestedMode ? roleSpec(roleOfMode(suggestedMode)).word : JEV_WORDS.noWay}
+        </p>
+        {modeReplaced ? <p className="jev-part__note" data-testid="jev-replaced-mode">{JEV_WORDS.changedSince}</p> : null}
+      </div>
+      <div className="jev-part__act">
         {modeApplied && !modeReplaced ? (
-          <span className="jev-panel__applied">
-            <span className="jev-mark" data-testid="jev-applied-mode">Applied ✓</span>
-            <button type="button" className="jev-link" data-testid="jev-undo-mode" onClick={undoMode}>Undo</button>
-          </span>
+          <>
+            <span className="jev-part__state" data-testid="jev-applied-mode">{JEV_WORDS.applied}</span>
+            <Button look="quiet" data-testid="jev-undo-mode" aria-label={`${JEV_WORDS.undo}: ${CHAT_WORDS.whatItDoes}`} onClick={undoMode}>{JEV_WORDS.undo}</Button>
+          </>
         ) : (
-          <button
-            type="button"
-            className="jev-apply"
-            data-testid="jev-apply-mode"
-            aria-disabled={modeRefusal ? true : undefined}
-            title={modeRefusal ?? undefined}
-            onClick={() => { applyMode(); }}
-          >
-            {modeReplaced ? 'Re-apply' : 'Apply mode'}
-          </button>
+          <Button data-testid="jev-apply-mode" aria-label={`${modeReplaced ? JEV_WORDS.applyAgain : JEV_WORDS.apply}: ${CHAT_WORDS.whatItDoes}`} refused={modeRefusal} onClick={applyMode}>
+            {modeReplaced ? JEV_WORDS.applyAgain : JEV_WORDS.apply}
+          </Button>
         )}
       </div>
-      <p className="jev-panel__value" data-testid="jev-panel-mode-value">
-        {suggestedMode ? `${roleSpec(roleOfMode(suggestedMode)).label} · ${suggestedMode}` : 'No mode'} · work kind {suggestion.workKind}
-      </p>
-      {modeReplaced ? <p className="jev-mark" data-testid="jev-replaced-mode">Applied, then changed by hand.</p> : null}
     </section>
   ) : null;
 
@@ -354,25 +323,5 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
     />
   ) : null;
 
-  const strip = references.length > 0 ? (
-    <div className="tch-jev-refs" data-testid="chat-jev-refs" aria-label="Jev’s picks in the first message">
-      {references.map((ref) => (
-        <span key={ref.id} className="tch-jev-ref" data-testid={`chat-jev-ref-${ref.id}`} title={`${ref.kind}: ${ref.title}`}>
-          <span className="tch-jev-ref__mark" aria-hidden="true">{ref.group === 'skills' ? '/' : '✦'}</span>
-          <span className="tch-jev-ref__title">{ref.title}</span>
-          <button
-            type="button"
-            className="tch-jev-ref__remove"
-            data-testid={`chat-jev-ref-remove-${ref.id}`}
-            aria-label={`Remove ${ref.title}`}
-            onClick={() => removeReference(ref.id)}
-          >
-            ×
-          </button>
-        </span>
-      ))}
-    </div>
-  ) : null;
-
-  return { references, removeReference, composeBody, entry, strip };
+  return { references, removeReference, entry };
 }

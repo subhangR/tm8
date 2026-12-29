@@ -1,52 +1,46 @@
 /**
- * THE CHIP (Attention v2, chapter 4 "The chip"): one indicator on every
- * surface that shows an entity. It reads `<icon> <points>`, then `· ×n` when
- * more than one request is pending, then the age of the oldest (`· 3h`).
+ * THAT SOMETHING WAITS ON A THING, as a word on its row, its card or its tab: "Asks, 3 h", "2 ask, 3 h", "Tells you". In a
+ * narrow place it is the dot, with a number when several wait. The sentence behind it is what was asked last.
  *
- *   fyi            i  grey
- *   normal / high  !  amber (--pn-wait)
- *   urgent         !  red   (--pn-block)
- *
- * `EntityAttentionChip` is what surfaces mount: it asks the store for the
- * entity's chip (and, for a session or chat, the F1 raised-by marker) and
- * renders nothing when nothing is pending or when no provider is above it.
+ * `EntityAttentionChip` is what a row mounts: it asks the store for the thing itself, and for an agent or a chat for what it
+ * asked somewhere else, and is nothing when nothing waits or nobody provides the store.
  */
+import { roughly } from '../agents-board/agents';
+import type { StateTone } from '../domain/words';
+import { StateMark } from '../kit';
 import type { AttentionChip } from './attention-selectors';
-import { formatAge } from './attention-selectors';
-import { useAttentionOptional } from './attention-store';
 import type { AttentionEntityRef } from './attention-store';
-import './attention-v2.css';
+import { useAttentionOptional } from './attention-store';
+import './attention-surfaces.css';
+
+const TONE: Readonly<Record<AttentionChip['tone'], StateTone>> = { fyi: 'quiet', wait: 'wait', block: 'trouble' };
+const long = (chip: AttentionChip, now: number) => roughly(now - Date.parse(chip.oldestRequestedAt));
 
 export function chipText(chip: AttentionChip, now: number): string {
-  const count = chip.pendingCount > 1 ? ` · ×${chip.pendingCount}` : '';
-  return `${chip.totalPoints}${count} · ${formatAge(chip.oldestRequestedAt, now)}`;
+  const { level, pendingCount: n } = chip;
+  return `${level === 'fyi' ? 'Tells you' : n === 1 ? 'Asks' : `${n} ask`}, ${long(chip, now)}`;
 }
 
 export function chipLabel(chip: AttentionChip, now: number): string {
-  const requests = chip.pendingCount === 1 ? '1 request' : `${chip.pendingCount} requests`;
-  return `Needs attention (${chip.level}): ${requests}, ${chip.totalPoints} points, waiting ${formatAge(chip.oldestRequestedAt, now)}. ${chip.latestReason}`;
+  const { level, pendingCount: n } = chip;
+  const what = level === 'fyi' ? 'Something to know' : `${n === 1 ? '1 question waits' : `${n} questions wait`}${level === 'urgent' ? ', urgent' : ''}`;
+  const since = long(chip, now);
+  return `${what}, ${since === 'just now' ? since : `for ${since}`}. ${chip.latestReason}`;
 }
 
 export interface AttentionChipViewProps {
   chip: AttentionChip;
-  /** `compact` drops the count and age: for tabs and far-zoom graph cards. */
+  /** The dot alone: for tabs and for cards that are far away. */
   compact?: boolean;
   className?: string;
   now?: number;
 }
 
 export function AttentionChipView({ chip, compact = false, className, now = Date.now() }: AttentionChipViewProps) {
+  const label = chipLabel(chip, now);
   return (
-    <span
-      className={['att-chip', `att-chip--${chip.tone}`, className].filter(Boolean).join(' ')}
-      data-testid="attention-chip"
-      data-level={chip.level}
-      title={chipLabel(chip, now)}
-      aria-label={chipLabel(chip, now)}
-      role="img"
-    >
-      <span className="att-chip__b" aria-hidden>{chip.icon}</span>
-      <span aria-hidden>{compact ? String(chip.totalPoints) : chipText(chip, now)}</span>
+    <span className={['att-mark', className].filter(Boolean).join(' ')} data-testid="attention-chip" data-level={chip.level} data-compact={compact || undefined} title={label} aria-label={label} role="img">
+      <StateMark tone={compact && chip.tone === 'fyi' ? 'wait' : TONE[chip.tone]}>{compact ? (chip.pendingCount > 1 ? String(chip.pendingCount) : '') : chipText(chip, now)}</StateMark>
     </span>
   );
 }

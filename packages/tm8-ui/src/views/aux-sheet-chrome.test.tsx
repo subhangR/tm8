@@ -147,10 +147,9 @@ afterEach(cleanup);
  * of them depended on the tab row, teaching the helper a new door would not
  * have been enough to keep them.
  *
- * TWO CONTROLS NOW, because the menu has to be OPENED before it has rows. The
- * FAB's trigger carries `entity-fab`; each row carries `data-fab-item`, whose
- * value is `PanelMenuItem.id` — and for these two that id comes straight off
- * `PANEL_TABS`, so the property the old comment relied on survives the move: a
+ * TWO CONTROLS NOW, because the sheet has to be OPENED before it has rows.
+ * More carries `entity-more`; each row carries `entity-more-` and the
+ * `PanelMenuItem.id`, which for these two comes straight off `PANEL_TABS`: a
  * renamed tab breaks this loudly rather than silently selecting nothing.
  */
 async function openAux(tab: 'discussion' | 'connections') {
@@ -159,7 +158,7 @@ async function openAux(tab: 'discussion' | 'connections') {
   await waitFor(() => expect(document.querySelector('[data-testid="entity-view"]')).not.toBeNull());
 
   const trigger = await waitFor(() => {
-    const found = document.querySelector('[data-testid="entity-fab"]');
+    const found = document.querySelector('[data-testid="entity-more"]');
     expect(found).not.toBeNull();
     return found as HTMLElement;
   });
@@ -168,7 +167,7 @@ async function openAux(tab: 'discussion' | 'connections') {
   });
 
   const control = await waitFor(() => {
-    const found = document.querySelector(`[data-fab-item="${tab}"]`);
+    const found = document.querySelector(`[data-testid="entity-more-${tab}"] button`);
     expect(found).not.toBeNull();
     return found as HTMLElement;
   });

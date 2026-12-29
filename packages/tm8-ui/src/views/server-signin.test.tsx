@@ -302,7 +302,7 @@ describe('signing in to the active server from inside the workspace', () => {
     expect(passes[STAGING.baseUrl]?.account.handle).toBe('amber');
   });
 
-  it('still renders the unreachable-node card for a non-auth boot failure', async () => {
+  it('says that the space could not be opened when a boot failed for another reason than the login', async () => {
     const fixture = createFixtureSeam();
     const seam: Seam = {
       ...fixture,
@@ -312,7 +312,7 @@ describe('signing in to the active server from inside the workspace', () => {
     };
     await mountAndSwitchToStaging(seam);
 
-    await screen.findByText(/Can’t reach the tm8 node/);
+    await screen.findByText('Your space could not be opened');
     expect(screen.queryByTestId('auth-frame')).toBeNull();
   });
 });

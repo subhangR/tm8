@@ -12,7 +12,6 @@ import '../src/rich-input/rich-input.css';
 import { ComposerCard } from '../src/rich-input/ComposerCard';
 import { WorkSessionContent } from '../src/panels/bodies/WorkSessionContent';
 import { MobileSurfaceProvider } from '../src/mobile/surface';
-import { EntityFab } from '../src/mobile/EntityFab';
 import { TerminalModifierBar } from '../src/terminal/TerminalModifierBar';
 import { LiveTerminal, type LiveTerminalHandle } from '../src/terminal/LiveTerminal';
 import { ptyTransport } from '../src/terminal/pty/ptyTransport';
@@ -58,7 +57,6 @@ function Harness() {
         </div>
       </main>
       <nav className="mobile-frame__tabbar">Home / Sessions</nav>
-      <EntityFab label="Session actions" items={[{ id: 'details', label: 'Session details', onSelect: () => window.inputs.push({ type: 'action', data: 'details' }) }]} />
     </div>
     </MobileSurfaceProvider>
   </div>;

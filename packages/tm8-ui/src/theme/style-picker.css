@@ -178,10 +178,11 @@
   appearance: none;
   border: 0;
   background: transparent;
-  padding: 5px 6px;
+  min-height: 32px;
+  padding: 0 6px;
   border-radius: calc(var(--pn-r-sm) - 2px);
   font-family: var(--pn-ui);
-  font-size: var(--pn-fs-label);
+  font-size: var(--pn-fs-sm);
   color: var(--pn-ink-2);
   white-space: nowrap;
   cursor: pointer;
@@ -212,7 +213,7 @@
   border-radius: var(--pn-r-sm);
   background: transparent;
   font-family: var(--pn-ui);
-  font-size: var(--pn-fs-label);
+  font-size: var(--pn-fs-sm);
   color: var(--pn-ink-2);
   text-align: center;
   cursor: pointer;
@@ -272,17 +273,18 @@
 .cv2-root .stylepick--sheet .stylepick__note,
 .cv2-root .stylepick--sheet .stylepick__error {
   padding: 0;
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
 }
 .cv2-root .stylepick__customize {
   appearance: none;
   align-self: flex-start;
-  padding: 4px 10px;
+  min-height: 32px;
+  padding: 0 12px;
   border: 1px solid var(--pn-line-2);
   border-radius: var(--pn-r-sm);
   background: var(--pn-card);
   font-family: var(--pn-ui);
-  font-size: var(--pn-fs-label);
+  font-size: var(--pn-fs-sm);
   color: var(--pn-ink-2);
   cursor: pointer;
 }
@@ -306,8 +308,7 @@
 /* The phone sheet: full-size touch targets. */
 .cv2-root .stylepick--sheet .stylepick__mode,
 .cv2-root .stylepick--sheet .stylepick__customize {
-  min-height: 40px;
-  font-size: var(--pn-fs-sm);
+  min-height: 44px;
 }
 .cv2-root .stylepick--sheet .stylepick__preset {
   width: 96px;

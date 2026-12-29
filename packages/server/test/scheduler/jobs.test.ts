@@ -6,6 +6,7 @@
  * would make the retention surface look wired long before it is.
  */
 
+import { createRetentionSweeps } from '../../src/scheduler/jobs/retention-sweeps.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { silentLogger } from '../../src/sidecar/log.js';
@@ -91,10 +92,32 @@ describe('retention jobs', () => {
     expect((await other.run(ctx(other.name)))!.skipped).toBe(true);
   });
 
+  it('trims events until a batch comes back short, and versions from where the last step ended (499)', async () => {
+    const answers: unknown[] = [5000, 5000, 12, { removed: 1000, after: 'a', done: false }, { removed: 3, after: 'b', done: true }];
+    const rpc = vi.fn(async (..._call: unknown[]) => answers.shift());
+    const sweeps = createRetentionSweeps({ db: { rpc } as never, claims: async () => ({}), eventDays: 30, versionDays: 90 });
+    const [events, versions] = ['retention.workspace-events', 'retention.snapshot-prune']
+      .map((name) => createRetentionJobs({ sweeps }).find((j) => j.name === name)!);
+    expect(await events!.run(ctx(events!.name))).toEqual({ affected: 10_012, detail: { retentionDays: 30, done: true } });
+    expect(await versions!.run(ctx(versions!.name))).toEqual({ affected: 1003, detail: { retentionDays: 90, done: true } });
+    expect(rpc.mock.calls.map((call) => call[2])).toEqual([
+      ['30 days', 5000], ['30 days', 5000], ['30 days', 5000], ['90 days', null], ['90 days', 'a'],
+    ]);
+  });
+
+  it('0 days keeps everything, and says so', async () => {
+    const rpc = vi.fn();
+    const sweeps = createRetentionSweeps({ db: { rpc } as never, claims: async () => ({}), eventDays: 0, versionDays: 0 });
+    for (const [name, sweep] of Object.entries(sweeps)) {
+      expect(await sweep(ctx(name))).toMatchObject({ skipped: true, reason: expect.stringMatching(/=0 keeps every/) });
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('allows cadence overrides', () => {
     const jobs = createRetentionJobs({ intervalsMs: { 'retention.command-ledger': 5_000 } });
     expect(jobs.find((j) => j.name === 'retention.command-ledger')?.intervalMs).toBe(5_000);
-    expect(jobs.find((j) => j.name === 'retention.snapshot-prune')?.intervalMs).toBe(24 * 60 * 60_000);
+    expect(jobs.find((j) => j.name === 'retention.snapshot-prune')?.intervalMs).toBe(60 * 60_000);
   });
 
   it('names the M3 slots without building them', () => {

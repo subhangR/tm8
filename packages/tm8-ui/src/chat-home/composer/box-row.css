@@ -1,0 +1,122 @@
+/* ==========================================================================
+   THE ONE ROW UNDER THE FIELD: ＋, who answers and how, the project, the
+   connectors … the model, Send.
+
+   The controls are words with an icon, not pills: nothing here has a border or a
+   ground until a pointer is on it. They are 32 high on a laptop, as high as Send,
+   and 44 under a thumb, as high as Send there; so the box stays as high as it was
+   (840 by 110, 366 by 120).
+   ========================================================================== */
+
+.tch-pop { position: relative; display: inline-flex; min-width: 0; }
+.tch-pop__trigger {
+  appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / 1.35 var(--pn-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tch-pop__trigger[aria-expanded='true'] { background: var(--pn-hover); color: var(--pn-ink); }
+@media (hover: hover) { .tch-pop__trigger:hover:not(:disabled) { background: var(--pn-hover); color: var(--pn-ink); } }
+.tch-pop__trigger:disabled { cursor: default; opacity: 0.6; }
+.tch-pop__trigger[data-locked] { color: var(--pn-ink-3); }
+.tch-pop__trigger:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
+.tch-pop__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tch-pop__sub { flex: none; color: var(--pn-ink-3); }
+.tch-pop__badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--pn-space-1);
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-ink);
+  color: var(--pn-card);
+  font: 600 var(--pn-fs-label) / 1 var(--pn-ui);
+  text-align: center;
+}
+.tch-popmenu {
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--pn-space-2);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-md);
+  background: var(--pn-card);
+  box-shadow: var(--pn-sh-pop);
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui);
+  overscroll-behavior: contain;
+}
+/* In a sheet the sheet is the ground; the menu draws none of its own. */
+.tch-popmenu--sheet { --tch-ground: var(--pn-surface); width: auto; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.tch-icon { flex: none; }
+
+/* ＋ is an icon alone, as wide as it is high. */
+.tch-attach { flex: none; }
+.tch-attach .tch-pop__trigger { justify-content: center; width: 32px; padding: 0; }
+
+/* Who answers, and what they were asked to do. The name gives way first. */
+.tch-settings { flex: 0 1 auto; }
+.tch-settings__who { max-width: 160px; color: var(--pn-ink); }
+.tch-settings__does { flex: none; }
+.tch-project .tch-pop__trigger { max-width: 200px; }
+.tch-connectors-chip { flex: none; }
+/* Something that is switched on needs its person. A dot, and the words in the control's name. */
+.tch-connectors-chip__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--pn-ink); }
+
+.tch-composer .tch-picks { gap: 0; margin-left: 0; }
+.tch-composer .tch-phase { margin-left: 0; margin-right: var(--pn-space-2); color: var(--pn-ink-2); font: 400 var(--pn-fs-sm) / 1.35 var(--pn-ui); }
+.cv2-root:not([data-shell='mobile']) .tch-composer .tch-pick--model { margin-inline-start: auto; }
+.cv2-root:not([data-shell='mobile']) .tch-composer .tch-pick--model .tch-pop__trigger { max-width: 300px; }
+.tch-pick--model .tch-pop__value { color: var(--pn-ink); font-weight: 500; }
+.tch-pick--model .tch-pop__trigger[data-locked] .tch-pop__value { color: var(--pn-ink-2); }
+.tch-pick--model .tch-pick__caret { color: var(--pn-ink-3); }
+
+/* --- a narrow box: beside a list, in Craft's panel, on a phone --------------
+   Words go before controls, and only words that stand one press away: the project
+   and the effort first, then the sentence becomes one word. Send never gives. */
+.tch-settings__one { display: none; }
+@container (max-width: 620px) {
+  .tch-composer :is(.tch-project, .tch-phase),
+  .tch-composer .tch-pick--model .tch-pop__sub:not([data-saving]) { display: none; }
+}
+@container (max-width: 460px) {
+  .tch-composer :is(.tch-settings__who, .tch-settings__does, .tch-connectors-chip) { display: none; }
+  .tch-settings__one { display: inline; }
+  /* Two buttons at the end, Stop and Send: the model's name gives the room. */
+  .tch-composer:has(.tch-send[data-beside]) .tch-model__family { display: none; }
+  /* While a change is saved the name keeps the room the arrow had. */
+  .tch-composer .tch-pop__sub[data-saving] + .tch-pick__caret { display: none; }
+}
+
+@container (max-width: 340px) {
+  .tch-composer:has(.tch-send[data-beside]) .tch-pick--model .tch-pick__caret { display: none; }
+}
+/* On the smallest phone the model steps back for as long as both stand there: what can be done
+   goes before what was chosen. It is back as soon as the field is empty or the answer is there. */
+@container (max-width: 310px) {
+  .tch-composer:has(.tch-send[data-beside]) .tch-pick--model { display: none; }
+}
+
+/* --- under a thumb ---------------------------------------------------------- */
+/* 46, the height the row had with the ring of the old ＋, so that the box stays 120 high. */
+.cv2-root[data-shell='mobile'] .tch-composer .ri-card__foot { gap: var(--pn-space-2); min-height: 46px; }
+.cv2-root[data-shell='mobile'] .tch-composer .tch-pop__trigger { min-height: var(--mobile-touch-min, 44px); }
+.cv2-root[data-shell='mobile'] .tch-composer .tch-attach .tch-pop__trigger { width: var(--mobile-touch-min, 44px); }
+.cv2-root[data-shell='mobile'] .tch-picks { flex: none; flex-wrap: nowrap; }
+.cv2-root[data-shell='mobile'] .tch-pick { flex: 0 1 auto; }
+.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model { flex: 0 1 auto; min-width: 0; }

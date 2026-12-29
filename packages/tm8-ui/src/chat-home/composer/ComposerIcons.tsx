@@ -36,10 +36,14 @@ export const COMPOSER_ICON_ART = {
     'M13 10.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3',
   ],
   plus: ['M8 3v10', 'M3 8h10'],
+  /** A picture: a frame with a hill and a sun. */
+  picture: ['M2.25 3.25h11.5v9.5H2.25z', 'M2.5 11l3.25-3.25 2.5 2.5 2-2 3.25 3.25', 'M10.5 5.25a.75.75 0 1 1 0 1.5a.75.75 0 1 1 0-1.5'],
   /** Connectors — a plug: two pins, a body, and the lead that carries it. */
   plug: ['M6 2v3', 'M10 2v3', 'M4.25 5.25h7.5v2.5a3.75 3.75 0 0 1-7.5 0z', 'M8 11.5V14'],
   chevronDown: ['M4.5 6.5L8 10l3.5-3.5'],
+  chevronUp: ['M4.5 9.5L8 6l3.5 3.5'],
   chevronRight: ['M6.5 4.5L10 8l-3.5 3.5'],
+  chevronLeft: ['M9.5 4.5L6 8l3.5 3.5'],
   check: ['M3.5 8.5l3 3 6-7'],
   arrowUp: ['M8 13V3.5', 'M4 7.5l4-4 4 4'],
   search: ['M7 2.75a4.25 4.25 0 1 1 0 8.5a4.25 4.25 0 1 1 0-8.5', 'M10.25 10.25l3.25 3.25'],

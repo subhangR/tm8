@@ -13,7 +13,8 @@
  * components — §15.2's scanner forbids kind literals in components, so every
  * kind-keyed table lives in this file.
  */
-import { shortDate } from '../kit/time';
+import { taskStateWord } from '../domain/words';
+import { age, shortDate } from '../kit/time';
 import {
   storyCallSign,
   storyEdgeFamily,
@@ -146,7 +147,7 @@ export const TONE_WORD: Readonly<Record<StoryTone, string>> = {
   done: 'done',
   working: 'working',
   blocked: 'blocked',
-  todo: 'to do',
+  todo: taskStateWord('open').word.toLowerCase(),
 };
 
 /** CSS custom property per edge family (graph strokes, trail chips). */
@@ -244,6 +245,7 @@ export function childStoryProgress(c: StoryChild): StoryProgress {
  * `in_review`, `running`, `merged`) as words for display: "to do", "in review".
  */
 export function statusWord(status: string | null | undefined): string {
+  if (status === 'working' || status === 'pulled') return taskStateWord(status).word.toLowerCase();
   return status ? status.replace(/_/g, ' ') : '';
 }
 
@@ -252,12 +254,9 @@ export function isRecent(at: string | null | undefined, now: number = Date.now()
   return !!at && now - Date.parse(at) < 3_600_000;
 }
 
-/** "now", "4 min", "2 h", "Oct 1". */
+/** "just now", "4 min", "2 h", "Oct 1". */
 export function since(at: string | null | undefined, now: number = Date.now()): string {
   if (!at) return '—';
-  const min = Math.round((now - Date.parse(at)) / 60_000);
-  if (min < 1) return 'now';
-  if (min < 60) return `${min} min`;
-  if (min < 60 * 24) return `${Math.round(min / 60)} h`;
-  return shortDate(at, now);
+  const passed = now - Date.parse(at);
+  return passed < 24 * 3_600_000 ? age(passed) : shortDate(at, now);
 }

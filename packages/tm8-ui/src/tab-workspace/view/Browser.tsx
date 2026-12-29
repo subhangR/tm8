@@ -11,17 +11,18 @@
  * Every write goes through `workspace.browser.set`; nothing here touches tabs
  * or scope except a row click (`tabs.open`) and + New (`drafts.open`).
  */
-import { cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { AgentsColumn } from '../../agents-board/AgentsColumn';
 import { useAttentionOptional } from '../../attention';
 import { needsMeListSource } from '../../attention/needs-me';
 import type { EntityId } from '@tm8/contract';
-import { getKind, isHomeRootKind, KIND_ART, resolveAction, type ActionRef } from '../../domain';
+import { getKind, isAgentType, isHomeRootKind, resolveAction, type ActionRef } from '../../domain';
+import { Button } from '../../kit';
 import { composeListActions, useChatAbout } from '../../views/useChatAbout';
 import { useLaunchPort } from '../../views/useLaunchPort';
 import { usePanelPrimaries } from '../../views/usePanelPrimaries';
 import { useRowLifecycle } from '../../views/useRowLifecycle';
 import { useSessionStart } from '../../views/useSessionStart';
-import { useDismissable } from '../../panels/useDismissable';
 import { useMarkEntitySeen } from '../../seen-entities/EntitySeen';
 import { EntityListPanel, type ListEmptyState, type ListFilterState } from '../../panels/EntityListPanel';
 import { requestLinkFocus } from '../../panels/list/linkFocus';
@@ -35,20 +36,14 @@ import { useStore } from 'zustand';
 import { getBrowserSource } from '../adapters/browserSources';
 import { getKindAdapter } from '../adapters/registry';
 import { getBrowserSourceStore } from '../runtime/browserSourceStore';
-import { activeEntityId } from '../runtime/selectors';
 import { workspaceCommands } from '@tm8/contract/workspace';
 
 const { EMPTY_BROWSER_KIND_STATE } = workspaceCommands.browser;
 import { WORKSPACE_KINDS, type KindId } from '../runtime/types';
-import { useShellFrame, useWorkspace, useWorkspaceState } from './context';
+import { usePlace, useShownTab, useWorkspace, useWorkspaceState } from './context';
 import { useListCursor } from './listCursor';
 import { isNavigatorEnabled, isPinnedRailEnabled } from './navigatorFlag';
-import { VectorIcon } from '../../kit/VectorIcon';
-import { getRailStore } from '../runtime/railStore';
-import { nextScene, sceneById, setPanelScene, usePanelScene } from './panelSceneStore';
-import { PanelSceneBackdrop, SCENE_ICON_ART, SceneMenu } from './PanelScene';
 import './browser.css';
-import './panel-scene.css';
 
 const BROWSER_ID = 'main';
 /** Below this browser width + New is icon-only (design log §4). */
@@ -128,11 +123,9 @@ export function Browser() {
   const { spaceId } = useWorkspace();
   const sources = useMemo(() => getBrowserSourceStore(spaceId), [spaceId]);
   const source = getBrowserSource(useStore(sources, (s) => s.source));
-  const pinnedRail = useMemo(() => isPinnedRailEnabled(), []);
   if (source) {
     return (
       <section className="tws-browser" aria-label={source.label} data-testid="tws-browser" data-source={source.id}>
-        {pinnedRail ? <PanelTop searchable /> : null}
         <source.Panel />
       </section>
     );
@@ -140,276 +133,15 @@ export function Browser() {
   return <EntityBrowser />;
 }
 
-/** The sidebar toggle: a panel outline with its left column drawn in. */
-const SIDEBAR_ART = ['M2.5 3.5h11v9h-11z', 'M6 3.5v9'];
-/** The ⌕ on `VectorIcon`'s 16×16 grid: a ring and its handle. */
-const SEARCH_ART = ['M7 2.75a4.25 4.25 0 1 1 0 8.5a4.25 4.25 0 1 1 0-8.5', 'M10.25 10.25L13.25 13.25'];
-
-/**
- * THE PANEL'S TOP ROW (pinned-only rail, Subhang 2026-10-17):
- *
- *     Space: transfer-e2e-scratch-2 ▾    [⌕] [▯]
- *
- * The space switcher is the panel's title (the tm8 mark heads the rail). ⌕
- * opens the app's own search — the palette `/` opens — never a box inline in
- * the column; ▯ collapses the panel, leaving the rail.
- *
- * THE HEAD (task 01a18396): the row and whatever the caller puts `below` it
- * (the new-item tile) share one box, so a chosen scene — painted or a photo —
- * lies behind both and fades out under them. ⛰, shown on hover, picks it.
- */
-export function PanelTop({ searchable = false, below }: { searchable?: boolean; below?: ReactNode }) {
-  /* The shell frame, not the workspace: the framed modes (Settings, …) draw
-     this same row with no Work runtime mounted. */
-  const { spaceId, gate } = useShellFrame();
-  const collapse = () => getRailStore(spaceId).getState().setCollapsed(true);
-  /* The scene behind the head (task 01a18396); a swatch being rested on wins. */
-  const sceneId = usePanelScene();
-  const [picking, setPicking] = useState(false);
-  /* `undefined`: nothing previewed; `null`: None previewed. */
-  const [preview, setPreview] = useState<string | null | undefined>(undefined);
-  const pickRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const closePicker = useCallback(() => {
-    setPicking(false);
-    setPreview(undefined);
-  }, []);
-  useDismissable(picking, [pickRef, menuRef], closePicker);
-  const shown = sceneById(picking && preview !== undefined ? preview : sceneId);
-  return (
-    <div
-      className="tws-panelhead"
-      data-scene={shown?.id}
-      data-scene-tone={shown && shown.tone !== 'theme' ? shown.tone : undefined}
-      /* A click on the painting itself — not on a control, the title or the
-         tile — moves to the next scene (Subhang 2026-10-28). */
-      onClick={(event) => {
-        if (!shown || picking) return;
-        if ((event.target as HTMLElement).closest('button, a, input, [role="menu"], .tws-paneltop__space, .tws-quicknew, .tws-quicknew-menu')) return;
-        setPanelScene(nextScene(shown.id).id);
-      }}
-    >
-      {shown ? <PanelSceneBackdrop scene={shown} /> : null}
-      <div className="tws-paneltop" data-testid="tws-paneltop">
-        <div
-          className="tws-paneltop__space"
-          data-testid="tws-paneltop-space"
-          /* ONE TARGET: the "Space:" word opens the same menu its name does. */
-          onClick={(event) => {
-            if ((event.target as HTMLElement).closest('.shell-switcher')) return;
-            event.currentTarget.querySelector<HTMLButtonElement>('.shell-switcher__trigger')?.click();
-          }}
-        >
-          <span className="tws-paneltop__label">Space:</span>
-          {isValidElement<{ collapsed?: boolean; quiet?: boolean }>(gate.switcherSlot)
-            ? cloneElement(gate.switcherSlot, { collapsed: false, quiet: true })
-            : gate.switcherSlot}
-        </div>
-        <span className="tws-paneltop__spacer" />
-        <button
-          type="button"
-          ref={pickRef}
-          className="tws-icon-btn tws-scenepick"
-          aria-label="Panel scene"
-          title="Scene"
-          aria-haspopup="menu"
-          aria-expanded={picking}
-          data-testid="tws-paneltop-scene"
-          onClick={() => (picking ? closePicker() : setPicking(true))}
-        >
-          <VectorIcon paths={SCENE_ICON_ART} size={16} />
-        </button>
-        {searchable ? (
-          <button
-            type="button"
-            className="tws-icon-btn"
-            aria-label="Search"
-            title="Search  /"
-            aria-keyshortcuts="/"
-            data-testid="tws-paneltop-search"
-            onClick={() => gate.openPalette()}
-          >
-            <VectorIcon paths={SEARCH_ART} size={16} />
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="tws-icon-btn"
-          aria-label="Collapse panel"
-          title="Collapse panel"
-          data-testid="tws-paneltop-collapse"
-          onClick={collapse}
-        >
-          <VectorIcon paths={SIDEBAR_ART} size={16} />
-        </button>
-      </div>
-      {below}
-      {picking ? (
-        <SceneMenu
-          value={sceneId}
-          menuRef={menuRef}
-          onPreview={setPreview}
-          onChoose={(choice) => {
-            setPanelScene(choice);
-            closePicker();
-            pickRef.current?.focus();
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * The tile's cells, left to right (Subhang 2026-10-20: "chat | task | terminal
- * | doc | drawing, only icons"). `terminal` is not a kind: it asks which
- * project and starts a shell; every other cell opens that kind's draft.
- */
-const QUICK_NEW_CELLS = ['chat', 'task', 'terminal', 'doc', 'drawing'] as const satisfies readonly (KindId | 'terminal')[];
-
-/** A project the tile's Terminal can open in (`data.launch.projects`). */
-export interface TerminalProjectOption {
-  id: string;
-  name: string;
-  trusted: boolean;
-  /** `trusted · <working dir>` for a trusted project. */
-  detail: string;
-  reason?: string;
-}
-
-export interface QuickNewTerminal {
-  /** Absent ⇒ no seam or space: Terminal is drawn refused, never live. */
-  start?: (projectId: string | null) => void;
-  projects: readonly TerminalProjectOption[];
-}
-
-/**
- * NEW CHAT · TASK · TERMINAL · DOC · DRAWING (pinned-only rail, Subhang
- * 2026-10-17; icons only, five cells, 2026-10-20): one row at the head of
- * every list. Each kind cell opens the same draft the list's own ＋ opens for
- * that kind — a new chat picks its project on the composer's own chip.
- * Terminal ASKS which project first (Subhang: "only terminal asks for the
- * project"; Bhargav: terminals start in the project's folder) and starts the
- * shell there, or in a scratch directory. One black-and-white paper tile, each
- * cell wearing its kind's mark, named by its tooltip and aria-label.
- */
-export function QuickNew({ terminal }: { terminal: QuickNewTerminal }) {
-  const { dispatch } = useWorkspace();
-  const [asking, setAsking] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setAsking(false), []);
-  useDismissable(asking, boxRef, close);
-  const start = terminal.start;
-  const terminalRefusal = start ? null : 'Terminals cannot be started here — no node is connected';
-  return (
-    <div className="tws-quicknew-box" ref={boxRef}>
-      <div className="tws-quicknew" role="group" aria-label="New" data-testid="tws-quicknew">
-        {QUICK_NEW_CELLS.map((cell) => {
-          if (cell === 'terminal') {
-            return (
-              <button
-                key={cell}
-                type="button"
-                className="tws-quicknew__btn"
-                aria-label="New terminal"
-                aria-haspopup="menu"
-                aria-expanded={asking}
-                aria-disabled={terminalRefusal !== null || undefined}
-                title={terminalRefusal ?? 'New terminal — pick the project folder it opens in'}
-                data-kind="terminal"
-                data-testid="tws-quicknew-terminal"
-                onClick={() => {
-                  if (terminalRefusal !== null) return;
-                  setAsking((was) => !was);
-                }}
-              >
-                <span className="tws-quicknew__glyph" aria-hidden>
-                  <VectorIcon paths={KIND_ART.work_session} size={16} strokeWidth={1.5} />
-                </span>
-              </button>
-            );
-          }
-          const adapter = getKindAdapter(cell);
-          const disabledReason = adapter.creatable === true ? null : adapter.creatable.disabledReason;
-          const label = `New ${adapter.noun.toLowerCase()}`;
-          return (
-            <button
-              key={cell}
-              type="button"
-              className="tws-quicknew__btn"
-              aria-label={label}
-              aria-disabled={disabledReason !== null || undefined}
-              title={disabledReason ?? label}
-              data-kind={cell}
-              data-testid={`tws-quicknew-${cell}`}
-              onClick={() => {
-                if (disabledReason !== null) return;
-                dispatch({ command: 'workspace.drafts.open', args: { kind: cell }, source: 'click' });
-              }}
-            >
-              <span className="tws-quicknew__glyph" aria-hidden>
-                <VectorIcon paths={KIND_ART[cell]} size={16} strokeWidth={1.5} />
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {asking && start ? (
-        <div className="tws-quicknew-menu" role="menu" aria-label="Open a terminal in" data-testid="tws-quicknew-terminal-menu">
-          <p className="tws-quicknew-menu__heading">Open a terminal in</p>
-          {terminal.projects.map((project) => {
-            const refused = project.trusted ? null : project.reason ?? 'untrusted — trust it in Node settings';
-            return (
-              <button
-                key={project.id}
-                type="button"
-                role="menuitem"
-                className="tws-quicknew-menu__opt"
-                aria-disabled={refused !== null || undefined}
-                title={refused ?? project.detail}
-                data-testid={`tws-quicknew-terminal-${project.id}`}
-                onClick={() => {
-                  if (refused !== null) return;
-                  close();
-                  start(project.id);
-                }}
-              >
-                <span className="tws-quicknew-menu__name">{project.name}</span>
-                <span className="tws-quicknew-menu__hint">{refused ?? workingDirOf(project.detail)}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            role="menuitem"
-            className="tws-quicknew-menu__opt"
-            data-testid="tws-quicknew-terminal-scratch"
-            onClick={() => {
-              close();
-              start(null);
-            }}
-          >
-            <span className="tws-quicknew-menu__name">Scratch</span>
-            <span className="tws-quicknew-menu__hint">a private empty directory</span>
-          </button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** `trusted · ~/code/x` → `~/code/x`: the menu's hint is the folder itself. */
-function workingDirOf(detail: string): string {
-  return detail.replace(/^trusted · /, '');
-}
-
 function EntityBrowser() {
-  const { dispatch, gate, store, runtime } = useWorkspace();
+  const { dispatch, gate, spaceId, store, runtime } = useWorkspace();
   const { data } = gate;
   const kind = useWorkspaceState((s) => s.browsers.main.kind);
   const kindState = useWorkspaceState((s) => s.browsers.main.perKind[kind]) ?? EMPTY_BROWSER_KIND_STATE;
-  const selectedId = useWorkspaceState(activeEntityId);
-  const narrow = useWorkspaceState((s) => s.layout.browserWidth < NARROW_BELOW_PX);
+  /* The row of the tab on the screen; none while the tab stands behind the list. */
+  const shownTab = useShownTab();
+  const selectedId = shownTab?.type === 'entity' ? shownTab.entityId : null;
+  const narrow =useWorkspaceState((s) => s.layout.browserWidth < NARROW_BELOW_PX);
   const attentionApi = useAttentionOptional();
 
   const adapter = getKindAdapter(kind);
@@ -440,9 +172,13 @@ function EntityBrowser() {
    * `workspace.drafts.open` is unchanged; only who draws the button moves.
    */
   const navigator = useMemo(() => isNavigatorEnabled(), []);
-  /* THE PINNED-ONLY RAIL (`tm8.ui.navigator = 'rail'`): New chat and New task
-     head every list, and the new box sits at the end of the one-row header. */
-  const pinnedRail = useMemo(() => isPinnedRailEnabled(), []);
+  /* In the frame the list's one row is its name, its filters and one button that makes another of them. The type is
+     chosen on the bar, and Search and New stand in the top. */
+  const framed = useMemo(() => isPinnedRailEnabled(), []);
+  /* Beside an agent stand the three lists of the agents' page, in their narrow form. The list of the type, with its
+     filters, comes to whoever asks for it by name, and where the server has no such page. */
+  const { filters } = usePlace(spaceId);
+  const beside = framed && isAgentType(kind) && !filters ? gate.agentsBoard : undefined;
 
   useEffect(() => data.ensureKind(kind), [data, kind]);
 
@@ -457,16 +193,6 @@ function EntityBrowser() {
     () => dispatch({ command: 'workspace.drafts.open', args: { kind }, source: 'click' }),
     [dispatch, kind],
   );
-  /* The kind menu's per-row ＋ (pinned-only rail): New for THAT kind, in one
-     press, refused with the registry's own reason where it cannot be made. */
-  const createKindDraft = useCallback(
-    (next: string) => dispatch({ command: 'workspace.drafts.open', args: { kind: next as KindId }, source: 'click' }),
-    [dispatch],
-  );
-  const createKindUnavailable = useCallback((next: string) => {
-    const creatable = getKindAdapter(next as KindId).creatable;
-    return creatable === true ? null : { cause: creatable.disabledReason, remedy: 'open its own screen to make one' };
-  }, []);
   const clearSearch = useCallback(() => {
     set({ query: '' });
     setGeneration((n) => n + 1);
@@ -593,25 +319,33 @@ function EntityBrowser() {
   return (
     <section
       className="tws-browser"
-      aria-label="Work browser"
+      aria-label={framed ? adapter.nounPlural : 'Work browser'}
       data-testid="tws-browser"
       data-narrow={narrow || undefined}
       data-scrolled={scroll.scrolled || undefined}
     >
-      {pinnedRail ? <PanelTop searchable below={<QuickNew terminal={verbs.terminal} />} /> : null}
       <div
         className="tws-browser-list"
         ref={listRef}
         data-testid="tws-browser-list"
         /* Focusable by script only (`l l`); Tab order is unchanged. */
         tabIndex={-1}
-        aria-label={`${adapter.nounPlural} — j/k to move, ←/→ for status, Enter to open, r to launch`}
+        aria-label={`${adapter.nounPlural} — j/k to move, ←/→ for status, Enter to open, r to start an agent`}
         aria-keyshortcuts="L L"
         onFocus={cursor.onFocus}
         onBlur={cursor.onBlur}
         onKeyDown={cursor.onKeyDown}
       >
-        <EntityListPanel
+        {beside ? (
+          <AgentsColumn
+            openId={selectedId}
+            openAgent={openRow}
+            openItem={(rootId) => gate.navigateView({ view: 'needsYou', rootId })}
+            openAll={beside.open}
+            startAgent={createDraft}
+            bodyRef={scroll.ref}
+          />
+        ) : <EntityListPanel
           key={`${kind}:${generation}`}
           kind={kind}
           /* 331: the chat list nests the sessions each chat launched. */
@@ -624,8 +358,10 @@ function EntityBrowser() {
           /* Row 1: the panel's own search, then the dotted new box —
              [+ | kind icon ▾]: the + creates the current kind, the icon
              half is the kind menu. */
-          toolbarInline={pinnedRail}
-          toolbarEnd={navigator ? undefined : (
+          toolbarInline={framed}
+          toolbarEnd={navigator ? undefined : framed ? (
+            disabledReason === null ? <Button onClick={createDraft} data-testid="list-new">{getKind(kind).palette?.createLabel ?? `New ${noun}`}</Button> : undefined
+          ) : (
             <NewBox
               noun={noun}
               disabledReason={disabledReason}
@@ -643,7 +379,6 @@ function EntityBrowser() {
                   onPickKind={(next) => {
                     if (next !== kind) set({ kind: next });
                   }}
-                  {...(pinnedRail ? { onCreateKind: createKindDraft, createKindUnavailable } : {})}
                 />
               }
             />
@@ -684,13 +419,13 @@ function EntityBrowser() {
           /* No inline search in this layout: ⌕ is the app's search (the
              palette), so the list draws no search row and is never left
              narrowed by text nobody can see. */
-          {...(pinnedRail ? { query: '', searchInHost: true } : {})}
+          {...(framed ? { query: '', searchInHost: true } : {})}
           initialFilters={kindState.filters}
           onFiltersChange={onFiltersChange}
           bodyRef={scroll.ref}
           renderEmpty={renderEmpty}
           {...(rowNoteOf ? { rowNoteOf } : {})}
-        />
+        />}
       </div>
     </section>
   );
@@ -766,14 +501,7 @@ function useRowVerbs(kind: string) {
     [sessionStart.onAction, sessionStart.wiredActions, chatAbout.onAction, chatAbout.wiredActions],
   );
   const rowLifecycle = useRowLifecycle({ data, viewerMemberId, onNotice });
-  const terminal = useMemo<QuickNewTerminal>(
-    () => ({
-      ...(sessionStart.onAction ? { start: (projectId: string | null) => sessionStart.startTerminal(projectId) } : {}),
-      projects: data.launch.projects.filter((project) => !project.scratch),
-    }),
-    [sessionStart, data.launch.projects],
-  );
-  return { launch, primaries, listActions, rowLifecycle, terminal };
+  return { launch, primaries, listActions, rowLifecycle };
 }
 
 /**

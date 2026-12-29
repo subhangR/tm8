@@ -15,7 +15,7 @@ import { SessionAnatomy, type SessionBlockRef } from './SessionAnatomy';
  *
  * WHY THESE TESTS EXIST, defect by defect:
  *
- *  1. The exit facts the T0-2 exited frame draws ("exit code 0 · ran 41m ·
+ *  1. The exit facts the T0-2 exited frame draws ("exit code 0 · ran 41 min ·
  *     ended 12m ago") were never assembled by anything — `ExitedFallback`
  *     accepts a `meta` string and its only caller passes none. The panel has
  *     shipped an exit state with no exit facts in it.
@@ -40,7 +40,7 @@ import { SessionAnatomy, type SessionBlockRef } from './SessionAnatomy';
 // that has to reach through `?.` is an assertion that can silently not run.
 // ---------------------------------------------------------------------------
 
-/** 2026-07-27 17:49 → 18:30 is 41 MINUTES: the oracle's own "ran 41m". */
+/** 2026-07-27 17:49 → 18:30 is 41 MINUTES: the oracle's own "ran 41 min". */
 const STARTED = '2026-07-27T17:49:00.000Z';
 const EXITED = '2026-07-27T18:30:00.000Z';
 
@@ -180,10 +180,10 @@ describe('provenance strip — T0-4 Z4 terminal, the two-column strip under the 
 });
 
 describe('exit summary — the facts the built exited state never had', () => {
-  it('computes the run duration from the record, matching the oracle "ran 41m"', () => {
+  it('computes the run duration from the record, matching the oracle "ran 41 min"', () => {
     const detail = detailWith({ state: sessionState() });
     const { getByTestId } = render(<SessionAnatomy detail={detail} blocks={EXIT} />);
-    expect(getByTestId('block-exit-summary').textContent).toContain('ran 41m');
+    expect(getByTestId('block-exit-summary').textContent).toContain('ran 41 min');
   });
 
   it('renders the exit code HOLLOW — the contract records none, and 0 would be a lie', () => {

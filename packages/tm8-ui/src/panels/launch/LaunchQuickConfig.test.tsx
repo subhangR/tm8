@@ -86,7 +86,7 @@ describe('the Run verb opens a flow instead of dispatching', () => {
         launch={sources({ onFullOptions })}
       />,
     );
-    const run = getAllByTestId('list-tile')[0].querySelector('[aria-label="Run"]') as Element;
+    const run = getAllByTestId('list-tile')[0].querySelector('[aria-label="Start an agent"]') as Element;
     fireEvent.click(run);
     expect(getByTestId('launch-quick-config')).toBeTruthy();
     expect(onFullOptions).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ describe('the Run verb opens a flow instead of dispatching', () => {
     );
 
     expect(queryByTestId('launch-quick-config')).toBeNull();
-    const run = getAllByTestId('list-tile')[0].querySelector('[aria-label="Run"]');
+    const run = getAllByTestId('list-tile')[0].querySelector('[aria-label="Start an agent"]');
     expect(run).not.toBeNull();
     fireEvent.click(run as Element);
 
@@ -133,7 +133,7 @@ describe('the Run verb opens a flow instead of dispatching', () => {
       <EntityListPanel kind="task" rowsFor={() => rows} ctx={ctx} capabilitiesOf={() => PERMITTED}
         launch={sources()} />,
     );
-    const run = getAllByTestId('list-tile')[0].querySelector('[aria-label="Run"]') as Element;
+    const run = getAllByTestId('list-tile')[0].querySelector('[aria-label="Start an agent"]') as Element;
 
     fireEvent.mouseDown(run);
     fireEvent.click(run);
@@ -154,7 +154,7 @@ describe('the Run verb opens a flow instead of dispatching', () => {
         launch={sources()} />,
     );
     const tile = getAllByTestId('list-tile')[0];
-    expect(tile.querySelector('[aria-label="Run"]')).not.toBeNull();
+    expect(tile.querySelector('[aria-label="Start an agent"]')).not.toBeNull();
   });
 
   it('still disables a NON-flow row verb when nothing is wired — the guard is intact', () => {
@@ -226,7 +226,7 @@ describe('waiting for capabilities is not the same as being refused them', () =>
       />,
     );
     const tile = getAllByTestId('list-tile')[0];
-    expect(tile.querySelector('[aria-label="Run"]')).not.toBeNull();
+    expect(tile.querySelector('[aria-label="Start an agent"]')).not.toBeNull();
     expect(within(tile).queryByTestId('checking-permission')).toBeNull();
   });
 
@@ -693,7 +693,7 @@ describe('the launch mode belongs to the verb, all the way to the spawn', () => 
   });
 
   it('the card NAMES the verb that opened it', () => {
-    // It said "Run configuration" verbatim, so pressing Coordinate opened a
+    // It said "Run" whatever had opened it, so pressing Coordinate opened a
     // card naming the other verb over a payload that really did coordinate —
     // the same naming-one-act-performing-another failure as the mode bug,
     // moved into the copy. The word comes from the caller's `ActionDef.label`,
@@ -708,10 +708,10 @@ describe('the launch mode belongs to the verb, all the way to the spawn', () => 
         clientMutationId="m:1"
       />,
     );
-    expect(getByTestId('launch-heading').textContent).toBe('Coordinate configuration');
+    expect(getByTestId('launch-heading').textContent).toBe('Coordinate');
   });
 
-  it('no verb label ⇒ Run, the verb this card was built for', () => {
+  it('without a verb it is the start of an agent, which this card was built for', () => {
     const { getByTestId } = render(
       <LaunchQuickConfig
         {...coordinatorSources}
@@ -720,7 +720,7 @@ describe('the launch mode belongs to the verb, all the way to the spawn', () => 
         clientMutationId="m:1"
       />,
     );
-    expect(getByTestId('launch-heading').textContent).toBe('Run configuration');
+    expect(getByTestId('launch-heading').textContent).toBe('Start an agent');
   });
 
   it('no mode prop ⇒ the config’s own default, which is Run’s', async () => {

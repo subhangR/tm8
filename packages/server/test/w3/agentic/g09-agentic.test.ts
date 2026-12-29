@@ -98,9 +98,14 @@ describe('W3.G09 agentic saved-view and action discovery', () => {
     expect(globalActions.actions).toEqual(expect.arrayContaining([
       expect.objectContaining({ operation: 'savedViews.create', exposure: 'public' }),
     ]));
-    expect(globalActions.actions.map((action) => action.operation)).not.toEqual(
-      expect.arrayContaining(['execution.prompt', 'events.subscribe', 'search.query', 'bridge.fetchBlob']),
-    );
+    for (const withheld of ['execution.prompt', 'events.subscribe', 'bridge.fetchBlob']) {
+      expect(globalActions.actions.map((action) => action.operation), withheld).not.toContain(withheld);
+    }
+    // `search.query` was on that list while it was reserved; it is built now
+    // and the global palette offers it.
+    expect(globalActions.actions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ operation: 'search.query', exposure: 'public' }),
+    ]));
 
     const observed = await observeG09DatabaseOutcome(
       harness,

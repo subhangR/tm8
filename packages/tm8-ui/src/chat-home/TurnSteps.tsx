@@ -5,18 +5,25 @@ import {
   type StepLine,
   type StepView,
 } from './turn-step-lines';
+import { ComposerIcon } from './composer/ComposerIcons';
 import './turn-steps.css';
 
 /** D15 §2: a live run shows its latest five lines; the rest wait behind one
  *  "earlier" button. */
 export const STEP_TAIL = 5;
 
-const ICON: Record<Extract<StepLine, { kind: 'step' }>['state'], string> = {
-  completed: '✓',
-  running: '●',
-  error: '✕',
-  stopped: '■',
-};
+type StepState = Extract<StepLine, { kind: 'step' }>['state'];
+
+/** A step that is done needs no mark; the others say what is different about them. */
+function StepMark({ state }: { state: StepState }) {
+  return (
+    <span className="tch-steps__icon" aria-hidden="true">
+      {state === 'completed' ? null : <span className="tch-steps__dot" />}
+    </span>
+  );
+}
+
+const Fold = ({ open }: { open: boolean }) => <ComposerIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} className="tch-steps__caret" />;
 
 /** The turn's one step header (rules R2/R3, doc 01a0ddb5): the whole turn's
  *  summary and the only toggle for every run's list. */
@@ -104,9 +111,9 @@ export function TurnSteps({
             <span className="tch-steps__failed">{` · ${head.summary.failed} failed`}</span>
           ) : null}
           {head.summary.retried > 0 ? (
-            <span className="tch-steps__retried">{` · ${head.summary.retried} retried`}</span>
+            <span>{` · ${head.summary.retried} retried`}</span>
           ) : null}
-          <span className="tch-steps__caret" aria-hidden>{head.expanded ? '▾' : '▸'}</span>
+          <Fold open={head.expanded} />
         </button>
       ) : null}
       {hidden > 0 ? (
@@ -156,12 +163,12 @@ function ActionLine({ line }: { line: Extract<StepLine, { kind: 'step' }> }) {
       <span className="tch-steps__index" aria-hidden>
         {position}{members ? '–' + members[members.length - 1]!.position : ''}
       </span>
-      <span className="tch-steps__icon" aria-hidden>{ICON[line.state]}</span>
+      <StepMark state={line.state} />
       <div className="tch-steps__action">
         {members ? (
           <button type="button" className="tch-steps__group" aria-expanded={expanded}
             aria-controls={expanded ? id : undefined} onClick={() => setExpanded(v => !v)}>
-            {line.text} <span aria-hidden>{expanded ? '▾' : '▸'}</span>
+            {line.text}<Fold open={expanded} />
           </button>
         ) : (
           <span className="tch-steps__text">{line.text}</span>
@@ -172,7 +179,7 @@ function ActionLine({ line }: { line: Extract<StepLine, { kind: 'step' }> }) {
             {members.map(member => (
               <li key={member.seq} value={member.position}>
                 {member.words.done}
-                {member.words.detail ? <span className="tch-steps__detail">{member.words.detail}</span> : null}
+                {member.words.detail ? <>{' '}<span className="tch-steps__detail">{member.words.detail}</span></> : null}
               </li>
             ))}
           </ol>
@@ -188,7 +195,7 @@ function ThoughtLine({ text }: { text: string }) {
   return (
     <li className="tch-steps__line tch-steps__line--thought" data-testid="chat-step-thought">
       <span className="tch-steps__index" aria-hidden />
-      <span className="tch-steps__icon" aria-hidden>·</span>
+      <span className="tch-steps__icon" aria-hidden="true" />
       <span className="tch-steps__text">
         <button
           type="button"
@@ -197,7 +204,7 @@ function ThoughtLine({ text }: { text: string }) {
           aria-controls={open ? id : undefined}
           onClick={() => setOpen((v) => !v)}
         >
-          Thought <span aria-hidden>{open ? '▾' : '▸'}</span>
+          Thought<Fold open={open} />
         </button>
         {open ? (
           // pre-wrap, not markdown: reasoning is quoted verbatim.
@@ -209,8 +216,8 @@ function ThoughtLine({ text }: { text: string }) {
 }
 
 /**
- * `✕ Resuming a session failed 8 times: team member not found · The agent
- * retried` — the durable record of a run's failed steps, drawn with its
+ * `Starting an agent failed 8 times: team member not found. The agent tried
+ * again.` — the durable record of a run's failed steps, drawn with its
  * outcomes above the step block (D13). It stays when the turn folds (R5:
  * no failure is ever hidden); identical failures fold into one line with a
  * count (R6).
@@ -222,11 +229,13 @@ export function StepErrorLine({ view, count = 1, retried = view.retried }: {
 }) {
   return (
     <div className="tch-errline" data-testid="chat-step-errline">
-      <span aria-hidden>✕ </span>
+      <span className="tch-steps__dot" aria-hidden="true" />
+      <span>
       {`${view.words.active} failed`}
       {count > 1 ? ` ${count} times` : ''}
       {view.reason ? `: ${view.reason}` : ''}
-      {retried ? ' · The agent retried' : ''}
+      {retried ? '. The agent tried again.' : ''}
+      </span>
     </div>
   );
 }

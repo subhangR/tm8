@@ -46,15 +46,8 @@ import type React from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { EntityId, SessionTranscriptEntry } from '@tm8/contract';
 import type { Seam, SessionLiveness } from '../data/seam';
-import { DisabledAction } from '../panels/honesty/DisabledWithReason';
-/* THE DEEP PATH ABOVE DOES NOT BRING THIS SHEET, and every refusal on this
-   surface is drawn with it — the unavailable transcript, the failed read, and
-   the composer with no PTY. `panels/index.ts` is what normally imports it, and
-   a host that reached this surface without touching that module got the
-   markup without its vocabulary; on the phone that also costs the entire
-   tap-to-disclose reason. Same fix `ChatHomeScreen` and `ChannelScreen` both
-   carry, for the same reason. */
-import '../panels/honesty/honesty.css';
+import { WORDS } from '../domain/words';
+import { Button, EmptyState, Notice } from '../kit';
 import { nextMutationId } from '../authoring/commands';
 import { ChooseFilesControl } from '../files/ChooseFilesControl';
 import { uploadClipboardFile } from '../terminal/clipboardUpload';
@@ -76,6 +69,7 @@ import {
 } from '../rich-input';
 import { TranscriptDock } from '../chat-home/LiveTurnStatus';
 import { useTranscriptFollow } from '../chat-home/live-turn-status-follow';
+import { ComposerIcon } from '../chat-home/composer/ComposerIcons';
 import { TranscriptTurns } from './TranscriptTurns';
 import { useSessionTranscript, type OlderRead } from './useSessionTranscript';
 import { transcriptUnavailableReason, type TranscriptState } from './transcript-model';
@@ -344,10 +338,7 @@ function TranscriptTop({
       <div ref={sentinelRef} className="tr-turns__sentinel" aria-hidden="true" />
       {paused ? (
         <p className="tr-turns__paused" data-testid="transcript-poll-paused">
-          New turns are not being loaded while you read earlier ones.{' '}
-          <button type="button" className="tr-linkbtn" onClick={onResume}>
-            Back to the newest turns
-          </button>
+          Nothing new is loaded while you read what came before. <Button look="quiet" onClick={onResume}>Back to the newest</Button>
         </p>
       ) : null}
       {/* ⚠ THE BOUNDARY'S CONTENT IS ONE `<span>`, and it has to be.
@@ -361,40 +352,26 @@ function TranscriptTop({
         <p className="tr-turns__boundary" data-testid="transcript-tail-boundary">
           <span className="tr-turns__boundary-text">
             {older.phase === 'loading' ? (
-              <span role="status">Reading earlier turns…</span>
+              <span role="status">Loading what came before</span>
             ) : older.phase === 'stalled' ? (
               /* THE WALK IS OVER AND THE TRANSCRIPT IS NOT. Neither an error nor
                  a beginning — both would be lies. There IS more above and this
                  reader cannot reach it, so it says exactly that, and offers no
                  retry, because a retry asks for the same bytes forever. */
               <span data-testid="transcript-stalled">
-                Earlier turns exist above this line, but they cannot be reached:{' '}
-                {older.message ?? 'the walk could not step past this point'}.
+                There is more before this, and it cannot be shown: {older.message ?? 'one entry here is too long to read'}.
               </span>
             ) : (
-              <>
-                Earlier turns exist above this line.{' '}
-                <button
-                  type="button"
-                  className="tr-linkbtn"
-                  onClick={onLoadOlder}
-                  data-testid="transcript-load-older"
-                >
-                  {older.phase === 'error' ? 'Try earlier turns again' : 'Load earlier turns'}
-                </button>
-              </>
+              <Button look="quiet" onClick={onLoadOlder} data-testid="transcript-load-older">
+                {older.phase === 'error' ? 'What came before could not be loaded. Try again' : 'Show what came before'}
+              </Button>
             )}
-            {older.phase === 'error' && older.message !== null ? (
-              <span className="tr-turns__boundary-error" role="alert">
-                {' '}
-                {older.message}
-              </span>
-            ) : null}
+            {older.phase === 'error' && older.message !== null ? <span className="tr-turns__boundary-error" role="alert">{older.message}</span> : null}
           </span>
         </p>
       ) : (
         <p className="tr-turns__boundary" data-testid="transcript-start-boundary">
-          <span className="tr-turns__boundary-text">This is the beginning of the session.</span>
+          <span className="tr-turns__boundary-text">It starts here</span>
         </p>
       )}
     </div>
@@ -415,30 +392,13 @@ function TranscriptBody({
   onSwitchToTerminal?: () => void;
 }) {
   if (state.phase === 'loading') {
-    return (
-      <p className="tr-surface__state" role="status">
-        Reading the agent transcript…
-      </p>
-    );
+    return <div className="tr-surface__state" role="status"><EmptyState>Loading what was said</EmptyState></div>;
   }
 
   if (state.phase === 'error') {
     return (
-      <div className="tr-surface__state" data-testid="transcript-error">
-        <DisabledAction
-          label="Agent transcript"
-          reason={{ cause: 'The transcript could not be read', remedy: state.message }}
-        >
-          Transcript unavailable
-        </DisabledAction>
-        {/* A real retry, because the read is idempotent and the failure is
-            usually transient — telling a reader to switch tabs and come back
-            would be the same call with extra steps. */}
-        <p>
-          <button type="button" className="tr-linkbtn" onClick={onRetry}>
-            Try reading it again
-          </button>
-        </p>
+      <div className="tr-surface__state">
+        <Notice testId="transcript-error" title="What was said could not be loaded" actions={[{ label: WORDS.tryAgain, run: onRetry }]}>{state.message}</Notice>
       </div>
     );
   }
@@ -448,38 +408,20 @@ function TranscriptBody({
   // The node's own reason, never a bare emptiness. Whether an agent writes a
   // transcript at all is a property of the agent tool, so this is frequently
   // the permanent and correct answer rather than a transient miss.
+  const toTerminal = onSwitchToTerminal ? { label: 'Open the terminal', run: onSwitchToTerminal } : null;
   if (!page.available) {
+    const { cause, remedy } = transcriptUnavailableReason(page);
     return (
-      <div className="tr-surface__state" data-testid="transcript-empty">
-        <DisabledAction label="Agent transcript" reason={transcriptUnavailableReason(page)}>
-          No transcript for this session
-        </DisabledAction>
-        {onSwitchToTerminal ? (
-          <p>
-            The agent’s live output is in{' '}
-            <button type="button" className="tr-linkbtn" onClick={onSwitchToTerminal}>
-              Terminal
-            </button>
-            .
-          </p>
-        ) : null}
+      <div className="tr-surface__state">
+        <Notice testId="transcript-empty" tone="note" title={cause} actions={toTerminal ? [toTerminal] : []}>{remedy}</Notice>
       </div>
     );
   }
 
   if (entries.length === 0) {
     return (
-      <div className="tr-surface__state" data-testid="transcript-no-turns">
-        <p>The transcript exists but carries no prose turns yet — the agent has only run tools.</p>
-        {onSwitchToTerminal ? (
-          <p>
-            Tool activity is visible in{' '}
-            <button type="button" className="tr-linkbtn" onClick={onSwitchToTerminal}>
-              Terminal
-            </button>
-            .
-          </p>
-        ) : null}
+      <div className="tr-surface__state">
+        <EmptyState testId="transcript-no-turns" action={toTerminal}>It has written nothing yet. It has only run commands.</EmptyState>
       </div>
     );
   }
@@ -511,8 +453,7 @@ function TranscriptBody({
  * screen-reader stop away instead of one glance, which is the right price for a
  * fact a reader needs ONCE and this surface was charging on every render.
  */
-const PTY_DISCLOSURE =
-  'Typed into the session’s terminal — it appears above only if the agent writes it to its transcript.';
+const PTY_DISCLOSURE = 'It is typed into its terminal, and stands above once the agent has read it.';
 
 /**
  * THE COMPOSER — a terminal keyboard wearing a chat box.
@@ -575,7 +516,7 @@ function TranscriptComposer({
       // would be a claim about a file this surface has not read yet.
       setText('');
     } catch (err) {
-      setFailure(err instanceof Error ? err.message : 'The session did not accept the input');
+      setFailure(err instanceof Error ? err.message : 'The agent did not get it.');
     } finally {
       setSending(false);
     }
@@ -583,20 +524,9 @@ function TranscriptComposer({
 
   if (!canSend) {
     return (
-      <div data-testid="transcript-composer-unavailable">
-        <DisabledAction
-          label="Prompt session"
-          reason={{
-            cause: 'This session has no live terminal to type into',
-            remedy:
-              liveness === 'not-running'
-                ? 'the session is not running — resume it to send input'
-                : 'tm8 cannot currently see a live PTY for this session',
-          }}
-        >
-          Input unavailable
-        </DisabledAction>
-      </div>
+      <EmptyState testId="transcript-composer-unavailable">
+        {liveness === 'not-running' ? 'It has ended, so nothing can be said to it. Start it again to go on.' : 'tm8 does not see its terminal at this moment, so nothing can be said to it.'}
+      </EmptyState>
     );
   }
 
@@ -606,7 +536,7 @@ function TranscriptComposer({
      draft the agent never sees. */
   const uploading = attach.busy.length > 0;
   const sendReason = uploading
-    ? 'waiting for the attachment to finish uploading'
+    ? 'A file is still on its way'
     : PTY_DISCLOSURE;
 
   return (
@@ -627,7 +557,7 @@ function TranscriptComposer({
               {attach.refusal === null ? null : (
                 <p className="ri-attachments__refusal" role="alert">
                   <span>{attach.refusal}</span>
-                  <button type="button" onClick={attach.clearRefusal} aria-label="Dismiss">
+                  <button type="button" onClick={attach.clearRefusal} aria-label="Close">
                     ✕
                   </button>
                 </p>
@@ -645,7 +575,7 @@ function TranscriptComposer({
                           signal, so a Cancel here could stop the INSERT but not
                           the upload — and a cancel that cannot cancel is worse
                           than no cancel. */}
-                      <span role="status">uploading…</span>
+                      <span role="status">on its way</span>
                     </li>
                   ))}
                 </ul>
@@ -670,13 +600,13 @@ function TranscriptComposer({
           ref={area}
           value={text}
           rows={1}
-          placeholder="Type to the session’s terminal…"
+          placeholder="Say something to it"
           /* THE THREE CHEAP HOMES for the disclosure the paragraph used to
              carry. The accessible name is what a screen reader announces on
              focus; `title` is what a hover answers; the placeholder is what an
              empty box says on sight. */
           title={PTY_DISCLOSURE}
-          aria-label={`Send input to this session’s terminal. ${PTY_DISCLOSURE}`}
+          aria-label={`Say something to the agent. ${PTY_DISCLOSURE}`}
           onChange={(e) => {
             setText(e.target.value);
           }}
@@ -697,11 +627,13 @@ function TranscriptComposer({
         <>
           <ChooseFilesControl
             label="Attach a file"
-            title="attach a file — or drop or paste one into the message. It uploads to the session’s node and its PATH is written into your draft, because agents read files by path."
+            title="A file goes to the server the agent runs on, and where it lies is written into your words. Dropping or pasting one does the same."
             className="ri-attach"
             inputClassName="ri-attach__input"
             onChoose={attach.addFiles}
-          />
+          >
+            <ComposerIcon name="plus" />
+          </ChooseFilesControl>
           {/* The give in the row, and what pushes Send to the right edge. No
               copy: the foot carries controls, per the 2026-08-18 ruling that
               took the keyboard tip out of the chat composer's foot. */}
@@ -815,7 +747,7 @@ function useTerminalAttachments({
              than through `notifyUser` because, unlike an xterm event handler,
              this one has a card to say it in, beside the text that asked. */
           setError(
-            `${file.name} could not be attached — ${
+            `${file.name} could not be attached: ${
               cause instanceof Error ? cause.message : String(cause)
             }`,
           );
@@ -828,8 +760,8 @@ function useTerminalAttachments({
     const { accepted, refused } = extractReadableFiles(data, { renameAll: true });
     if (refused.length > 0) {
       setRefusal(
-        `${refused.map((file) => file.name || 'unnamed file').join(', ')} — not attached; agents cannot read ${
-          refused.length === 1 ? 'this file type' : 'these file types'
+        `${refused.map((file) => file.name || 'A file without a name').join(', ')} ${refused.length === 1 ? 'was' : 'were'} not attached: agents cannot read ${
+          refused.length === 1 ? 'this type of file' : 'these types of files'
         }.`,
       );
     }

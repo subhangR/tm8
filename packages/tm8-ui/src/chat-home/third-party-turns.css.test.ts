@@ -24,25 +24,17 @@ describe('the third-party treatment is actually STYLED', () => {
   /* Resolved from THIS FILE, not from the runner's cwd — same spelling
      `chat-home-css-coverage.test.ts` uses, and it works here for the reason
      the header gives: this file runs in the node environment. */
-  const css = readFileSync(join(new URL('.', import.meta.url).pathname, 'chat-home.css'), 'utf8');
+  const css = readFileSync(join(new URL('.', import.meta.url).pathname, 'conversation.css'), 'utf8');
 
-  it('keys a rule on the marker the component writes', () => {
-    expect(css).toMatch(/\.tch-turn\[data-third-party=['"]true['"]\]/);
+  it('a message from elsewhere stands in the ground of a message; the agent’s own answer does not', () => {
+    // The marker decides it: without it every message of an agent is the page's own text.
+    const own = css.match(/\.tch-turn\[data-role='assistant'\]:not\(\[data-third-party\]\)[^{]*\.tch-user-body\s*\{[^}]*\}/);
+    expect(own, 'no rule that tells an answer from a message sent by another agent').not.toBeNull();
+    expect(own![0]).toMatch(/background:\s*none/);
+    expect(css).toMatch(/\.tch-user-body \{[^}]*background:\s*var\(--pn-hover\)/);
   });
 
-  it('gives the bubble a treatment of its own, not just the byline', () => {
-    // Two rules, and both matter: the byline stops taking a side, and the
-    // BUBBLE gets the rule that reads as "from elsewhere". A marker that only
-    // moved the byline would leave the message itself indistinguishable.
-    const bubbleRule = css.match(
-      /\.tch-turn\[data-third-party=['"]true['"]\][^{]*\.tch-user-body\s*\{[^}]*\}/,
-    );
-    expect(bubbleRule, 'no bubble rule for a third-party turn').not.toBeNull();
-    expect(bubbleRule![0]).toContain('border-left');
-  });
-
-  it('styles the source chip row it renders', () => {
+  it('styles the line that says where it came from', () => {
     expect(css).toMatch(/\.tch-turn__source\s*\{/);
-    expect(css).toMatch(/\.tch-turn__source-word\s*\{/);
   });
 });

@@ -72,7 +72,7 @@ describe('the first day: many crafts, and no product yet', () => {
     const { view, onOpenCraft } = open(blanks(3));
     await ready(view);
     const rows = view.getAllByTestId('dsh-craft');
-    expect(rows.map((row) => within(row).getAllByRole('button')[0]!.textContent)).toEqual(['Craft 10 pagesjust now', 'Craft 21 page1h ago', 'Untitled graph2 pages2h ago']);
+    expect(rows.map((row) => within(row).getAllByRole('button')[0]!.textContent)).toEqual(['Craft 10 pagesjust now', 'Craft 21 page1 h ago', 'Untitled graph2 pages2 h ago']);
     expect(rows.map((row) => row.querySelector('[data-unnamed]') !== null)).toEqual([false, false, true]);
     fireEvent.click(within(rows[1]!).getAllByRole('button')[0]!);
     expect(onOpenCraft).toHaveBeenCalledWith(id(101));
@@ -100,7 +100,7 @@ describe('what waits for the person', () => {
     expect(headings(view)).toEqual(['3 things wait for you in Craft', 'Products', 'Other crafts']);
     const lines = view.getAllByTestId('dsh-wait');
     /* In the order of the bell. */
-    expect(lines.map((line) => line.textContent)).toEqual(['Short or warm?Recipe studio3h ago', 'Approve the prototypeTrip planner15m ago', 'Fill in the tonesRecipe studio1h ago']);
+    expect(lines.map((line) => line.textContent)).toEqual(['Short or warm?Recipe studio3 h ago', 'Approve the prototypeTrip planner15 min ago', 'Fill in the tonesRecipe studio1 h ago']);
     for (const line of lines) fireEvent.click(line);
     expect(doors.openView.mock.calls).toEqual([[{ view: 'needsYou', rootId: 'task-1' }], [{ view: 'craft', craftId: id(1) }]]);
     expect(doors.openEntity.mock.calls).toEqual([['form-1']]);

@@ -77,6 +77,11 @@ export interface DiffViewProps {
   className?: string;
   /** Turn every rendered `@@` line into a checkbox. Read-only when absent. */
   selection?: DiffHunkSelection;
+  /**
+   * One file, and the page around it names it: no summary, no list and no head, and a part begins with the line it starts
+   * at. Of a diff with more files than one it changes nothing: their names are needed.
+   */
+  single?: boolean;
 }
 
 const DEFAULT_MAX_LINES_PER_FILE = 300;
@@ -118,12 +123,22 @@ const n = (value: number): string => value.toLocaleString('en-US');
  * index plus that, and falls back to the index alone when git had no guess.
  */
 function hunkLabel(header: string, index: number, noun: string): string {
-  const close = header.indexOf('@@', 2);
-  const heading = close === -1 ? '' : header.slice(close + 2).trim();
+  const heading = headingOf(header);
   return heading === '' ? `Select ${noun} ${index}` : `Select ${noun} ${index}: ${heading}`;
 }
 
-function FileRows({ rows, selection }: { rows: readonly Row[]; selection?: DiffHunkSelection }) {
+function headingOf(header: string): string {
+  const close = header.indexOf('@@', 2);
+  return close === -1 ? '' : header.slice(close + 2).trim();
+}
+
+/** The same place in words: the line in the file as it is now, or as it was where nothing of it is left. */
+function placeOf({ header, newStart, oldStart }: DiffHunk): string {
+  const heading = headingOf(header);
+  return `Line ${n(newStart || oldStart || 1)}${heading === '' ? '' : `, ${heading}`}`;
+}
+
+function FileRows({ rows, selection, inWords }: { rows: readonly Row[]; selection?: DiffHunkSelection | undefined; inWords: boolean }) {
   const noun = selection?.noun ?? 'hunk';
   return (
     <>
@@ -145,7 +160,7 @@ function FileRows({ rows, selection }: { rows: readonly Row[]; selection?: DiffH
                 onChange={() => selection.onToggle(row.index)}
               />
             ) : null}
-            {row.hunk.header}
+            {inWords ? placeOf(row.hunk) : row.hunk.header}
           </div>
         ) : (
           <div key={i} className={`kit-diff__row kit-diff__row--${row.line.kind}`}>
@@ -172,8 +187,10 @@ export function DiffView({
   maxTotalLines = DEFAULT_MAX_TOTAL_LINES,
   className,
   selection,
+  single = false,
 }: DiffViewProps) {
   const parsed = useMemo(() => parseUnifiedDiff(diff), [diff]);
+  const alone = single && parsed.files.length === 1;
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set<number>());
   const bodies = useRef(new Map<number, HTMLDivElement | null>());
 
@@ -213,14 +230,16 @@ export function DiffView({
   }
 
   return (
-    <div className={className ? `kit-diff ${className}` : 'kit-diff'} data-testid="kit-diff">
-      <div className="kit-diff__summary" data-testid="kit-diff-summary">
-        <span className="kit-diff__count">
-          {n(parsed.files.length)} {parsed.files.length === 1 ? 'file' : 'files'} changed
-        </span>
-        <span className="kit-diff__add-total">+{n(parsed.additions)}</span>
-        <span className="kit-diff__del-total">-{n(parsed.deletions)}</span>
-      </div>
+    <div className={className ? `kit-diff ${className}` : 'kit-diff'} data-single={alone || undefined} data-testid="kit-diff">
+      {alone ? null : (
+        <div className="kit-diff__summary" data-testid="kit-diff-summary">
+          <span className="kit-diff__count">
+            {n(parsed.files.length)} {parsed.files.length === 1 ? 'file' : 'files'} changed
+          </span>
+          <span className="kit-diff__add-total">+{n(parsed.additions)}</span>
+          <span className="kit-diff__del-total">-{n(parsed.deletions)}</span>
+        </div>
+      )}
 
       {parsed.truncated ? (
         <p className="kit-diff__notice" data-testid="kit-diff-input-truncated">
@@ -228,21 +247,23 @@ export function DiffView({
         </p>
       ) : null}
 
-      <ul className="kit-diff__files" data-testid="kit-diff-files">
-        {parsed.files.map((file, i) => (
-          <li key={`${file.path}-${i}`}>
-            <button
-              type="button"
-              className="kit-diff__file-link"
-              onClick={() => bodies.current.get(i)?.scrollIntoView({ block: 'start' })}
-            >
-              <span className="kit-diff__file-path">{file.path}</span>
-              <span className="kit-diff__add-total">+{n(file.additions)}</span>
-              <span className="kit-diff__del-total">-{n(file.deletions)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {alone ? null : (
+        <ul className="kit-diff__files" data-testid="kit-diff-files">
+          {parsed.files.map((file, i) => (
+            <li key={`${file.path}-${i}`}>
+              <button
+                type="button"
+                className="kit-diff__file-link"
+                onClick={() => bodies.current.get(i)?.scrollIntoView({ block: 'start' })}
+              >
+                <span className="kit-diff__file-path">{file.path}</span>
+                <span className="kit-diff__add-total">+{n(file.additions)}</span>
+                <span className="kit-diff__del-total">-{n(file.deletions)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {parsed.files.map((file, i) => {
         const rows = rowsOf(file, hunkBases[i] ?? 0);
@@ -259,17 +280,19 @@ export function DiffView({
               bodies.current.set(i, el);
             }}
           >
-            <div className="kit-diff__file-head">
-              <span className="kit-diff__file-path">{file.path}</span>
-              <Pill tone={STATUS_TONE[file.status]}>{file.status}</Pill>
-              <span className="kit-diff__add-total">+{n(file.additions)}</span>
-              <span className="kit-diff__del-total">-{n(file.deletions)}</span>
-            </div>
+            {alone ? null : (
+              <div className="kit-diff__file-head">
+                <span className="kit-diff__file-path">{file.path}</span>
+                <Pill tone={STATUS_TONE[file.status]}>{file.status}</Pill>
+                <span className="kit-diff__add-total">+{n(file.additions)}</span>
+                <span className="kit-diff__del-total">-{n(file.deletions)}</span>
+              </div>
+            )}
             {file.binary ? (
               <p className="kit-diff__empty">Binary file — not shown.</p>
             ) : (
               <div className="kit-diff__body">
-                <FileRows rows={shown === rows.length ? rows : rows.slice(0, shown)} selection={selection} />
+                <FileRows rows={shown === rows.length ? rows : rows.slice(0, shown)} selection={selection} inWords={alone} />
                 {hidden > 0 ? (
                   <button
                     type="button"

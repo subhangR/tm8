@@ -1,98 +1,124 @@
-/* NEEDS YOU (prefix ny-): one item that waits, with its requests, and the list of the others beside or under it.
-   A request looks like the approval of a craft: the one box, edged in the colour of its word. */
+/* NEEDS YOU (prefix ny-): lines with space between them, and the open one on the plate, unfolded under it. No box inside
+   another. The rows, the plate, buttons and notices are the kit's; here is how they stand together. */
 
 .ny-page { flex: 1; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; background: var(--pn-x-page-bg); color: var(--pn-ink); }
-.ny-page__in { container: ny / inline-size; max-width: 860px; margin: 0 auto; padding: var(--pn-space-6) var(--pn-space-8) var(--pn-space-12); }
-:is(.ny-page, .ny-ask) :where(h1, h2, h3, p, dl, dt, dd) { margin: 0; }
+/* The column every place of the bar has (kit/parts.css), so that a press on the bar moves nothing sideways. */
+.ny-page__in { box-sizing: border-box; max-width: calc(var(--kit-page) + 2 * var(--kit-page-side)); margin: 0 auto; padding: var(--pn-space-8) calc(var(--kit-page-side) + var(--kit-page-in)) var(--pn-space-12); }
+.ny-page__in:focus { outline: none; }
 .ny-band { font-size: var(--pn-fs-sm); color: var(--pn-ink); }
+.cv2-root .ny-title { margin: 0 0 var(--pn-space-5); font: 700 var(--pn-fs-h2) / var(--pn-lh-tight) var(--pn-ui); letter-spacing: var(--pn-track-tight); }
+.cv2-root .ny-title[data-empty] { font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); letter-spacing: 0; color: var(--pn-ink-2); }
+.ny-gone { margin-bottom: var(--pn-space-4); }
 
-.ny-title { font-size: var(--pn-fs-h2); font-weight: 600; line-height: var(--pn-lh-tight); letter-spacing: var(--pn-track-tight); }
-.ny-page .ny-sub { margin-top: var(--pn-space-1); font-size: var(--pn-fs-sm); color: var(--pn-ink-2); }
+/* What became of the item that is gone. Empty it takes no room, and is there all the same for whoever hears the page. */
+.cv2-root .ny-said { margin: 0; color: var(--pn-ink-2); font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); }
+.cv2-root .ny-said:not(:empty) { margin-bottom: var(--pn-space-3); }
 
-/* ---- the item ---- */
-.ny-item { display: flex; align-items: center; gap: var(--pn-space-2); margin-top: var(--pn-space-6); font-size: var(--pn-fs-label); color: var(--pn-ink-2); }
-.ny-item > * { flex: none; }
-.ny-page .ny-item h2 { flex: 0 1 auto; min-width: 0; font-size: var(--pn-fs-title); font-weight: 600; line-height: var(--pn-lh-snug); }
+/* ---- the list ---- */
+.cv2-root .ny-items { margin: 0; padding: 0; list-style: none; }
+/* Where the page moves to show one, it does not stand on the edge. */
+.cv2-root .ny-item { scroll-margin-block: var(--pn-space-4); }
+/* The plate has room over it, where a line stands there. */
+.cv2-root .ny-item[data-open]:not(:first-child) { margin-top: var(--pn-space-3); }
+/* The plate reaches past the words, so those on it stand on the edge of the page's. Where there is no room for that, as on a
+   phone, it is as wide as they are. */
+.cv2-root .ny-plate { margin-inline: calc(var(--kit-page-in) * -1); }
+.cv2-root .kit-row[data-first].ny-plate .kit-row__in { align-items: center; min-height: 88px; padding: var(--pn-space-3) var(--pn-space-4); border-radius: inherit; }
+.cv2-root .kit-row[data-first].ny-plate .kit-row__title { display: block; white-space: pre-line; overflow-wrap: anywhere; }
+.cv2-root .kit-row[data-first].ny-plate .kit-row__title[data-long] { font-size: var(--pn-fs-title); font-weight: 600; letter-spacing: 0; line-height: var(--pn-lh-body); }
+.cv2-root .ny-plate .kit-row__detail { display: flex; flex-wrap: wrap; margin-top: 2px; white-space: pre; }
+.cv2-root .ny-plate .ag-who { display: inline; }
+.cv2-root .ny-plate .kit-row__detail .kit-state { margin-inline-end: var(--pn-space-3); }
+/* The plate is its lamp. */
+.cv2-root .ny-plate .kit-state[data-tone='wait'] .kit-state__dot { display: none; }
+/* The words on the buttons stand under each other, and end where the line ends. */
+.cv2-root .ny-item__press { width: 136px; margin-inline-end: var(--pn-space-2); padding-inline: 0; justify-content: flex-end; }
+.cv2-root .ny-item__press:hover { background: none; color: var(--pn-ink); text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; }
+.cv2-root .ny-item__body { padding: var(--pn-space-4) 0 var(--pn-space-8); }
+.cv2-root .ny-item__problem { margin: 0; padding: 0 0 var(--pn-space-3); }
+
+.ny-rest { margin-top: var(--pn-space-6); }
+.cv2-root .ny-rest__name { appearance: none; min-height: 32px; margin: 0; padding: 0; border: 0; background: none; color: var(--pn-ink-2); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; }
+.cv2-root .ny-rest__name:hover { color: var(--pn-ink); text-decoration-color: currentcolor; }
+
+/* ---- one request ---- */
+.ny-ask :where(h3, p) { margin: 0; }
+.ny-ask { max-width: 760px; font-size: var(--pn-fs-sm); line-height: var(--pn-lh-body); color: var(--pn-ink-2); }
+.ny-ask + .ny-ask { margin-top: var(--pn-space-8); }
+.cv2-root .ny-ask__head.kit-plate { padding: var(--pn-space-4); }
+.cv2-root .ny-ask .ny-ask__head.kit-plate :is(.ny-ask__title, .ny-ask__line, .ny-ask__level, .ny-door) { color: var(--kit-ask-ink); }
+.cv2-root .ny-ask .ny-ask__title { max-width: 62ch; color: var(--pn-ink); font: 700 var(--pn-fs-h3) / var(--pn-lh-snug) var(--pn-ui); white-space: pre-line; overflow-wrap: anywhere; }
+.cv2-root .ny-ask .ny-ask__line { display: flex; flex-wrap: wrap; gap: 0 var(--pn-space-4); margin-top: var(--pn-space-1); color: var(--pn-ink-3); }
+.ny-ask__level[data-level='urgent'] { color: color-mix(in srgb, var(--pn-block) 82%, var(--pn-ink)); }
 .ny-door {
   appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--pn-ink); cursor: pointer;
   text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; overflow-wrap: anywhere;
 }
 .ny-door:hover { text-decoration-color: currentcolor; }
 
-/* ---- one request ---- */
-.ny-ask {
-  margin-top: var(--pn-space-3); padding: var(--pn-space-5); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md);
-  background: var(--pn-card); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-body); color: var(--pn-ink-2);
-}
-.ny-ask[data-level]:not([data-level='fyi']) { border-color: color-mix(in srgb, var(--pn-wait) 55%, var(--pn-line-2)); background: color-mix(in srgb, var(--pn-wait) 4%, var(--pn-card)); }
-.ny-ask[data-level='urgent'] { border-color: color-mix(in srgb, var(--pn-block) 55%, var(--pn-line-2)); }
-.ny-ask__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--pn-space-4); font-size: var(--pn-fs-label); }
-.ny-state { display: inline-flex; align-items: baseline; gap: var(--pn-space-2); font-weight: 500; color: var(--pn-ink-2); }
-.ny-state[data-tone='wait'] { color: color-mix(in srgb, var(--pn-wait) 88%, var(--pn-ink)); }
-.ny-state__dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentcolor; }
-.ny-ask .ny-ask__title { margin-top: var(--pn-space-2); max-width: 64ch; font-size: var(--pn-fs-h3); font-weight: 600; line-height: var(--pn-lh-snug); white-space: pre-line; overflow-wrap: anywhere; color: var(--pn-ink); }
-.ny-ask .ny-ask__facts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--pn-space-3) var(--pn-space-8); margin-top: var(--pn-space-4); }
-.ny-ask__facts dt { font-size: var(--pn-fs-label); font-weight: 500; }
-.ny-ask .ny-ask__facts dd + dt { margin-top: var(--pn-space-3); }
-.ny-ask__facts dd { overflow-wrap: anywhere; color: var(--pn-ink); }
-
-.ny-ask__answer { display: flex; flex-direction: column; gap: var(--pn-space-2); margin-top: var(--pn-space-4); }
-.ny-ask__note { display: flex; flex-direction: column; gap: var(--pn-space-1); max-width: 620px; font-size: var(--pn-fs-label); font-weight: 500; }
+.ny-ask__answer { display: flex; flex-direction: column; gap: var(--pn-space-3); }
+.ny-ask__head:not(:has(> .kit-hidden:only-child)) + .ny-ask__answer { margin-top: var(--pn-space-4); }
+.ny-ask__note { display: flex; flex-direction: column; gap: var(--pn-space-1); color: var(--pn-ink); font-size: var(--pn-fs-sm); font-weight: 500; }
 .ny-ask__note textarea {
-  min-height: 76px; padding: var(--pn-space-2) var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); background: var(--pn-card);
+  box-sizing: border-box; width: 100%; min-height: 84px; padding: var(--pn-space-2) var(--pn-space-3); border: 2px solid var(--pn-ink); border-radius: var(--pn-r-lg); background: var(--pn-card);
   font: inherit; font-size: var(--pn-fs-body); font-weight: 400; line-height: var(--pn-lh-body); color: var(--pn-ink); resize: vertical;
 }
 .ny-ask__problem { max-width: 72ch; overflow-wrap: anywhere; color: color-mix(in srgb, var(--pn-block) 88%, var(--pn-ink)); }
 .ny-ask__actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-2); }
-.ny-ask__next { font-size: var(--pn-fs-label); }
+/* Under the last of several questions: all of them at once. */
+.cv2-root .ny-all { margin: var(--pn-space-3) 0 0 calc(var(--pn-space-3) * -1); }
+.ny-ask .ny-ask__next { color: var(--pn-ink-3); }
 
-.ny-btn {
-  appearance: none; min-height: 34px; margin: 0; padding: var(--pn-space-1) var(--pn-space-4); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm);
-  background: var(--pn-card); font: inherit; font-size: var(--pn-fs-sm); font-weight: 500; color: var(--pn-ink); cursor: pointer;
-}
-.ny-btn:hover:not(:disabled) { background: var(--pn-hover); }
-.ny-btn:disabled { opacity: 0.5; cursor: default; }
-.ny-btn--primary { border-color: var(--pn-ink); background: var(--pn-ink); font-weight: 600; color: var(--pn-card); }
-.ny-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--pn-ink) 88%, var(--pn-card)); }
-.ny-btn--quiet { border-color: transparent; background: none; color: var(--pn-ink-2); }
-
-/* ---- nothing to answer ---- */
-.ny-page .ny-calm { margin-top: var(--pn-space-4); max-width: 62ch; font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); color: var(--pn-ink-2); }
-.ny-page .ny-calm h2 { margin-bottom: var(--pn-space-1); font-size: var(--pn-fs-title); font-weight: 600; color: var(--pn-ink); }
-.ny-calm .ny-btn { margin-top: var(--pn-space-4); }
-
-/* ---- the list, beside the item or under it ---- */
-.ny-page .ny-list { margin-top: var(--pn-space-10); border-top: 1px solid var(--pn-line); }
-.ny-list .att-list__row { padding: 0; }
-.ny-row {
-  appearance: none; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: var(--pn-space-3);
-  border: 0; background: none; font: inherit; line-height: var(--pn-lh-snug); text-align: left; color: inherit; cursor: pointer;
-}
-.ny-row:hover { background: var(--pn-hover); }
-.ny-row[aria-current] { background: var(--pn-active); }
-.ny-row[aria-current] .att-chip { background: var(--pn-card); }
-.ny-row[aria-current] .att-list__facts { color: var(--pn-ink-2); }
-.ny-row .att-list__reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: var(--pn-fs-label); }
-.ny-row__facts { display: flex; align-items: center; gap: var(--pn-space-2); min-width: 0; margin-top: 2px; }
-
-:is(.ny-page, .ny-list, .ny-ask) :is(button, textarea, [tabindex='-1']):focus-visible, .ny-ask:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
-.ny-list .ny-row:focus-visible { outline-offset: -2px; }
+/* The box to write in has the page's one frame, in ink; its caret says where the keyboard is. Everything else has a ring. */
+.ny-ask__note textarea:focus { outline: none; }
+:is(.ny-page, .ny-ask) :is(.ny-door, .ny-rest__name, [tabindex='-1']):focus-visible, .ny-ask:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs); }
 :is(.ny-page [tabindex='-1'], .ny-ask):focus:not(:focus-visible) { outline: none; }
 
-@container ny (max-width: 520px) {
-  .ny-ask .ny-ask__facts { grid-template-columns: minmax(0, 1fr); }
+/* ---- where there is no room for a button beside the line, the line itself opens the item, and its buttons are in it ---- */
+.cv2-root .ny-items { container: ag / inline-size; }
+@container ag (max-width: 719px) {
+  .cv2-root .ny-item__press { display: none; }
 }
 
-/* ---- a phone: one column, and nothing smaller than a thumb ---- */
+/* ---- a phone ---- */
 .cv2-root[data-shell='mobile'] .ny-page { height: 100%; overscroll-behavior: contain; }
 .cv2-root[data-shell='mobile'] .ny-page__in { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-8); }
-.cv2-root[data-shell='mobile'] .ny-ask { padding: var(--pn-space-4); }
+.cv2-root[data-shell='mobile'] .kit-row[data-first].ny-plate .kit-row__in { align-items: flex-start; min-height: 0; padding: var(--pn-space-3); }
+.cv2-root[data-shell='mobile'] .kit-row[data-first].ny-plate .kit-row__title:not([data-long]) { font-size: var(--pn-fs-h3); }
 /* An iPhone zooms the page into a field whose letters are smaller than this. */
 .cv2-root[data-shell='mobile'] .ny-ask__note textarea { font-size: 16px; }
-.cv2-root[data-shell='mobile'] .ny-btn { min-height: 44px; }
-.cv2-root[data-shell='mobile'] .ny-ask__actions > .ny-btn { flex: 1 1 auto; }
-.cv2-root[data-shell='mobile'] .ny-item .ny-door { min-height: 44px; }
+/* What is pressed most is as wide as it can be. Words without a frame begin where the page does, also on a line of their own. */
+.cv2-root[data-shell='mobile'] .ny-ask__actions { gap: var(--pn-space-2) var(--pn-space-4); }
+.cv2-root[data-shell='mobile'] .ny-ask__actions > .kit-btn { flex: 1 1 auto; }
+.cv2-root[data-shell='mobile'] .ny-ask__actions > .kit-btn--quiet { flex: none; padding-inline: 0; }
+.cv2-root[data-shell='mobile'] .ny-rest__name { min-height: var(--mobile-touch-min, 44px); }
 /* Words in a sentence: the thumb has its room around them, and the lines stay where they are. */
-.cv2-root[data-shell='mobile'] .ny-ask__facts .ny-door { position: relative; }
-.cv2-root[data-shell='mobile'] .ny-ask__facts .ny-door::after { content: ''; position: absolute; inset: -13px 0; }
-.cv2-root[data-shell='mobile'] .ny-list .att-list__f { min-height: 44px; padding-inline: var(--pn-space-3); font-size: var(--pn-fs-label); }
+.cv2-root[data-shell='mobile'] .ny-ask__line .ny-door { position: relative; }
+.cv2-root[data-shell='mobile'] .ny-ask__line .ny-door::after { content: ''; position: absolute; inset: -13px 0; }
+
+/* ---- as a list of doors: in a bar's popover, on a phone's sheet, in an empty column ---- */
+.cv2-root .ny-doors .kit-row__detail .kit-state { margin-inline-end: var(--pn-space-1); }
+.cv2-root .ny-short__others { margin: var(--pn-space-5) 0 var(--pn-space-2); font: 400 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui); color: var(--pn-ink-3); }
+.cv2-root .ny-short__old { margin: 0 0 var(--pn-space-2); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); color: var(--pn-ink-2); }
+.cv2-root .ny-short__all {
+  appearance: none; display: inline-flex; align-items: center; min-height: 36px; margin-top: var(--pn-space-2); padding: 0; border: 0; background: none; color: var(--pn-ink);
+  font: 500 var(--pn-fs-sm) / 1.2 var(--pn-ui); text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; cursor: pointer;
+}
+.cv2-root .ny-short__all:hover { text-decoration-color: currentcolor; }
+
+/* ---- the words and the number in a bar ---- */
+.cv2-root .ny-seat { position: relative; display: inline-flex; align-items: center; height: 100%; }
+.cv2-root .ny-seat__btn {
+  appearance: none; display: inline-flex; align-items: center; gap: var(--pn-space-2); min-height: 28px; padding: 0 var(--pn-space-2); border: 0; border-radius: var(--pn-r-sm); background: none; color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / 1.2 var(--pn-ui); white-space: nowrap; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.cv2-root .ny-seat__btn:hover { background: var(--pn-hover); color: var(--pn-ink); }
+.cv2-root .ny-seat__n { min-width: 20px; padding: 0 var(--pn-space-1); border-radius: var(--pn-r-xs); background: var(--kit-ask); color: var(--kit-ask-ink); font-weight: 700; text-align: center; }
+.cv2-root .ny-seat__btn--phone { justify-content: center; min-width: var(--mobile-touch-min, 44px); min-height: var(--mobile-touch-min, 44px); font-size: var(--pn-fs-body); color: var(--pn-ink-3); }
+.cv2-root .ny-seat__btn--phone[data-own] { font-weight: 600; color: color-mix(in srgb, var(--pn-wait) 82%, var(--pn-ink)); }
+.cv2-root .ny-pop {
+  position: absolute; top: calc(100% + var(--pn-space-1)); left: 0; z-index: 1000; box-sizing: border-box; width: 420px; max-width: calc(100vw - 32px); max-height: min(520px, 70vh); overflow-y: auto; padding: var(--pn-space-2) var(--pn-space-4) var(--pn-space-3);
+  border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--pn-card); box-shadow: var(--pn-sh-md);
+}
+.cv2-root :is(.ny-short__all, .ny-seat__btn):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+.cv2-root[data-shell='mobile'] .ny-short__all { min-height: var(--mobile-touch-min, 44px); font-size: var(--pn-fs-body); }

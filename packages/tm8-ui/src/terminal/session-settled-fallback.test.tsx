@@ -24,11 +24,11 @@ describe('Completed panel after the process crashes (scenario 3)', () => {
       <ExitedFallback outcome="failed" sessionState={state} exitedAt={new Date().toISOString()} />,
     );
     expect(getByTestId('session-exited-fallback').getAttribute('data-outcome')).toBe('completed');
-    expect(getByTestId('session-ended-title').textContent).toBe('Completed');
+    expect(getByTestId('session-ended-title').textContent).toBe('Done');
     const line = getAllByTestId('session-crash-after-completion');
     expect(line).toHaveLength(1);
     expect(line[0]!.className).toBe('term-fallback__meta');
-    expect(line[0]!.textContent).toMatch(/after the work completed — nothing to do\.$/);
+    expect(line[0]!.textContent).toMatch(/^It ended after its work was done: crashed\. Nothing to do\.$/);
   });
 
   it('a completed session whose process closed cleanly has no crash line', () => {

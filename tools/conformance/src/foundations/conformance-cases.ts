@@ -92,8 +92,8 @@ const entries: Array<[string, ConformanceCase]> = [
     status: 'foundation',
     executableHere: true,
     source: 'W0-AMENDMENT-DOSSIER.md §10',
-    assertion: 'Both reserved operations are route-reachable and return honest 501/not_implemented rather than 404.',
-    operations: ['search.query', 'bridge.fetchBlob'],
+    assertion: 'Every reserved operation is route-reachable and returns honest 501/not_implemented rather than 404.',
+    operations: ['bridge.fetchBlob'],
   }],
   ['W1-WS-SKELETON', {
     owner: 'W1.C',

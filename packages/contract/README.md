@@ -14,8 +14,8 @@ packages (T-L12 / api-design L1). Runtime-agnostic (bun or node).
   `execution.*` inputs (R16/R17), `entity_kinds` registry shapes.
 - `src/catalog.ts` — the closed operation catalog (api-design `02 §4` +
   `execution.*` + `entityKinds.*`), with HTTP bindings and the reserved
-  (`501 not_implemented`) markers. `search.query` is the only reserved v1 slot
-  (DEV-13).
+  (`501 not_implemented`) markers. `bridge.fetchBlob` is the only reserved
+  slot; `search.query` was one (DEV-13) until it was built and is now v1.
 - `src/schemas.ts` — zod schemas for every shape, compile-bound to the types
   via `z.ZodType<T>`. DTO schemas are `.strict()` (drift = failure); command
   inputs are `.strict()` (unknown field = `invalid_input`, DEF-1/2/3).

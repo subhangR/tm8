@@ -48,7 +48,7 @@ export const GRAPH_HELP: KindHelpModule = {
         </p>
         <p>
           One graph is not a plan. The Architecture page of a product craft is a map: the parts of the product, where
-          they stand and what connects them, in four views. Run creates nothing from it.
+          they stand and what connects them, in four views. A start creates nothing from it.
         </p>
       </>
     ),
@@ -63,7 +63,7 @@ export const GRAPH_HELP: KindHelpModule = {
               The nodes and the edges of a blueprint are data in its own row, not rows of the Space. Drawing{' '}
               <code>t-ui depends_on t-api</code> on the canvas writes nothing to the Space&rsquo;s edges and puts
               nothing on the Board. That is why crafting is safe: the whole plan moves under one version guard, and
-              a plan thrown away before its craft is Run leaves nothing behind.
+              a plan thrown away before its craft is started leaves nothing behind.
             </p>
             <p>
               It is also why the Constellation for this kind is so quiet. No edge type names a graph. Everything it
@@ -88,7 +88,7 @@ export const GRAPH_HELP: KindHelpModule = {
                 <code>t-api</code> holds a spec, a task titled &ldquo;API design&rdquo;. It is drawn as a spec.
               </p>
               <p>
-                <span className="eh-eyebrow">Run</span> Someone presses Run on the craft that holds this page. The
+                <span className="eh-eyebrow">Started</span> Someone starts an agent on the craft that holds this page. The
                 row itself does not change.
               </p>
               <p>
@@ -112,12 +112,12 @@ export const GRAPH_HELP: KindHelpModule = {
         ),
       },
       {
-        eyebrow: 'After Run',
+        eyebrow: 'After the start',
         title: 'The drawing becomes the progress map',
         body: (
           <p>
             Materializing turns each spec into a real entity and each blueprint edge into one real edge of the same
-            type, in the same direction. Run creates only what the graph pages describe and starts nothing. The
+            type, in the same direction. The agent creates only what the graph pages describe and starts nothing. The
             blueprint stays, its nodes pointing at live work, so the row reads as the map of what is done and what is
             ready next.
           </p>
@@ -139,7 +139,7 @@ export const GRAPH_HELP: KindHelpModule = {
     lifecycle: [
       { name: 'Sketched', note: 'Born with a title. The type defaults to entity, the nodes to none.' },
       { name: 'Crafted', note: 'Grown one guarded patch per turn, findings re-read after each.' },
-      { name: 'Run', note: 'Run on the craft that holds it. Nothing real exists before it.' },
+      { name: 'Started', note: 'An agent starts on the craft that holds it. Nothing real exists before that.' },
       { name: 'Materialized', note: 'Specs become entities, blueprint edges become real edges, nodes gain refs.' },
       { name: 'Progress map', note: 'The row stays as the plan, each node pointing at the live work.' },
     ],
@@ -150,7 +150,7 @@ export const GRAPH_HELP: KindHelpModule = {
       <p>
         From a terminal, a graph is an ordinary entity whose content is a small JSON document. You create it, read
         it with its version and its findings, and patch it under that version. A craft&rsquo;s chat is the same
-        doors with a teammate holding the pen. The real world only changes when the craft is Run, and then through
+        doors with a teammate holding the pen. The real world only changes when the craft is started, and then through
         the ordinary entity and edge commands.
       </p>
     ),
@@ -180,21 +180,21 @@ export const GRAPH_HELP: KindHelpModule = {
         narrative: (
           <p>
             Put the graph on a craft as a page, then start a craft-mode chat about the craft. The teammate edits the
-            craft&rsquo;s pages and creates nothing real; Run on the craft does that, from the graph pages.
+            craft&rsquo;s pages and creates nothing real; an agent started on the craft does that, from the graph pages.
           </p>
         ),
         commands: ['collection add', 'chat start'],
         demo: [
           'tm8 collection add <craft-id> <graph-id> --position 1',
           'tm8 chat start --teammate <id> --model <model> --mode craft --workdir scratch --about <craft-id> "Plan CSV export"',
-          '# when the findings are clean, press Run on the craft',
+          '# when the findings are clean, start an agent on the craft',
         ],
       },
       {
         title: 'Materialize by hand',
         narrative: (
           <p>
-            What Run&rsquo;s agent does is ordinary commands in a strict order: create entities prerequisites first, one real edge
+            What that agent does is ordinary commands in a strict order: create entities prerequisites first, one real edge
             per blueprint edge, then write the mapping back with a <code>link</code> patch so each node gains its{' '}
             <code>ref</code> without restating the rest.
           </p>
@@ -241,7 +241,7 @@ export const GRAPH_HELP: KindHelpModule = {
       'about:incoming': 'A chat about this graph itself. Craft chats are about the craft that holds it.',
       'contains:incoming': 'The craft this graph is a page of, or a collection gathering plans side by side. The blueprint is shared, not moved.',
       'relates_to': 'The loose link, for a plan that belongs near something without depending on it.',
-      'depends_on': 'Rare on a blueprint itself. The depends_on edges you draw on the canvas stay inside the row until the craft is Run.',
+      'depends_on': 'Rare on a blueprint itself. The depends_on edges you draw on the canvas stay inside the row until the craft is started.',
     },
 
     spotlight: ['chat', 'collection', 'task', 'memory'],

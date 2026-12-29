@@ -130,9 +130,9 @@ describe('availability, re-measured on this node', () => {
     expect([...observed.keys()]).toHaveLength(MY_ROWS.length);
     // PROBE-RED for a vacuous sweep: a loop over zero rows, or a probe that
     // answers one constant, would satisfy the assertion above. This proves the
-    // probe DISCRIMINATES on this very host — `search.query` is permanently
+    // probe DISCRIMINATES on this very host — `bridge.fetchBlob` is permanently
     // reserved and must read `unavailable` no matter what any tranche lands.
-    expect(await server.observe('search.query')).toBe('unavailable');
+    expect(await server.observe('bridge.fetchBlob')).toBe('unavailable');
     // eslint-disable-next-line no-console
     console.log(
       `[group9] observed: ${[...observed.entries()].map(([k, v]) => `${k}=${v}`).join(' ')}`,

@@ -1,8 +1,8 @@
 /**
- * THE LAUNCHING PAGE (task 01a182d2) — what a pressed Launch shows until its
- * session is live: the launch line, the boot phases ticking off, an elapsed
- * clock, and — when it fails — the node's own reason with Edit and retry and
- * Dismiss.
+ * AN AGENT ON ITS WAY (task 01a182d2): what stands there from the press until it
+ * works. What was started, the steps as they are taken, how long it has been,
+ * and when it fails the server's own reason with a way to change it and try
+ * again.
  *
  * CONTRACT: presentation only. In: a `LaunchPageModel` (`launch-handoff/page`,
  * the one place its state is decided) and, from context, the page's host
@@ -12,6 +12,10 @@
  * node has answered, and the session's work view draws it while the session
  * boots — so the moment the tab becomes the session's, the viewer sees the
  * same page carry on, not a second one replacing it.
+ *
+ * AND THE SAME HEAD AS THE PAGE THAT FOLLOWS (`agents-board/AgentProgress`):
+ * its name, how it stands and for how long, and who does it on what, in one
+ * column of the same width. Only what is under it changes when it works.
  */
 import { useEffect, useState } from 'react';
 import {
@@ -28,14 +32,17 @@ import {
   type LaunchPageState,
   type PhaseMark,
 } from '../../launch-handoff';
+import { Button, StateMark, VectorIcon } from '../../kit';
+import type { StateTone } from '../../domain/words';
+import '../../agents-board/agent-progress.css';
 import './session-launching.css';
 
-const EYEBROW: Record<Exclude<LaunchPageState, 'live'>, string> = {
-  starting: 'Launching',
-  checking: 'Checking',
-  reconnecting: 'Reconnecting',
-  booting: 'Starting',
-  failed: 'Launch failed',
+const STANDS: Record<Exclude<LaunchPageState, 'live'>, readonly [word: string, tone: StateTone]> = {
+  starting: ['Starting', 'run'],
+  checking: ['Checking whether it started', 'run'],
+  reconnecting: ['Reconnecting', 'run'],
+  booting: ['Starting', 'run'],
+  failed: ['It did not start', 'trouble'],
 };
 
 /** Status is never colour alone (tokens.css): every mark also says itself. */
@@ -116,120 +123,55 @@ export function useSessionLaunching(boot: BootingSession | null): { page: Launch
   return { page: null, stale: false };
 }
 
-function Mark({ mark }: { mark: PhaseMark }) {
-  if (mark === 'done') {
-    return (
-      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
-        <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  if (mark === 'failed') {
-    return (
-      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
-        <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  return null;
-}
+const ART = { done: ['M3.5 8.5l3 3 6-7'], failed: ['M4.5 4.5l7 7', 'M11.5 4.5l-7 7'] } as const;
 
-export function SessionLaunching({ model }: { model: LaunchPageModel }) {
+/** `named`: nothing above it says what it is called. */
+export function SessionLaunching({ model, named = true }: { model: LaunchPageModel; named?: boolean }) {
   const actions = useLaunchPageHost();
   const running = model.state === 'starting' || model.state === 'checking' || model.state === 'reconnecting' || model.state === 'booting';
   const elapsed = useElapsed(model.startedAt, running);
-  const state = model.state === 'live' ? 'booting' : model.state;
-  const launchId = model.launchId;
+  const [word, tone] = STANDS[model.state === 'live' ? 'booting' : model.state];
+  const { launchId, failure } = model;
+  const act = actions && launchId ? { ...actions, launchId } : null;
+  /* It begins with a name, which stands as somebody wrote it. Without one it begins with a word of ours. */
+  const line = model.facts.join(', ').replace(/^(?:on|in|its|no) /, (word) => word.charAt(0).toUpperCase() + word.slice(1));
 
   return (
-    <section
-      className="slaunch"
-      data-testid="session-launching"
-      data-state={model.state}
-      aria-busy={running}
-      aria-label={`${EYEBROW[state]}: ${model.title}`}
-    >
-      <div className="slaunch__card">
-        <header className="slaunch__head">
-          <span className="slaunch__eyebrow" role="status">
-            <span className="slaunch__beacon" aria-hidden="true" />
-            {EYEBROW[state]}
-          </span>
-          {running ? (
-            <span className="slaunch__clock" data-testid="session-launching-clock" aria-label={`elapsed ${formatElapsed(elapsed)}`}>
-              {formatElapsed(elapsed)}
-            </span>
-          ) : null}
+    <section className="ap slaunch" data-testid="session-launching" data-state={model.state} aria-busy={running} aria-label={`${word}: ${model.title}`}>
+      <div className="ap__in">
+        {named ? <h1 className="ap-name">{model.title}</h1> : null}
+        <header className="ap-standing">
+          <p className="ap-standing__state">
+            <span role="status"><StateMark tone={tone}>{word}</StateMark></span>
+            {running ? <span className="slaunch__clock">for <span data-testid="session-launching-clock">{formatElapsed(elapsed)}</span></span> : null}
+          </p>
+          {line ? <p className="ap-quiet" data-testid="session-launching-line">{line}.</p> : null}
         </header>
 
-        <h2 className="slaunch__title">{model.title}</h2>
-        {model.facts.length > 0 ? (
-          <p className="slaunch__line" data-testid="session-launching-line">
-            {model.facts.map((fact, index) => (
-              <span key={`${String(index)}:${fact}`} className="slaunch__fact">{fact}</span>
-            ))}
-          </p>
-        ) : null}
-
-        <ol className="slaunch__phases" aria-label="Launch progress">
+        <ol aria-label="How far it is">
           {model.phases.map((row) => (
-            <li key={row.id} className="slaunch__phase" data-mark={row.mark} data-testid={`session-launching-phase-${row.id}`}>
-              <span className="slaunch__mark" aria-hidden="true">
-                <Mark mark={row.mark} />
-              </span>
-              <span className="slaunch__label">{row.label}</span>
-              <span className="slaunch__detail">{row.detail}</span>
-              {row.id === 'admitted' && row.mark === 'done' && model.admittedMs !== null ? (
-                <span className="slaunch__at">{formatElapsed(model.admittedMs)}</span>
-              ) : null}
-              <span className="sr-only">{`, ${MARK_WORDS[row.mark]}`}</span>
+            <li key={row.id} data-mark={row.mark} data-testid={`session-launching-phase-${row.id}`}>
+              <span className="slaunch__mark" aria-hidden="true">{row.mark === 'done' || row.mark === 'failed' ? <VectorIcon paths={ART[row.mark]} size={14} strokeWidth={1.8} /> : null}</span>
+              <span className="slaunch__says">{row.says}</span>
+              {row.id === 'admitted' && row.mark === 'done' && model.admittedMs !== null ? <span className="slaunch__took">{formatElapsed(model.admittedMs)}</span> : null}
+              <span className="kit-hidden">{`, ${MARK_WORDS[row.mark]}`}</span>
             </li>
           ))}
         </ol>
 
-        {model.state === 'reconnecting' ? (
-          <p className="slaunch__note" data-testid="session-launching-reconnecting">
-            Reconnecting to this launch…
-          </p>
-        ) : null}
+        {model.state === 'reconnecting' ? <p className="ap-quiet" data-testid="session-launching-reconnecting">Finding out how far its start is.</p> : null}
         {model.state === 'checking' ? (
-          <p className="slaunch__note" data-testid="session-launching-checking">
-            The node didn’t answer in time. Checking whether the launch started before anything is retried.
-          </p>
+          <p className="ap-quiet" data-testid="session-launching-checking">The server did not answer in time. tm8 looks whether the agent started, so that it does not start twice.</p>
         ) : null}
 
-        {model.failure ? (
+        {failure ? (
           <div className="slaunch__failure" role="alert" data-testid="session-launching-failure">
-            <p className="slaunch__reason">{model.failure.message}</p>
-            {actions && launchId && model.failure.candidates.length > 0 ? (
-              <ul className="slaunch__candidates" data-testid="session-launching-candidates">
-                {model.failure.candidates.map((c) => (
-                  <li key={c.id}>
-                    <button type="button" className="pn-btn" onClick={() => actions.choose(launchId, c.id)}>
-                      {`Open “${c.title}”`}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {actions && launchId ? (
-              <div className="slaunch__actions">
-                <button
-                  type="button"
-                  className="pn-btn pn-btn--primary"
-                  data-testid="session-launching-retry"
-                  onClick={() => actions.editAndRetry(launchId)}
-                >
-                  Edit and retry
-                </button>
-                <button
-                  type="button"
-                  className="pn-btn"
-                  data-testid="session-launching-dismiss"
-                  onClick={() => actions.dismiss(launchId)}
-                >
-                  Dismiss
-                </button>
+            <p>{failure.message}</p>
+            {act ? (
+              <div className="slaunch__acts">
+                {failure.candidates.map((c) => <Button key={c.id} onClick={() => act.choose(act.launchId, c.id)}>{`Open “${c.title}”`}</Button>)}
+                <Button look="primary" data-testid="session-launching-retry" onClick={() => act.editAndRetry(act.launchId)}>Change it and try again</Button>
+                <Button look="quiet" data-testid="session-launching-dismiss" onClick={() => act.dismiss(act.launchId)}>Close</Button>
               </div>
             ) : null}
           </div>

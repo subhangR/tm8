@@ -30,8 +30,8 @@ describe('W2.G15 current reserved and residual honesty accounting', () => {
 
     expect(OPERATIONS).toHaveLength(169); // +3 141
     expect(V1_OPERATIONS).toHaveLength(167); // +3 141
+    // `search.query` left this list when it was built.
     expect(RESERVED_OPERATIONS.map(({ name }) => name)).toEqual([
-      'search.query',
       'bridge.fetchBlob',
     ]);
     expect(routes.http).toHaveLength(168); // +3 141
@@ -50,7 +50,8 @@ describe('W2.G15 current reserved and residual honesty accounting', () => {
       `residual v1 HTTP (${residual.length}): ${residual.map(({ name }) => name).join(',')}`,
     ).toEqual(registerableV1Http.map(({ name }) => name).sort());
 
-    expect(mounted.has('search.query')).toBe(false);
+    // v1 and mounted now; the one reserved row never is.
+    expect(mounted.has('search.query')).toBe(true);
     expect(mounted.has('bridge.fetchBlob')).toBe(false);
     expect(mounted.has('events.subscribe')).toBe(false);
     expect(routes.http.map(({ name }) => name).sort()).toEqual(

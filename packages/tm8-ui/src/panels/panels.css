@@ -3322,9 +3322,6 @@
   box-shadow: none;
 }
 .cv2-root .pn-st--selected { background: var(--pn-active); }
-.cv2-root .pn-st--attention { background: var(--pn-wait-soft); }
-.cv2-root .pn-st--attention[data-attention-tone='block'] { background: var(--pn-block-soft); }
-.cv2-root .pn-st--attention[data-attention-tone='fyi'] { background: none; box-shadow: inset 3px 0 0 var(--pn-idle); }
 .cv2-root .pn-st--archived { opacity: 0.62; }
 /* THE ROW METRIC. The session row is the reference and it is NOT altered here:
    29px is simply what it already measures — 17px for the tallest in-flow child
@@ -3540,18 +3537,7 @@
   background: var(--pn-active);
   box-shadow: none;
 }
-.cv2-root .lp__tile--attention {
-  background: var(--pn-wait-soft);
-}
-/* Attention v2 (chapter 4): the tint follows the chip's level. Urgent is red;
-   FYI keeps the tile plain with a grey edge. */
-.cv2-root .lp__tile--attention[data-attention-tone='block'] {
-  background: var(--pn-block-soft);
-}
-.cv2-root .lp__tile--attention[data-attention-tone='fyi'] {
-  background: none;
-  box-shadow: inset 3px 0 0 var(--pn-idle);
-}
+/* A row that asks says so with a lamp and words (`AttentionChipView`) and is not filled: a filled row is the open one. */
 /* The session list's `pn-st__tag--attention`, verbatim — one badge, the same
    words, in every list. It read as three different components only because it
    was 10px/650 rounded in two of them and 9px mono uppercase in the third. */

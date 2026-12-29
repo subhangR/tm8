@@ -460,7 +460,9 @@ describeDb('G1A loop over HTTP', () => {
   });
 
   it('an unimplemented operation still answers 501, not 404', async () => {
-    const reserved = await expectError('GET', '/v2/search?q=x');
+    // `bridge.fetchBlob`, the one reserved row. This probed `/v2/search` until
+    // `search.query` was built.
+    const reserved = await expectError('GET', '/v2/bridge/blobs/00000000-0000-7000-8000-000000000001');
     expect(reserved.code).toBe('not_implemented');
     expect(reserved.status).toBe(501);
   });

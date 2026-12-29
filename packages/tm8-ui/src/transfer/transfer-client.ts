@@ -23,6 +23,7 @@ import {
   writeServerPass,
   type ServerPass,
 } from '../auth/pass-store';
+import { isSampleChosen } from '../views/realSeamFlag';
 
 export interface TransferServer {
   id: string;
@@ -59,6 +60,7 @@ let directoryCache: { at: number; servers: TransferServer[] } | null = null;
 const DIRECTORY_TTL_MS = 30_000;
 
 export async function listTransferServers(force = false): Promise<TransferServer[]> {
+  if (isSampleChosen()) return [];
   if (!force && directoryCache !== null && Date.now() - directoryCache.at < DIRECTORY_TTL_MS) {
     return directoryCache.servers;
   }

@@ -1,8 +1,14 @@
+/**
+ * THE LOGIN A CHAT RUNS ON: a row of the "This chat" menu, or the list on its own
+ * when an answer above the box leads straight to it ("Use another login").
+ */
 import { useEffect, useRef, useState } from 'react';
 import type { ChatCredentialSelection, EntityId, SpaceId } from '@tm8/contract';
-import { ComposerSelect, type ComposerSelectOption } from './ComposerSelect';
+import { WORDS } from '../domain/words';
+import { Button } from '../kit';
 import type { ChatHomePort } from './types';
-import { PickRow } from './composer/MenuRows';
+import { ChoiceList, PickRow, type MenuChoice } from './composer/MenuRows';
+import { CHAT_WORDS, LOGIN_WORDS } from './words';
 
 export function credentialValue(selection: ChatCredentialSelection): string {
   return selection.credentialId ? `space:${selection.credentialId}` : selection.source;
@@ -13,60 +19,68 @@ export function credentialSelection(value: string): ChatCredentialSelection {
     : { source: value as ChatCredentialSelection['source'] };
 }
 
-export function ChatCredentialPicker({ port, spaceId, model, value, onChange, disabled, backendKeyOnly, inline = false }: {
-  port: ChatHomePort; spaceId: SpaceId | string; value: ChatCredentialSelection;
+export function ChatCredentialPicker({
+  port, spaceId, model, value, onChange, disabledReason = null, backendKeyOnly, look = 'row', onAddLogin, onPicked,
+}: {
+  port: ChatHomePort;
+  spaceId: SpaceId | string;
   model?: string;
-  onChange: (selection: ChatCredentialSelection) => void; disabled: boolean; backendKeyOnly: boolean;
-  /** A labelled native select, for a host that is itself a popover (the composer's settings). */
-  inline?: boolean;
+  value: ChatCredentialSelection;
+  onChange: (selection: ChatCredentialSelection) => void;
+  /** The login cannot be changed now, and why. */
+  disabledReason?: string | null;
+  /** This model runs on a person's own login only. */
+  backendKeyOnly: boolean;
+  look?: 'row' | 'list';
+  onAddLogin?: (() => void) | undefined;
+  /** After a pick from the list on its own: the menu has done its work. */
+  onPicked?: () => void;
 }) {
   const portRef = useRef(port); portRef.current = port;
   const [credentials, setCredentials] = useState<readonly { id: string; label: string }[]>([]);
-  const [note, setNote] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false);
   useEffect(() => {
     let live = true;
     setCredentials([]);
-    setNote(null);
+    setUnread(false);
     if (backendKeyOnly) return;
     const load = () => {
       void portRef.current.credentialOptions?.(spaceId, model).then(
-        rows => { if (live) { setCredentials(rows); setNote(null); } },
-        () => { if (live) setNote('Could not read space credentials. You can retry by reopening this chat.'); },
+        rows => { if (live) { setCredentials(rows); setUnread(false); } },
+        () => { if (live) setUnread(true); },
       );
     };
     load();
+    // Somebody who came back from adding a login finds it here.
     window.addEventListener('focus', load);
     return () => { live = false; window.removeEventListener('focus', load); };
   }, [spaceId, model, backendKeyOnly]);
-  const options: ComposerSelectOption[] = [
-    { id: 'auto', label: 'Auto', hint: backendKeyOnly ? 'Your connected login' : 'Your default → connected login → space default → allowed server login' },
-    { id: 'member', label: 'Mine', hint: 'Always use my connected account' },
-  ];
+
+  const choices: MenuChoice[] = [];
+  const offer = (id: string, words: { word: string; means: string }) => choices.push({ id, label: words.word, hint: words.means });
+  offer('auto', backendKeyOnly ? LOGIN_WORDS.onlyYours : LOGIN_WORDS.auto);
+  offer('member', LOGIN_WORDS.member);
   if (!backendKeyOnly) {
-    options.push(
-      { id: 'space', label: 'Space default', hint: 'Use this space’s default model credential' },
-      { id: 'node', label: 'Server', hint: 'Use the server’s account, when policy allows' },
-      ...credentials.map(row => ({ id: `space:${row.id}`, label: row.label, group: 'Space credentials' })),
-    );
-    // Keep a saved reference visible if it was later revoked.
-    if (value.credentialId && !credentials.some(row => row.id === value.credentialId)) {
-      options.push({ id: credentialValue(value), label: 'Selected space credential', disabledReason: 'Unavailable or no longer accessible' });
-    }
+    offer('space', LOGIN_WORDS.space);
+    offer('node', LOGIN_WORDS.node);
+    for (const row of credentials) choices.push({ id: `space:${row.id}`, label: row.label });
   }
-  if (inline) {
-    return (
-      <PickRow label="Credentials" ariaLabel="Chat credentials" testId="tch-credentials"
-        choices={options.map(option => ({
-          id: option.id, label: option.label,
-          ...(option.hint ? { hint: option.hint } : {}),
-          ...(option.disabledReason ? { disabledReason: option.disabledReason } : {}),
-        }))}
-        value={credentialValue(value)} onPick={next => onChange(credentialSelection(next))}
-        disabledReason={disabled ? 'credentials cannot change right now' : null} />
-    );
+  // What the chat runs on stays in the list, also when it is no longer offered.
+  const now = credentialValue(value);
+  if (!choices.some(choice => choice.id === now)) {
+    choices.push({ id: now, label: LOGIN_WORDS.gone.word, disabledReason: LOGIN_WORDS.gone.means });
   }
-  return <ComposerSelect label="Chat credentials" testId="tch-credentials" options={options}
-    value={credentialValue(value)} onChange={next => onChange(credentialSelection(next))}
-    disabled={disabled} emptyNote="No credentials available."
-    note={note ?? 'Changes apply to the next turn. The conversation carries across models and accounts.'} tall />;
+
+  const pick = (next: string) => { onChange(credentialSelection(next)); onPicked?.(); };
+  if (look === 'row') {
+    return <PickRow label={WORDS.login} testId="tch-credentials" choices={choices} value={now} onPick={pick} disabledReason={disabledReason} />;
+  }
+  return (
+    <>
+      {disabledReason ? <p className="tch-menu__note">{disabledReason}</p>
+        : <ChoiceList label={WORDS.login} testId="tch-credentials" choices={choices} value={now} onPick={pick} focus />}
+      {unread ? <p className="tch-menu__note" role="status">{LOGIN_WORDS.unread}</p> : null}
+      {onAddLogin ? <div className="tch-menu__foot"><Button onClick={onAddLogin}>{CHAT_WORDS.addLogin}</Button></div> : null}
+    </>
+  );
 }

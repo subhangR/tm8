@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlwaysDark } from './AlwaysDark';
-import { useMobileSurface } from '../mobile/surface';
 import {
   ESC,
   TAB,
@@ -113,19 +112,6 @@ export function TerminalModifierBar({
   onAltArmedChange,
 }: TerminalModifierBarProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const actionsHost = useRef<HTMLSpanElement>(null);
-  const { setTerminalActionsHost } = useMobileSurface();
-  useEffect(() => {
-    const host = actionsHost.current;
-    if (!host || !setTerminalActionsHost) return;
-    // The terminal stays mounted when Transcript is selected. Restore the
-    // floating action trigger whenever this toolbar is hidden.
-    const sync = () => setTerminalActionsHost(host.getBoundingClientRect().width > 0 ? host : null);
-    const observer = new ResizeObserver(sync);
-    observer.observe(host);
-    sync();
-    return () => { observer.disconnect(); setTerminalActionsHost(null); };
-  }, [setTerminalActionsHost]);
   useEffect(() => { terminal.current?.armAlt(altArmed); }, [altArmed, terminal]);
 
   /*
@@ -277,7 +263,6 @@ export function TerminalModifierBar({
           <button type="button" className="term-mod__key" onClick={() => setDetailsOpen((open) => !open)}
             aria-expanded={detailsOpen} aria-label={`Terminal settings — ${cols || '?'} columns`}
             title="Terminal settings" data-testid="terminal-mod-toggle">⋯</button>
-          <span className="term-mod__actions" ref={actionsHost} />
         </div>
       </div>
     </AlwaysDark>

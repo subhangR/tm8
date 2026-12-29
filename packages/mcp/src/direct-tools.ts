@@ -22,7 +22,10 @@ import {
   artifactPathError,
   FORM_QUESTION_TYPE_NAMES,
   FormSpecSchema,
+  SEARCH_MAX_LIMIT,
+  SEARCH_MAX_QUERY_CHARS,
   type ArtifactMediaType,
+  type SearchResult,
 } from '@tm8/contract';
 
 import type { CatalogTransport } from './catalog-client.js';
@@ -103,13 +106,50 @@ const COMPUTER_ACTIONS = [
   'drag', 'type', 'key', 'scroll', 'wait', 'goto', 'text',
 ] as const;
 
+/** The two axes of a work session (`WorkSessionStatus`, `WorkSessionOutcome`): the process, and the work. */
+const SESSION_STATUSES = ['spawning', 'running', 'idle', 'exited', 'failed'] as const;
+const SESSION_OUTCOMES = ['open', 'completed', 'stopped'] as const;
+/** `filters.launchedBy` takes at most this many ids (contract `CollectionQuery`). */
+const MAX_LAUNCHERS = 200;
+
 export const DIRECT_TOOLS: readonly DirectToolDefinition[] = [
+  {
+    name: 'search',
+    description: 'Find anything in a Space by words: ranked search across titles, bodies, messages and memories, best match first, each hit with its id and a snippet of what matched. '
+      + 'Reach for this first whenever you need an entity and do not hold its id; it understands "quoted phrases", -excluded words and identifiers (an entity id, file path, commit hash or #issue number), and tolerates typos. '
+      + 'Read a hit in full with tm8_read entities.context; for more filters or the next page, call tm8_read search.query.',
+    inputSchema: objectSchema({
+      spaceId: stringProp('Space id.'),
+      query: { type: 'string', description: 'What to find: words, a "quoted phrase", -excluded words or an identifier.', maxLength: SEARCH_MAX_QUERY_CHARS },
+      kinds: { type: 'array', description: 'Only these entity kinds, e.g. ["task","doc"]. Omit to search every kind.', minItems: 1, maxItems: 32, uniqueItems: true, items: { type: 'string' } },
+      limit: integerProp('Maximum hits (default 8).', 1, SEARCH_MAX_LIMIT),
+    }, ['spaceId', 'query']),
+    annotations: annotations(true),
+  },
   { name: 'repo_read_file', description: 'Read a UTF-8 file from the thread project checkout.', inputSchema: objectSchema({ path: stringProp('Project-relative path.'), offset: integerProp('First 1-based line.', 1, 1_000_000), limit: integerProp('Maximum lines.', 1, 5000) }, ['path']), annotations: annotations(true) },
   { name: 'repo_glob', description: 'List project-relative files matching a glob.', inputSchema: objectSchema({ pattern: stringProp('Glob such as packages/**/*.ts.'), limit: integerProp('Maximum paths.', 1, 2000) }, ['pattern']), annotations: annotations(true) },
   { name: 'repo_grep', description: 'Search project text with a regular expression and return path/line matches.', inputSchema: objectSchema({ query: stringProp('Regular expression.'), glob: stringProp('Optional file glob.'), limit: integerProp('Maximum matches.', 1, 1000) }, ['query']), annotations: annotations(true) },
   { name: 'repo_write', description: 'Write a UTF-8 file directly in the Build checkout.', inputSchema: objectSchema({ path: stringProp('Project-relative path.'), content: stringProp('Complete new content.') }, ['path', 'content']), annotations: annotations(false, true) },
   { name: 'repo_edit', description: 'Replace exact text directly in one project file.', inputSchema: objectSchema({ path: stringProp('Project-relative path.'), oldText: stringProp('Exact text to replace.'), newText: stringProp('Replacement text.'), replaceAll: { type: 'boolean', description: 'Replace every occurrence instead of requiring exactly one.' } }, ['path', 'oldText', 'newText']), annotations: annotations(false, true) },
   { name: 'repo_multi_edit', description: 'Preflight and apply several exact repository edits.', inputSchema: objectSchema({ edits: { type: 'array', minItems: 1, maxItems: 100, items: objectSchema({ path: stringProp('Project-relative path.'), oldText: stringProp('Exact text to replace.'), newText: stringProp('Replacement text.'), replaceAll: { type: 'boolean' } }, ['path', 'oldText', 'newText']) } }, ['edits']), annotations: annotations(false, true) },
+  {
+    name: 'session_list',
+    description: 'List work sessions in this Space, most recently active first: who is running, on what, and who launched each. '
+      + 'Each row carries status (the PROCESS: spawning, running, idle, exited, failed), outcome (the WORK: open, '
+      + 'completed, stopped), the teammate and tool running it, and launchedBy (the chat or session that started it; '
+      + 'null when a person did). A launcher is an edge, not a parent: entities.children never shows launched '
+      + 'sessions, this does. mine:true lists what THIS chat launched; launchedBy:[<id>] lists what any chat or '
+      + 'session launched, so one call per level walks the tree down, and a row\'s own launchedBy walks it up.',
+    inputSchema: objectSchema({
+      status: { type: 'array', maxItems: SESSION_STATUSES.length, items: { type: 'string', enum: [...SESSION_STATUSES] }, description: 'Keep sessions whose process is in any of these states.' },
+      outcome: { type: 'array', maxItems: SESSION_OUTCOMES.length, items: { type: 'string', enum: [...SESSION_OUTCOMES] }, description: 'Keep sessions whose work is in any of these states.' },
+      launchedBy: { type: 'array', minItems: 1, maxItems: MAX_LAUNCHERS, items: stringProp('Chat or work-session entity id.'), description: 'Keep sessions launched by any of these chats or sessions.' },
+      mine: { type: 'boolean', description: 'Keep sessions launched by this chat. Adds this chat to launchedBy.' },
+      limit: integerProp('Maximum sessions.', 1, 100),
+      cursor: stringProp('nextCursor from the previous page.'),
+    }),
+    annotations: annotations(true),
+  },
   { name: 'session_transcript', description: 'Read the largest supported bounded worker transcript window.', inputSchema: objectSchema({ sessionId: stringProp('Work-session entity id.'), last: integerProp('Newest entries.', 1, 200) }, ['sessionId']), annotations: annotations(true) },
   { name: 'session_tail', description: 'Read the newest live transcript window for a worker session.', inputSchema: objectSchema({ sessionId: stringProp('Work-session entity id.'), last: integerProp('Newest entries.', 1, 100) }, ['sessionId']), annotations: annotations(true) },
   { name: 'session_followup', description: 'Steer a worker by posting a durable message anchored to its session.', inputSchema: objectSchema({ sessionId: stringProp('Work-session entity id.'), body: stringProp('Follow-up instruction.') }, ['sessionId', 'body']), annotations: annotations(false) },
@@ -272,7 +312,7 @@ export const DIRECT_TOOLS: readonly DirectToolDefinition[] = [
   { name: 'web_fetch', description: 'Fetch an HTTP(S) page as capped readable text.', inputSchema: objectSchema({ url: stringProp('Public HTTP(S) URL.'), maxBytes: integerProp('Maximum response bytes.', 1024, 500_000) }, ['url']), annotations: annotations(true, false, true) },
   { name: 'web_search', description: 'Search the public web and return links and snippets.', inputSchema: objectSchema({ query: stringProp('Search query.'), limit: integerProp('Maximum results.', 1, 10) }, ['query']), annotations: annotations(true, false, true) },
   { name: 'memory_write', description: 'Write a durable Space memory graph entity. All four text fields are required.', inputSchema: objectSchema({ spaceId: stringProp('Space id.'), statement: stringProp('Decision or fact to remember.'), mechanism: stringProp('How it was established.'), subjectScope: stringProp('Scope the statement applies to.'), doesNotEstablish: stringProp('Explicit boundary of the claim.') }, ['spaceId', 'statement', 'mechanism', 'subjectScope', 'doesNotEstablish']), annotations: annotations(false) },
-  { name: 'memory_search', description: 'Search Space memories by words in their statement, mechanism, scope or boundary; any word matches, more matching words rank first.', inputSchema: objectSchema({ spaceId: stringProp('Space id.'), query: stringProp('Words to match.'), limit: integerProp('Maximum results.', 1, 50) }, ['spaceId', 'query']), annotations: annotations(true) },
+  { name: 'memory_search', description: 'Search Space memories by words or meaning, best match first, each with the passage that matched. The same ranked search as the search tool, limited to memories.', inputSchema: objectSchema({ spaceId: stringProp('Space id.'), query: stringProp('Words to match.'), limit: integerProp('Maximum results.', 1, 50) }, ['spaceId', 'query']), annotations: annotations(true) },
   { name: 'git_branch', description: 'Read branch, upstream, head and remote for the chat checkout.', inputSchema: objectSchema({}), annotations: annotations(true) },
   { name: 'git_status', description: 'Read git status for this chat checkout or a named worker session.', inputSchema: objectSchema({ sessionId: stringProp('Optional worker session id.') }), annotations: annotations(true) },
   { name: 'git_diff', description: 'Read a capped diff for this chat checkout or a named worker session.', inputSchema: objectSchema({ sessionId: stringProp('Optional worker session id.'), maxBytes: integerProp('Maximum diff bytes.', 1024, 500_000) }), annotations: annotations(true) },
@@ -390,6 +430,8 @@ export interface DirectToolContext {
   transport: CatalogTransport;
   projectRoot?: string;
   spaceId?: string;
+  /** The chat this server runs inside, when the runtime named it. Only `session_list` reads it, for `mine`. */
+  chatId?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -416,12 +458,14 @@ export async function callDirectTool(
 ): Promise<Record<string, unknown>> {
   const args = objectOf(raw);
   switch (name) {
+    case 'search': return search(args, context);
     case 'repo_read_file': return repoReadFile(args, context);
     case 'repo_glob': return repoGlob(args, context);
     case 'repo_grep': return repoGrep(args, context);
     case 'repo_write': return repoWrite(args, context);
     case 'repo_edit': return repoEdit(args, context);
     case 'repo_multi_edit': return repoMultiEdit(args, context);
+    case 'session_list': return sessionList(args, context);
     case 'session_transcript': return sessionTranscript(args, context, false);
     case 'session_tail': return sessionTranscript(args, context, true);
     case 'session_followup': return sessionFollowup(args, context);
@@ -794,6 +838,90 @@ async function repoMultiEdit(args: Record<string, unknown>, context: DirectToolC
     throw new DirectToolError('tool_failed', 'multi-edit commit failed; completed writes were rolled back');
   }
   return result('repo_multi_edit', { files: [...pending.values()].map((value) => ({ path: value.path, replacements: value.replacements, bytes: Buffer.byteLength(value.text) })) });
+}
+
+/**
+ * Which sessions exist, what each is doing, and who launched it.
+ *
+ * `collections.query` already answers this (`kinds: ['work_session']` with
+ * `filters.sessionStatus|sessionOutcome|launchedBy`), but nothing on this
+ * surface said so: the one query guide shows a task filter, and the launcher is
+ * a `launched_by` edge that neither `entities.children` nor
+ * `entities.hierarchy` follows. So a coordinator that had spawned three workers
+ * could not ask which were still running without knowing the filter names.
+ *
+ * The rows are cut down to the facts that place a session — the same eight the
+ * CLI's `tm8 session list` prints — because a full collection row carries the
+ * whole runtime state and a page of fifty of them is most of a context window.
+ */
+async function sessionList(args: Record<string, unknown>, context: DirectToolContext) {
+  if (!context.spaceId) throw new DirectToolError('thread_scope_unavailable', 'thread Space scope is unavailable');
+  const filters: Record<string, unknown> = {};
+  const status = enumList(args.status, 'status', SESSION_STATUSES);
+  if (status.length > 0) filters.sessionStatus = status;
+  const outcome = enumList(args.outcome, 'outcome', SESSION_OUTCOMES);
+  if (outcome.length > 0) filters.sessionOutcome = outcome;
+  const launchers = args.launchedBy === undefined
+    ? []
+    : boundedArray(args.launchedBy, 'launchedBy', 1, MAX_LAUNCHERS).map((id, index) => requiredString(id, `launchedBy[${index}]`));
+  if (boolean(args.mine, 'mine') === true) {
+    if (!context.chatId) {
+      throw new DirectToolError('invalid_input', 'mine lists what THIS chat launched, and this runtime did not name its chat; pass launchedBy:[<chat-or-session-id>] instead');
+    }
+    launchers.push(context.chatId);
+  }
+  if (launchers.length > 0) {
+    const unique = [...new Set(launchers)];
+    if (unique.length > MAX_LAUNCHERS) throw new DirectToolError('invalid_input', `launchedBy must contain 1-${MAX_LAUNCHERS} items`);
+    filters.launchedBy = unique;
+  }
+  const body: Record<string, unknown> = {
+    spaceId: context.spaceId,
+    kinds: ['work_session'],
+    limit: integer(args.limit, 'limit', 1, 100) ?? 50,
+  };
+  if (Object.keys(filters).length > 0) body.filters = filters;
+  const cursor = optionalString(args.cursor, 'cursor');
+  if (cursor) body.cursor = cursor;
+  const data = await context.transport.invoke('collections.query', { body }) as { page?: { items?: unknown; nextCursor?: unknown } } | undefined;
+  const items = Array.isArray(data?.page?.items) ? data.page.items as unknown[] : [];
+  const nextCursor = data?.page?.nextCursor;
+  return result('session_list', {
+    sessions: items.map(sessionFacts),
+    ...(typeof nextCursor === 'string' && nextCursor.length > 0 ? { nextCursor } : {}),
+  });
+}
+
+/** One collection row, cut to what places a session: process, work, who, launcher. */
+function sessionFacts(raw: unknown): Record<string, unknown> {
+  const row = raw !== null && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  const state = row.state !== null && typeof row.state === 'object' ? row.state as Record<string, unknown> : {};
+  const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
+  const teammate = state.teammate !== null && typeof state.teammate === 'object'
+    ? text((state.teammate as Record<string, unknown>).displayName)
+    : null;
+  return {
+    id: text(row.id),
+    title: text(row.title),
+    status: text(state.status) ?? text(state.runtimeState),
+    outcome: text(state.outcome),
+    teammate,
+    agentTool: text(state.agentTool),
+    // null is a fact here — a person launched it — so the key is always present.
+    launchedBy: text(state.launchedBy),
+  };
+}
+
+/** Every value of an optional enum array, refused by name when one is not in the enum. */
+function enumList<T extends string>(raw: unknown, field: string, allowed: readonly T[]): T[] {
+  if (raw === undefined) return [];
+  const values = boundedArray(raw, field, 0, allowed.length);
+  for (const value of values) {
+    if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
+      throw new DirectToolError('invalid_input', `${field} must be any of ${allowed.join(', ')}`);
+    }
+  }
+  return [...new Set(values as T[])];
 }
 
 async function sessionTranscript(args: Record<string, unknown>, context: DirectToolContext, tail: boolean) {
@@ -1416,29 +1544,135 @@ async function memoryWrite(args: Record<string, unknown>, context: DirectToolCon
 }
 
 async function memorySearch(args: Record<string, unknown>, context: DirectToolContext) {
-  const query = requiredString(args.query, 'query').toLowerCase();
+  const query = searchText(args.query);
   const limit = integer(args.limit, 'limit', 1, 50) ?? 10;
   const spaceId = requiredString(args.spaceId, 'spaceId');
-  assertThreadSpace(context, spaceId);
-  const terms = query.split(/\s+/).filter(Boolean);
-  // The MATCH is server-side, over all four memory text columns
-  // (`filters.terms`, any-of): a summary carries a 120-char title and a
-  // 200-char excerpt of a statement that may run to 4,000 chars, so a local
-  // scan could not see most of what it was searching. The local pass only
-  // RANKS, by how many terms hit the text a summary does carry — a hit the
-  // server found in the statement body keeps its place instead of being
-  // filtered back out.
+  // The same ranked search as `search`, limited to memories. The Server
+  // matches over the whole memory text and orders the hits; nothing is
+  // ranked or filtered here.
+  const page = await searchSpace(context, { spaceId, query, kinds: ['memory'], limit });
+  // While the node reads its old content for the first time, old memories are
+  // missing from the index. The list of memories is always complete.
+  if (page.warnings?.some((warning) => warning.code === 'index_incomplete')) {
+    return result('memory_search', { query, items: await listedMemories(context, spaceId, query, limit) });
+  }
+  return result('memory_search', {
+    query,
+    items: page.items,
+    ...(page.warnings?.length ? { warnings: page.warnings } : {}),
+    // Stated only when it explains a short list: memories written a moment
+    // ago may still be waiting to be indexed.
+    ...(page.index && page.index.pending > 0 ? { index: page.index } : {}),
+  });
+}
+
+/** Memories that hold any of the words, from the live list; those that hold more of them in what a row shows come first. */
+async function listedMemories(
+  context: DirectToolContext, spaceId: string, query: string, limit: number,
+): Promise<Array<Record<string, unknown>>> {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const data = await context.transport.invoke('collections.query', { body: {
     spaceId, kinds: ['memory'], sort: 'updatedAt_desc', limit: 100, filters: { terms },
-  } });
-  const page = data as { page?: { items?: Array<Record<string, unknown>> } };
-  const hits = (page.page?.items ?? []).map((item) => {
+  } }) as { page?: { items?: Array<Record<string, unknown>> } };
+  const held = (item: Record<string, unknown>): number => {
     const state = (item.state ?? {}) as Record<string, unknown>;
-    const haystack = [item.title, item.excerpt, state.mechanism, state.subjectScope, state.doesNotEstablish]
+    const text = [item.title, item.excerpt, state.mechanism, state.subjectScope, state.doesNotEstablish]
       .map((part) => String(part ?? '')).join(' ').toLowerCase();
-    return { item, score: terms.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0) };
-  }).sort((a, b) => b.score - a.score).slice(0, limit);
-  return result('memory_search', { query, items: hits.map((hit) => hit.item) });
+    return terms.filter((term) => text.includes(term)).length;
+  };
+  return (data?.page?.items ?? [])
+    .map((item) => ({ item, held: held(item) }))
+    .sort((a, b) => b.held - a.held)
+    .slice(0, limit)
+    .map(({ item }) => item);
+}
+
+/**
+ * `search` (docs/features/search/DESIGN.md §13.2): one ranked lookup across
+ * the thread's Space. The text half of the reply is a compact rendering, a
+ * line or two per hit, and the DTO rides once in `data`; `success` (tools.ts)
+ * lifts `textContent` out so the same JSON is not sent twice.
+ */
+async function search(args: Record<string, unknown>, context: DirectToolContext) {
+  const spaceId = requiredString(args.spaceId, 'spaceId');
+  const query = searchText(args.query);
+  const kinds = searchKinds(args.kinds);
+  const limit = integer(args.limit, 'limit', 1, SEARCH_MAX_LIMIT);
+  const data = await searchSpace(context, {
+    spaceId, query, ...(kinds ? { kinds } : {}), ...(limit === undefined ? {} : { limit }),
+  });
+  return result('search', { data, textContent: renderSearch(data) });
+}
+
+/** The query text, refused here when the Server would refuse it for length. */
+function searchText(raw: unknown): string {
+  const query = requiredString(raw, 'query');
+  if (query.length > SEARCH_MAX_QUERY_CHARS) {
+    throw new DirectToolError('invalid_input', `query must be at most ${SEARCH_MAX_QUERY_CHARS} characters`);
+  }
+  return query;
+}
+
+/**
+ * Kind names as given. Whether each is a kind is the Server's call; only the
+ * shape is checked here, and a comma is refused because the list travels as
+ * one comma-separated value.
+ */
+function searchKinds(raw: unknown): string[] | undefined {
+  if (raw === undefined) return undefined;
+  const kinds = boundedArray(raw, 'kinds', 1, 32).map((kind) => {
+    if (typeof kind !== 'string' || kind.trim() === '' || kind.includes(',')) {
+      throw new DirectToolError('invalid_input', 'kinds must be entity kind names');
+    }
+    return kind.trim();
+  });
+  if (new Set(kinds).size !== kinds.length) throw new DirectToolError('invalid_input', 'kinds must be unique');
+  return kinds;
+}
+
+async function searchSpace(
+  context: DirectToolContext,
+  input: { spaceId: string; query: string; kinds?: string[]; limit?: number },
+): Promise<SearchResult> {
+  assertThreadSpace(context, input.spaceId);
+  const data = await context.transport.invoke('search.query', { query: {
+    spaceId: input.spaceId,
+    q: input.query,
+    // One comma-separated value: `GET /v2/search` refuses a repeated key.
+    ...(input.kinds ? { kinds: input.kinds.join(',') } : {}),
+    ...(input.limit === undefined ? {} : { limit: String(input.limit) }),
+  } });
+  if (!data || typeof data !== 'object' || !Array.isArray((data as { items?: unknown }).items)) {
+    throw new DirectToolError('upstream_error', 'search returned an invalid result');
+  }
+  return data as SearchResult;
+}
+
+/**
+ * The text a model reads for a search: per hit, one line of
+ * `id  kind  title › at  score` (a message hit adds `on <anchor-id>`, the
+ * entity its thread is on) and one indented line of snippet; then the lines
+ * that say the list is not the whole answer. Titles and snippets are content
+ * from the Space, so each is folded onto one line: text inside a hit cannot
+ * start a line that reads as another hit or as a cursor.
+ */
+function renderSearch(page: SearchResult): string {
+  const oneLine = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+  const lines: string[] = [];
+  for (const hit of page.items) {
+    const where = [oneLine(hit.title), oneLine(hit.at)].filter(Boolean).join(' › ');
+    const score = typeof hit.score === 'number' ? hit.score.toFixed(2) : '';
+    const anchor = typeof hit.anchorId === 'string' ? `on ${hit.anchorId}` : '';
+    lines.push([String(hit.id), String(hit.kind), where, score, anchor].filter(Boolean).join('  '));
+    const snippet = oneLine(hit.snippet);
+    if (snippet) lines.push(`  ${snippet}`);
+  }
+  if (page.items.length === 0) lines.push('no hits');
+  if (page.omitted > 0) lines.push(`omitted: ${page.omitted} more on this page did not fit the byte budget`);
+  if (page.nextCursor) lines.push(`next-cursor: ${page.nextCursor}`);
+  for (const warning of page.warnings ?? []) lines.push(`warning ${oneLine(warning.code)}: ${oneLine(warning.message)}`);
+  if (page.index && page.index.pending > 0) lines.push(`index: ${page.index.pending} entities are waiting to be indexed`);
+  return lines.join('\n');
 }
 
 async function gitBranch(context: DirectToolContext) {

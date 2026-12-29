@@ -23,10 +23,14 @@ import { chatMarkdownSource } from '../channel-screen/feed-model';
 import { MessageAttachments } from '../files/MessageAttachments';
 import { EntityChip, type ChatEntityResolver } from './EntityChip';
 import type { ChatLedger } from './ledger';
-import { TurnParts, type TurnPartsProps } from './TurnParts';
+import { readCrewBrief } from './composer/composer-model';
+import { TurnEnd } from './TurnEnd';
+import { TurnParts, useProseChips, type TurnPartsProps } from './TurnParts';
 import { projectTurnParts } from './turn-model';
 import type { ChatTurn as ChatTurnModel } from './types';
+import { CHAT_WORDS } from './words';
 import './chat-home.css';
+import './conversation.css';
 
 export const ChatTurn = memo(function ChatTurn({
   turn,
@@ -43,12 +47,15 @@ export const ChatTurn = memo(function ChatTurn({
   toolNote,
   mentions,
   markdownComponents,
+  unanswered,
+  readAgain,
+  stopped,
   bylineEnd,
   footer,
 }: {
   turn: ChatTurnModel;
-  /** The thread's mode, drawn as the byline chip. Absent — a work-session
-   *  transcript has no chat mode — draws no chip rather than inventing one. */
+  /** The chat's way of working, for a host that looks for it (`data-mode`). It is not drawn: it is the chat's
+   *  setting today and says nothing about how this one answer was made. */
   mode?: ChatMode | undefined;
   /** This turn is the one the pulse is already announcing. */
   pending?: boolean;
@@ -69,6 +76,12 @@ export const ChatTurn = memo(function ChatTurn({
   mentions?: readonly Mention[] | undefined;
   /** Tag overrides for the body — the channel feed rebuilds mention links. */
   markdownComponents?: MarkdownComponents | undefined;
+  /** Nobody answered this message. `putBack` takes it into the box again; absent where that would be the wrong one. */
+  unanswered?: { putBack?: (() => void) | undefined } | undefined;
+  /** This answer stopped and the cause could not be read: the press that asks once more. */
+  readAgain?: (() => void) | undefined;
+  /** The reader pressed Stop on this answer, and the server has not stored its end yet. */
+  stopped?: boolean | undefined;
   /** HOST CHROME after the timestamp — a channel's "edited", "saving…" or a
    *  delivery problem. Small facts, never a second byline. */
   bylineEnd?: ReactNode;
@@ -150,6 +163,8 @@ export const ChatTurn = memo(function ChatTurn({
   const bodyIsContent =
     (turn.role !== 'assistant' || (projectTurnParts(turn.parts).length === 0 && !pending))
     && !turn.turnInFlight;
+  const chips = useProseChips({ onOpenEntity, resolveEntity, suppressEntityIds });
+  const { text, brief } = readCrewBrief(turn.body);
   return (
     <article
       className="tch-turn"
@@ -193,16 +208,13 @@ export const ChatTurn = memo(function ChatTurn({
             matters when a worker reports into a chat you are watching. */}
         {turn.sourceEntityId ? (
           <span className="tch-turn__source" data-testid="chat-turn-source">
-            <span className="tch-turn__source-word">via</span>
+            <span>{CHAT_WORDS.from}</span>
             <EntityChip
               refInfo={{ id: turn.sourceEntityId }}
               resolve={resolveEntity}
               onOpen={onOpenEntity}
             />
           </span>
-        ) : null}
-        {mode ? (
-          <span className="tch-mode-chip" title={`This answer ran in ${mode} mode`}>{mode}</span>
         ) : null}
         <Timestamp at={turn.createdAt} />
         {bylineEnd}
@@ -214,12 +226,18 @@ export const ChatTurn = memo(function ChatTurn({
            uses (empty mention list): a lone newline stays a line break, a
            fenced block keeps its bytes. */
         <Markdown
-          source={chatMarkdownSource(turn.body, mentions ?? []).source}
+          source={chatMarkdownSource(text, mentions ?? []).source}
           {...(assetHref ? { fileHref: assetHref } : {})}
-          {...(markdownComponents ? { components: markdownComponents } : {})}
+          components={markdownComponents ?? chips}
           className="tch-user-body"
           testId="chat-user-body"
         />
+      ) : null}
+      {bodyIsContent && brief ? (
+        <details className="tch-brief">
+          <summary>{CHAT_WORDS.briefToAgent}</summary>
+          <pre>{brief}</pre>
+        </details>
       ) : null}
       {/*
         THE FILES THE MESSAGE CARRIES, under the body it was sent with. They
@@ -251,7 +269,15 @@ export const ChatTurn = memo(function ChatTurn({
            it left `running` reads as stopped — a runtime that died never
            closes the calls it abandoned. */
         settled={!live}
+        notTheAgent={turn.stoppedSaid}
       /> : null}
+      {live ? null : <TurnEnd turn={turn} readAgain={readAgain} stopped={stopped} />}
+      {unanswered ? (
+        <p className="tch-unanswered" data-testid="chat-unanswered">
+          {CHAT_WORDS.notAnswered}
+          {unanswered.putBack ? <button type="button" className="tch-textbtn" onClick={unanswered.putBack}>{CHAT_WORDS.putBack}</button> : null}
+        </p>
+      ) : null}
       {/* THE DELIVERY TICK, under the message it is about (§4.5): an agent's
           turn answer or a post that crosses back carries the outbox state. */}
       {turn.bridge?.direction === 'out' && turn.bridge.delivery ? (

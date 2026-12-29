@@ -154,6 +154,12 @@ describe.sequential('W3.G09 saved views and actions through the production Serve
     }>(await harness.request('GET', '/v2/actions'));
     expect(global.capabilityEpoch).toMatch(/^cap:/);
     expect(global.actions.length).toBeGreaterThan(0);
+    // `search.query` left the reserved set and takes no path parameter, so the
+    // global palette offers it like any other built operation.
+    expect(global.actions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ operation: 'search.query', exposure: 'public' }),
+    ]));
+    expect(global.actions.map((action) => action.operation)).not.toContain('bridge.fetchBlob');
 
     const contextual = successData<{
       targetEntityId: string;
@@ -172,12 +178,9 @@ describe.sequential('W3.G09 saved views and actions through the production Serve
 
     const operations = contextual.actions.map((action) => action.operation);
     expect(operations).toContain('entities.get');
-    expect(operations).not.toEqual(expect.arrayContaining([
-      'execution.prompt',
-      'events.subscribe',
-      'search.query',
-      'bridge.fetchBlob',
-    ]));
+    for (const withheld of ['execution.prompt', 'events.subscribe', 'bridge.fetchBlob']) {
+      expect(operations, withheld).not.toContain(withheld);
+    }
     for (const action of contextual.actions) {
       expect(action.helpRef).toBe(`tm8://help/operation/${action.operation}`);
       expect(action.exposure).not.toBe('reserved');

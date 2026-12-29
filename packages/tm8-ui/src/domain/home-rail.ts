@@ -102,7 +102,7 @@ interface HomeRailGroupSpec {
  *   Work            — what is in flight right now.
  *   Library         — what the work produces and reads, and the arrangements
  *                     over it (the old Content + Structure).
- *   Agents & People — who does the work, what it carries into it, and the
+ *   Agents and people — who does the work, what it carries into it, and the
  *                     humans and where they talk (old Agents + People).
  *   Code            — what the repository recorded.
  *   Admin           — how this space is wired, plus the kinds whose shape is
@@ -142,7 +142,7 @@ const HOME_RAIL_GROUP_SPINE: readonly HomeRailGroupSpec[] = [
   },
   {
     id: 'people',
-    label: 'Agents & People',
+    label: 'Agents and people',
     // A teammate and the two libraries it draws on, then the humans and the
     // channels they talk in.
     // channels they talk in — and the bridges that bring another network's
@@ -198,7 +198,7 @@ export function homeRailGroups(): HomeRailGroup[] {
     }),
   }));
   const rest = eligible.filter((config) => !placed.has(config.kind));
-  if (rest.length > 0) groups.push({ id: 'more', label: 'More', kinds: rest });
+  if (rest.length > 0) groups.push({ id: 'more', label: 'Other', kinds: rest });
   return groups.filter((group) => group.kinds.length > 0);
 }
 

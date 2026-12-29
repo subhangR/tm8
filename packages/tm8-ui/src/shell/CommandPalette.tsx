@@ -1,383 +1,210 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { EntitySummary } from '@tm8/contract';
-import type { ActionContext, ActionRef } from '../domain';
-import { KindIcon, actionGlyph, deferredActions, getKind, resolveAction } from '../domain';
+import { actionGlyph, deferredActions, getKind, KindIcon, oldNamesOf, plainName, typeWords, WORDS, type ActionContext } from '../domain';
 import { ReasonNote } from '../panels/honesty/ReasonNote';
+import { wordsOf } from './useSpaceSearch';
 import './palette.css';
 import './shortcuts.css';
 
 /**
- * THE COMMAND PALETTE (T1-2) — "/ or ⌘K · entities + views + actions ·
- * deferred features stay visible, labeled, unclickable."
+ * SEARCH ("/", ⌘K, and the button in the top): entries of this space, places to go, and things to make.
  *
- * GROUP ORDER IS FIXED, and it is a ranking of usefulness rather than a
- * layout choice: ENTITIES (the thing you were looking for) → VIEWS (where to
- * go) → ACTIONS (what to do) → NOT AVAILABLE YET.
+ * It narrows as you type. A row stays while every word that was typed is in its name, or in a name it had before:
+ * "session" finds Agents. Before anything is typed it shows what changed last, then every place there is.
  *
- * THE DISCOVERY ROW IS POLICY, NOT DECORATION (R7). Deferred features render
- * muted with their reason inline; arrow keys SKIP them and clicks do nothing.
- * That combination is the whole design: the user learns what exists without
- * being lied to, and without a dead row stealing their Enter key. Every one of
- * those rows is derived from `deferredActions()` — the registry's own
- * permanently-disabled action set — so this file maintains no second list that
- * could drift out of sync with the real availability rules.
+ * THE ORDER IS FIXED: places, then things to make, then entries. The first two are known at once, and the entries come
+ * from the server a moment later, below them, so no row moves under the finger that is about to press Enter.
  *
- * THE SEARCH SURFACE IS THE PALETTE ITSELF: a full search-results view is
- * deferred (R7), and its disabled home is the footer affordance below.
+ * WHAT IS NOT BUILT YET IS SAID ONLY TO WHOEVER LOOKS FOR IT. Those rows come from the registry's own list of deferred
+ * actions, each with its reason. The arrow keys skip them and a press does nothing.
  *
- * PERMISSION-LOST ENTITIES ARE OMITTED from results entirely — never shown as
- * a locked row. Their existence-in-a-result-list is itself a leak, so the
- * omission happens upstream in the query, and this component simply renders
- * what it is given.
+ * An entry a person may not see is left out by the server. A locked row would already tell that it exists.
  */
 
 export interface PaletteView {
   id: string;
   label: string;
   glyph?: ReactNode;
-  /** Absent ⇒ the view is implemented and openable. */
-  disabledReason?: string;
-  /**
-   * The keyboard shortcut that does the same thing (`g t`, `n t`, `?`) — the
-   * palette is where a shortcut is DISCOVERED, so it is shown on the row.
-   */
+  /** Where the row stands: a place (the default), something to make, or a file of a project. */
+  group?: 'go' | 'new' | 'files';
+  /** The keyboard shortcut that does the same (`g t`, `n t`, `?`). Here is where one is found. */
   hint?: string;
 }
 
 export interface CommandPaletteProps {
   open: boolean;
-  /** Fuzzy matches from the seam `query()` read — the consensus palette path. */
+  /** Entries: with nothing typed what changed last, else what is called like it. */
   results: readonly EntitySummary[];
+  /** How the look for entries goes; `failed`: the server did not answer. */
+  state?: 'looking' | 'done' | 'failed';
+  onTryAgain?: () => void;
   views: readonly PaletteView[];
-  /** Contextual verbs for the current selection. */
-  actions?: readonly ActionRef[];
   ctx: ActionContext;
-  /** Status word per entity, when it has one (the registry supplies it). */
-  statusOf?: (entity: EntitySummary) => { word: string; tone: string } | null;
   onQueryChange?: (q: string) => void;
-  onOpenEntity?: (id: string) => void;
+  onOpenEntity?: (id: string, kind: string) => void;
   onOpenView?: (id: string) => void;
-  onRunAction?: (ref: ActionRef) => void;
   onDismiss?: () => void;
 }
 
-type Row =
-  | { kind: 'entity'; id: string; label: string; glyph: ReactNode; meta?: string; disabled?: never }
-  | { kind: 'view'; id: string; label: string; glyph: ReactNode; meta?: string; hint?: string; disabled?: string }
-  | { kind: 'action'; id: ActionRef; label: string; glyph: ReactNode; meta?: string; disabled?: string };
+interface Row {
+  key: string;
+  label: string;
+  glyph: ReactNode;
+  /** At the far end: the type of an entry. */
+  type?: string;
+  hint?: string | undefined;
+  open(): void;
+}
 
-const GROUPS: readonly { key: string; label: string }[] = [
-  { key: 'entity', label: 'ENTITIES' },
-  { key: 'view', label: 'VIEWS' },
-  { key: 'action', label: 'ACTIONS' },
-  { key: 'deferred', label: 'NOT AVAILABLE YET' },
-];
-
-export function CommandPalette({
-  open,
-  results,
-  views,
-  actions = [],
-  ctx,
-  statusOf,
-  onQueryChange,
-  onOpenEntity,
-  onOpenView,
-  onRunAction,
-  onDismiss,
-}: CommandPaletteProps) {
+export function CommandPalette({ open, results, state = 'done', onTryAgain, views, ctx, onQueryChange, onOpenEntity, onOpenView, onDismiss }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
-  const [cursor, setCursor] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+  /* The row by its key and not by its place: rows come in below while a person reads. */
+  const [chosen, setChosen] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const typed = query.trim() !== '';
 
-  const { rows, deferred } = useMemo(
-    () => buildRows(results, views, actions, ctx),
-    [results, views, actions, ctx],
-  );
+  const places = useMemo(() => {
+    const words = wordsOf(query);
+    return views.filter((view) => {
+      const names = [view.label, ...oldNamesOf(view.label)].join(' ').toLowerCase();
+      return words.every((word) => names.includes(word));
+    });
+  }, [views, query]);
+  const later = useMemo(() => {
+    const words = wordsOf(query);
+    if (words.length === 0) return [];
+    return deferredActions().filter((action) => words.every((word) => action.label.toLowerCase().includes(word)));
+  }, [query]);
 
-  /** Only ENABLED rows are navigable — a disabled row must never eat Enter. */
-  const navigable = rows.filter((r) => !r.disabled);
+  /* The keyboard is in the field while it is open, and what was typed last time is gone. */
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      setQuery('');
+      setChosen(null);
+      onQueryChange?.('');
+      input.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open, onQueryChange]);
+
+  const viewRow = (view: PaletteView): Row => ({
+    key: view.id, label: view.label, glyph: view.glyph, hint: view.hint, open: () => onOpenView?.(view.id),
+  });
+  const entries = results.map((entry): Row => ({
+    key: entry.id, label: plainName(entry), glyph: <KindIcon kind={entry.kind} size={16} />, type: typeWords(getKind(entry.kind)).one,
+    open: () => onOpenEntity?.(entry.id, entry.kind),
+  }));
+  const of = (group: NonNullable<PaletteView['group']>) => places.filter((view) => (view.group ?? 'go') === group).map(viewRow);
+  const groups: { name: string; rows: Row[] }[] = (typed
+    ? [{ name: 'Go to', rows: of('go') }, { name: WORDS.new, rows: of('new') }, { name: 'In this space', rows: entries }, { name: 'Project files', rows: of('files') }]
+    : [{ name: 'Recent', rows: entries }, { name: 'Go to', rows: of('go') }, { name: WORDS.new, rows: of('new') }]
+  ).filter((group) => group.rows.length > 0);
+  const rows = groups.flatMap((group) => group.rows);
+  const at = Math.max(0, rows.findIndex((row) => row.key === chosen));
+  const current = rows[at];
 
   useEffect(() => {
-    if (open) {
-      setCursor(0);
-      inputRef.current?.focus();
-    }
-  }, [open]);
+    if (open) list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, chosen]);
 
   if (!open) return null;
 
-  const activate = (row: Row | undefined) => {
-    if (!row || row.disabled) return;
-    if (row.kind === 'entity') onOpenEntity?.(row.id);
-    else if (row.kind === 'view') onOpenView?.(row.id);
-    else onRunAction?.(row.id);
+  const choose = (row: Row | undefined) => {
+    if (!row) return;
+    row.open();
     onDismiss?.();
   };
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation(); // consumed here: Esc closes THIS surface only
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation(); // Esc closes this window only.
       onDismiss?.();
-      return;
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setCursor((c) => Math.min(c + 1, Math.max(navigable.length - 1, 0)));
-      return;
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setCursor((c) => Math.max(c - 1, 0));
-      return;
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      activate(navigable[cursor]);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = rows[Math.min(rows.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))];
+      if (next) setChosen(next.key);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      choose(current);
     }
   };
-
-  const selected = navigable[cursor];
 
   return (
     <div className="pal-scrim" data-testid="command-palette-scrim" onMouseDown={onDismiss}>
-      <div
-        className="pal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Command palette"
-        data-testid="command-palette"
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={onKeyDown}
-      >
-        <div className="pal__input-row">
-          <span className="pal__icon" aria-hidden>
-            ⌕
-          </span>
-          <input
-            ref={inputRef}
-            className="pal__input"
-            value={query}
-            /* F-1: the canvas never draws an EMPTY input, so there is no frozen
-               placeholder string. Authored to name all three groups, so the
-               palette's scope is discoverable before the first keystroke. */
-            placeholder="Search entities, views and actions…"
-            aria-label="Search entities, views and actions"
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setCursor(0);
-              onQueryChange?.(e.target.value);
-            }}
-          />
-          <kbd className="pal__esc">esc</kbd>
-        </div>
-
-        <div className="pal__results" role="listbox" aria-label="Results">
-          {rows.length === 0 && deferred.length === 0 ? (
-            <p className="pal__empty">
-              {query ? `No matches for “${query}”.` : 'Start typing to search this space.'}
-            </p>
-          ) : null}
-
-          {GROUPS.map((group) => {
-            const groupRows =
-              group.key === 'deferred' ? deferred : rows.filter((r) => r.kind === group.key);
-            if (groupRows.length === 0) return null;
-            return (
-              <div key={group.key}>
-                <div className="pal__group">{group.label}</div>
-                {groupRows.map((row) => (
-                  <PaletteRow
-                    key={`${row.kind}:${row.id}`}
-                    row={row}
-                    selected={row === selected}
-                    statusOf={statusOf}
-                    results={results}
-                    onActivate={() => activate(row)}
-                  />
-                ))}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="pal__footer">
-          <span>↑↓ navigate</span>
-          <span>⏎ open</span>
-          <span>⌘⏎ open + pin</span>
-          <span>? all shortcuts</span>
-          <span className="pal__spacer" />
-          {/* R7's named home for the deferred search-results view. The palette
-              IS the search surface; the full view is honestly unavailable, and
-              the reason comes from the registry rather than being restated. */}
-          <span className="pal__footer-deferred" title={searchResultsReason(ctx)}>
-            open full results — not available yet
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PaletteRow({
-  row,
-  selected,
-  statusOf,
-  results,
-  onActivate,
-}: {
-  row: Row;
-  selected: boolean;
-  statusOf?: CommandPaletteProps['statusOf'];
-  results: readonly EntitySummary[];
-  onActivate: () => void;
-}) {
-  const entity = row.kind === 'entity' ? results.find((r) => r.id === row.id) : undefined;
-  const status = entity && statusOf ? statusOf(entity) : null;
-
-  if (row.disabled) {
-    return (
-      <div
-        className="pal__row pal__row--disabled"
-        data-testid="palette-disabled-row"
-        aria-disabled="true"
-      >
-        <span className="pal__row-glyph" aria-hidden>
-          {row.glyph}
-        </span>
-        <span className="pal__row-label">{row.label}</span>
-        <span className="pal__spacer" />
-        {/* The reason is INLINE and right-aligned, not a tooltip: a row the
-            keyboard skips would never surface a hover-only explanation.
-
-            BUT THE INLINE FORM IS NOT THE WHOLE REASON. `shortReason` keeps only
-            the text before the first `:` or em-dash, and falls back to the
-            generic "not available yet" once that head passes 40 characters — so
-            the REMEDY half was dropped on every platform, and a long cause
-            degraded to a placeholder carrying nothing at all. The full sentence
-            lived only in `title`, which renders on hover and nowhere else.
-            Wrapping the short form in `ReasonNote` keeps the glanceable line
-            exactly as it was and makes the whole reason reachable by hover,
-            focus OR tap. */}
-        <ReasonNote
-          className="pal__row-reason"
-          reason={row.disabled}
-          label={`${row.label} — why it is unavailable`}
-          testid="palette-disabled-reason"
-        >
-          {shortReason(row.disabled)}
-        </ReasonNote>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className={selected ? 'pal__row pal__row--selected' : 'pal__row'}
-      role="option"
-      aria-selected={selected}
-      tabIndex={-1}
-      data-testid="palette-row"
-      onClick={onActivate}
-    >
-      <span className="pal__row-glyph" aria-hidden>
-        {row.glyph}
-      </span>
-      <span className="pal__row-label">{row.label}</span>
-      {row.meta ? <span className="pal__row-meta">{row.meta}</span> : null}
-      {row.kind === 'view' && row.hint ? (
-        <span className="pal__row-keys" aria-label={`Shortcut ${row.hint}`} data-testid="palette-row-shortcut">
-          {row.hint.split(' ').map((cap, i) => (
-            <kbd key={i} className="pal__kbd">
-              {cap}
-            </kbd>
+      <div className="pal" role="dialog" aria-modal="true" aria-label={WORDS.search} data-testid="command-palette" onMouseDown={(event) => event.stopPropagation()} onKeyDown={onKeyDown}>
+        <input
+          ref={input}
+          className="pal__input"
+          type="text"
+          role="combobox"
+          autoComplete="off"
+          spellCheck={false}
+          value={query}
+          placeholder="Search this space"
+          aria-label="Search this space"
+          aria-expanded="true"
+          aria-controls={`${id}-list`}
+          aria-activedescendant={current ? `${id}-${current.key}` : undefined}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setChosen(null);
+            onQueryChange?.(event.target.value);
+          }}
+        />
+        <div ref={list} className="pal__results" id={`${id}-list`} role="listbox" aria-label="Results" aria-busy={state === 'looking'}>
+          {groups.map((group) => (
+            <div key={group.name} role="group" aria-label={group.name}>
+              <div className="pal__group">{group.name}</div>
+              {group.rows.map((row) => (
+                <div
+                  key={row.key}
+                  id={`${id}-${row.key}`}
+                  className={row === current ? 'pal__row pal__row--selected' : 'pal__row'}
+                  role="option"
+                  aria-selected={row === current}
+                  tabIndex={-1}
+                  data-testid="palette-row"
+                  onPointerMove={() => setChosen(row.key)}
+                  onClick={() => choose(row)}
+                >
+                  <span className="pal__row-glyph" aria-hidden>{row.glyph}</span>
+                  <span className="pal__row-label">{row.label}</span>
+                  {row.type ? <span className="pal__row-meta">{row.type}</span> : null}
+                  {row.hint ? <kbd className="pal__row-keys" aria-label={`Shortcut ${row.hint}`} data-testid="palette-row-shortcut">{row.hint}</kbd> : null}
+                </div>
+              ))}
+            </div>
           ))}
-        </span>
-      ) : null}
-      {status ? <span className={`pal__row-status kit-pill--${status.tone}`}>{status.word}</span> : null}
-      {selected ? (
-        <span className="pal__row-hint" aria-hidden>
-          ⏎
-        </span>
-      ) : null}
+          {later.length > 0 ? (
+            <div role="group" aria-label="Not available yet">
+              <div className="pal__group">Not available yet</div>
+              {later.map((action) => {
+                const availability = action.availability(ctx);
+                const reason = availability.kind === 'disabled' ? availability.reason : 'Not available yet';
+                return (
+                  <div key={action.id} className="pal__row pal__row--disabled" data-testid="palette-disabled-row" aria-disabled="true">
+                    <span className="pal__row-glyph" aria-hidden>{actionGlyph(action)}</span>
+                    <span className="pal__row-label">{action.label}</span>
+                    {/* The whole reason, by hover, focus or tap: the arrow keys never come here. */}
+                    <ReasonNote className="pal__row-reason" reason={reason} label={`Why ${action.label} is not available yet`} testid="palette-disabled-reason">Why</ReasonNote>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+        {state === 'failed' ? (
+          <p className="pal__note" role="status">
+            The server did not answer, so entries of this space may be missing here.
+            {onTryAgain ? <button type="button" className="pal__again" onClick={onTryAgain}>{WORDS.tryAgain}</button> : null}
+          </p>
+        ) : typed && state === 'done' && rows.length === 0 && later.length === 0 ? (
+          <p className="pal__note" role="status">{`Nothing here is called “${query.trim()}”.`}</p>
+        ) : null}
+      </div>
     </div>
   );
-}
-
-function buildRows(
-  results: readonly EntitySummary[],
-  views: readonly PaletteView[],
-  actions: readonly ActionRef[],
-  ctx: ActionContext,
-): { rows: Row[]; deferred: Row[] } {
-  const rows: Row[] = [];
-  const deferred: Row[] = [];
-
-  for (const entity of results) {
-    rows.push({
-      kind: 'entity',
-      id: entity.id,
-      label: entity.title,
-      glyph: <KindIcon kind={entity.kind} />,
-      meta: getKind(entity.kind).label,
-    });
-  }
-
-  for (const view of views) {
-    const row: Row = {
-      kind: 'view',
-      id: view.id,
-      label: view.label,
-      glyph: view.glyph ?? '⊙',
-      meta: 'view',
-      ...(view.hint ? { hint: view.hint } : {}),
-    };
-    if (view.disabledReason) deferred.push({ ...row, disabled: view.disabledReason });
-    else rows.push(row);
-  }
-
-  for (const ref of actions) {
-    const def = resolveAction(ref);
-    const availability = def.availability(ctx);
-    const row: Row = { kind: 'action', id: ref, label: def.label, glyph: actionGlyph(def) };
-    if (availability.kind === 'disabled') deferred.push({ ...row, disabled: availability.reason });
-    else rows.push(row);
-  }
-
-  /**
-   * The R7 discovery rows, DERIVED. `deferredActions()` is the registry's own
-   * permanently-disabled set, so this list cannot drift from the availability
-   * rules the rest of the app enforces — which is exactly what a hand-kept
-   * second list of "coming soon" features always does.
-   */
-  const already = new Set(deferred.map((d) => d.id));
-  for (const def of deferredActions()) {
-    if (already.has(def.id)) continue;
-    const availability = def.availability(ctx);
-    deferred.push({
-      kind: 'action',
-      id: def.id,
-      label: def.label,
-      glyph: actionGlyph(def),
-      disabled: availability.kind === 'disabled' ? availability.reason : 'not available yet',
-    });
-  }
-
-  return { rows, deferred };
-}
-
-/** The inline reason is one narrow column; the full sentence stays on title. */
-function shortReason(reason: string): string {
-  const head = reason.split(/[:—]/)[0]?.trim();
-  return head && head.length > 0 && head.length < 40 ? head.toLowerCase() : 'not available yet';
-}
-
-/**
- * The deferred search-results view's own reason, read from the action
- * registry — never a second copy of the sentence.
- */
-function searchResultsReason(ctx: ActionContext): string {
-  const availability = resolveAction('search-results').availability(ctx);
-  return availability.kind === 'disabled' ? availability.reason : '';
 }

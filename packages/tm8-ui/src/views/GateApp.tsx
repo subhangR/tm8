@@ -52,7 +52,9 @@ import { UNADDRESSED_HASH, createBrowserTarget, type RouterTarget } from '../rou
 import { forgetSpaceScopedPanels } from '../auth/session-reset';
 import { fetchNodeClaim, readCachedNodeClaim } from '../auth/session';
 import { CommandPalette, type PaletteView } from '../shell/CommandPalette';
+import { useSpaceSearch } from '../shell/useSpaceSearch';
 import { CopyLinkControl } from '../share';
+import { Home, SetupNotice, type HomeDoors, type SetupOffer } from '../home';
 import { useShellKind } from '../mobile';
 import { MobileShell, type OpenByKind, type PlacedScreen } from './MobileShell';
 import { isUnbuiltViewRef } from './view-ref-screens';
@@ -101,7 +103,7 @@ import { HelpScreen } from '../help';
 import { NewSessionScreen } from '../new-session';
 import { createKeyboardController, hintFor, NEW_KINDS, type KeyboardController, type KeyCommand, type Platform } from '../keyboard';
 import { ShortcutsOverlay } from '../shell/ShortcutsOverlay';
-import { allKinds, CHANNEL_KIND, CRAFT_KIND, KIND_ART, KindIcon, VIEW_ART, landingOfRoute, navViewOfName, routeViewOf } from '../domain';
+import { AGENT_LIST_NAME, AGENT_TYPE, allKinds, CHANNEL_KIND, CRAFT_KIND, KIND_ART, KindIcon, MORE_SCREENS, REASONS, VIEW_ART, WORDS, landingOfRoute, navViewOfName, routeViewOf } from '../domain';
 import type { Landing } from '../domain/nav-targets';
 import type { NavView, TalkPlace } from '../routes';
 import { build, defaultRoute, emptyPanels, workRedirectOf, type WorkRedirect } from '../routes';
@@ -122,7 +124,6 @@ import { useGateData } from './useGateData';
 import { useSidePanelKinds } from './useSidePanelKinds';
 import { useLaunchSheet } from './useLaunchSheet';
 import { REFERENCE_KINDS } from '../domain/launch-selection';
-import type { HomeGate } from './HomeScreen';
 import { useLaunchPort } from './useLaunchPort';
 import { setLaunchLanding } from './useLaunchHandoff';
 import { useTheme } from '../theme/useTheme';
@@ -167,6 +168,7 @@ import {
   filesystemAccessPortFromSeam,
   serviceKeysPortFromSeam,
   readSetupDismissed,
+  gapToClose,
   setupNudgeOf,
   shouldOfferSetup,
   mayOfferSetupOnBoot,
@@ -179,6 +181,10 @@ import { SavedLoginsSection } from '../saved-logins';
 import { OBSERVE_PLACE, readLastSpace, readLastTarget, WORK_PLACE, writeLastTarget } from './last-place';
 import { desktopModes } from '../shell/desktop-modes';
 import { AppFrame, useFrameSlots, type AppFrameProps } from '../shell/AppFrame';
+import { homeDoor, NoScreen, noScreenWords, Opening } from '../shell/NoScreen';
+import { BootTrouble } from './BootTrouble';
+import { BootTop } from '../tab-workspace/view/AppTop';
+import { getPlaceStore } from '../tab-workspace/runtime/placeStore';
 import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
 import { RAIL_BELL_ART } from '../tab-workspace/view/railArt';
 import { FullViewScreen, hasFullView } from './entity-full/FullViewScreen';
@@ -235,7 +241,7 @@ const WORKSPACE_TARGET: MenuTarget = { type: 'view', ref: 'workspace' };
 const LEGACY_BAR = !isPinnedRailEnabled() && topBarVersion() === 'legacy';
 const TopBar = LEGACY_BAR ? SpaceTabBarLegacy : SpaceTabBar;
 /**
- * The PHONE's landing with no remembered place: its Home (`PhoneHome`). The
+ * The PHONE's landing with no remembered place: its Home (`homeOnPhone`). The
  * desktop Home dashboard is removed (navigator design, decision 2) — every
  * desktop arrival at `dashboard` lands in the workspace (Work) instead.
  */
@@ -282,7 +288,7 @@ const VIEW_GROUP_ART: Record<string, readonly string[]> = {
 const FRAME_VIEW_TITLE: Partial<Record<string, string>> = {
   inbox: 'Inbox',
   messages: 'Messages',
-  files: 'Files',
+  files: 'File browser',
   git: 'Git',
   settings: 'Settings',
   help: 'Help',
@@ -299,16 +305,6 @@ function FramedGraphScreen(props: ComponentProps<typeof GraphScreen>) {
 /** A page of Observe inside the app frame: the frame's band names it. */
 function FramedObserveScreen(props: ComponentProps<typeof LazyObserveScreen>) {
   return <LazyObserveScreen {...props} band={useFrameSlots().top} />;
-}
-/** The agents and the pull requests, named by the frame's band too. */
-function FramedAgentsScreen(props: ComponentProps<typeof LazyAgentsScreen>) {
-  return <LazyAgentsScreen {...props} band={useFrameSlots().top} />;
-}
-
-/** Needs you inside the app frame: its list stands in the frame's panel. */
-function FramedNeedsYou(props: ComponentProps<typeof NeedsYouPage>) {
-  const { panel, top } = useFrameSlots();
-  return <NeedsYouPage {...props} panel={panel} band={top} />;
 }
 
 /** The shell body inside the app frame on the three-mode desktop; bare otherwise. */
@@ -372,6 +368,18 @@ const NEEDS_YOU: NavView = { view: 'needsYou' };
 const AGENTS_VIEW: NavView = { view: 'agents', page: 'list' };
 
 
+const PLUS_ART = ['M8 3.25v9.5', 'M3.25 8h9.5'];
+/** Under the loader, for whoever still waits after a few seconds. */
+const SLOW_BOOT = 'A large space takes a while on a slow connection.';
+/** How long a link to one entry is waited for, the same as for a tab in the address. */
+const ENTRY_WAIT_MS = 8_000;
+
+/** Home on the laptop: the open tabs stay open in the top, and none of them is on the screen. */
+function goToHome(spaceId: string | null | undefined): void {
+  if (spaceId) getPlaceStore(spaceId).getState().goHome();
+  if (navStore.getState().view.view !== 'tabs') navStore.getState().navigate(WORK_VIEW);
+}
+
 /**
  * Put each palette row's keyboard shortcut on it, read from the contract —
  * never a second copy of a key. A row with no advertised binding shows none.
@@ -389,13 +397,15 @@ function withShortcutHints(platform: Platform, views: PaletteView[]): PaletteVie
           ? hintFor('workspace.switcher', undefined, platform)
         : scope === 'help'
           ? hintFor('help.open', undefined, platform)
-          : scope === 'view' && ref === 'craft'
+          : scope === 'screen' && ref === 'craft'
             ? hintFor('work.craft.toggle', undefined, platform)
-            : scope === 'view'
-              ? hintFor('nav.view', ref, platform)
-              : slug
-                ? hintFor('nav.kind', slug, platform)
-                : null;
+            : view.id === 'route:work'
+              ? hintFor('nav.view', 'home', platform)
+              : scope === 'view' || scope === 'screen'
+                ? hintFor('nav.view', ref, platform)
+                : slug
+                  ? hintFor('nav.kind', slug, platform)
+                  : null;
     return hint ? { ...view, hint } : view;
   });
 }
@@ -475,7 +485,7 @@ function sameDestination(a: NavView, b: NavView): boolean {
   return true;
 }
 
-function UnroutedTargetCard({ target }: { target: MenuTarget | null }) {
+function UnroutedTargetCard({ target, goHome }: { target: MenuTarget | null; goHome(): void }) {
   const described = target === null ? 'null' : JSON.stringify(target);
   useEffect(() => {
     console.error(
@@ -483,13 +493,7 @@ function UnroutedTargetCard({ target }: { target: MenuTarget | null }) {
         'This is a routing defect — the workspace is NOT being drawn for it.',
     );
   }, [described]);
-  return (
-    <div className="ev-root" data-testid="unrouted-target">
-      <p className="evt-empty" style={{ margin: 24 }}>
-        {`This build has no screen for where you asked to go (${described}). That is a bug, not an empty screen — nothing is hidden behind this card. Pick a destination from the rail to carry on.`}
-      </p>
-    </div>
-  );
+  return <NoScreen {...noScreenWords('nowhere', '')} door={homeDoor(goHome)} testId="unrouted-target" />;
 }
 
 export interface GateAppProps {
@@ -712,6 +716,8 @@ export function GateApp(props: GateAppProps = {}) {
      never read). It is refreshed when the flow closes so a member who has
      just connected everything does not keep being told they have not. */
   const [setupNudge, setSetupNudge] = useState<string | null>(null);
+  /* The same, as a line on Home until the member says "Not now". */
+  const [setupMissing, setSetupMissing] = useState<SetupOffer['missing'] | null>(null);
   const [promptsOpen, setPromptsOpen] = useState(false);
   /**
    * WHICH SCREEN IS SHOWING — now DERIVED from `navStore`, not held here.
@@ -849,6 +855,16 @@ export function GateApp(props: GateAppProps = {}) {
     if (data.detailOf(navView.entityId)) return;
     data.pull(navView.entityId);
   }, [navView, data]);
+  /* Until the read lands the page says that it is opening. When nothing came, it says that, and not that the address
+     has no screen: most of these are links somebody sent. */
+  const unread = data.ready && navView.view === 'entity' && (!navView.origin || navView.full) && !data.detailOf(navView.entityId) ? navView.entityId : null;
+  const [gaveUpOn, setGaveUpOn] = useState<EntityId | null>(null);
+  useEffect(() => {
+    if (!unread) return;
+    const timer = setTimeout(() => setGaveUpOn(unread), ENTRY_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [unread]);
+  const arriving = unread === null ? null : gaveUpOn === unread ? 'missing' : 'reading';
 
   const activeTarget = useMemo<MenuTarget | null>(
     () => unroutableTarget ?? landing?.target ?? null,
@@ -1288,8 +1304,8 @@ export function GateApp(props: GateAppProps = {}) {
     noticeSink.current({
       id: 'route:unknown-space',
       tone: 'warn',
-      title: 'That link points at another Space',
-      body: 'This node does not list that Space for you, so it could not be opened. You are where you left off.',
+      title: 'That link leads to another space',
+      body: 'This server does not show you that space. Ask one of the people in it to invite you. You are back where you left off.',
       ttlMs: NOTICE_TTL_MS,
     });
     setBootRoute('none');
@@ -1738,8 +1754,8 @@ export function GateApp(props: GateAppProps = {}) {
         noticeSink.current({
           id: 'z4-unbuilt',
           tone: 'warn',
-          title: 'Full view isn’t built yet',
-          body: 'The panel stays where it is. Opening an entity on its own screen is coming; nothing was lost.',
+          title: 'A page of its own isn’t built yet for this type',
+          body: 'It stays open where it is.',
           ttlMs: NOTICE_TTL_MS,
         });
       },
@@ -1793,7 +1809,8 @@ export function GateApp(props: GateAppProps = {}) {
     /* THROUGH THE ROUTE VOCABULARY, NEVER BY HAND-ASSEMBLING A `MenuTarget`.
        A chord's ref is a route view name or a kind SLUG — see `navViewOfName`
        for the two mismatches that make the obvious spelling wrong. */
-    if (command === 'nav.view' && ref) navigateToRouteView(navViewOfName(ref), ref);
+    if (command === 'nav.view' && ref === 'home' && shell !== 'mobile' && isPinnedRailEnabled()) goToHome(data.spaceId);
+    else if (command === 'nav.view' && ref) navigateToRouteView(navViewOfName(ref), ref);
     if (command === 'nav.kind' && ref) {
       navigateToRouteView({ view: 'kind', slug: ref, mode: null, q: null }, ref);
     }
@@ -2095,7 +2112,19 @@ export function GateApp(props: GateAppProps = {}) {
      `credentials.status` refuses, the member simply is not interrupted, and
      the same refusal is stated in full the moment they open the flow from the
      account menu. A boot-blocking error card for a convenience would be the
-     louder of two wrong answers. */
+     louder of two wrong answers.
+
+     THE WINDOW NO LONGER COVERS THE FIRST SCREEN (28 December 2026). What
+     is missing stands as one line on Home, under its lists and under the same
+     three conditions, and its button opens the window. In the classic layouts
+     it still opens itself. */
+  const readSetup = useCallback((status: Parameters<typeof credentialSetupState>[0]) => {
+    const state = credentialSetupState(status);
+    const offered = authAccount !== null && shouldOfferSetup(status, readSetupDismissed(nodeKey, authAccount.handle));
+    setSetupNudge(setupNudgeOf(state));
+    setSetupMissing(offered ? gapToClose(state) : null);
+    return offered;
+  }, [authAccount, nodeKey]);
   useEffect(() => {
     if (setupOpen !== null) return;
     if (!credentialsPort || !authAccount) return;
@@ -2103,14 +2132,13 @@ export function GateApp(props: GateAppProps = {}) {
     void credentialsPort.load().then(
       (status) => {
         if (!live) return;
-        const dismissed = readSetupDismissed(nodeKey, authAccount.handle);
-        setSetupOpen(setupMayInterrupt && shouldOfferSetup(status, dismissed));
-        setSetupNudge(setupNudgeOf(credentialSetupState(status)));
+        const offered = readSetup(status);
+        setSetupOpen(offered && setupMayInterrupt && !isPinnedRailEnabled());
       },
       () => { if (live) setSetupOpen(false); },
     );
     return () => { live = false; };
-  }, [credentialsPort, authAccount, nodeKey, setupOpen, setupMayInterrupt]);
+  }, [credentialsPort, authAccount, readSetup, setupOpen, setupMayInterrupt]);
 
   /* Re-read after the flow closes, so the menu row stops nagging the moment
      the member is actually finished. Read-only: it never re-opens the dialog
@@ -2118,11 +2146,16 @@ export function GateApp(props: GateAppProps = {}) {
      again would be the loop this flow is built to avoid. */
   const refreshSetupNudge = useCallback(() => {
     if (!credentialsPort) return;
-    void credentialsPort.load().then(
-      (status) => setSetupNudge(setupNudgeOf(credentialSetupState(status))),
-      () => undefined,
-    );
-  }, [credentialsPort]);
+    void credentialsPort.load().then(readSetup, () => undefined);
+  }, [credentialsPort, readSetup]);
+  const setupOffer = useMemo<SetupOffer | null>(() => (setupMissing && authAccount ? {
+    missing: setupMissing,
+    open: () => setSetupOpen(true),
+    later: () => {
+      writeSetupDismissed(nodeKey, authAccount.handle);
+      setSetupMissing(null);
+    },
+  } : null), [setupMissing, authAccount, nodeKey]);
 
   // The branch-topology section for the shell's externally-owned `projects`
   // slot (seam Amendment 5). The spaceId is closed over HERE so the section's
@@ -2144,32 +2177,16 @@ export function GateApp(props: GateAppProps = {}) {
       presenceHollow: presenceHollowReason,
       versionHistory: 'Version history isn’t available yet.',
       provenanceHollow: authoredFromHollowReason,
-      shareUnavailable: 'Sharing into a session isn’t available yet.',
-      withdrawUnavailable: 'Withdrawing a handoff isn’t available yet.',
+      shareUnavailable: REASONS.handoffSendDeferred,
+      withdrawUnavailable: REASONS.handoffWithdrawDeferred,
     }),
     [],
   );
 
-  /* Palette data. Results search WHAT THE APP HAS READ (the hydrated kind
-     caches) — honest scope for the fixture path; a seam-side text search is
-     the upgrade path and this stays correct when it lands. */
-  const paletteResults = useMemo(() => {
-    const q = paletteQuery.trim().toLowerCase();
-    if (!q) return [];
-    const seen = new Set<string>();
-    const out: EntitySummary[] = [];
-    for (const row of allKinds()) {
-      for (const item of data.rowsFor(row.kind)(undefined)) {
-        if (seen.has(item.id)) continue;
-        if (item.title.toLowerCase().includes(q)) {
-          seen.add(item.id);
-          out.push(item);
-          if (out.length >= 12) return out;
-        }
-      }
-    }
-    return out;
-  }, [paletteQuery, data.rowsFor]);
+  /** One window adds a server. The menu of the space opens it, and Search does. */
+  const canAddServer = !!props.onAddServer;
+  const openAddServer = useCallback(() => setAddServerOpen(true), []);
+  const found = useSpaceSearch({ query: data.seam.query, spaceId: data.spaceId, open: paletteOpen, typed: paletteQuery });
 
   const kbPlatform = keyboardRef.current?.getContext().platform ?? 'other';
   /* The viewer's recent project files (#1102's Recent source for files): ⌘K
@@ -2179,68 +2196,53 @@ export function GateApp(props: GateAppProps = {}) {
   const workBoard = data.seam.commands.workBoard;
   const paletteViews = useMemo<PaletteView[]>(
     () => withShortcutHints(kbPlatform, [
-      /* D31: the three modes lead, in selector order. The Home dashboard and
-         the old Work are retired on the desktop and have no row; `route:work`
-         is Work, which is route-only (no MenuTarget names it). Its label is
-         `VIEW_GROUP_LABEL`'s — one word for the mode in both doors. */
-      ...(threeModes
-        ? [
-            { id: 'route:work', label: 'Work', glyph: <VectorIcon paths={VIEW_ART.workspace} /> },
-            { id: 'view:craft', label: 'Craft', glyph: <VectorIcon paths={VIEW_ART.craft} /> },
-            { id: 'route:observe', label: 'Observe', glyph: <VectorIcon paths={VIEW_ART.graph} /> },
-            { id: 'view:settings', label: 'Settings', glyph: <VectorIcon paths={VIEW_ART.settings} /> },
-            /* The graph is a page of Observe, and still found by its own name. */
-            { id: 'view:graph', label: 'Graph', glyph: <VectorIcon paths={VIEW_ART.graph} /> },
-          ]
-        : [
-            /* No Home row: the Home dashboard is removed on every desktop. */
-            { id: 'route:work', label: 'Workspace', glyph: <VectorIcon paths={VIEW_ART.workspace} /> },
-            { id: 'view:workspace', label: 'Work', glyph: <VectorIcon paths={VIEW_ART.workspace} /> },
-            { id: 'view:graph', label: 'Graph', glyph: <VectorIcon paths={VIEW_ART.graph} /> },
-          ]),
-      { id: 'route:needs-you', label: 'Needs you', glyph: <VectorIcon paths={RAIL_BELL_ART} /> },
+      /* Every place there is: Home and Needs you, the agents, the screens of More, and every type. `route:work` is the
+         tabs view, which no MenuTarget names. The classic layouts call it what they always did. */
+      { id: 'route:work', label: isPinnedRailEnabled() ? WORDS.home : threeModes ? 'Work' : 'Workspace', glyph: <VectorIcon paths={VIEW_ART.dashboard} /> },
+      ...(threeModes ? [] : [{ id: 'view:workspace', label: 'Work', glyph: <VectorIcon paths={VIEW_ART.workspace} /> }]),
+      { id: 'route:needs-you', label: WORDS.needsYou, glyph: <VectorIcon paths={RAIL_BELL_ART} /> },
       ...(workBoard
         ? [
-            { id: 'route:agents', label: AGENTS_TITLE.list, glyph: <VectorIcon paths={VIEW_ART.board} /> },
+            { id: 'route:agents', label: AGENTS_TITLE.list, glyph: <KindIcon kind={AGENT_TYPE} /> },
             /* The kind's own row, "Pull requests", is further down and opens the plain list. */
             { id: 'route:pull-requests', label: 'Pull requests by what they need', glyph: <VectorIcon paths={KIND_ART.pull_request} /> },
           ]
         : []),
+      ...MORE_SCREENS.map((screen) => ({ id: `screen:${screen.id}`, label: screen.label, glyph: <VectorIcon paths={screen.art} /> })),
+      /* The graph is a page of Observe, and still found by its own name. */
+      { id: 'view:graph', label: 'Graph', glyph: <VectorIcon paths={VIEW_ART.graph} /> },
       { id: 'view:channels', label: 'Channels', glyph: <VectorIcon paths={VIEW_ART.channels} /> },
-      // Both rows are now MOUNTED views, so the palette offers them as live
-      // destinations. A palette row for a ref that falls through to the
-      // unbuilt-view card would be discovery pointing at a placeholder.
-      { id: 'view:messages', label: 'Messages', glyph: <VectorIcon paths={VIEW_ART.messages} /> },
-      { id: 'view:inbox', label: 'Inbox', glyph: <VectorIcon paths={VIEW_ART.inbox} /> },
-      /* The rail's retired tools face was these screens' only door (task
-         01a122ea-b5d9); the palette carries them now. */
-      { id: 'view:files', label: 'Files', glyph: <VectorIcon paths={VIEW_ART.files} /> },
-      { id: 'view:git', label: 'Git', glyph: <VectorIcon paths={VIEW_ART.git} /> },
-      { id: 'view:help', label: 'Help', glyph: <VectorIcon paths={VIEW_ART.help} /> },
       ...allKinds()
-        /* The channel kind's row would repeat "Channels": the view row above is its door. */
-        .filter((row) => !row.kind.startsWith('c:') && row.kind !== CHANNEL_KIND)
-        .map((row) => ({ id: `kind:${row.kind}`, label: row.labelPlural, glyph: <KindIcon kind={row.kind} /> })),
-      /* The creation drafts and the help overlay, as rows: the palette is
-         where a shortcut is discovered, so each carries its key. */
+        /* The rows above are the doors of the channels and of Craft. */
+        .filter((row) => row.kind !== CHANNEL_KIND && row.kind !== CRAFT_KIND)
+        .map((row) => ({
+          id: `kind:${row.kind}`,
+          /* The agents have a page of their own. Their list as it was keeps its address, and this door, by the name it has in More. */
+          label: workBoard && row.kind === AGENT_TYPE ? AGENT_LIST_NAME : row.labelPlural,
+          glyph: <KindIcon kind={row.kind} />,
+        })),
+      /* The creation drafts and the help overlay, as rows: Search is where a
+         shortcut is discovered, so each carries its key. */
       ...(shell === 'mobile'
         ? []
         : [
-            { id: 'new:tab', label: 'New tab', glyph: '＋' },
-            ...NEW_KINDS.map(({ kind, label }) => ({ id: `new:${kind}`, label, glyph: <KindIcon kind={kind} /> })),
+            ...NEW_KINDS.map(({ kind, label }) => ({ id: `new:${kind}`, label, glyph: <KindIcon kind={kind} />, group: 'new' as const })),
+            { id: 'new:tab', label: 'New tab', glyph: <VectorIcon paths={PLUS_ART} />, group: 'new' as const },
+            ...(canAddServer ? [{ id: 'server:add', label: 'Add a server', glyph: <VectorIcon paths={KIND_ART.server} />, group: 'new' as const }] : []),
           ]),
-      ...(workspacesCapable ? [{ id: 'workspace:switch', label: 'Switch workspace…', glyph: '◫' }] : []),
-      { id: 'help:shortcuts', label: 'Keyboard shortcuts', glyph: '⌨' },
-      ...recentFilePaletteViews(recentFiles, projectNames, paletteQuery),
+      ...(workspacesCapable ? [{ id: 'workspace:switch', label: 'Switch workspace', glyph: <VectorIcon paths={VIEW_ART.workspace} /> }] : []),
+      { id: 'help:shortcuts', label: 'Keyboard shortcuts', glyph: <VectorIcon paths={VIEW_ART.help} /> },
+      ...recentFilePaletteViews(recentFiles, projectNames, paletteQuery).map((file) => ({ ...file, group: 'files' as const })),
     ]),
-    [threeModes, shell, kbPlatform, workspacesCapable, recentFiles, projectNames, paletteQuery, workBoard],
+    [threeModes, shell, kbPlatform, workspacesCapable, recentFiles, projectNames, paletteQuery, workBoard, canAddServer],
   );
   const openPaletteView = useCallback((id: string) => {
     const [scope, ref] = id.split(':', 2) as [string, string];
-    if (scope === 'route' && ref === 'work') {
-      navStore.getState().navigate(WORK_VIEW);
-    } else if (scope === 'route' && ref === 'observe') {
-      navStore.getState().navigate(OBSERVE_VIEW);
+    const screen = scope === 'screen' ? MORE_SCREENS.find((one) => one.id === ref) : undefined;
+    if (screen) {
+      navStore.getState().navigate(screen.view);
+    } else if (scope === 'route' && ref === 'work') {
+      goToHome(data.spaceId);
     } else if (scope === 'route' && ref === 'needs-you') {
       navStore.getState().navigate(NEEDS_YOU);
     } else if (scope === 'route' && ref === 'agents') {
@@ -2254,6 +2256,7 @@ export function GateApp(props: GateAppProps = {}) {
     }
     if (scope === 'kind') navigateTo({ type: 'kind', ref });
     if (scope === 'new') commandSink.current(ref === 'tab' ? 'work.newTab' : 'work.create', ref === 'tab' ? undefined : ref);
+    if (scope === 'server') openAddServer();
     if (scope === 'help') setShortcutsOpen(true);
     // After the palette has closed and handed focus back, so the list keeps it.
     if (scope === 'workspace') setTimeout(() => commandSink.current('workspace.switcher'), 0);
@@ -2265,7 +2268,7 @@ export function GateApp(props: GateAppProps = {}) {
       else if (file && viewerMemberId) openProjectFileInWorkspace(viewerMemberId, data.spaceId, file);
     }
     setPaletteOpen(false);
-  }, [channelEntities, navigateTo, viewerMemberId, data.spaceId]);
+  }, [channelEntities, navigateTo, viewerMemberId, data.spaceId, openAddServer]);
 
   /* The resolved menu's groups are the tabs, with one route-only seat for the
      new Board — then split in two (task 01a0dc6d, owner-ruled 2026-09-26):
@@ -2507,7 +2510,7 @@ export function GateApp(props: GateAppProps = {}) {
     memberName: (id) => data.members.find((member) => member.id === id)?.displayName,
   }), [openByKind, openRequestScreen, data.members]);
   const needsYouScreen = navView.view === 'needsYou'
-    ? <FramedNeedsYou key={data.spaceId} rootId={navView.rootId ?? null} onPick={pickNeedsYou} doors={needsYouDoors} />
+    ? <NeedsYouPage key={data.spaceId} rootId={navView.rootId ?? null} onPick={pickNeedsYou} doors={needsYouDoors} />
     : null;
   /* THE AGENTS and the pull requests (2026-12-23): screens of Work, over one set of readers for this Space. */
   const agents = useMemo(() => (workBoard && data.spaceId ? workReads(workBoard, data.spaceId) : null), [workBoard, data.spaceId]);
@@ -2521,20 +2524,10 @@ export function GateApp(props: GateAppProps = {}) {
     letGo: (id) => data.seam.commands.terminate(id as EntityId, { outcome: 'stop', clientMutationId: crypto.randomUUID() }).then(reconcileCommand),
   }), [openByKind, navigateRouteView, observe, openObserve, needsYouDoors, data.seam, reconcileCommand]);
   const agentsScreen = navView.view === 'agents' && agents ? (
-    <FramedAgentsScreen key={data.spaceId} reads={agents} page={navView.page} sessionId={navView.sessionId} viewerId={viewerMemberId}
+    <LazyAgentsScreen key={data.spaceId} reads={agents} page={navView.page} sessionId={navView.sessionId} viewerId={viewerMemberId}
       who={`${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`} doors={agentsDoors} />
   ) : null;
   const agentsBoard = agents ? { open: () => navigateRouteView(AGENTS_VIEW), current: navView.view === 'agents' } : undefined;
-  /* HOME, on both shells: the readers of the Agents page and the doors of Needs you. */
-  const home = useMemo<HomeGate>(() => ({
-    agents,
-    who: `${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`,
-    viewerId: viewerMemberId,
-    doors: needsYouDoors,
-    ...(agents ? { openAgents: () => navigateRouteView(AGENTS_VIEW) } : {}),
-  }), [agents, nodeKey, data.spaceId, viewerMemberId, needsYouDoors, navigateRouteView]);
-  /* The phone's chat screen, over its Home. */
-  const openChatScreen = useCallback(() => navigateRouteView({ view: 'home', root: { type: 'chats', threadId: null } }), [navigateRouteView]);
   /* Secure Vault's paste warning (vault/paste-warning.ts): the seam reports it and this shell shows it.
      It offers to open the vault only where the settings below mount a vault section. */
   useEffect(() => registerPasteWarningHost({
@@ -2584,9 +2577,11 @@ export function GateApp(props: GateAppProps = {}) {
     (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId, design: true }),
     [],
   );
-  /* The tm8 mark goes Home: on the desktop to the Workspace with no tab in front, and every tab kept. */
+  /* The tm8 mark goes Home: on the desktop to the Workspace with no tab in front, and every tab kept. The frame knows by
+     itself what is on the screen (`placeStore`); the classic layouts keep it in the Workspace's own state. */
   const goHomeTarget = useCallback(() => {
     if (shell === 'mobile') return navigateTo(HOME_TARGET);
+    if (isPinnedRailEnabled()) return goToHome(data.spaceId);
     if (viewerMemberId && data.spaceId) showWorkspaceHome(viewerMemberId, data.spaceId);
     navStore.getState().navigate(WORK_VIEW);
   }, [shell, navigateTo, viewerMemberId, data.spaceId]);
@@ -2659,6 +2654,32 @@ export function GateApp(props: GateAppProps = {}) {
     /* `hydrate` replaces the old panel params with none: they are tabs now. */
     navStore.getState().hydrate({ spaceId: state.spaceId, target: to, panels: emptyPanels() });
   }, [desktopRedirect, data.spaceId, viewerMemberId]);
+
+  /*
+   * THE LAPTOP'S ADDRESSES ON THE PHONE, which has no tabs. "Copy link" on a laptop gives `home?tab={id}`: what it names is
+   * what opens, the entry on its own page, a project file the sentence that files open on a laptop. One that names nothing
+   * is Home. An entry over the whole window (`?full=1`) is what each one is on a phone, and a list under Home is that list.
+   * In place of the address and not after it, so Back does not return to one the phone cannot draw; and before the first
+   * paint, so no other screen is seen.
+   */
+  const phoneLanding = useMemo((): NavView | null => {
+    if (shell !== 'mobile') return null;
+    if (navView.view === 'entity') return navView.full ? { view: 'entity', entityId: navView.entityId, origin: navView.origin, originView: navView.originView ?? null } : null;
+    if (navView.view === 'home') return navView.root?.type === 'kind' ? { view: 'kind', slug: navView.root.slug, mode: null, q: null } : null;
+    let entry: EntityId | null | undefined;
+    if (navView.view === 'tabs') {
+      if (navView.file && !navView.tab) return { view: 'files' };
+      entry = navView.tab;
+    } else if (navView.view === 'workspace' || navView.view === 'board' || navView.view === 'boardV2') {
+      entry = workRedirectOf({ ...routeOf(navStore.getState()), target: navView })?.activate;
+    } else return null;
+    return entry ? { view: 'entity', entityId: entry, origin: null } : { view: 'home' };
+  }, [shell, navView]);
+  useLayoutEffect(() => {
+    if (!phoneLanding) return;
+    const state = navStore.getState();
+    state.hydrate({ spaceId: state.spaceId, target: phoneLanding, panels: emptyPanels() });
+  }, [phoneLanding]);
 
   /* A CRAFT OPENS CRAFT MODE (task 01a14c16): every other kind opens as a
      Work tab, and the one kind Work leaves out has its own screen, so an
@@ -2812,9 +2833,7 @@ export function GateApp(props: GateAppProps = {}) {
                              the node once per provider, and a refresh
                              that called it again would double the cost
                              of every write on this screen. */
-                          onStatusRead={(status) =>
-                            setSetupNudge(setupNudgeOf(credentialSetupState(status)))
-                          }
+                          onStatusRead={readSetup}
                         />
                       ),
                     }
@@ -2829,6 +2848,32 @@ export function GateApp(props: GateAppProps = {}) {
   /** What the app shows an entity with inside Craft: beside a page on the desktop, as the page on the phone. */
   const craftPanelHost = { data, reasons, serverBaseUrl: activeServer.routeBaseUrl, viewerMemberId, onNotice: craftNotice };
 
+  /** The start screen at its own address. The agent it started opens as soon as it has an id. */
+  function startScreen(onStarted: (id: EntityId) => void): ReactNode {
+    return (
+      <NewSessionScreen
+        spaceId={data.spaceId as SpaceId}
+        commands={data.seam.commands}
+        spawn={data.spawn}
+        launch={data.launch}
+        serverBaseUrl={activeServer.routeBaseUrl}
+        onSpawned={onStarted}
+        onSessionReady={onStarted}
+      />
+    );
+  }
+
+  /** Home on the phone: its doors open pages, where the laptop's open tabs. */
+  function homeOnPhone(): ReactNode {
+    const doors: HomeDoors = {
+      openEntity: (kind, id) => openEntityOnPhone(navigateTo, id as EntityId, kind),
+      openList: (kind) => navigateTo({ type: 'kind', ref: kind }),
+      openNeedsYou: (item) => navigateRouteView(item ? { view: 'needsYou', rootId: item as EntityId } : NEEDS_YOU),
+      openAgents: () => (agentsBoard ? agentsBoard.open() : navigateTo({ type: 'kind', ref: AGENT_TYPE })),
+    };
+    return <Home data={data} doors={doors} setup={<SetupNotice offer={setupOffer} />} />;
+  }
+
   /**
    * WHAT ONLY THE ADDRESS NAMES, ON THE PHONE: Needs you; the agents board, with the pull requests beside it; Observe,
    * the desktop's own pages one at a time with the list of them as the first; and Craft, its home, a craft, or one of its
@@ -2838,6 +2883,7 @@ export function GateApp(props: GateAppProps = {}) {
     const upTo = (label: string, view: NavView) =>
       ({ label, run: () => navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 })) });
     if (navView.view === 'needsYou') return { route: navView, title: 'Needs you', screen: needsYouScreen, up: null };
+    if (navView.view === 'newSession') return { route: navView, title: WORDS.startAgent, screen: startScreen((id) => openEntityOnPhone(navigateTo, id, AGENT_TYPE)), up: null };
     if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen, up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
@@ -2875,6 +2921,77 @@ export function GateApp(props: GateAppProps = {}) {
       ),
       up: pageId ? upTo('Up to the craft', { view: 'craft', craftId }) : upTo('Up to Crafts', { view: 'craft' }),
     };
+  }
+
+  /* A boot error the reader must see. A node that is only warming up (busy, or
+     not answering for less than the warm-up grace) keeps the ordinary loading
+     screen instead of the outage card; see `boot-warmup.ts`. */
+  const bootBlocking = data.bootError !== null && !data.bootWarming;
+  const bootTroubleEl = bootBlocking && data.bootError ? (
+    <BootTrouble
+      error={data.bootError}
+      code={data.bootErrorCode}
+      spaces={data.spaces}
+      spaceId={data.spaceId}
+      onOpenSpace={(id) => {
+        leaveSpaceContext();
+        data.selectSpace(id);
+      }}
+      onCreateSpace={projectOnboardingPort ? () => setNewSpaceOpen(true) : undefined}
+    />
+  ) : null;
+
+  /**
+   * A HELD JOIN CODE TAKES THE WHOLE SCREEN, ahead of the workspace and ahead
+   * of every boot state — including "this node has no spaces", which is
+   * precisely the state a first-time invitee is in and the one place a spinner
+   * or an error card would strand them.
+   *
+   * After every hook above, so hook order is identical on both branches;
+   * `JoinScreen` owns its own state and does its own reads.
+   */
+  if (joinCode !== null) {
+    return (
+      <div className="cv2-root" data-theme={theme === 'dark' ? 'dark' : undefined}>
+        <JoinScreen
+          code={joinCode}
+          onPreview={(code) => data.seam.previewInvite(code)}
+          // Offered only when somebody is actually signed in — `redeem_invite`
+          // requires an identity, so with no account there is nothing to click
+          // and the screen names the missing step instead.
+          {...(authAccount
+            ? {
+                onRedeem: (code: string, spacePassword?: string) =>
+                  data.seam.commands.redeemInvite({
+                    code,
+                    clientMutationId: newJoinMutationId(),
+                    ...(spacePassword ? { spacePassword } : {}),
+                  }),
+                // Bridges D60: a pinned invite makes the member; the number
+                // links when they send this code from it, in the group.
+                onBeginLink: (provider: string) =>
+                  data.seam.commands.beginBridgeLink(provider as BridgeProvider),
+              }
+            : {})}
+          onJoined={(spaceId) => {
+            clearPendingJoin();
+            // A FULL RELOAD, not a state flip — and until 01a0baf5 the line
+            // here said so while doing the opposite. `location.assign` to a
+            // url that differs only in its FRAGMENT does not reload anything,
+            // and `capturePendingJoin` has already stripped the path to `/`,
+            // so a successful join left the viewer staring at a disabled
+            // "Joining…" button over a membership that had already committed.
+            // `arriveInSpace` sets the address and then loads it. See
+            // `join/arrive.ts` for the measurement.
+            arriveInSpace(spaceId);
+          }}
+          onDismiss={() => {
+            clearPendingJoin();
+            setJoinCode(null);
+          }}
+        />
+      </div>
+    );
   }
 
   if (shell === 'mobile' && data.spaceId) {
@@ -2919,8 +3036,11 @@ export function GateApp(props: GateAppProps = {}) {
           onOpenObserve={() => navigateRouteView(OBSERVE_LIST)}
           onOpenNeedsYou={() => navigateRouteView(NEEDS_YOU)}
           onOpenView={openRequestScreen}
-          home={{ gate: home, chatOpen: navView.view === 'home' && navView.root?.type === 'chats', openChat: openChatScreen }}
           agentsBoard={agentsBoard}
+          home={homeOnPhone()}
+          bar={isPinnedRailEnabled()}
+          trouble={bootTroubleEl}
+          arriving={arriving}
           placed={placedOnPhone()}
           openByKind={openByKind}
           {...(viewerMemberId ? { viewerMemberId } : {})}
@@ -2996,64 +3116,6 @@ export function GateApp(props: GateAppProps = {}) {
     );
   }
 
-  /**
-   * A HELD JOIN CODE TAKES THE WHOLE SCREEN, ahead of the workspace and ahead
-   * of every boot state — including "this node has no spaces", which is
-   * precisely the state a first-time invitee is in and the one place a spinner
-   * or an error card would strand them.
-   *
-   * After every hook above, so hook order is identical on both branches;
-   * `JoinScreen` owns its own state and does its own reads.
-   */
-  /* A boot error the reader must see. A node that is only warming up (busy, or
-     not answering for less than the warm-up grace) keeps the ordinary loading
-     screen instead of the outage card; see `boot-warmup.ts`. */
-  const bootBlocking = data.bootError !== null && !data.bootWarming;
-
-  if (joinCode !== null) {
-    return (
-      <div className="cv2-root" data-theme={theme === 'dark' ? 'dark' : undefined}>
-        <JoinScreen
-          code={joinCode}
-          onPreview={(code) => data.seam.previewInvite(code)}
-          // Offered only when somebody is actually signed in — `redeem_invite`
-          // requires an identity, so with no account there is nothing to click
-          // and the screen names the missing step instead.
-          {...(authAccount
-            ? {
-                onRedeem: (code: string, spacePassword?: string) =>
-                  data.seam.commands.redeemInvite({
-                    code,
-                    clientMutationId: newJoinMutationId(),
-                    ...(spacePassword ? { spacePassword } : {}),
-                  }),
-                // Bridges D60: a pinned invite makes the member; the number
-                // links when they send this code from it, in the group.
-                onBeginLink: (provider: string) =>
-                  data.seam.commands.beginBridgeLink(provider as BridgeProvider),
-              }
-            : {})}
-          onJoined={(spaceId) => {
-            clearPendingJoin();
-            // A FULL RELOAD, not a state flip — and until 01a0baf5 the line
-            // here said so while doing the opposite. `location.assign` to a
-            // url that differs only in its FRAGMENT does not reload anything,
-            // and `capturePendingJoin` has already stripped the path to `/`,
-            // so a successful join left the viewer staring at a disabled
-            // "Joining…" button over a membership that had already committed.
-            // `arriveInSpace` sets the address and then loads it. See
-            // `join/arrive.ts` for the measurement.
-            arriveInSpace(spaceId);
-          }}
-          onDismiss={() => {
-            clearPendingJoin();
-            setJoinCode(null);
-          }}
-        />
-      </div>
-    );
-  }
-
   /* THE STATUS STRIP (task 01a0dc78): host metrics + live sessions and
      chats. The lead slot is the attention segment's seat (task 01a0dc79-0015).
      Rendered in ONE place per bar — never both. */
@@ -3097,7 +3159,7 @@ export function GateApp(props: GateAppProps = {}) {
         leaveSpaceContext();
         data.selectSpace(id);
       }}
-      onAddServer={props.onAddServer ? () => setAddServerOpen(true) : undefined}
+      onAddServer={canAddServer ? openAddServer : undefined}
       onAddSpace={projectOnboardingPort ? () => setNewSpaceOpen(true) : undefined}
     />
   );
@@ -3132,6 +3194,7 @@ export function GateApp(props: GateAppProps = {}) {
     authAccount && data.viewerActor ? (
       <AccountMenu
         actor={data.viewerActor}
+        {...(isPinnedRailEnabled() ? { onOpenSettings: () => navigateRouteView({ view: 'settings', section: null }) } : {})}
         onOpenSpaceAdmin={adminAccess.space ? () => navigateRouteView({ view: 'settings', scope: 'space', section: null }) : undefined}
         onOpenNodeAdmin={adminAccess.node ? () => navigateRouteView({ view: 'settings', scope: 'node', section: null }) : undefined}
         theme={theme}
@@ -3165,21 +3228,23 @@ export function GateApp(props: GateAppProps = {}) {
                       it. Deliberately the last row of the group and
                       deliberately plain: it is an escape hatch for one
                       release, not a feature. */}
-                  <button
-                    type="button"
-                    className="auth-menu__row auth-menu__row--live"
-                    data-testid="use-previous-topbar"
-                    title="Go back to the previous top bar on this device"
-                    onClick={() => {
-                      setTopBarVersion('legacy');
-                      window.location.reload();
-                    }}
-                  >
-                    <span className="auth-menu__glyph" aria-hidden>
-                      ↩
-                    </span>
-                    Use the previous top bar
-                  </button>
+                  {isPinnedRailEnabled() ? null : (
+                    <button
+                      type="button"
+                      className="auth-menu__row auth-menu__row--live"
+                      data-testid="use-previous-topbar"
+                      title="Go back to the previous top bar on this device"
+                      onClick={() => {
+                        setTopBarVersion('legacy');
+                        window.location.reload();
+                      }}
+                    >
+                      <span className="auth-menu__glyph" aria-hidden>
+                        ↩
+                      </span>
+                      Use the previous top bar
+                    </button>
+                  )}
                 </>
               ),
             })}
@@ -3191,6 +3256,8 @@ export function GateApp(props: GateAppProps = {}) {
      left header and icon rail — and the top bar is not drawn. The legacy bar
      (the rollback) and a boot that never became ready keep the top bar. */
   const framed = threeModes && !LEGACY_BAR && data.ready && !!data.spaceId;
+  /* Until there is a space the new frame and the phone have a top of their own, and none while they load. */
+  const booting = !data.ready && !LEGACY_BAR && (shell === 'mobile' || isPinnedRailEnabled());
   const onGraph = activeTarget?.type === 'view' && activeTarget.ref === 'graph' && navView.view !== 'newSession' && navView.view !== 'boardV2';
   /* A Space may have put more than the graph into that group of its menu. Those screens are Observe's too. */
   const observing = onGraph || (activeGroupId === OBSERVE_GROUP_ID && navView.view !== 'newSession');
@@ -3205,10 +3272,18 @@ export function GateApp(props: GateAppProps = {}) {
       folded={onGraph}
     />
   ) : null;
+  /* A screen that has a name of its own is called by it, not by the group its row stands in. */
   const frameTitle =
-    (activeGroupId ? VIEW_GROUP_LABEL[activeGroupId] ?? activeGroup?.label : undefined) ??
+    (navView.view === 'newSession' ? WORDS.startAgent
+      : navView.view === 'needsYou' ? WORDS.needsYou
+        : navView.view === 'agents' ? AGENTS_TITLE[navView.page]
+          : navView.view === 'kind' ? kindBySlug(navView.slug)?.labelPlural
+            : undefined) ??
+    /* "Work" is the classic layouts' name for their first mode. In the frame no page is called that. */
+    (activeGroupId && !(framed && activeGroupId === WORKSPACE_TABS_TAB_ID) ? VIEW_GROUP_LABEL[activeGroupId] ?? activeGroup?.label : undefined) ??
     (activeTarget?.type === 'view' ? FRAME_VIEW_TITLE[activeTarget.ref] : undefined) ??
-    (navView.view === 'newSession' ? 'New session' : navView.view === 'boardV2' ? 'Board' : 'tm8');
+    (activeTarget?.type === 'kind' ? getKind(activeTarget.ref).labelPlural : activeTarget?.type === 'entity' ? getKind(activeTarget.kind).labelPlural : undefined) ??
+    (framed && !activeTarget ? 'Not found' : 'tm8');
   const goToWork = () => navStore.getState().navigate(WORK_VIEW);
   const menuRailEl = railConfig ? (
     <MenuRail
@@ -3268,7 +3343,6 @@ export function GateApp(props: GateAppProps = {}) {
     openInbox: openInboxView,
     viewTabs,
     shellTabs,
-    home,
     agentsBoard,
     atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents' || (navView.view === 'craft' && navView.craftId !== undefined))),
     activeViewTabId: activeGroupId,
@@ -3278,6 +3352,7 @@ export function GateApp(props: GateAppProps = {}) {
     switcherSlot: switcherEl,
     modeSwitcherSlot: modeSwitcherEl,
     accountSlot: accountEl,
+    setup: setupOffer,
   };
 
   return withPendingForms(
@@ -3290,6 +3365,8 @@ export function GateApp(props: GateAppProps = {}) {
        scope INSIDE this shell, where a 100% height would be wrong. */
     <div
       className="cv2-root shell-scope"
+      /* A phone is here only until it knows a space: signing in, a server without one, a server that is silent. */
+      data-shell={shell === 'mobile' ? 'mobile' : undefined}
       data-theme={theme === 'dark' ? 'dark' : undefined}
     >
       <div className="shell-root">
@@ -3299,7 +3376,7 @@ export function GateApp(props: GateAppProps = {}) {
              never resolves the redirect (it waits on the viewer), so it falls
              through to the boot cards below — bare /home is still the
              default address, so a sign-in lands there routinely. */
-          <BootLoader label="opening the workspace" />
+          <BootLoader label="Opening your space" />
         ) : navView.view === 'tabs' && (data.ready || !(data.authRequired || bootBlocking)) ? (
           /* WORK (tabs view, Spec A §2–§3): full-bleed, and the ONLY view
              that renders WITHOUT the top bar — its own left header and rail
@@ -3318,14 +3395,14 @@ export function GateApp(props: GateAppProps = {}) {
               />
             </CatchBoundary>
           ) : (
-            <BootLoader label="loading Home" />
+            <BootLoader label="Opening your space" detail={SLOW_BOOT} />
           )
         ) : (
         <>
         {/* D31: Work is the landing, so a boot that fails (sign-in, a refused
             Space, an unreachable node) on the Work route lands here, where
             the honest boot cards are. */}
-        {framed ? null : <TopBar
+        {framed ? null : booting ? (data.authRequired || bootBlocking ? <BootTop switcher={switcherEl} account={accountEl} /> : null) : <TopBar
           /* ONE ROW (owner, 2026-09-26): on the current bar the status strip
              is the right zone's lead, and the tabs move left beside the
              switcher. The legacy bar ignores the slot. */
@@ -3399,7 +3476,7 @@ export function GateApp(props: GateAppProps = {}) {
           viewerId={viewerMemberId}
           title={frameTitle}
           /* Observe's list has the rows of its menu group too, so it comes before a group's rail. */
-          panel={(onGraph ? observeNavEl && 'host' : observeNavEl) ?? (railConfig ? menuRailEl : settingsNavEl ?? craftPanel ?? (onGraph || needsYouScreen ? 'host' : null))}
+          panel={(onGraph ? observeNavEl && 'host' : observeNavEl) ?? (railConfig ? menuRailEl : settingsNavEl ?? craftPanel ?? (onGraph ? 'host' : null))}
           panelHead={onGraph ? observeNavEl : null}
           strip={onGraph}
           goToWork={goToWork}
@@ -3449,20 +3526,10 @@ export function GateApp(props: GateAppProps = {}) {
             touched, which is exactly right.
           */}
           {data.ready && navView.view === 'newSession' ? (
-            <NewSessionScreen
-              spaceId={data.spaceId as SpaceId}
-              commands={data.seam.commands}
-              spawn={data.spawn}
-              launch={data.launch}
-              serverBaseUrl={activeServer.routeBaseUrl}
-              onSessionReady={(sessionId) => {
-                /* REPLACE, not push: the prompt this screen carried has been
-                   consumed, so Back must return where the user came FROM
-                   rather than to a create screen that would re-create it. */
-                navigateTo(WORKSPACE_TARGET);
-                nav.push(sessionId);
-              }}
-            />
+            startScreen((id) => {
+              navigateTo(WORKSPACE_TARGET);
+              nav.push(id);
+            })
           ) : data.ready && navView.view === 'boardV2' ? (
             /* ▦▦ Board v2 (Kind/Status/Category/Workflow) — the universal
                board: any kind, category columns. ROUTE-matched like New
@@ -3503,11 +3570,7 @@ export function GateApp(props: GateAppProps = {}) {
                SAYS SO, in the same idiom as `unbuilt-view` below. An honest
                placeholder is the correct state — silently borrowing another
                kind's screen is the failure class this replaces. */
-            <div className="ev-root" data-testid="unbuilt-voice-view">
-              <p className="evt-empty" style={{ margin: 24 }}>
-                {'Voice room — not built yet. This channel exists, but its room UI does not exist in this build; nothing is hidden here.'}
-              </p>
-            </div>
+            <NoScreen title="Voice rooms aren’t built yet" text="This one is kept, and the app has no way to open it." door={homeDoor(goHomeTarget)} testId="unbuilt-voice-view" />
           ) : data.ready && activeTarget?.type === 'entity' ? (
             <ChannelView
               data={data}
@@ -3821,11 +3884,11 @@ export function GateApp(props: GateAppProps = {}) {
                ENUMERATED in `VIEW_REF_SCREENS`, so an unrecognised ref falls to
                the loud card below instead of being told it is merely coming
                soon. */
-            <div className="ev-root" data-testid="unbuilt-view">
-              <p className="evt-empty" style={{ margin: 24 }}>
-                {`${activeTarget.ref} isn’t built yet — its designed screen is coming. Nothing is hidden here; it does not exist in this build.`}
-              </p>
-            </div>
+            <NoScreen
+              {...noScreenWords(isUnbuiltViewRef(activeTarget.ref) ? 'not-built' : 'not-served', VIEW_PRESENTATION[activeTarget.ref].label)}
+              door={homeDoor(goHomeTarget)}
+              testId="unbuilt-view"
+            />
           ) : data.ready &&
             activeTarget?.type === 'view' &&
             activeTarget.ref === 'workspace' ? (
@@ -3910,20 +3973,20 @@ export function GateApp(props: GateAppProps = {}) {
                The port refuses the promote now (see `nav.promote`), and this arm
                is the safety net for the same route arriving from a pasted link,
                where there is no port to refuse it. */
-            <div className="ev-root" data-testid="entity-full-view-unbuilt">
-              <p className="evt-empty" style={{ margin: 24 }}>
-                The full view for a single entity isn’t built yet. This link is a real
-                address and it has been kept — there is just no screen behind it in this
-                build. Open the entity from its collection in the meantime.
-              </p>
-            </div>
+            arriving === 'reading' ? <Opening /> : (
+              <NoScreen
+                {...(arriving === 'missing' ? noScreenWords('gone', '') : { title: 'A page of its own isn’t built yet for this type', text: 'The link is right. Find the entry in the list of its type.' })}
+                door={homeDoor(goHomeTarget)}
+                testId="entity-full-view-unbuilt"
+              />
+            )
           ) : data.ready ? (
             /* NOTHING MATCHED, AND THAT IS NOW SAYABLE. Everything the chain
                above understands has its own arm; reaching here means the target
                is one this build has no screen for — `null`, or a shape that came
                from storage or an inventing caller. It used to render the
                workspace. See `VIEW_REF_SCREENS`. */
-            <UnroutedTargetCard target={activeTarget} />
+            <UnroutedTargetCard target={activeTarget} goHome={goHomeTarget} />
           ) : data.authRequired ? (
             /* The active server answered the boot read with "authentication
                is required". That is not an unreachable node and not an empty
@@ -3942,87 +4005,10 @@ export function GateApp(props: GateAppProps = {}) {
                 // writing the session, and boot resumes off the store.
               }}
             />
-          ) : bootBlocking && data.bootError ? (
-            /* GAP-1 (data-wiring handover): with the real seam now the
-               default, an unreachable node is a NORMAL state and must be
-               STATED — never a spinner that resolves for nobody, never a
-               silent fall-back to fixtures. THREE distinct honest states share
-               this card: a node that could not be reached (boot keeps retrying
-               in the background), a node that answered with zero spaces
-               (nothing to retry — there is nothing to open), and a node that
-               answered this Space's reads with a REFUSAL. */
-            data.bootError.startsWith('this node has no spaces') ? (
-              /* A NODE WITH ZERO SPACES IS NOT AN ERROR — it is a brand-new
-                 install meeting its first user, and it must NOT wear the outage
-                 skin. This used to render inside `.shell-boot role="alert"` (a
-                 mono status strip built for failures) with a `gov-btn--ink`
-                 CTA whose only stylesheet is `settings-governance/governance.css`
-                 — a file a first-time user has never caused to load, so the
-                 primary call to action fell back to a raw browser button. It is
-                 now its own welcome surface, styled with the shell's own tokens,
-                 and it says what a Space IS before asking the reader to make one. */
-              <div className="shell-welcome" data-testid="welcome-no-spaces">
-                <div className="shell-welcome__card">
-                  <span className="shell-welcome__eyebrow">Welcome to tm8</span>
-                  <h1 className="shell-welcome__title">Create your first Space</h1>
-                  <p className="shell-welcome__body">
-                    A Space is a sharing boundary — its own graph of tasks and docs, its
-                    own members, and its own tabs. Everything you and your agents make
-                    lives in one, and you can create more anytime.
-                  </p>
-                  <p className="shell-welcome__body">
-                    Connecting a project folder points the Space at a directory on this
-                    machine, so the work your agents do is saved there as real files you
-                    can open. A Space works without one — you can add a project later.
-                  </p>
-                  {projectOnboardingPort ? (
-                    <button
-                      type="button"
-                      className="shell-welcome__cta"
-                      onClick={() => setNewSpaceOpen(true)}
-                    >
-                      Create Space &amp; add project
-                    </button>
-                  ) : (
-                    <p className="shell-welcome__note">{data.bootError}</p>
-                  )}
-                </div>
-              </div>
-            ) : data.bootErrorCode === 'forbidden' ? (
-              /* A REFUSAL IS AN ANSWER, AND IT MUST NOT WEAR THE OUTAGE'S
-                 HEADLINE. `forbidden` used to render as "can't reach the tm8
-                 node … this clears itself the moment the node answers", and the
-                 node had already answered: waiting changes nothing. The reader
-                 is then told the exact opposite of what to do — wait on a card
-                 that will never clear, instead of switching Space or asking for
-                 access. Reported verbatim as a node-reachability bug, which is
-                 how a Space that refused `spaces.settings` stayed misdiagnosed.
-
-                 `forbidden` ONLY, deliberately. It is the one code that means
-                 "the node answered about THIS Space, and said no"; every other
-                 non-transport failure is somebody else's sentence to write, and
-                 claiming them here would trade one wrong headline for another.
-
-                 The tab bar above this card is live, so "open a different
-                 Space" is an instruction the reader can act on right here.
-                 Boot keeps retrying underneath, which is why this promises
-                 nothing about waiting but still heals the moment access lands. */
-              <div className="shell-boot" role="alert">
-                <strong>The node refused this Space.</strong>
-                <div>{data.bootError}</div>
-                <div>The workspace is empty because the read was refused — not because there is nothing in it.</div>
-                <div>Waiting will not clear this. Open a different Space above, or ask a Space admin for access to this one.</div>
-              </div>
-            ) : (
-              <div className="shell-boot" role="alert">
-                <strong>Can’t reach the tm8 node.</strong>
-                <div>{data.bootError}</div>
-                <div>The workspace is empty because nothing could be read — not because there is nothing in it.</div>
-                <div>Retrying automatically — this clears itself the moment the node answers.</div>
-              </div>
-            )
+          ) : bootTroubleEl ? (
+            bootTroubleEl
           ) : (
-            <BootLoader label="loading Home" />
+            <BootLoader label="Opening your space" detail={SLOW_BOOT} />
           )}
           </CatchBoundary>
         </div>
@@ -4032,15 +4018,16 @@ export function GateApp(props: GateAppProps = {}) {
 
         <CommandPalette
           open={paletteOpen}
-          results={paletteResults}
+          results={found.rows}
+          state={found.state}
+          onTryAgain={found.again}
           views={paletteViews}
           ctx={{ spaceId: data.spaceId }}
           onQueryChange={setPaletteQuery}
-          onOpenEntity={(id) => {
+          onOpenEntity={(id, kind) => {
             /* On the desktop a pick opens as a Work tab (W2-H; D31: from any
                mode, landing on Work). Kinds Work does not host keep the old
                verb. */
-            const kind = paletteResults.find((row) => row.id === id)?.kind ?? data.detailOf(id)?.kind;
             let inWorkspace = false;
             if (isWorkspaceKind(kind) && (threeModes || navView.view === 'tabs')) {
               /* Outside Work the route carries it: Work opens `?tab=` on mount,

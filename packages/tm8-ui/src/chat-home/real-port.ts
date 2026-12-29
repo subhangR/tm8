@@ -1,16 +1,19 @@
-import { chatCredentialProviderForModel, type ChatCredentialIntent, type ChatRuntimeState, type LaunchModelEffort, type ChatCredentialSelection, type ChatMode, type ChatWorkdirMode, type CommandResult, type EntityId, type EntitySummary, type MessageBatchResult, type MessageView, type SessionTranscriptContext, type SpaceId } from '@tm8/contract';
-import type { Seam } from '../data/seam';
+import { chatCredentialProviderForModel, CollabError, type ActorSummary, type ChatCredentialIntent, type ChatRuntimeState, type LaunchModelEffort, type ChatCredentialSelection, type ChatMode, type ChatWorkdirMode, type CommandResult, type EntityId, type EntitySummary, type MessageBatchResult, type MessageView, type SessionTranscriptContext, type SpaceId } from '@tm8/contract';
+import type { FixtureSeam, Seam } from '../data/seam';
 import {
   CHAT_HOME_FIXTURE_THREAD,
   ENTITY_CHAT_THREADS,
-  createChatHomeFixturePort,
 } from './fixtures';
+import { makerLogins } from './maker-logins';
+import { sampleCase } from './sample-cases';
+import { sampleChatPort } from './sample-chats';
 import { turnPartFromMessagePart } from './wire';
 import type {
   ChatBridgedFrom,
   ChatCreateInput,
   ChatHomePort,
   ChatStartResult,
+  ChatStopFacts,
   ChatThreadDetail,
   ChatThreadSummary,
   ChatTurnPart,
@@ -41,6 +44,7 @@ interface ChatListItem {
   mode: ChatMode;
   workdirMode: ChatWorkdirMode;
   projectId: EntityId | null;
+  startedBy: ActorSummary;
   createdAt: string;
   lastTurnAt: string | null;
   title: string | null;
@@ -80,6 +84,7 @@ function itemFromSummary(summary: EntitySummary, aboutId: EntityId | null): Chat
     mode: state.mode,
     workdirMode: state.workdirMode,
     projectId: state.projectId,
+    startedBy: summary.createdBy,
     createdAt: summary.createdAt,
     lastTurnAt: state.lastTurnAt,
     title: summary.title,
@@ -100,6 +105,40 @@ function itemFromSummary(summary: EntitySummary, aboutId: EntityId | null): Chat
   };
 }
 
+/**
+ * Why the server says a turn stopped. The fields are not in the contract yet; a server
+ * without them sends none, and the turn then says only that it stopped.
+ */
+function stopFactsOf(message: MessageView & Partial<Record<keyof ChatStopFacts, unknown>>): ChatStopFacts {
+  const { stoppedBy, stoppedSaid, limitEndsAt, cameBackAt } = message;
+  if (stoppedBy !== 'provider_limit' && stoppedBy !== 'login_failed' && stoppedBy !== 'restart') return {};
+  return {
+    stoppedBy,
+    ...(typeof stoppedSaid === 'string' ? { stoppedSaid } : {}),
+    ...(typeof limitEndsAt === 'string' ? { limitEndsAt } : {}),
+    ...(typeof cameBackAt === 'string' ? { cameBackAt } : {}),
+  };
+}
+
+/** What this person can run here, from the three reads that say so. One that fails leaves its makers unknown. */
+const loginsOf = (seam: Seam): NonNullable<ChatHomePort['makerLogins']> => async (spaceId) => {
+  const [mine, space, policy] = await Promise.allSettled([
+    seam.credentials.status(),
+    seam.credentials.space.readiness(spaceId as SpaceId),
+    seam.credentials.space.policy(spaceId as SpaceId),
+  ]);
+  const known = <T,>(read: PromiseSettledResult<T>): T | null => (read.status === 'fulfilled' ? read.value : null);
+  return makerLogins(known(mine), known(space), known(policy));
+};
+
+const samplePorts = new WeakMap<Seam, ChatHomePort>();
+
+/** The demo thread, and the conversations behind the sample space's chat rows. */
+export const SAMPLE_THREADS = [CHAT_HOME_FIXTURE_THREAD, ...ENTITY_CHAT_THREADS];
+
+/** Servers without an operation that changes a chat, for as long as this window is open. */
+const WITHOUT_CHANGES = new WeakSet<Seam>();
+
 /** Messages per transcript page — the newest page on open, then each older page. */
 export const CHAT_TRANSCRIPT_PAGE = 40;
 
@@ -119,7 +158,16 @@ export function createChatHomePortFromSeam(
    * auto-open landing on the single demo thread.
    */
   if ('fixtureControls' in seam) {
-    return createChatHomeFixturePort([CHAT_HOME_FIXTURE_THREAD, ...ENTITY_CHAT_THREADS]).port;
+    // One port for the sample space, as there is one server behind a real one: a chat begun in
+    // one place is there in the next.
+    const known = samplePorts.get(seam);
+    if (known) return known;
+    const port: ChatHomePort = {
+      ...sampleChatPort(seam as FixtureSeam, SAMPLE_THREADS, sampleCase()),
+      makerLogins: loginsOf(seam),
+    };
+    samplePorts.set(seam, port);
+    return port;
   }
 
   const listCache = new Map<EntityId, ChatListItem>();
@@ -273,6 +321,7 @@ export function createChatHomePortFromSeam(
       // field entirely, and an absent list is not a malformed message.
       attachments: message.content.attachments ?? [],
       ...(message.turnInFlight ? { turnInFlight: true } : {}),
+      ...stopFactsOf(message),
       ...(message.bridge ? { bridge: message.bridge } : {}),
     })),
   );
@@ -344,6 +393,7 @@ export function createChatHomePortFromSeam(
       rootId: item.chatId,
       aboutId: item.aboutId,
       ...(item.about !== undefined ? { about: item.about } : {}),
+      startedBy: item.startedBy,
       title: item.title?.trim() || 'Conversation',
       preview: item.title?.trim() || 'Open to read this chat',
       updatedAt: item.lastTurnAt ?? item.createdAt,
@@ -380,6 +430,7 @@ export function createChatHomePortFromSeam(
     chatIdsAbout,
     listTeammates,
     listProjects,
+    makerLogins: loginsOf(seam),
     async readThread(chatId) {
       const item = await resolveItem(chatId);
       // FLAT (176 §1.3). Every message of a chat is anchored ON the chat with
@@ -401,6 +452,7 @@ export function createChatHomePortFromSeam(
           rootId: item.chatId,
           aboutId,
           ...(bridgedFrom ? { bridgedFrom } : {}),
+          startedBy: item.startedBy,
           title: item.title?.trim() || 'Conversation',
           // An in-flight turn's body is the claim placeholder ('Agent turn in
           // progress.'), not content — preview the last settled message instead.
@@ -540,6 +592,24 @@ export function createChatHomePortFromSeam(
       }
       return result.credentialSelection;
     },
+    async readChatFacts(chatId) {
+      let detail;
+      try {
+        detail = await seam.entity(chatId);
+      } catch (error) {
+        // Gone, or no longer this person's to read. Anything else is no answer at all.
+        if (error instanceof CollabError && error.code === 'not_found') return { exists: false };
+        throw error;
+      }
+      const item = detail.deletedAt ? null : itemFromSummary(detail, null);
+      if (!item) return { exists: false };
+      // The rows of the list are newer than this chat's title at most; its settings are read here.
+      const kept = listCache.get(chatId);
+      if (kept) rememberItem({ ...kept, ...settingsOf(item) });
+      return { exists: true, config: settingsOf(item) };
+    },
+    changesMissing: () => WITHOUT_CHANGES.has(seam),
+    noteChangesMissing: () => { WITHOUT_CHANGES.add(seam); },
     async setModel(input) {
       const cachedBefore = listCache.get(input.chatId);
       const revision = input.expectedConfigRevision ?? cachedBefore?.configRevision;
@@ -605,6 +675,18 @@ export function createChatHomePortFromSeam(
     subscribeContext(listener) {
       return seam.onChatContext?.(listener) ?? (() => undefined);
     },
+  };
+}
+
+/** What a chat runs on, as far as the server said it. */
+function settingsOf(item: ChatListItem) {
+  return {
+    model: item.model,
+    ...(item.reasoningEffort !== undefined ? { reasoningEffort: item.reasoningEffort } : {}),
+    ...(item.credentialSelection !== undefined ? { credentialSelection: item.credentialSelection } : {}),
+    ...(item.credentialIntent !== undefined ? { credentialIntent: item.credentialIntent } : {}),
+    ...(item.configRevision !== undefined ? { configRevision: item.configRevision } : {}),
+    ...(item.canSetModel !== undefined ? { canSetModel: item.canSetModel } : {}),
   };
 }
 

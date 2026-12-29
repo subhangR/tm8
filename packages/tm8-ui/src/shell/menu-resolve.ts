@@ -323,11 +323,9 @@ export const VIEW_PRESENTATION: Record<MenuViewRef, { label: string; icon: strin
   files: { label: 'File browser', icon: '▤', art: VIEW_ART.files },
   settings: { label: 'Settings', icon: '⛭', art: VIEW_ART.settings },
   // Git UI wave: the project git screen — its glyph is a branch fork, an
-  // idiom no kind row uses (the commit mark is a bare ring; this one forks).
-  // Revision 11: the rail row reads "Code" — it leads the dev cluster
-  // (projects, PRs, worktrees ride its caret), and "Git" named the tool
-  // rather than the intent. The ref stays `git`.
-  git: { label: 'Code', icon: '⎇', art: VIEW_ART.git },
+  // idiom no kind row uses (the commit mark is a bare ring; this one forks). Called Git, as in More and in Search:
+  // "Code" is the name of the group that holds the commits, the pull requests and the project copies.
+  git: { label: 'Git', icon: '⎇', art: VIEW_ART.git },
   // Board tab wave (2026-08-16): the task kanban. Label "Board" — it names
   // the SURFACE (columns you move cards across), not the kind it presents;
   // the task collection row in Work already reads "Tasks".

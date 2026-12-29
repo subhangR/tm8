@@ -218,7 +218,7 @@ describe('attachments — chip placement (chat surfaces)', () => {
 
     fireEvent.paste(screen.getByLabelText('draft'), clipboard([pdf()]));
     expect(start).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('status').textContent).toContain('uploading');
+    expect(screen.getByRole('status').textContent).toContain('Uploading');
     expect(screen.getByTestId('blocked').textContent).toBe('true');
 
     await act(async () => { resolve(uploadedFile('report.pdf', 'file-9')); });
@@ -234,7 +234,7 @@ describe('attachments — chip placement (chat surfaces)', () => {
     expect(start).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toContain('bundle.zip');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

@@ -366,6 +366,14 @@ describe('acceptance 4 — gap (runs last: it prunes the log)', () => {
     // A cursor at or past the oldest retained row is not a gap.
     expect((await read({ after: String(cut - 1) })).gap).toBeNull();
   });
+
+  it('an old event that outlives the trim does not hide the gap behind it (499)', async () => {
+    const [{ oldest }] = await f.db.asOwner((q) => q.query<{ oldest: string }>(
+      'select min(seq)::text oldest from public.workspace_events where space_id = $1', [f.spaceId])) as [{ oldest: string }];
+    await f.db.asOwner((q) => q.query(
+      `insert into public.workspace_events(space_id, seq, event_type, payload) values ($1, 3, 'git.pr_state_changed', '{"state":"merged"}')`, [f.spaceId]));
+    expect((await read({ after: '1' })).gap).toEqual({ after: 1, oldestRetained: Number(oldest) });
+  });
 });
 
 describe('acceptance 14 / 15 and the §3.3 floor — groups, progress, the worst entity', () => {

@@ -1,7 +1,10 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { EntityId } from '@tm8/contract';
+import { KindIcon } from '../domain/KindIcon';
+import { fileWord } from '../files/MessageAttachments';
 import { DeckCover, OpenChatFile, fileTypeLabel } from '../files/OpenChatFile';
 import { Mermaid, ZoomableFigure } from '../kit';
+import { useMobileSurface } from '../mobile';
 import type { ChatEntityResolver } from './EntityChip';
 import {
   explanationPresentation,
@@ -9,7 +12,9 @@ import {
   type CodePresentation,
   type GraphPresentation,
 } from './explanation-tools';
+import { capital, kindWord } from './ledger';
 import type { ProjectedTurnPart } from './turn-model';
+import { CHAT_WORDS, SHOWN_WORDS } from './words';
 
 type ToolPart = Extract<ProjectedTurnPart, { kind: 'tool' }>;
 
@@ -54,14 +59,12 @@ export function ExplanationToolCard(props: ExplanationToolCardProps) {
       ) : (
         <div className="tch-explain__pending" role="status">
           {part.state === 'error'
-            ? explainName === 'file_create' ? 'Could not save this file.' : 'This presentation could not be prepared.'
-            : part.state === 'completed' ? 'No preview was returned.'
-            : explainName === 'file_create' ? 'Saving your file…'
-            : explainName === 'explain_code'
-              ? 'Reading the exact code excerpt…'
-              : explainName === 'explain_asset'
-                ? 'Resolving the file preview…'
-                : 'Preparing the presentation…'}
+            ? explainName === 'file_create' ? SHOWN_WORDS.notSaved : SHOWN_WORDS.notPrepared
+            : part.state === 'completed' ? SHOWN_WORDS.nothingToShow
+            : explainName === 'file_create' ? SHOWN_WORDS.saving
+            : explainName === 'explain_code' ? SHOWN_WORDS.readingCode
+            : explainName === 'explain_asset' ? SHOWN_WORDS.readingFile
+            : SHOWN_WORDS.preparing}
         </div>
       )}
     </ExplanationFrame>
@@ -92,52 +95,50 @@ function ExplanationFrame({
   );
 }
 
-/**
- * ONE header line (proposal 01a14a8d §3): a quiet glyph and the title. The
- * uppercase eyebrow ("MERMAID DIAGRAM") is gone from sight — the content says
- * what it is — and stays as the glyph's accessible name, so a screen reader
- * still hears it.
- */
-function PresentationHeading({ title, eyebrow, glyph }: { title: string; eyebrow: string; glyph: string }) {
+/** One line: its title. What kind of thing it is, the thing itself says; a screen reader hears it. */
+function PresentationHeading({ title, kind }: { title: string; kind: string }) {
   return (
     <header className="tch-explain__heading">
-      <span className="tch-explain__glyph" title={eyebrow} aria-hidden>
-        {glyph}
-      </span>
-      <span className="tch-explain__kind">{eyebrow}</span>
+      <span className="tch-explain__kind">{kind}</span>
       <h3>{title}</h3>
     </header>
   );
 }
 
-/**
- * A diagram: its header carries the two controls the card has — `source`
- * (the Mermaid text, once a `<details>` under the drawing) and `expand` (the
- * frame is capped at 320px so a tall chart does not take the transcript).
- */
+/** The height of a drawing's frame; the stylesheet's `.tch-explain__frame`. */
+const FRAME_HEIGHT = 320;
+
+/** A drawing: 320 high at most until it is opened, and its text one press away. */
 function DiagramCard({ title, source, caption }: { title: string; source: string; caption?: string | undefined }) {
   const [showSource, setShowSource] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const sourceId = useId();
+  /** Higher than its frame? A press that would show nothing more is not offered. */
+  const frame = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState(typeof ResizeObserver === 'undefined');
+  useEffect(() => {
+    const drawing = frame.current?.firstElementChild;
+    if (!drawing || typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(() => setTall(drawing.scrollHeight > FRAME_HEIGHT));
+    watch.observe(drawing);
+    return () => watch.disconnect();
+  }, [source]);
   return (
     <section className="tch-explain__body" data-testid="explain-diagram">
       <div className="tch-explain__head">
-        <PresentationHeading title={title} eyebrow="Mermaid diagram" glyph="⌘" />
+        <PresentationHeading title={title} kind={SHOWN_WORDS.diagram} />
         <div className="tch-explain__actions">
-          <button
-            type="button"
-            aria-expanded={showSource}
-            aria-controls={showSource ? sourceId : undefined}
-            onClick={() => setShowSource((v) => !v)}
-          >
-            source
+          <button type="button" aria-expanded={showSource} aria-controls={showSource ? sourceId : undefined} onClick={() => setShowSource((v) => !v)}>
+            {showSource ? SHOWN_WORDS.notAsText : SHOWN_WORDS.asText}
           </button>
-          <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-            {expanded ? 'collapse' : 'expand'}
-          </button>
+          {tall ? (
+            <button type="button" className="tch-explain__whole" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+              {expanded ? SHOWN_WORDS.less : SHOWN_WORDS.whole}
+            </button>
+          ) : null}
         </div>
       </div>
-      <div className="tch-explain__frame" data-expanded={expanded ? '' : undefined}>
+      <div ref={frame} className="tch-explain__frame" data-expanded={expanded ? '' : undefined}>
         <Mermaid source={source} testId="chat-mermaid" />
       </div>
       {caption ? <p className="tch-explain__caption">{caption}</p> : null}
@@ -159,17 +160,19 @@ function GraphCard({
 }) {
   const markerSeed = useId().replace(/[^a-z0-9_-]/gi, '');
   const layout = useMemo(() => layoutGraph(graph), [graph]);
+  const { oneSurface: phone } = useMobileSurface();
   const persistedMarker = `${markerSeed}-persisted`;
   const inferredMarker = `${markerSeed}-inferred`;
   const pendingMarker = `${markerSeed}-pending`;
+  /* What it is about stands in the middle: a narrow screen starts there, not at the left edge. */
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const view = card.current?.querySelector('.kit-zfig__viewport');
+    if (view) view.scrollLeft = (view.scrollWidth - view.clientWidth) / 2;
+  }, []);
   return (
-    <section className="tch-explain__body" data-testid="explain-graph">
-      <PresentationHeading title={graph.title} eyebrow="Focused graph" glyph="⋔" />
-      <div className="tch-xgraph__legend" aria-label="Relationship legend">
-        <span data-basis="persisted">solid · persisted tm8 relationship</span>
-        <span data-basis="inferred">dashed · agent-inferred explanation</span>
-        {!graph.verified ? <span data-basis="pending">dotted · awaiting verification</span> : null}
-      </div>
+    <section ref={card} className="tch-explain__body" data-testid="explain-graph">
+      <div className="tch-explain__head"><PresentationHeading title={graph.title} kind={SHOWN_WORDS.graph} /></div>
       {/* The same squeeze the mermaid card had, in a different stylesheet: this
           stage scrolls sideways with the svg pinned at a 620px min-width, so a
           twelve-node graph is a scroll strip in a chat lane. It gets the SAME
@@ -185,7 +188,7 @@ function GraphCard({
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           role="img"
-          aria-label={`${graph.title}. ${graph.nodes.length} nodes and ${graph.edges.length} relationships.`}
+          aria-label={SHOWN_WORDS.graphMeans(graph.title, graph.nodes.length, graph.edges.length)}
           data-testid="explanation-graph-svg"
         >
           <defs>
@@ -208,13 +211,7 @@ function GraphCard({
                 <g key={`${edge.from}:${edge.to}:${index}`} data-basis={edge.basis}>
                   <path d={edge.path} markerEnd={`url(#${marker})`} />
                   <text x={edge.labelX} y={edge.labelY}>{shorten(edge.label, 30)}</text>
-                  <title>
-                    {edge.basis === 'persisted'
-                      ? `Persisted tm8 relationship: ${edge.label}`
-                      : edge.basis === 'inferred'
-                        ? `Agent-inferred explanatory link: ${edge.label}`
-                        : `Persisted relationship awaiting verification: ${edge.label}`}
-                  </title>
+                  <title>{SHOWN_WORDS.linkMeans[edge.basis === 'persisted' || edge.basis === 'inferred' ? edge.basis : 'pending'](edge.label)}</title>
                 </g>
               );
             })}
@@ -243,22 +240,61 @@ function GraphCard({
                 >
                   <rect width={layout.nodeWidth} height={layout.nodeHeight} rx="7" />
                   <text className="tch-xgraph__node-label" x={layout.nodeWidth / 2} y="23">
-                    {shorten(placed.label, 24)}
+                    {shorten(placed.label, 20)}
                   </text>
-                  <text className="tch-xgraph__node-kind" x={layout.nodeWidth / 2} y="40">
-                    {placed.entityId ? placed.kind ?? 'tm8 entity' : placed.kind ?? 'concept'}
-                  </text>
-                  <title>{placed.description ?? placed.label}{placed.entityId ? ' — open tm8 entity' : ' — explanatory concept'}</title>
+                  <text className="tch-xgraph__node-kind" x={layout.nodeWidth / 2} y="42">{nodeWord(placed)}</text>
+                  <title>{placed.description ?? placed.label}</title>
                 </g>
               );
             })}
           </g>
         </svg>
       </ZoomableFigure>
+      {/* What the lines mean, for the lines that are there. */}
+      {phone ? <GraphInWords graph={graph} onOpenEntity={onOpenEntity} /> : <p className="tch-explain__caption">
+        {[
+          graph.edges.some((edge) => edge.basis === 'persisted') ? SHOWN_WORDS.stored : null,
+          graph.edges.some((edge) => edge.basis === 'inferred') ? SHOWN_WORDS.told : null,
+          graph.edges.some((edge) => edge.basis !== 'persisted' && edge.basis !== 'inferred') ? SHOWN_WORDS.checking : null,
+        ].flatMap((line) => (line ? [`${line}.`] : [])).join(' ')}
+      </p>}
       {graph.caption ? <p className="tch-explain__caption">{graph.caption}</p> : null}
     </section>
   );
 }
+
+/**
+ * The same links in words. The drawing is 760 wide; between the lines of a chat on a phone its outer entries fell off
+ * the screen. There it stands behind the one button beside the title, and this in its place (chat-home.css).
+ */
+function GraphInWords({ graph, onOpenEntity }: { graph: GraphPresentation; onOpenEntity?: ((id: EntityId) => void) | undefined }) {
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const linksOf = (id: string) => graph.edges.filter((edge) => edge.from === id && byId.has(edge.to));
+  const linked = new Set(graph.edges.flatMap((edge) => [edge.from, edge.to]));
+  // What it is about comes first; an entry that others only lead to is named by them.
+  const shown = graph.nodes.filter((node) => linksOf(node.id).length > 0 || !linked.has(node.id))
+    .sort((a, b) => Number(b.id === graph.focusNodeId) - Number(a.id === graph.focusNodeId));
+  const name = ({ label, entityId }: GraphPresentation['nodes'][number]) => (entityId && onOpenEntity
+    ? <button type="button" className="tch-textbtn" onClick={() => onOpenEntity(entityId as EntityId)}>{label}</button> : label);
+  return (
+    <ul className="tch-xwords">
+      {shown.map((node) => (
+        <li key={node.id}>
+          <b>{name(node)}</b>
+          {linksOf(node.id).map((edge) => (
+            <p key={`${edge.label}:${edge.to}`}>
+              {edge.label} {name(byId.get(edge.to)!)}{edge.basis === 'inferred' ? SHOWN_WORDS.saysAgent : edge.basis === 'pending' ? SHOWN_WORDS.isChecked : null}
+            </p>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** An entry by its type; what is not an entry is an idea of the agent's. */
+const nodeWord = ({ entityId, kind }: PlacedGraphNode): string =>
+  (entityId ? (kind ? capital(kindWord(kind, 1)) : CHAT_WORDS.entry) : kind ? capital(kind.replace(/_/g, ' ')) : SHOWN_WORDS.idea);
 
 function CodeCard({ code }: { code: CodePresentation }) {
   const [expanded, setExpanded] = useState(true);
@@ -278,28 +314,23 @@ function CodeCard({ code }: { code: CodePresentation }) {
   return (
     <section className="tch-explain__body tch-code" data-testid="explain-code">
       <div className="tch-code__head">
-        <PresentationHeading
-          title={code.title}
-          eyebrow={code.sourceKind === 'repository' ? 'Repository excerpt' : 'Illustrative code'}
-          glyph="‹›"
-        />
-        <div className="tch-code__actions">
-          <span>{code.language}</span>
-          <button type="button" onClick={copy}>{copyState === 'idle' ? 'Copy' : copyState}</button>
+        <PresentationHeading title={code.title} kind={SHOWN_WORDS.code} />
+        <div className="tch-explain__actions">
+          <button type="button" onClick={copy}>{copyState === 'idle' ? SHOWN_WORDS.copy : copyState === 'copied' ? SHOWN_WORDS.copied : SHOWN_WORDS.notCopied}</button>
           <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-            {expanded ? 'Collapse' : 'Expand'}
+            {expanded ? SHOWN_WORDS.hide : SHOWN_WORDS.show}
           </button>
         </div>
       </div>
       {code.path ? (
         <div className="tch-code__path">
           <code>{code.path}</code>
-          <span>lines {code.startLine}–{code.endLine} of {code.totalLines}</span>
+          <span>{SHOWN_WORDS.lines(code.startLine, code.endLine, code.totalLines)}</span>
         </div>
-      ) : null}
+      ) : code.sourceKind !== 'repository' ? <div className="tch-code__path">{SHOWN_WORDS.example}</div> : null}
       {expanded ? (
         <div className="tch-code__scroll">
-          <pre aria-label={`${code.title} source`}>
+          <pre aria-label={code.title}>
             <code>
               {lines.map((line, index) => {
                 const lineNumber = code.startLine + index;
@@ -342,29 +373,25 @@ function AssetCard({
   const video = /^video\//i.test(asset.mimeType);
   const showTitle = asset.title !== asset.name;
   const label = fileTypeLabel(asset.mimeType);
-  const mark = ({ PowerPoint: 'P', Word: 'W', PDF: 'PDF', Excel: 'X', HTML: '</>' } as Record<string, string>)[label] ?? '◇';
+  const named = <><b>{asset.name}</b><small>{fileWord(asset.name, asset.mimeType)}, {formatBytes(asset.sizeBytes)}</small></>;
   return (
     <section className="tch-explain__body tch-asset" data-testid="explain-asset">
       {showTitle && <div className="tch-asset__head">
-        <PresentationHeading title={asset.title} eyebrow="tm8 file" glyph="◫" />
+        <PresentationHeading title={asset.title} kind={SHOWN_WORDS.file} />
       </div>}
       {media && image ? <img src={media} alt={asset.alt} loading="lazy" decoding="async" onError={() => setFailedHref(media)} /> : null}
       {media && audio ? <audio src={media} controls preload="none" aria-label={asset.alt} onError={() => setFailedHref(media)} /> : null}
       {media && video ? <video src={media} controls playsInline preload="none" aria-label={asset.alt} onError={() => setFailedHref(media)} /> : null}
-      {href && failedHref === href ? <p role="status">Preview unavailable. Download the file to open it.</p> : null}
+      {href && failedHref === href ? <p className="tch-explain__caption" role="status">{SHOWN_WORDS.noPreview}</p> : null}
       {href && label === 'PowerPoint' && <DeckCover key={href} href={href} name={asset.name}
         mime={asset.mimeType.split(';')[0].trim().toLowerCase()} size={asset.sizeBytes} />}
       <div className="tch-asset__file">
-        {(!href || label !== 'PowerPoint') && <span aria-hidden data-format={label}>{mark}</span>}
-        <div>
-          {onOpenEntity ? <button type="button" className="tch-asset__name" title={asset.name}
-            aria-label={'View file details for ' + asset.name}
-            onClick={() => onOpenEntity(asset.fileEntityId as EntityId)}>{asset.name}</button> :
-            <strong title={asset.name}>{asset.name}</strong>}
-          <small>{label} · {formatBytes(asset.sizeBytes)}</small>
-        </div>
+        {(!href || label !== 'PowerPoint') && <span aria-hidden><KindIcon kind="file" size={16} /></span>}
+        {onOpenEntity ? (
+          <button type="button" className="tch-asset__name" title={asset.name} aria-label={SHOWN_WORDS.detailsOf(asset.name)} onClick={() => onOpenEntity(asset.fileEntityId as EntityId)}>{named}</button>
+        ) : <div className="tch-asset__name" title={asset.name}>{named}</div>}
         {href && label !== 'PowerPoint' && <OpenChatFile href={href} name={asset.name} mime={asset.mimeType} />}
-        {href ? <a href={href} download={asset.name} aria-label={`Download ${asset.name}`}>Download</a> : <em>bytes unavailable</em>}
+        {href ? <a href={href} download={asset.name} aria-label={SHOWN_WORDS.downloadNamed(asset.name)}>{SHOWN_WORDS.download}</a> : <small>{SHOWN_WORDS.unreadable}</small>}
       </div>
       {asset.caption ? <p className="tch-explain__caption">{asset.caption}</p> : null}
     </section>
@@ -380,8 +407,8 @@ type PlacedGraphEdge = GraphPresentation['edges'][number] & {
 
 function layoutGraph(graph: GraphPresentation) {
   const width = 760;
-  const height = graph.nodes.length > 10 ? 430 : 350;
-  const nodeWidth = 142;
+  const height = graph.nodes.length > 7 ? 430 : 350;
+  const nodeWidth = 156;
   const nodeHeight = 54;
   const centerX = width / 2;
   const centerY = height / 2;
