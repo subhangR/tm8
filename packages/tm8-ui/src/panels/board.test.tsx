@@ -104,12 +104,12 @@ describe('A2 — board columns come from the registry, not the payload', () => {
     ]);
   });
 
-  it('column words and tones come from panel.statusPill — in_review reads "in review"', () => {
+  it('column words and tones come from panel.statusPill — in_review reads "In review"', () => {
     const { getAllByTestId } = renderBoard({ snapshot: snapshot() });
     const labels = getAllByTestId('board-column').map((col) => col.getAttribute('aria-label'));
-    expect(labels).toContain('in review');
+    expect(labels).toContain('In review');
     // The terminal column states its own word, not a sink's grammar.
-    expect(labels).toContain('done');
+    expect(labels).toContain('Done');
     expect(labels.some((l) => (l ?? '').includes('drop to complete'))).toBe(false);
   });
 

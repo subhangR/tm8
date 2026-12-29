@@ -1681,7 +1681,6 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
             excludeRaisedBy={isTerminal || config.panel.archetype === 'conversation' ? detail.id : null}
             key={detail.id}
             entityId={detail.id}
-            badges={detail.badges}
             noun={config.label.toLowerCase()}
             onOpenEntity={props.onOpenEntity}
           />
@@ -2295,6 +2294,9 @@ function PanelBody(
         profile={interactionProfile}
         boot={bootingSessionOf(detail)}
         requestedSurface={props.contentSurface}
+        /* How far the agent is, in plain words: the host composes it with its data source (`sessionStatsSurfaceFor`). */
+        progress={props.sessionStatsSurface}
+        onOpenEntity={onOpenEntity}
         onSurfaceChange={props.onContentSurfaceChange}
         switchSlot={props.surfaceSlot}
         belowSwitch={props.formsBanner}
@@ -2327,9 +2329,6 @@ function PanelBody(
                They are still read here for the rest of the panel. */
             livenessLabel={config.list.liveTreatment?.(props.liveness ?? 'unknown').label}
             livenessReason={config.list.liveTreatment?.(props.liveness ?? 'unknown').reason}
-            {...(props.sessionStatsSurface
-              ? { statsSurface: props.sessionStatsSurface }
-              : {})}
             {...(props.onContentSurfaceChange
               ? { onOpenTranscript: () => props.onContentSurfaceChange?.('transcript') }
               : {})}

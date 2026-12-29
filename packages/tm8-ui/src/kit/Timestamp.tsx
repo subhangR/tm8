@@ -8,16 +8,20 @@
  * recency — because no single field is right everywhere.
  *
  * There is deliberately no format prop. A surface that wants a different date
- * format wants a change in `kit/time`, where every surface gets it.
+ * format wants a change in `kit/time`, where every surface gets it. `short` is
+ * no format of its own: it is the time at the end of a row (`listTime`), the
+ * same words in every list.
  */
 import { memo } from 'react';
-import { absTime, parseInstant, relTime, useNow } from './time';
+import { absTime, listTime, parseInstant, relTime, useNow } from './time';
 
 export interface TimestampProps {
   /** ISO string (or epoch ms) from the entity. */
   at: string | number | Date | null | undefined;
   /** Leading word rendered with the label: 'updated', 'since', 'latest'. */
   prefix?: string;
+  /** At the end of a row in a list, where every letter is one that the title loses: '4 min', 'yesterday', 'Tue'. */
+  short?: boolean;
   className?: string;
   /** Extra context for the hover title; the absolute time is appended to it. */
   title?: string;
@@ -32,7 +36,7 @@ export interface TimestampProps {
 
 /** Skips a redraw of its parent that changes nothing here; `useNow` still moves the label on. */
 export const Timestamp = memo(function Timestamp({
-  at, prefix, className, title, now: pinnedNow, 'aria-label': ariaLabel,
+  at, prefix, short = false, className, title, now: pinnedNow, 'aria-label': ariaLabel,
 }: TimestampProps) {
   // Subscribed before the early return so hook order never depends on data.
   const ticking = useNow();
@@ -41,7 +45,8 @@ export const Timestamp = memo(function Timestamp({
   if (t === null) return null;
 
   const absolute = absTime(t);
-  const label = prefix ? `${prefix} ${relTime(t, now)}` : relTime(t, now);
+  const when = short ? listTime(t, now) : relTime(t, now);
+  const label = prefix ? `${prefix} ${when}` : when;
   return (
     <time
       className={className}

@@ -240,8 +240,8 @@ describe('resolveChatDefault — the skip-when-default rule (§3.4)', () => {
   it('names a default that no longer resolves and keeps the part that does', () => {
     const r = resolveChatDefault({ teammateId: 'tm-ada', model: 'retired' }, ctx);
     expect(r).toMatchObject({ skip: false, teammateId: 'tm-ada', model: null });
-    expect(r.problems).toEqual(['default model retired is no longer offered']);
-    expect(resolveChatDefault({ teammateId: 'tm-gone', model: MODEL }, ctx).problems[0]).toMatch(/tm-gone is no longer in this space/);
+    expect(r.problems).toEqual(['Retired, the model set for these chats, is no longer offered.']);
+    expect(resolveChatDefault({ teammateId: 'tm-gone', model: MODEL }, ctx).problems[0]).toBe('The teammate set for these chats is no longer in this space.');
   });
 });
 

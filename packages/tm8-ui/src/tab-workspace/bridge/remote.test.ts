@@ -6,10 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import { toStoredState } from '@tm8/contract/workspace';
 
+import { retiredWordsIn } from '../../domain';
 import { createWorkspaceRuntime } from '../runtime/dispatch';
 import { createWorkspaceStore } from '../runtime/store';
 import type { WorkspaceRuntime } from '../runtime/dispatch';
-import { noticeLine, quoteTitle, RemoteNoticeCoalescer } from './notices';
+import { DIALOG_TITLES, noticeLine, quoteTitle, RemoteNoticeCoalescer } from './notices';
 import { WorkspaceSync, type AgentNotice } from './sync';
 
 let n = 0;
@@ -114,7 +115,9 @@ describe('the R35 notice copy', () => {
     expect(noticeLine('Worker', [{ verb: 'closed', count: 2 }])).toBe('Worker closed 2 tabs');
     expect(noticeLine('Worker', [{ verb: 'moved', count: 1, title: 'Checkout' }])).toBe('Worker moved “Checkout”');
     expect(noticeLine('Worker', [{ verb: 'scope', label: 'By type · 2' }])).toBe('Worker set the tab scope to By type · 2');
-    expect(noticeLine('Worker', [{ verb: 'dialog', title: 'the command palette' }])).toBe('Worker opened the command palette');
+    expect(noticeLine('Worker', [{ verb: 'dialog', title: DIALOG_TITLES.palette }])).toBe('Worker opened Search');
+    expect(noticeLine('Worker', [{ verb: 'view' }])).toBe('Worker opened Home');
+    for (const title of Object.values(DIALOG_TITLES)) expect([title, retiredWordsIn(title)]).toEqual([title, []]);
     expect(noticeLine('Worker', [
       { verb: 'opened', count: 1 }, { verb: 'scope', label: 'Mixed' }, { verb: 'closed', count: 1 }, { verb: 'moved', count: 1 },
     ])).toBe('Worker made 4 changes to your workspace');

@@ -28,7 +28,7 @@ export interface UnavailableReason {
 }
 
 /**
- * WHY THERE IS NOTHING TO SHOW, in the node's own words.
+ * WHY THERE IS NOTHING TO SHOW.
  *
  * Every arm names a cause the reader can act on or stop worrying about. The
  * default arm is not a fallback for a bug — the contract permits a page with
@@ -39,30 +39,28 @@ export function transcriptUnavailableReason(page: SessionTranscriptPage): Unavai
   switch (page.unavailableReason) {
     case 'no_native_session_id':
       return {
-        cause: 'This session’s agent transcript cannot be identified',
-        remedy:
-          'it was spawned before tm8 recorded the agent’s own session id — unrecoverable, not an error',
+        cause: 'Its record cannot be found',
+        remedy: 'It was started before tm8 wrote down which record belongs to which agent.',
       };
     case 'unsupported_agent_tool':
       return {
-        cause: 'This agent writes no transcript tm8 can read',
-        remedy:
-          'only Claude Code and Codex keep a native transcript; other tools leave nothing behind',
+        cause: 'This agent keeps no record that tm8 can read',
+        remedy: 'Only Claude Code and Codex write down what is said. The terminal has what it does now.',
       };
     case 'no_transcript_file':
       return {
-        cause: 'No transcript file exists for this session',
-        remedy: 'the agent has not written its first turn yet, or the file has since been cleaned up',
+        cause: 'It has no record',
+        remedy: 'It has said nothing yet, or the record was deleted since.',
       };
     case 'unreadable':
       return {
-        cause: 'The transcript file could not be read',
-        remedy: 'the file exists but the node could not open it',
+        cause: 'Its record could not be opened',
+        remedy: 'It is there, and the server could not read it.',
       };
     default:
       return {
-        cause: 'No transcript is available for this session',
-        remedy: 'the node reported no reason',
+        cause: 'It has no record',
+        remedy: 'The server gave no reason.',
       };
   }
 }
@@ -73,10 +71,10 @@ export function transcriptUnavailableReason(page: SessionTranscriptPage): Unavai
  * `SessionTranscriptEntry.source` is a bare `'user' | 'assistant'` binary with
  * no author entity and no message id (contract.ts). Two different humans
  * injecting into the same session BOTH land as `'user'` and are
- * indistinguishable here. So the label is the role, never a person: this
- * surface may say "user", and must never say "you" or a display name, because
- * it does not know and cannot find out.
+ * indistinguishable here, and what tm8 itself told the agent stands among them.
+ * So the label says what it is, a message to the agent, and never who wrote it:
+ * that is not known here and cannot be found out.
  */
 export function transcriptRoleLabel(source: 'user' | 'assistant'): string {
-  return source === 'assistant' ? 'agent' : 'user';
+  return source === 'assistant' ? 'Agent' : 'Message';
 }

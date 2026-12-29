@@ -23,7 +23,7 @@ const lifecycle = vi.hoisted(() => ({ mounts: 0, unmounts: 0 }));
 /* The chat screen: a counter of its own mounts, a Send that "creates" the
    chat, and a turn that keeps streaming in its own state. */
 vi.mock('../../chat-home/ChatHomeSurface', () => ({
-  ChatHomeSurface: (props: { onThreadSelected?: (id: string | null) => void; routeThreadId?: string | null }) => {
+  ChatHomeSurface: (props: { onThreadSelected?: (id: string | null) => void; onNewChat?: () => void; routeThreadId?: string | null }) => {
     const [turn, setTurn] = useState<string[]>([]);
     useEffect(() => {
       lifecycle.mounts += 1;
@@ -47,6 +47,7 @@ vi.mock('../../chat-home/ChatHomeSurface', () => ({
         <button type="button" data-testid="fake-stream" onClick={() => setTurn((t) => [...t, 'agent: hi'])}>
           stream
         </button>
+        <button type="button" data-testid="fake-new" onClick={props.onNewChat}>another chat</button>
         <ol data-testid="fake-turn">{turn.map((line) => <li key={line}>{line}</li>)}</ol>
       </div>
     );
@@ -73,7 +74,7 @@ vi.mock('../../authoring', async (importOriginal) => ({
 vi.mock('../../views/auxPanel', async () => {
   const { conversationSurfaceFor } = await import('../../views/conversationSurface');
   return {
-    AuxEntityPanel: ({ host, entityId, onOpenEntity }: { host: { data: { detailOf(id: string): EntityDetail | undefined } }; entityId: EntityId; onOpenEntity(id: EntityId): void }) => (
+    AuxEntityPanel: ({ host, entityId, onOpenEntity }: { host: { data: { detailOf(id: string): EntityDetail | undefined }; onNewChat?: () => void }; entityId: EntityId; onOpenEntity(id: EntityId): void }) => (
       <div className="pn-conversation-body" data-testid="fake-panel">
         {conversationSurfaceFor(host.data.detailOf(entityId), entityId, {
           seam: {} as never,
@@ -83,6 +84,7 @@ vi.mock('../../views/auxPanel', async () => {
           channelFeedPort: {} as never,
           nodeKey: 'local',
           onOpenEntity,
+          onNewChat: host.onNewChat,
           onSwitchToTerminal: () => {},
         })}
       </div>
@@ -180,6 +182,23 @@ describe('a new chat continues in place after its first Send', () => {
     });
     expect(screen.getByTestId('fake-turn').textContent).toBe('you: helloagent: hi');
     expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 });
+  });
+
+  it('opens another chat in a tab of its own, from a chat just started and from one opened again', async () => {
+    const { runtime, store, arrive } = mount();
+    act(() => { fireEvent.click(screen.getByTestId('fake-send')); });
+    act(() => arrive(chatDetail));
+    const tabs = () => Object.values(store.getState().tabs);
+    const chatTab = tabs()[0]!.id;
+    act(() => { fireEvent.click(screen.getByTestId('fake-new')); });
+    expect(tabs().map(({ type, kind }) => [type, kind])).toEqual([['entity', 'chat'], ['draft', 'chat']]);
+
+    // The new one is closed, the first one opened again: this time it is the ordinary page of a chat.
+    act(() => { runtime.dispatch({ command: 'workspace.tabs.close', args: { tabId: tabs()[1]!.id }, source: 'click' }); });
+    act(() => { runtime.dispatch({ command: 'workspace.tabs.activate', args: { tabId: chatTab }, source: 'click' }); });
+    expect((await screen.findByTestId('fake-chat')).getAttribute('data-route')).toBe('chat-1');
+    act(() => { fireEvent.click(screen.getByTestId('fake-new')); });
+    expect(tabs().map(({ type, kind }) => [type, kind])).toEqual([['entity', 'chat'], ['draft', 'chat']]);
   });
 
   it('lets go of the kept screen when its tab is left, so a revisit mounts the ordinary chat', async () => {

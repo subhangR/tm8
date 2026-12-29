@@ -68,6 +68,7 @@ function openWhileLoading(kind: string, entityId: string) {
 
 describe('a session tab loading', () => {
   it('opening on the terminal: the frame is the always-dark terminal stage, title bar included', () => {
+    window.localStorage.setItem('tm8:work-session-surface:v1:member-1:ws-1', 'terminal');
     const { body, bar } = openWhileLoading('work_session', 'ws-1');
     expect(body.getAttribute('data-shape')).toBe('terminal');
     expect(body.classList.contains('cv2-root')).toBe(true);

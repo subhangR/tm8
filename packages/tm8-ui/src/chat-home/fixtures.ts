@@ -12,7 +12,7 @@ import type {
   ChatTurnFrame,
 } from './types';
 
-const HUMAN: ActorSummary = {
+export const HUMAN: ActorSummary = {
   id: '019f0000-0000-7000-8000-000000000001',
   kind: 'member',
   displayName: 'You',
@@ -272,7 +272,7 @@ export const ENTITY_CHAT_THREADS: readonly ChatThreadDetail[] = [
         role: 'assistant',
         author: AGENT,
         createdAt: '2026-08-11T08:20:00.000Z',
-        body: 'Three lanes, none blocking the others. I have spawned the first.',
+        body: 'Three lanes, none blocking the others. I have started the first.',
         parts: [],
       },
       {
@@ -334,7 +334,14 @@ export function createChatHomeFixturePort(
    * APP takes. See `ENTITY_CHAT_THREADS`.
    */
   initial: readonly ChatThreadDetail[] = [CHAT_HOME_FIXTURE_THREAD],
+  /** Where the id of a new chat comes from, when the host has a store of its own for it. */
+  options: {
+    chatId?: (input: ChatCreateInput) => Promise<EntityId>;
+    /** Who writes here, when the host knows who is signed in. */
+    human?: ActorSummary;
+  } = {},
 ): { port: ChatHomePort; controls: ChatHomeFixtureControls } {
+  const human = options.human ?? HUMAN;
   const details = new Map(initial.map((thread) => [thread.summary.rootId, structuredClone(thread)]));
   const listeners = new Set<(frame: ChatTurnFrame) => void>();
   const roots: ChatCreateInput[] = [];
@@ -380,7 +387,7 @@ export function createChatHomeFixturePort(
       async create(input) {
         roots.push(input);
         serial += 1;
-        const chatId = `019f0000-0000-7000-8000-${String(serial).padStart(12, '0')}` as EntityId;
+        const chatId = options.chatId ? await options.chatId(input) : `019f0000-0000-7000-8000-${String(serial).padStart(12, '0')}` as EntityId;
         details.set(chatId, {
           summary: {
             rootId: chatId,
@@ -405,7 +412,7 @@ export function createChatHomeFixturePort(
             {
               messageId: chatId,
               role: 'user',
-              author: HUMAN,
+              author: human,
               createdAt: new Date().toISOString(),
               body: input.body,
               parts: [],
@@ -431,7 +438,7 @@ export function createChatHomeFixturePort(
       detail.turns.push({
         messageId,
         role: 'user',
-        author: HUMAN,
+        author: human,
         createdAt: new Date().toISOString(),
         body: input.body,
         parts: [],
@@ -509,7 +516,7 @@ export function createChatHomeFixturePort(
             content: { error: 'Interrupted by user' },
             isError: true,
           },
-          { seq: 5, kind: 'done' },
+          { seq: 5, kind: 'done', reason: 'interrupted' },
         ],
       });
       detail.summary = {

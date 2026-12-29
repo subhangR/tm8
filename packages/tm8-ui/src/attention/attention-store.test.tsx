@@ -254,6 +254,40 @@ describe('AttentionProvider', () => {
     expect(after.v2.markSeen).toHaveBeenCalledWith('task-1', expect.anything());
   });
 
+  it('closes several questions in one batch, wherever each stands, and one Undo brings all of them back', async () => {
+    const asked = [req({ id: 'q1', entityId: 'task-1' }), req({ id: 'q2', entityId: 'task-2' }), req({ id: 'q3', entityId: 'task-2' }), req({ id: 'other', entityId: 'task-2' })];
+    const fake = fakeSeam(asked, { v2: true });
+    const ref = await ready(mount(fake));
+    const some = ref.api!.queue('all').flatMap(({ requests }) => requests).filter(({ id }) => id !== 'other');
+    let closed = false;
+    await act(async () => { closed = await ref.api!.closeAll(some); });
+    expect(closed).toBe(true);
+    // One press, two things that were asked about, one batch. What was not named stays.
+    const sent = fake.resolveAttention.mock.calls.map(([on, input]) => [on, input.resolutionBatchId, input.requests?.map(({ id }) => id).sort()]);
+    expect(sent.map(([on, , ids]) => [on, ids]).sort()).toEqual([['task-1', ['q1']], ['task-2', ['q2', 'q3']]]);
+    expect(new Set(sent.map(([, batch]) => batch)).size).toBe(1);
+    expect(ref.api!.queue('all').flatMap(({ requests }) => requests).map(({ id }) => id)).toEqual(['other']);
+    await act(() => ref.api!.unresolve(ref.api!.undo!.batchId));
+    expect(ref.api!.queue('all').flatMap(({ requests }) => requests).map(({ id }) => id).sort()).toEqual(['other', 'q1', 'q2', 'q3']);
+  });
+
+  it('what of several could not be closed is there again, and is not offered to be brought back', async () => {
+    const fake = fakeSeam([req({ id: 'q1', entityId: 'task-1' }), req({ id: 'q2', entityId: 'task-2' })], { v2: true });
+    const ref = await ready(mount(fake));
+    const settle = fake.resolveAttention.getMockImplementation()!;
+    fake.resolveAttention.mockImplementation(async (on, input) => { if (on === 'task-2') throw new Error('node unreachable'); return settle(on, input); });
+    let closed = false;
+    await act(async () => { closed = await ref.api!.closeAll(ref.api!.queue('all').flatMap(({ requests }) => requests)); });
+    expect([closed, ref.api!.undo!.rows.map(({ id }) => id), ref.api!.undo!.news]).toEqual([true, ['q1'], '1 still waits.']);
+    expect(ref.api!.queue('all').map(({ rootId }) => rootId)).toEqual(['task-2']);
+    cleanup();
+
+    const dead = fakeSeam([req({ id: 'q1', entityId: 'task-1' }), req({ id: 'q2', entityId: 'task-2' })], { failResolve: true });
+    const none = await ready(mount(dead));
+    await act(async () => { closed = await none.api!.closeAll(none.api!.queue('all').flatMap(({ requests }) => requests)); });
+    expect([closed, none.api!.undo, none.api!.counts().all, none.api!.error]).toEqual([false, null, 2, 'They could not be closed. Try again.']);
+  });
+
   it('withdraw falls back to dismissed before S4, and uses the op after', async () => {
     const fake = fakeSeam([req({ id: 'r1', entityId: 'task-1', version: 2 })]);
     const ref = await ready(mount(fake));
@@ -320,7 +354,7 @@ describe('an answer is for what the person read (475)', () => {
       resolutionNote: 'ok', requests: [{ id: 'r1', version: 1 }, { id: 'r2', version: 1 }],
     }));
     expect(fake.table.rows.map((r) => r.status)).toEqual(['resolved', 'open', 'open']);
-    expect(toast()).toBe('Resolved. 2 requests stayed open: they changed or came in after you started.Undo');
+    expect(toast()).toBe('Done. 2 requests stayed open: they changed or came in after you started.Undo');
     await waitFor(() => expect(ref.api!.requestsFor(TASK).map((r) => r.id)).toEqual(['r2', 'r3']));
   });
 
@@ -330,7 +364,7 @@ describe('an answer is for what the person read (475)', () => {
     const read = ref.api!.requestsFor(TASK);
     Object.assign(fake.table.rows[0]!, { status: 'resolved', version: 2 });
     await act(() => ref.api!.resolve(TASK, 'yes to all', read));
-    expect(toast()).toBe('Resolved. Your answer is not on 1 request: it was settled before.Undo');
+    expect(toast()).toBe('Done. Your answer is not on 1 request: it was settled before.Undo');
     // One that changed is counted once: it stayed open.
     fake.table.rows.push(req({ id: 'r4', entityId: TASK }), req({ id: 'r5', entityId: TASK }), req({ id: 'r6', entityId: TASK }));
     act(() => ref.api!.refresh());
@@ -339,7 +373,7 @@ describe('an answer is for what the person read (475)', () => {
     Object.assign(fake.table.rows[3]!, { status: 'resolved', version: 2 });
     fake.table.rows[4]!.version = 2;
     await act(() => ref.api!.resolve(TASK, 'yes to all', again));
-    expect(toast()).toBe('Resolved. 1 request stayed open: it changed or came in after you started. Your answer is not on 1 request: it was settled before.Undo');
+    expect(toast()).toBe('Done. 1 request stayed open: it changed or came in after you started. Your answer is not on 1 request: it was settled before.Undo');
   });
 
   it('what the surface shows as open beside it is no news', async () => {
@@ -348,7 +382,7 @@ describe('an answer is for what the person read (475)', () => {
     const [asked, beside] = ref.api!.requestsFor(TASK);
     await act(() => ref.api!.resolve(TASK, undefined, [asked!], [beside!]));
     expect(fake.table.rows.map((r) => r.status)).toEqual(['resolved', 'open']);
-    expect(toast()).toBe('Resolved.Undo');
+    expect(toast()).toBe('Done.Undo');
   });
 
   it('nothing left of what was read: it says so, offers no Undo, and shows what is there', async () => {
@@ -377,7 +411,7 @@ describe('an answer is for what the person read (475)', () => {
     expect(fake.resolveAttention).toHaveBeenCalledWith(TASK, expect.objectContaining({ resolutionNote: 'blue', requests: [{ id: 'r1', version: 1 }] }));
     expect(fake.table.rows.map((r) => r.status)).toEqual(['resolved', 'open']);
     expect(ref.api!.requestsFor(TASK).map((r) => r.id)).toEqual(['r2']);
-    expect(toast()).toBe('Resolved.Undo');
+    expect(toast()).toBe('Done.Undo');
   });
 
   it('answer says why it was not recorded, and the request is still there', async () => {

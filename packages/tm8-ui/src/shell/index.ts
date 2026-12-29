@@ -44,7 +44,6 @@ export {
 export { Z4Host, type Z4HostProps } from './Z4Host';
 export {
   MenuRail,
-  ADD_SERVER_DISABLED_REASON,
   type KindPresenter,
   type MenuDynamicGroup,
   type MenuEntityRow,

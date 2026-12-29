@@ -177,9 +177,9 @@ describe('honesty', () => {
   it('permanently states the CLI boundary and that this is not a shell history', async () => {
     render(<SessionDebugBody seam={seamWith(page())} sessionId={SESSION} live={false} />);
     const note = await screen.findByTestId('session-debug-boundary');
-    expect(note.textContent).toMatch(/CLI boundary only/i);
+    expect(note.textContent).toMatch(/Only what went through the tm8 command line/i);
     expect(note.textContent).toMatch(/not a shell history/i);
-    expect(note.textContent).toMatch(/never the model’s reported usage/i);
+    expect(note.textContent).toMatch(/never what the model reported/i);
   });
 
   it('renders an EXPLAINED empty when there is no journal — not a zero', async () => {
@@ -247,7 +247,7 @@ describe('spawn configuration', () => {
       expect(fields).toContain(fact);
     }
     // §6.3: the prompt frame the launch was stamped with is a first-class fact.
-    expect(fields).toContain('Prompt version');
+    expect(fields).toContain('Version of the prompt');
     // …and the whole document is still reachable, so a field this grid does not
     // know about is visible rather than swallowed.
     expect(screen.getByTestId('session-debug-raw-manifest').textContent).toContain('manifestVersion');
@@ -272,7 +272,7 @@ describe('spawn configuration', () => {
     }));
     const { unmount } = render(<SessionDebugBody seam={noRow} sessionId={SESSION} live={false} />);
     const missing = await screen.findByTestId('session-debug-launch-empty');
-    expect(missing.textContent).toMatch(/no manifest was recorded/i);
+    expect(missing.textContent).toMatch(/nothing was written down about its start/i);
     expect(screen.queryByTestId('session-debug-launch-fields')).toBeNull();
     unmount();
 
@@ -281,7 +281,7 @@ describe('spawn configuration', () => {
     }));
     render(<SessionDebugBody seam={oldRow} sessionId={SESSION} live={false} />);
     const stale = await screen.findByTestId('session-debug-prompts-empty');
-    expect(stale.textContent).toMatch(/before launch prompts were captured/i);
+    expect(stale.textContent).toMatch(/before tm8 kept that/i);
     // The manifest it DOES have is still shown — a prompt gap is not a spawn gap.
     expect(screen.getByTestId('session-debug-launch-fields')).toBeTruthy();
     expect(screen.queryByTestId('session-debug-system-prompt')).toBeNull();
@@ -329,11 +329,11 @@ describe('the agent transcript section', () => {
     render(<SessionDebugBody seam={seamWith(page())} sessionId={SESSION} live={false} />);
     const note = await screen.findByTestId('session-debug-transcript-boundary');
     expect(note.textContent).toMatch(
-      /only the newest part of the transcript that was read, not the whole session/i,
+      /of the newest part of the transcript, not of all of it/i,
     );
     // …and states that tool bodies are structurally absent, so their absence
     // cannot read as a display choice someone could ask to have turned on.
-    expect(note.textContent).toMatch(/tool arguments and tool output are never returned/i);
+    expect(note.textContent).toMatch(/never what it was given or what it answered/i);
   });
 
   it('says the counts cover everything when the whole file fit', async () => {
@@ -343,7 +343,7 @@ describe('the agent transcript section', () => {
     }));
     render(<SessionDebugBody seam={seam} sessionId={SESSION} live={false} />);
     const note = await screen.findByTestId('session-debug-transcript-boundary');
-    expect(note.textContent).toMatch(/entire session/i);
+    expect(note.textContent).toMatch(/of the whole transcript/i);
   });
 
   // A stuck badge that read as a verdict would be a claim over a heuristic.
@@ -355,8 +355,8 @@ describe('the agent transcript section', () => {
     const stuck = await screen.findByTestId('session-debug-transcript-stuck');
     expect(stuck.textContent).toMatch(/9 tool calls/);
     expect(stuck.textContent).toMatch(/420s/);
-    expect(stuck.textContent).toMatch(/heuristic/i);
-    expect(stuck.textContent).toMatch(/liveness/i);
+    expect(stuck.textContent).toMatch(/a guess/i);
+    expect(stuck.textContent).toMatch(/whether it runs stands at the top of its page/i);
   });
 
   it('never renders a stuck badge when the heuristic does not fire', async () => {
@@ -368,10 +368,10 @@ describe('the agent transcript section', () => {
   // Four distinct dead ends, four distinct sentences: collapsing them would
   // misattribute a data-model gap to an agent that produced nothing.
   it.each([
-    ['no_native_session_id', /cannot be identified/i],
-    ['unsupported_agent_tool', /no transcript tm8 can read/i],
-    ['no_transcript_file', /has not written its first turn/i],
-    ['unreadable', /could not be read/i],
+    ['no_native_session_id', /its record cannot be found/i],
+    ['unsupported_agent_tool', /keeps no record that tm8 can read/i],
+    ['no_transcript_file', /it has no record/i],
+    ['unreadable', /could not be opened/i],
   ] as const)('explains %s rather than showing an empty conversation', async (reason, matcher) => {
     const seam = seamWith(page(), launched(), spoken({
       available: false, unavailableReason: reason, agentTool: null, stats: null, entries: [],
@@ -453,7 +453,7 @@ describe('SC-5 session detail: the credential each provider ran on (D8/D9)', () 
     render(<SessionDebugBody seam={seam} sessionId={SESSION} live={false} />);
     const launch = await screen.findByTestId('session-debug-launch');
     await waitFor(() => expect(launch.textContent).toContain('space ▸ Team Claude'));
-    expect(launch.textContent).toContain('GitHub credential');
+    expect(launch.textContent).toContain('GitHub login');
     expect(launch.textContent).toContain('yours');
     expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledWith('019fb748-0068-76dc-9869-1bb36133c554');

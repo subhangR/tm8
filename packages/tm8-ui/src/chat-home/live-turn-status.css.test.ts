@@ -43,13 +43,12 @@ describe('live-turn-status.css', () => {
     expect(transcriptCss).toMatch(/max-width: 760px\)[\s\S]*?\.tch-transcript\s*\{\s*padding:\s*var\(--pn-space-4\)/);
   });
 
-  it('the card is D1’s card', () => {
-    const card = rule(".tch-dock[data-live]");
-    expect(card).toMatch(/background:\s*var\(--pn-card\)/);
-    expect(card).toMatch(/border:\s*1px solid var\(--pn-line\)/);
-    expect(card).toMatch(/border-radius:\s*var\(--pn-r-md\)/);
-    expect(card).toMatch(/box-shadow:\s*var\(--pn-sh-md\)/);
-    expect(card).toMatch(/padding:\s*9px 14px/);
+  /* It was a card with a frame and a shadow (D1). It is one line now, on the page's own
+     ground so that what scrolls under it does not show through. */
+  it('is a line on the page, not a card', () => {
+    const line = rule(".tch-dock[data-live]");
+    expect(line).toMatch(/background:\s*var\(--pn-paper\)/);
+    expect(line).not.toMatch(/border|box-shadow/);
   });
 
   /** Nothing that ticks may wrap: the transcript re-follows its end only when
@@ -93,21 +92,15 @@ describe('live-turn-status.css', () => {
   });
 
   /** Advisor ruling 3: 74s of silence is normal, so silence is never red. */
-  it('long silence turns the meta to the wait tone, never to the error one', () => {
+  it('long silence turns the meta darker, never to the colour of a state', () => {
     const quiet = rule(".tch-live[data-quiet='long'] .tch-live__meta");
-    expect(quiet).toMatch(/color:\s*var\(--pn-wait\)/);
-    expect(quiet).not.toMatch(/--pn-block/);
+    expect(quiet).toMatch(/color:\s*var\(--pn-ink\)/);
+    expect(quiet).not.toMatch(/--pn-(block|wait|run)/);
   });
 
-  it('a failed turn gets the 3px block edge (D2)', () => {
-    expect(rule(".tch-dock[data-phase='failed']")).toMatch(/border-left:\s*3px solid var\(--pn-block\)/);
-  });
-
-  it('the pill is D5’s pill', () => {
-    const pill = rule('.tch-jump');
-    expect(pill).toMatch(/background:\s*var\(--pn-ink\)/);
-    expect(pill).toMatch(/color:\s*var\(--pn-surface\)/);
-    expect(pill).toMatch(/border-radius:\s*var\(--pn-r-pill\)/);
+  it('the way back is a button a thumb can hit', () => {
+    expect(rule('.tch-jump')).toMatch(/min-height:\s*32px/);
+    expect(rule(".cv2-root[data-shell='mobile'] .tch-jump")).toMatch(/min-height:\s*var\(--mobile-touch-min, 44px\)/);
   });
 
   /** In `sending` / `waiting` the row also wears `.tch-wait`; the row's own

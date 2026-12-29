@@ -180,17 +180,17 @@ describe('a chat chip on the phone pushes the entity page', () => {
   }, SLOW);
 });
 
-/** Open task A on the phone and its Connections sheet from the FAB. */
+/** Open task A on the phone and its links, from More. */
 async function openConnectionsSheet(target: ReturnType<typeof createMemoryTarget>) {
   const view = render(<GateApp routerTarget={target} />);
-  const fab = await waitFor(() => {
-    const found = document.querySelector('[data-testid="entity-fab"]');
+  const more = await waitFor(() => {
+    const found = document.querySelector('[data-testid="entity-more"]');
     expect(found).not.toBeNull();
     return found as HTMLElement;
   }, { timeout: SLOW });
-  await act(async () => fireEvent.click(fab));
+  await act(async () => fireEvent.click(more));
   const item = await waitFor(() => {
-    const found = document.querySelector('[data-fab-item="connections"]');
+    const found = document.querySelector('[data-testid="entity-more-connections"] button');
     expect(found).not.toBeNull();
     return found as HTMLElement;
   });

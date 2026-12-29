@@ -1,101 +1,79 @@
 /**
- * THE THREAD'S OWN FACTS, inside the ⚙ panel: who answers (teammate), where
- * changes land (project) and how far it may go without asking (permissions).
+ * WHO ANSWERS, AND IN WHICH PROJECT: two rows of the "This chat" menu.
  *
- * These used to be a teammate chip on the composer row and a `Scratch · Ask
- * first` rail under it; they are folded here so the row carries only
- * [+][⚙ role][👥 N] … [model·effort][send]. Teammate and project are
- * write-once on the server, so a started chat shows them locked with the
- * reason; permissions stays live for the life of the thread.
+ * Both are written once on the server, so a started chat shows them as facts, with
+ * one line that says so. The project is on the box's own row too (`ProjectChip`);
+ * both read one value.
  */
+import { WORDS } from '../../domain/words';
+import { Avatar } from '../../kit';
 import type { ChatProjectOption } from '../types';
-import { Initial, PickRow, StaticRow } from './MenuRows';
-import {
-  PERMISSION_RUNGS,
-  SCRATCH_PROJECT_ID,
-  type PermissionRung,
-} from './composer-model';
+import { CHAT_WORDS } from '../words';
+import { PickRow, StaticRow } from './MenuRows';
+import { projectChoices, projectName } from './ProjectChip';
+import { SCRATCH_PROJECT_ID } from './composer-model';
+
+interface Mate { id: string; label: string; avatar?: string | null }
+
+/** The face it has in the conversation. The name stands beside it, so nobody hears it twice. */
+const faceOf = (mate: Mate) => (
+  <span className="tch-menu__face" aria-hidden="true"><Avatar actorId={mate.id} provenance="agent" label={mate.label} size={20} src={mate.avatar ?? null} /></span>
+);
 
 export interface ThreadSettingsFieldsProps {
-  teammates: readonly { id: string; label: string }[];
+  teammates: readonly Mate[];
   teammateId: string;
   onTeammateChange: (id: string) => void;
-  /** `null` ⇒ the port lists no projects; the thread uses a scratch directory. */
-  projects: readonly ChatProjectOption[] | null;
+  /** Why the list of teammates is what it is, when that needs saying. */
+  teammatesNote?: string | null;
+  /** `null` ⇒ they could not be read, and the chat works in a folder of its own; `undefined` ⇒ not read yet. */
+  projects: readonly ChatProjectOption[] | null | undefined;
   projectChoice: string;
   onProjectChange: (choice: string) => void;
-  permission: PermissionRung;
-  onPermissionChange: (rung: PermissionRung) => void;
-  /** Where the permission default came from — "Builder defaults to Ask first". */
-  permissionSource?: string | null;
-  /** A started chat: teammate and project are facts now. */
+  /** A started chat: both are facts now. */
   locked: boolean;
   lockedProjectLabel?: string | null;
 }
 
-const LOCKED_WHY = 'fixed when this chat started';
-
 export function ThreadSettingsFields({
-  teammates,
-  teammateId,
-  onTeammateChange,
-  projects,
-  projectChoice,
-  onProjectChange,
-  permission,
-  onPermissionChange,
-
-  locked,
-  lockedProjectLabel,
+  teammates, teammateId, onTeammateChange, teammatesNote = null, projects, projectChoice, onProjectChange, locked, lockedProjectLabel,
 }: ThreadSettingsFieldsProps) {
-  const projectValue = projectChoice || SCRATCH_PROJECT_ID;
-  const teammate = teammates.find((entry) => entry.id === teammateId);
+  const who = teammates.find((entry) => entry.id === teammateId);
   return (
     <>
       {locked ? (
         <StaticRow
-          label="Runs as"
-          value={<>{teammate ? <Initial name={teammate.label} /> : null}{teammate?.label ?? '—'}</>}
-          title={LOCKED_WHY}
+          label={WORDS.whoAnswers}
+          value={who?.label ?? '—'}
+          leading={who ? faceOf(who) : null}
           testId="tch-settings-teammate"
         />
       ) : (
         <PickRow
-          label="Runs as"
-          ariaLabel="Chat teammate"
-          choices={teammates.map((entry) => ({ id: entry.id, label: entry.label, leading: <Initial name={entry.label} /> }))}
+          label={WORDS.whoAnswers}
+          choices={teammates.map((entry) => ({ id: entry.id, label: entry.label, leading: faceOf(entry) }))}
           value={teammateId}
           onPick={onTeammateChange}
           testId="tch-settings-teammate"
         />
       )}
+      {!locked && teammatesNote ? <p className="tch-menu__note">{teammatesNote}</p> : null}
       {locked || projects === null ? (
         <StaticRow
-          label="Project"
-          value={locked ? lockedProjectLabel ?? 'Scratch' : 'Scratch'}
-          locked
-          title={locked ? LOCKED_WHY : 'this surface cannot list projects — the chat uses a scratch directory'}
+          label={CHAT_WORDS.project}
+          value={projectName(projects, projectChoice, locked, lockedProjectLabel)}
           testId="tch-settings-project-locked"
         />
       ) : (
         <PickRow
-          label="Project"
-          choices={[
-            { id: SCRATCH_PROJECT_ID, label: 'Scratch', hint: 'a private empty directory' },
-            ...projects.map((project) => ({ id: project.id as string, label: project.name, hint: 'changes land in this repo' })),
-          ]}
-          value={projectValue}
+          label={CHAT_WORDS.project}
+          choices={projectChoices(projects ?? [])}
+          value={projectChoice || SCRATCH_PROJECT_ID}
           onPick={onProjectChange}
           testId="tch-settings-project"
         />
       )}
-      <PickRow
-        label="Permissions"
-        choices={PERMISSION_RUNGS.map((rung) => ({ id: rung.id, label: rung.label, hint: rung.allows }))}
-        value={permission}
-        onPick={(id) => onPermissionChange(id as PermissionRung)}
-        testId="tch-settings-permission"
-      />
+      {locked ? <p className="tch-menu__note">{CHAT_WORDS.setAtStart}</p> : null}
     </>
   );
 }

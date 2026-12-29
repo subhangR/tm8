@@ -3,7 +3,7 @@ import type { EntityDetail, EntitySummary, ProjectResource } from '@tm8/contract
 import type { SessionLiveness } from '../../data/seam';
 import type { ActionContext, ActionDef } from '../../domain';
 import { KindIcon, allActions, getKind } from '../../domain';
-import { Eyebrow, Pill } from '../../kit';
+import { elapsed, Eyebrow, Pill } from '../../kit';
 /*
  * MODULE-DEEP, not through `terminal/index.ts` — the ProfileBody precedent,
  * and for its reason: the barrel also exports `LiveTerminal`, which drags
@@ -688,7 +688,7 @@ function SessionRow({
       <span aria-hidden className="gb-sessions__sep">
         ·
       </span>
-      <span className="gb-sessions__ago">{elapsed(session.activityAt, now)}</span>
+      <span className="gb-sessions__ago">{elapsed(session.activityAt, Date.parse(now))}</span>
     </>
   );
 
@@ -897,17 +897,3 @@ function scalar(value: unknown): string | null {
   return null;
 }
 
-/**
- * Elapsed time in the panel family's form (`2m`, `3h`, `2d`) — the same
- * function `ProfileBody` declares privately. Two copies, stated rather than
- * hidden: a shared home in `domain/` is the right fix and belongs to that
- * lane. Not measured whether a third copy exists.
- */
-function elapsed(iso: string, now: string): string {
-  const mins = Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60_000));
-  if (mins < 1) return '<1m';
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.round(mins / 60);
-  if (hours < 48) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
-}

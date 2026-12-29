@@ -118,6 +118,8 @@ const INTENTIONALLY_UNSTYLED = new Set([
   // the group itself carries no paint (the retired canvas's `.ceg-line` was
   // the same, styled only through modifiers that died with the dialog).
   'cgs-line',
+  // The agent's text inside a turn: the agent's page sets it (panels/bodies/work-session-content.css).
+  'tch-answer',
 ]);
 
 /**

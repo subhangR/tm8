@@ -37,15 +37,15 @@
   /* ONE LINE AT REST, GROWING TO FOUR. `ComposerCard` sizes the field to its
      content; past four lines it scrolls. */
   min-height: 0;
-  max-height: calc(4 * 1.45em + 15px);
+  max-height: calc(4 * 1.45em + var(--pn-space-4));
   overflow-y: auto;
   resize: none;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--pn-ink);
-  font: 13px/1.45 var(--pn-ui);
-  padding: 11px 12px 4px;
+  font: var(--pn-fs-sm) / 1.45 var(--pn-ui);
+  padding: var(--pn-space-3) var(--pn-space-3) var(--pn-space-1);
 }
 
 /* THE PHONE'S COMPOSER, and 16px here is a behavioural threshold rather than a
@@ -83,18 +83,18 @@
   mask-image: linear-gradient(to bottom, transparent, black 12px);
 }
 
-.ri-card textarea::placeholder { color: var(--pn-ink-4); }
+.ri-card textarea::placeholder { color: var(--pn-ink-3); }
 
 .ri-card__foot {
   display: flex;
   align-items: center;
   min-height: 34px;
-  padding: 3px 7px 6px 11px;
+  padding: var(--pn-space-1) var(--pn-space-2) var(--pn-space-1) var(--pn-space-3);
 }
 
 /* Chips and the paste refusal sit ABOVE the field, inside the composer card,
    so an attachment reads as part of the message being written. */
-.ri-card .ri-attachments { padding: 9px 11px 0; }
+.ri-card .ri-attachments { padding: var(--pn-space-2) var(--pn-space-3) 0; }
 
 /**
  * THE FOOT'S TWO UNIVERSAL CONTROLS — attach, and the primary action.
@@ -139,7 +139,7 @@
   font: var(--pn-fs-label) var(--pn-ui);
   cursor: pointer;
 }
-.ri-attach:hover:not(:disabled) { border-color: var(--pn-line-2); color: var(--pn-ink); }
+@media (hover: hover) { .ri-attach:hover:not(:disabled) { border-color: var(--pn-line-2); color: var(--pn-ink); } }
 .ri-attach:disabled { opacity: 0.42; cursor: default; }
 .ri-attach:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 
@@ -174,9 +174,10 @@
   background: var(--pn-brand-2);
   color: var(--pn-card);
   font: inherit;
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
   font-weight: 600;
-  padding: 5px 9px;
+  min-height: 32px;
+  padding: 0 var(--pn-space-3);
   cursor: pointer;
 }
 .ri-send:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
@@ -205,33 +206,28 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 4px;
-  row-gap: 2px;
+  gap: calc(var(--pn-space-1) / 2) var(--pn-space-1);
   box-sizing: border-box;
-  padding: 8px 8px 8px 10px;
+  padding: var(--pn-space-2);
   border-color: var(--pn-line);
-  border-radius: 20px;
+  border-radius: calc(var(--pn-r-lg) + var(--pn-space-1));
   box-shadow: var(--pn-sh-sm);
 }
-.cv2-root[data-theme='dark']:not([data-shell='mobile']) .ri-card,
-[data-theme='dark'] .cv2-root:not([data-shell='mobile']) .ri-card {
-  border-color: transparent;
-}
 .cv2-root:not([data-shell='mobile']) .ri-card:focus-within { border-color: var(--pn-line-2); }
-.cv2-root:not([data-shell='mobile']) .ri-card > .ri-attachments { flex: 0 0 100%; padding: 2px 2px 4px; }
+.cv2-root:not([data-shell='mobile']) .ri-card > .ri-attachments { flex: 0 0 100%; padding: calc(var(--pn-space-1) / 2) calc(var(--pn-space-1) / 2) var(--pn-space-1); }
 .cv2-root:not([data-shell='mobile']) .ri-card > .ri-host { flex: 0 0 100%; min-width: 0; }
 .cv2-root:not([data-shell='mobile']) .ri-card textarea {
   min-height: 0;
   max-height: min(40vh, calc(12 * 1.5em + 12px));
   overflow-y: auto;
-  padding: 4px 4px 6px;
+  padding: var(--pn-space-1) var(--pn-space-1) calc(var(--pn-space-3) / 2);
   font-size: var(--pn-fs-body);
   line-height: 1.5;
 }
 .cv2-root:not([data-shell='mobile']) .ri-card__foot { display: contents; }
 .cv2-root:not([data-shell='mobile']) .ri-card__foot > * { align-self: center; }
 .cv2-root:not([data-shell='mobile']) .ri-card__foot > .ri-foot-gap { display: block; }
-.cv2-root:not([data-shell='mobile']) .ri-card .ri-send { border-radius: var(--pn-r-pill); padding: 7px 13px; }
+.cv2-root:not([data-shell='mobile']) .ri-card .ri-send { border-radius: var(--pn-r-pill); }
 
 /* THE FIELD HAS NO BOX OF ITS OWN. The card is the composer's one frame, so
    the textarea never draws a border, outline or ring on focus — whatever a
@@ -249,138 +245,102 @@
   bottom: 100%;
   left: 0;
   right: 0;
-  max-width: 420px;
   z-index: 30;
-  margin-bottom: 6px;
   display: flex;
   flex-direction: column;
+  max-width: 420px;
+  margin-bottom: var(--pn-space-2);
+  overflow: hidden;
   border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
+  border-radius: var(--pn-r-md);
   background: var(--pn-card);
   box-shadow: var(--pn-sh-pop);
-  overflow: hidden;
-}
-
-.ri-popover__query {
-  margin: 0;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--pn-line);
-  color: var(--pn-ink-4);
-  font-size: 10.5px;
 }
 
 .ri-popover [role='listbox'] {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   max-height: 238px;
-  overflow-y: auto;
   margin: 0;
-  padding: 4px;
+  padding: var(--pn-space-2);
+  overflow-y: auto;
 }
+.ri-popover [role='listbox']:empty { display: none; }
 
 .ri-popover button {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: var(--pn-space-3);
   width: 100%;
   min-height: 36px;
-  border: 1px solid transparent;
+  padding: var(--pn-space-1) var(--pn-space-3);
+  border: 0;
   border-radius: var(--pn-r-sm);
-  background: transparent;
-  color: var(--pn-ink-2);
-  padding: 6px 9px;
-  cursor: pointer;
-  text-align: left;
-}
-.ri-popover button:hover { border-color: var(--pn-line-2); background: var(--pn-hover); }
-
-/**
- * THE KEYBOARD HIGHLIGHT. Without this the arrow keys move an invisible
- * cursor and Enter commits a row the user cannot see — the navigation is
- * only as useful as this rule. Toned with the brand accent so it outranks
- * the hover tint when the mouse happens to rest on a different row.
- */
-.ri-popover button[data-active='true'] {
-  border-color: var(--pn-brand);
-  background: var(--pn-brand-soft);
+  background: none;
   color: var(--pn-ink);
+  font: 400 var(--pn-fs-body) / 1.35 var(--pn-ui);
+  text-align: left;
+  cursor: pointer;
 }
+/* The row Enter takes. The pointer moves it too, so there is only ever one. */
+.ri-popover button[data-active='true'] { background: var(--pn-hover); }
 
-.ri-popover__name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
+.ri-popover__name { min-width: 0; overflow-wrap: anywhere; }
 .ri-popover__meta {
-  color: var(--pn-ink-4);
-  font: 9px var(--pn-mono);
-  white-space: nowrap;
+  max-width: 55%;
   overflow: hidden;
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-sm);
   text-overflow: ellipsis;
-  max-width: 45%;
+  white-space: nowrap;
 }
-
-.ri-popover__empty {
-  margin: 0;
-  padding: 10px;
-  color: var(--pn-ink-4);
-  font-size: 11px;
-}
+.ri-popover__empty { margin: 0; padding: var(--pn-space-3); color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui); }
 
 /* ------------------------------------------------------------------------- */
 
 .ri-attachments {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--pn-space-1);
 }
 
 .ri-attachments__refusal {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--pn-space-3);
   margin: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  color: var(--pn-block);
-  font-size: 11px;
+  padding: var(--pn-space-1) var(--pn-space-1);
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
 }
-.ri-attachments__refusal button {
-  border: 0;
-  background: transparent;
-  color: var(--pn-ink-4);
-  cursor: pointer;
-  padding: 0 2px;
-}
+.ri-attachments__refusal button { flex: none; min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 .ri-attachments__list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--pn-space-2);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-/* A FILE IS A CHIP: name, a state mark only when it is not simply ready, ×. */
+/* A file that goes with the message: its name, how far it is when it is not simply ready, and the way out. */
 .ri-attachment {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 240px;
-  padding: 3px 4px 3px 9px;
+  gap: var(--pn-space-2);
+  max-width: 280px;
+  min-height: 28px;
+  padding: 0 0 0 var(--pn-space-3);
   border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-paper);
-  font-size: 11px;
-  color: var(--pn-ink-3);
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-sm) / 1.35 var(--pn-ui);
 }
-.ri-attachment[data-phase='failed'] { border-color: var(--pn-block); max-width: 100%; }
-.ri-attachment__name { min-width: 0; overflow: hidden; color: var(--pn-ink-2); text-overflow: ellipsis; white-space: nowrap; }
-.ri-attachment__state { flex: none; color: var(--pn-ink-4); }
+.ri-attachment[data-phase='failed'] { max-width: 100%; border-color: var(--pn-block); }
+.ri-attachment__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ri-attachment__state { flex: none; color: var(--pn-ink-3); }
 .ri-attachment__sr {
   position: absolute;
   width: 1px;
@@ -391,18 +351,21 @@
 }
 .ri-attachment__error { color: var(--pn-block); }
 .ri-attachment button {
+  display: inline-grid;
   flex: none;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
   border: 0;
-  border-radius: var(--pn-r-pill);
-  background: transparent;
+  border-radius: var(--pn-r-sm);
+  background: none;
   color: var(--pn-ink-3);
-  font-size: 11px;
-  line-height: 1;
-  padding: 3px 5px;
+  font: inherit;
   cursor: pointer;
 }
-.ri-attachment button:hover { background: var(--pn-hover); color: var(--pn-ink); }
-.ri-attachment__retry { text-decoration: underline; }
+@media (hover: hover) { .ri-attachment button:hover { background: var(--pn-hover); color: var(--pn-ink); } }
+.ri-attachment .ri-attachment__retry { color: var(--pn-ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── the prose field (`ProseField`) ──────────────────────────────────────
    A textarea, its popover, and one line beneath for what the uploads are
@@ -419,13 +382,12 @@
 .ri-field__why {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 3px 0 0;
-  font-family: var(--pn-mono);
-  font-size: 9px;
+  gap: var(--pn-space-2);
+  margin: var(--pn-space-1) 0 0;
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
 }
 
-.ri-field__hint { color: var(--pn-ink-4); }
+.ri-field__hint { color: var(--pn-ink-3); }
 .ri-field__why { color: var(--pn-block); }
 
 .ri-field__why button {
@@ -468,8 +430,8 @@
   min-height: var(--mobile-touch-min);
   /* The card's own padding is the inset now (below), so the row adds none:
      4px under the field, 6px between controls, as the mockup measures it. */
-  gap: 6px;
-  margin-top: 4px;
+  gap: var(--pn-space-2);
+  margin-top: var(--pn-space-1);
   padding: 0;
 }
 
@@ -477,25 +439,9 @@
    under the foot, so the whole card is the field + 64 — border 2, padding
    8 + 6, the 4px row gap and the 44px foot. 96 at one line, 184 at the cap. */
 .cv2-root[data-shell='mobile'] .ri-card {
-  padding: 8px 8px 6px;
+  padding: var(--pn-space-2) var(--pn-space-2) calc(var(--pn-space-3) / 2);
 }
-.cv2-root[data-shell='mobile'] .ri-card .ri-attachments { padding: 0 0 4px; }
-
-/* DEF-039 — the composer's own literals. These name a pixel size rather than a
-   scale step, so the token lift on `.tch-root` cannot reach them, and they
-   render INSIDE the chat screens the row is counted on: the attachment chips
-   and the paste refusal sit above the field, and the skill picker's query line
-   and per-option meta sit above that. 12px is the derived floor (nothing at 12
-   or above appears in any of the run's 283 tinyText findings); the refusal is
-   prose and takes 13 for the same reason `.tch-thread-refusal` does. */
-.cv2-root[data-shell='mobile'] .ri-attachments__refusal { font-size: 13px; }
-.cv2-root[data-shell='mobile'] .ri-attachment { font-size: 12px; }
-.cv2-root[data-shell='mobile'] .ri-attachment button { font-size: 12px; }
-.cv2-root[data-shell='mobile'] .ri-popover__query { font-size: 12px; }
-.cv2-root[data-shell='mobile'] .ri-popover__meta { font: 12px var(--pn-mono); }
-.cv2-root[data-shell='mobile'] .ri-popover__empty { font-size: 13px; }
-.cv2-root[data-shell='mobile'] .ri-field__hint,
-.cv2-root[data-shell='mobile'] .ri-field__why { font-size: 12px; }
+.cv2-root[data-shell='mobile'] .ri-card .ri-attachments { padding: 0 0 var(--pn-space-1); }
 
 /* THE PROMOTED FOOT CONTROLS TAKE THE SAME FLOOR the per-screen copies do.
    Written here beside the classes themselves so a surface that adopts
@@ -510,7 +456,6 @@
 .cv2-root[data-shell='mobile'] .ri-send {
   min-height: var(--mobile-touch-min);
   padding-inline: var(--pn-space-3);
-  font-size: 13px;
 }
 
 /* The attachment chip's remove button and the popover's rows are controls, not

@@ -11,6 +11,7 @@
  * Copy (R35): the actor's name opens the sentence, plain; titles go in curly
  * quotes and are cut at 40 characters with "…"; body empty, no action.
  */
+import { WORDS } from '../../domain';
 import type { DialogId, TabRecord, TabScope } from '../runtime/types';
 
 export type RemoteChange =
@@ -25,13 +26,13 @@ export type RemoteChange =
 export const COALESCE_MS = 2000;
 const TITLE_MAX = 40;
 
-/** Each registered dialog's own title, sentence case (R35). */
+/** Each registered dialog by the word on the button that opens it (R35). */
 export const DIALOG_TITLES: Record<DialogId, string> = {
-  palette: 'the command palette',
+  palette: WORDS.search,
   prompts: 'System prompts',
-  agentTools: 'Agent tools',
-  newSpace: 'Create space',
-  addServer: 'Add server',
+  agentTools: 'Your logins',
+  newSpace: 'New space',
+  addServer: 'Add a server',
 };
 
 export function quoteTitle(title: string): string {
@@ -129,7 +130,7 @@ export function noticeLine(actor: string, changes: readonly RemoteChange[]): str
     case 'dialog':
       return `${actor} opened ${last.title}`;
     case 'view':
-      return `${actor} opened the Workspace`;
+      return `${actor} opened ${WORDS.home}`;
   }
 }
 

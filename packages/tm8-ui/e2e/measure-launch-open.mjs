@@ -6,8 +6,9 @@
  *   paint    — the first frame drawn with the card and its Launch button;
  *   enabled  — Launch stops refusing for good (the last flip to enabled
  *              inside the window; a flip back counts against it);
- *   strip    — the strip's groups stop changing (the last change inside
- *              the window: a "loading → rows" or "cached → confirmed" swap);
+ *   strip    — the number of things it gets to read stops changing (the
+ *              last change inside the window: "loading" to a number, or a
+ *              remembered number to the confirmed one);
  * plus every refusal Launch showed on the way and every request the open
  * fired, with its duration. Jev is never asked by opening, so it does not
  * appear here; its latency is a node fact (`jev_calls.latency_ms`).
@@ -76,7 +77,7 @@ const WATCH = (windowMs) => {
   const check = () => {
     if (!m.t0) return;
     const now = performance.now() - m.t0;
-    const card = document.querySelector('[data-testid="launch-card"]');
+    const card = document.querySelector('[data-testid="run-card"]');
     const send = card?.querySelector('[data-testid="nsx-send"]');
     if (send && m.paint === null) {
       m.paint = -1;
@@ -92,10 +93,9 @@ const WATCH = (windowMs) => {
       if (!enabled && wasEnabled) m.enabled = null;
       wasEnabled = enabled;
     }
-    const strip = card?.querySelector('[data-testid="lcd3-strip"]');
+    const strip = card?.querySelector('[data-testid="run-reads"]');
     if (strip) {
-      const shape = [...strip.querySelectorAll('[data-testid^="lcd3-group-"]')].map((g) => g.textContent).join('|')
-        + `#${strip.querySelector('[data-testid="lcd3-strip-empty"]')?.textContent ?? ''}`;
+      const shape = strip.textContent ?? '';
       if (shape !== lastStrip) { lastStrip = shape; m.stripChanges += 1; m.strip = now; }
     }
   };
@@ -123,7 +123,7 @@ async function openOnce(page) {
   const m = await page.evaluate(() => window.__launchOpen);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-testid="launch-card"]', { state: 'detached', timeout: 10000 }).catch(() => {});
+  await page.waitForSelector('[data-testid="run-card"]', { state: 'detached', timeout: 10000 }).catch(() => {});
   return { paint: m.paint, enabled: m.enabled, strip: m.strip, stripChanges: m.stripChanges, refusals: m.refusals, requests };
 }
 

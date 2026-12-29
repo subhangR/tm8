@@ -212,7 +212,8 @@ export function StyleLibrary({ seam, spaceId, members, onClose, onOpenEditor }: 
   const darkRef = style.dark?.ref ?? BUILTIN_STYLE_IDS.dark;
 
   const dialog = (
-    <div className="cv2-root styleed__scrim" data-testid="style-library">
+    /* It hangs on the page's body, outside the app that says which look is on, so it says it itself. */
+    <div className="cv2-root styleed__scrim" data-theme={style.active.darkish ? 'dark' : undefined} data-testid="style-library">
       <div className="styleed stylelib" role="dialog" aria-modal="true" aria-labelledby="stylelib-title">
         <header className="styleed__head">
           <div className="styleed__titles">

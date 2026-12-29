@@ -52,7 +52,8 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActorSummary } from '@tm8/contract';
 import { Avatar, VectorIcon } from '../kit';
-import { VIEW_ART } from '../domain/kind-art';
+import { KIND_ART, VIEW_ART } from '../domain/kind-art';
+import { WORDS } from '../domain/words';
 import { useTheme, type Theme } from '../theme/useTheme';
 import { useAuthActions } from './gate-context';
 import { ACCOUNT_MENU } from './specimen';
@@ -82,6 +83,8 @@ export interface AccountMenuProps {
   compactName?: boolean;
   /** Open the full T3-3 screen. Omitted ⇒ the row is not offered. */
   onOpenAccountScreen?: () => void;
+  /** Settings, for everybody: the first row of the card. Absent ⇒ no row. */
+  onOpenSettings?: () => void;
   /** Admin destinations are supplied only after the host resolves authority. */
   onOpenSpaceAdmin?: () => void;
   onOpenNodeAdmin?: () => void;
@@ -142,6 +145,7 @@ export function AccountMenu({
   compact = false,
   compactName = false,
   onOpenAccountScreen,
+  onOpenSettings,
   onOpenSpaceAdmin,
   onOpenNodeAdmin,
   onOpenAgentTools,
@@ -254,6 +258,15 @@ export function AccountMenu({
               other groups use (D-law 4: the line BOUNDS a group inside one
               component). */}
           <div className="auth-menu__group auth-menu__group--utility" role="group" aria-label="Go to">
+            {onOpenSettings ? (
+              <button type="button" className="auth-menu__row auth-menu__row--live" data-testid="open-settings"
+                onClick={() => { close(); onOpenSettings(); }}>
+                <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
+                  <VectorIcon paths={VIEW_ART.settings} size={15} />
+                </span>
+                {WORDS.settings}
+              </button>
+            ) : null}
             {/* INBOX, moved here from the top bar. The bell's D28 posture
                 travels with it: never hidden, focusable, announced, and
                 carrying the reason when no host wired the verb. */}
@@ -305,7 +318,7 @@ export function AccountMenu({
               <button type="button" className="auth-menu__row auth-menu__row--live"
                 onClick={() => { close(); onOpenSpaceAdmin(); }}>
                 <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
-                  <VectorIcon paths={VIEW_ART.settings} size={15} />
+                  <VectorIcon paths={KIND_ART.member} size={15} />
                 </span>
                 Space admin
               </button>
@@ -314,9 +327,9 @@ export function AccountMenu({
               <button type="button" className="auth-menu__row auth-menu__row--live"
                 onClick={() => { close(); onOpenNodeAdmin(); }}>
                 <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
-                  <VectorIcon paths={VIEW_ART.settings} size={15} />
+                  <VectorIcon paths={KIND_ART.server} size={15} />
                 </span>
-                Node admin
+                {WORDS.thisServer}
               </button>
             ) : null}
             {utilityRows ?? null}
@@ -338,7 +351,7 @@ export function AccountMenu({
                   <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
                   <VectorIcon paths={MENU_ART.tools} size={15} />
                 </span>
-                  Agent tools
+                  Your logins
                 </span>
                 {/* The nudge is the gate's sentence, not this menu's. When
                     there is nothing to fix it is absent entirely rather than

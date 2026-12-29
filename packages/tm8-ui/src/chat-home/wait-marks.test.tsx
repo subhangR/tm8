@@ -86,7 +86,7 @@ describe('chat waiting marks', () => {
 
     const working = await view.findByTestId('tch-send-working');
     expect(working.querySelector('.tch-send__stop')).not.toBeNull();
-    expect(working.getAttribute('aria-label')).toMatch(/stop this turn/i);
+    expect(working.getAttribute('aria-label')).toBe('Stop this answer');
   });
 
   it('marks the transcript while a turn is pending', async () => {

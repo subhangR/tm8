@@ -4,7 +4,7 @@ import { ToolRunChip } from '../../tools/ToolRunChip';
 import '../../tools/tools.css';
 import type { SessionLiveness } from '../../data/seam';
 import { useShellKind } from '../../mobile';
-import type { ActionRef } from '../../domain';
+import { sessionRowWord, type ActionRef } from '../../domain';
 import {
   ExitedFallback,
   LiveTerminal,
@@ -145,6 +145,8 @@ export function TerminalBody({
     needsAttention,
   });
   const style = presentationStyle(presentation);
+  /* What tm8 knows of it, in the words of every other screen. The registry's own are for whoever has no state to read. */
+  const word = sessionRowWord(detail.state, liveness);
   // Still held with nothing above it calling `blur()`: `LiveTerminal` needs the
   // handle, and the phone modifier bar drives the terminal through it. Only the
   // exit CHIP is gone, not the exit itself.
@@ -252,8 +254,8 @@ export function TerminalBody({
           presentation={presentation}
           sessionId={detail.id}
           serverBaseUrl={serverBaseUrl}
-          livenessLabel={livenessLabel}
-          livenessReason={livenessReason}
+          livenessLabel={word?.word ?? livenessLabel}
+          livenessReason={word?.reason ?? livenessReason}
           /* The record's own timestamps, straight through. `toSessionRow`
              already reads them structurally, so the exit facts arrive by the
              same route as the recorded status the presentation uses. */
@@ -265,7 +267,8 @@ export function TerminalBody({
           {...(resuming ? { resuming } : {})}
           {...(resumeDisabledReason ? { resumeDisabledReason } : {})}
           {...(onMarkExited ? { onMarkExited } : {})}
-          sessionState={detail.state}
+          /* Why it ended, in our words. The server's own sentence is on Progress, under "What tm8 wrote down". */
+          sessionState={word?.reason && word.case !== 'failed_resume' ? { ...detail.state, endedReason: word.reason } : detail.state}
           {...(onSessionVerb ? { onSessionVerb } : {})}
           {...(actorName ? { actorName } : {})}
           liveTerminalRef={liveTerminalRef}
@@ -414,7 +417,7 @@ function SessionCanvas({
       return <UnverifiedFallback label={livenessLabel} reason={livenessReason} />;
 
     case 'spawning':
-      return <TerminalHost placeholder={'▉ waiting for the session to start\nno PTY yet'} />;
+      return <TerminalHost placeholder={'Its terminal opens when it has started.'} />;
 
     case 'failed':
     case 'exited':

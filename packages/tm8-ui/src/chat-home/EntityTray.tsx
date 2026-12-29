@@ -5,8 +5,8 @@
  *
  * WHAT LEFT, AND WHERE IT WENT:
  *  · The entity chips are gone from this row. The thread's entities live in
- *    the LEDGER PANEL below (`LedgerPanel`), projected from the same fold the
- *    transcript lines render — a tree with a scope picker, not a chip strip.
+ *    the list of what the chat made (`CreatedHereStrip`), read from the server and the
+ *    transcript — a tree behind one line, not a chip strip.
  *    The chips' CSS left with them (css-coverage holds both directions).
  *  · The FLEET TAB is absorbed (ruling 11): a sessions-scoped ledger panel IS
  *    the fleet, so a tab that opened the same list twice is redundant. The

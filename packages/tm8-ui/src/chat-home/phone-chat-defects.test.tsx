@@ -244,12 +244,12 @@ describe('the waits are drawn when there is something to wait for', () => {
     const view = render(
       <ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} soloConversation />,
     );
-    expect(view.getByTestId('chat-home-loading').textContent).toContain('Reading your conversations');
-    expect(view.queryByText(/Ask about your workspace or start something new/)).toBeNull();
+    expect(view.getByTestId('chat-home-loading').textContent).toContain('Opening your chats');
+    expect(view.queryByText(/^What should .+ do\?$/)).toBeNull();
 
     await act(async () => { release([]); });
     // An empty space really IS a new conversation — the greeting is honest now.
-    await waitFor(() => expect(view.getByText(/Ask about your workspace or start something new/)).toBeTruthy());
+    await waitFor(() => expect(view.getByText(/^What should .+ do\?$/)).toBeTruthy());
   });
 
   /**
@@ -280,7 +280,7 @@ describe('the waits are drawn when there is something to wait for', () => {
     const view = render(
       <ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} soloConversation />,
     );
-    await waitFor(() => expect(view.getByText(/Ask about your workspace or start something new/)).toBeTruthy());
+    await waitFor(() => expect(view.getByText(/^What should .+ do\?$/)).toBeTruthy());
 
     fireEvent.change(view.getByLabelText('Message the chat agent'), {
       target: { value: 'Start something.' },
@@ -290,21 +290,22 @@ describe('the waits are drawn when there is something to wait for', () => {
     expect(view.getByTestId('chat-user-body').textContent).toContain('Start something.');
     expect(view.getByTestId('chat-turn-shell')).toBeTruthy();
     expect(view.getByTestId('chat-thinking')).toBeTruthy();
-    expect(view.queryByText(/Ask about your workspace or start something new/)).toBeNull();
+    expect(view.queryByText(/^What should .+ do\?$/)).toBeNull();
     await act(async () => { release(); });
   });
 });
 
 describe('the phone shell mirrors the selection it was never told about', () => {
   /**
-   * HINGES ON: `onSelectionChange: setThreadId` in `MobileShell`'s
+   * HINGES ON: `onSelectionChange: onSelection` in `MobileShell`'s
    * `screenFor(...)` call. This asserts the WIRING rather than re-testing the
    * screen: `MobileShell` needs a whole seam to render, and the fact that
    * matters is a single prop being passed at all.
    */
   it('passes onSelectionChange into the chat screen', () => {
     const shell = readFileSync(`${SRC}/views/MobileShell.tsx`, 'utf8');
-    expect(shell).toMatch(/onSelectionChange:\s*setThreadId/);
+    expect(shell).toMatch(/const onSelection = [\s\S]{0,60}setThreadId\(id\)/);
+    expect(shell).toMatch(/onSelectionChange:\s*onSelection/);
     expect(shell).toMatch(/onSelectionChange=\{chat\.onSelectionChange\}/);
   });
 });

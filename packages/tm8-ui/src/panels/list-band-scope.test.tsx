@@ -181,7 +181,7 @@ describe('the category tab and the archive chip compose, never contradict', () =
     );
     expect(view.getByRole('tab', { name: 'Done 0' })).toBeTruthy();
     fireEvent.click(view.getByTestId('filter-trigger'));
-    expect(view.getByRole('menuitemcheckbox', { name: 'Working' })).toBeTruthy();
+    expect(view.getByRole('menuitemcheckbox', { name: 'In progress' })).toBeTruthy();
   });
 
   it('the task registry really does declare the four tabs and the archive chip', () => {
@@ -206,7 +206,7 @@ describe('the category tab and the archive chip compose, never contradict', () =
     // The default tab is the first: To Do.
     expect(titles(container)).toEqual(['Open one']);
 
-    tab(getByRole, 'In Progress');
+    tab(getByRole, 'In progress');
     expect(titles(container)).toEqual(['Open two']);
 
     tab(getByRole, 'Done');
@@ -240,7 +240,7 @@ describe('the category tab and the archive chip compose, never contradict', () =
     const view = list();
     const { container, getByRole } = view;
 
-    tab(getByRole, 'In Progress');
+    tab(getByRole, 'In progress');
     expect(titles(container)).toEqual(['Open two']);
 
     chip(view, 'Archived only');
@@ -257,7 +257,7 @@ describe('the category tab and the archive chip compose, never contradict', () =
     const view = list();
     const { container, getByRole } = view;
 
-    tab(getByRole, 'To Do');
+    tab(getByRole, 'To do');
     expect(titles(container)).toEqual(['Open one']);
 
     chip(view, 'Include archived');
@@ -293,13 +293,13 @@ describe('the category tab and the archive chip compose, never contradict', () =
         .find((t) => t.getAttribute('aria-selected') === 'true')
         ?.textContent?.replace(/\s*\d+\+?$/, '');
 
-    expect(openTab()).toBe('To Do');
+    expect(openTab()).toBe('To do');
     tab(view.getByRole, 'Cancelled');
     expect(openTab()).toBe('Cancelled');
 
     // The host answers `onKindChange` by re-rendering with a different kind.
     view.rerender(<EntityListPanel kind="doc" rowsFor={rowsFor} ctx={ctx} />);
-    expect(openTab(), 'a kind never inherits another kind’s tab').toBe('To Do');
+    expect(openTab(), 'a kind never inherits another kind’s tab').toBe('To do');
 
     // …and coming back lands where this kind was left, not on its default.
     view.rerender(<EntityListPanel kind="task" rowsFor={rowsFor} ctx={ctx} />);
@@ -316,7 +316,7 @@ describe('the category tab and the archive chip compose, never contradict', () =
      * says so, and the reason the fix is not a `useRef`.
      */
     const first = render(<EntityListPanel kind="task" rowsFor={rowsFor} ctx={ctx} />);
-    tab(first.getByRole, 'In Progress');
+    tab(first.getByRole, 'In progress');
     first.unmount();
 
     const second = render(<EntityListPanel kind="task" rowsFor={rowsFor} ctx={ctx} />);
@@ -339,7 +339,7 @@ describe('the category tab and the archive chip compose, never contradict', () =
         .getAllByRole('tab')
         .find((t) => t.getAttribute('aria-selected') === 'true')
         ?.textContent?.replace(/\s*\d+\+?$/, ''),
-    ).toBe('To Do');
+    ).toBe('To do');
     expect(titles(view.container)).toEqual(['Open one']);
   });
 

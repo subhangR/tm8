@@ -121,8 +121,8 @@ describe('the boot phases', () => {
 
   it('a failed row names what did not happen, not the fact it would have been', () => {
     const rows = launchPhases({ ...base, admitted: true, status: 'failed', bootPhase: 'failed', lastStep: 'admitted' });
-    expect(rows[1]).toMatchObject({ id: 'lane', mark: 'failed', detail: 'The checkout could not be prepared' });
-    expect(launchPhases({ ...base, failed: true })[0]?.detail).toBe('The node did not take the launch');
+    expect(rows[1]).toMatchObject({ id: 'lane', mark: 'failed', says: 'Its files could not be prepared' });
+    expect(launchPhases({ ...base, failed: true })[0]?.says).toBe('This server did not take it on');
   });
 
   it('a session that failed with no recorded phase blames no step', () => {
@@ -132,9 +132,12 @@ describe('the boot phases', () => {
       .toEqual(['done', 'pending', 'pending', 'pending', 'pending']);
   });
 
-  it('name the lane by the launch’s working directory', () => {
-    expect(launchPhases({ ...base, workdir: 'scratch' })[1]).toMatchObject({ label: 'Lane', detail: 'Scratch directory ready' });
-    expect(launchPhases({ ...base, workdir: 'worktree' })[1]?.detail).toBe('Worktree checked out');
+  it('say what is behind as done, and what is to come never as if it had happened', () => {
+    const files = (workdir: 'scratch' | 'project' | 'worktree', bootPhase: 'admitted' | 'lane') => launchPhases({ ...base, admitted: true, status: 'spawning', bootPhase, workdir })[1]!.says;
+    expect((['worktree', 'project', 'scratch'] as const).map((one) => [files(one, 'admitted'), files(one, 'lane')])).toEqual([
+      ['Making its own copy of the project', 'Its own copy of the project is ready'], ['Opening the folder of the project', 'The folder of the project is ready'], ['Making an empty folder for it', 'Its folder is ready'],
+    ]);
+    expect(launchPhases(base).map((row) => row.says)).toEqual(['Finding a place for it', expect.any(String), 'Handing over the job', 'Starting it', 'Waiting for its first sign']);
   });
 
   it('read the node’s phase off a session, and nothing it does not recognise', () => {
@@ -174,7 +177,7 @@ describe('the page model', () => {
     expect(launchPageModel(record, null)).toMatchObject({
       state: 'starting',
       title: 'Fix the flaky login test',
-      facts: ['Opus 5.5 1M Teammate', 'Claude Opus 5', 'Max', 'Bypass', 'Worktree from main'],
+      facts: ['Opus 5.5 1M Teammate', 'on Claude Opus 5', 'max effort', 'never asks', 'its own copy, from main'],
       startedAt: 1_000,
       failure: null,
       launchId: 'mut-1',
@@ -207,7 +210,7 @@ describe('the page model', () => {
   it('a session opened without its press still draws from its own facts', () => {
     expect(launchPageModel(null, session())).toMatchObject({
       state: 'booting',
-      facts: ['Opus 5.5 1M Teammate', 'Claude Opus 5', 'Worktree · tm8/s-1'],
+      facts: ['Opus 5.5 1M Teammate', 'on Claude Opus 5', 'its own copy'],
       startedAt: Date.parse('2026-10-28T19:00:00.000Z'),
       launchId: null,
     });

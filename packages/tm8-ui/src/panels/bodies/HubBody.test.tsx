@@ -64,7 +64,7 @@ function collectionDetail(): EntityDetail {
  * A contract-typed `MessageView`, built from a fixture summary rather than
  * authored from memory: `state` and `content` are the contract's own message
  * arms, so a contract change breaks this file at tsc rather than at runtime.
- * 11:48 against FIXTURE_NOW (12:00) is the oracle's "12m ago", exactly.
+ * 11:48 against FIXTURE_NOW (12:00) is the oracle's "12 min ago", exactly.
  */
 const latest: MessageView = {
   ...messageAgentNullProvenance,
@@ -184,7 +184,7 @@ describe('the latest-message card, and the two ways it can be absent', () => {
     const card = getByTestId('hub-latest');
     expect(card.textContent).toContain('forge');
     expect(card.textContent).toContain('pushed the offset map — review?');
-    expect(card.textContent).toContain('latest · 12m ago');
+    expect(card.textContent).toContain('latest · 12 min ago');
   });
 
   it('marks an agent author with the agent avatar shape', () => {

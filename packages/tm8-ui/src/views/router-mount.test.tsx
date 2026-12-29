@@ -410,7 +410,7 @@ describe('a Server switch does not carry the old Server’s address', () => {
 
     /* Revision 11: servers moved into the identity block's popover. */
     fireEvent.click(view.getByLabelText(/^Server and space:/));
-    fireEvent.click(within(view.getByRole('dialog')).getByText('staging · box'));
+    fireEvent.click(within(view.getByRole('dialog')).getByText('Go to staging · box'));
 
     /* The switch really happened — otherwise this would assert the reset of a
        button that did nothing. */

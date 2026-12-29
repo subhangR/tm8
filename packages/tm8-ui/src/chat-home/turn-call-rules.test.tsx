@@ -9,6 +9,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import type { EntityId } from '@tm8/contract';
+import { ChatTurn } from './ChatTurn';
 import { TurnParts } from './TurnParts';
 import { toolStepError } from './turn-steps';
 import type { ChatTurnPart } from './types';
@@ -123,7 +125,7 @@ describe('R5 · no failure counts as recovered (signed off: "never")', () => {
         ]}
       />,
     );
-    expect(errlines(view.container)).toEqual([expect.stringContaining('Running tests failed: Exit code 1')]);
+    expect(errlines(view.container)).toEqual([expect.stringMatching(/^Running tests failed(?!:)/)]);
     expect(view.getByTestId('chat-steps-head').textContent).toContain('· 1 failed');
   });
 });
@@ -146,18 +148,21 @@ describe('R6 · repeated identical failures fold', () => {
 });
 
 describe('R7 · a failure that ended the turn is never hidden', () => {
-  it('shows the last failure and the turn alert when the turn failed', () => {
+  it('shows the last failure, and under the answer that it stopped', () => {
     const view = render(
-      <TurnParts
-        parts={[
-          ...bash(0, 'c1', 'make', { result: 'Exit code 2', isError: true }),
-          { seq: 3, kind: 'error', message: 'runtime exited' },
-          { seq: 4, kind: 'done' },
-        ]}
+      <ChatTurn
+        turn={{
+          messageId: TASK as EntityId, role: 'assistant', author: null, createdAt: '2026-08-13T08:20:00.000Z', body: '',
+          parts: [
+            ...bash(0, 'c1', 'make', { result: 'Exit code 2', isError: true }),
+            { seq: 3, kind: 'error', message: 'runtime exited' },
+            { seq: 4, kind: 'done' },
+          ],
+        }}
       />,
     );
-    expect(errlines(view.container)).toEqual([expect.stringContaining('failed: Exit code 2')]);
-    expect(view.getByRole('alert').textContent).toContain('runtime exited');
+    expect(errlines(view.container)).toEqual([expect.stringMatching(/failed(?!:)/)]);
+    expect(view.getByTestId('chat-turn-end').textContent).toContain('This answer stopped.');
   });
 });
 
@@ -165,6 +170,8 @@ describe('R8 · failure reasons never carry ids', () => {
   it('drops ids, and the words they leave dangling', () => {
     expect(toolStepError(`team member ${MEMBER} not found in this space`)).toBe('team member not found in this space');
     expect(toolStepError(`no such entity: ${TASK}`)).toBe('no such entity');
-    expect(toolStepError('Exit code 1')).toBe('Exit code 1');
+    // Nor an exit code: it says that something failed, which the line says already.
+    expect(toolStepError('Exit code 1')).toBeNull();
+    expect(toolStepError('Command failed with exit status 2.')).toBeNull();
   });
 });

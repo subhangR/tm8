@@ -1,16 +1,9 @@
-/* THE TURN RECEIPT (TurnReceipt.tsx) — proposal 01a14a8d direction B,
-   mockups 01a14a8c. One quiet block per run on a surface tint: no border, no
-   shadow, no rail, no uppercase pill. One ~32px row per entity:
-   [mark] [kind / thumbnail] title …… [meta] [worker pills] [state now].
-   A container query wraps the meta and state under the title on a phone. */
+/* THE TURN RECEIPT (TurnReceipt.tsx): what an answer did in the space, one line per
+   entry, on the page's own ground: no border, no shadow, no tint.
+   [what happened] [type / thumbnail] title …… [facts] [its agents] [its state now].
+   In a narrow column the facts and the state stand under the title. */
 
-.tch-receipt {
-  container-type: inline-size;
-  max-width: var(--pn-read-measure);
-  padding: 4px 6px;
-  border-radius: var(--pn-r-md);
-  background: var(--pn-surface);
-}
+.tch-receipt { container-type: inline-size; }
 
 .tch-receipt__rows {
   display: flex;
@@ -26,10 +19,10 @@
   --tch-rrow-depth: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: var(--pn-space-2);
   align-items: center;
   min-height: 32px;
-  padding-left: calc(var(--tch-rrow-depth) * 22px);
+  padding-left: calc(var(--tch-rrow-depth) * var(--pn-space-6));
   color: var(--pn-ink);
   font-size: var(--pn-fs-sm);
   line-height: var(--pn-lh-snug);
@@ -37,11 +30,14 @@
 
 .tch-rrow__main {
   display: grid;
-  grid-template-columns: 14px auto minmax(0, 1fr);
-  gap: 8px;
+  /* The words "Changed" and "Linked" take the same width as "Made": titles stand in one line. */
+  grid-template-columns: 7ch auto minmax(0, 1fr);
+  gap: var(--pn-space-2);
   align-items: center;
   min-width: 0;
-  padding: 5px 4px;
+  min-height: 32px;
+  margin-inline-start: calc(var(--pn-space-2) * -1);
+  padding: var(--pn-space-1) var(--pn-space-2);
   border: none;
   border-radius: var(--pn-r-sm);
   background: none;
@@ -54,9 +50,9 @@ button.tch-rrow__main {
   cursor: pointer;
 }
 
-button.tch-rrow__main:hover {
-  background: var(--pn-hover);
-}
+@media (hover: hover) { button.tch-rrow__main:hover {
+    background: var(--pn-hover);
+  } }
 
 button.tch-rrow__main:focus-visible {
   outline: 2px solid var(--pn-brand);
@@ -65,12 +61,6 @@ button.tch-rrow__main:focus-visible {
 
 .tch-rrow__mark {
   color: var(--pn-ink-3);
-  font: 600 var(--pn-fs-label)/1 var(--pn-mono);
-  text-align: center;
-}
-
-.tch-rrow__mark[data-mark='made'] {
-  color: var(--pn-brand-2);
 }
 
 .tch-rrow__mark[data-mark='failed'] {
@@ -79,6 +69,7 @@ button.tch-rrow__main:focus-visible {
 
 .tch-rrow__icon {
   display: inline-flex;
+  width: 16px;
   align-items: center;
   justify-content: center;
   color: var(--pn-ink-3);
@@ -103,65 +94,35 @@ button.tch-rrow__main:focus-visible {
 .tch-rrow__line {
   overflow: hidden;
   color: var(--pn-ink-3);
-  font-size: var(--pn-fs-micro);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.tch-rrow[data-mark='failed'] .tch-rrow__title {
-  color: var(--pn-block);
 }
 
 .tch-rrow[data-mark='pending'] .tch-rrow__title {
   color: var(--pn-ink-3);
 }
 
-/* A running write: grey words and a shimmer where its state will be. */
-.tch-rrow[data-mark='pending'] .tch-rrow__end::after {
-  content: '';
-  width: 40px;
-  height: 8px;
-  border-radius: var(--pn-r-pill);
-  background: linear-gradient(90deg, var(--pn-line) 0%, var(--pn-card) 50%, var(--pn-line) 100%);
-  background-size: 200% 100%;
-  animation: tch-rrow-shimmer 1.4s linear infinite;
-}
-
-@keyframes tch-rrow-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
-
 .tch-rrow__end {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--pn-space-2);
   align-items: center;
   justify-content: flex-end;
-  padding-right: 4px;
+  padding-right: var(--pn-space-1);
   color: var(--pn-ink-3);
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
   white-space: nowrap;
 }
 
-.tch-rrow:not([data-mark='pending']) .tch-rrow__end:empty {
+.tch-rrow__meta:empty,
+.tch-rrow__end:empty {
   display: none;
 }
 
 .tch-rrow__meta {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--pn-space-3);
   align-items: center;
-}
-
-.tch-rrow__fact + .tch-rrow__fact::before {
-  content: '·';
-  margin-right: 6px;
-  color: var(--pn-ink-4);
 }
 
 .tch-rrow__rel {
@@ -170,7 +131,7 @@ button.tch-rrow__main:focus-visible {
 
 .tch-rrow__relmark {
   display: inline-flex;
-  margin-right: 3px;
+  margin-right: calc(var(--pn-space-1) / 2);
   color: var(--pn-ink-3);
   vertical-align: -1px;
 }
@@ -193,72 +154,19 @@ button.tch-rrow__main:focus-visible {
 
 /* ── the state slot: colour plus a dot, never a pill ─────────────────────── */
 
-.tch-rstate {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  color: var(--pn-ink-2);
-  font-size: var(--pn-fs-micro);
-}
-
-.tch-rstate__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.tch-rstate[data-tone='idle'],
-.tch-rstate[data-tone='ended'],
-.tch-rstate[data-tone='stopped'] {
-  color: var(--pn-ink-2);
-}
-
-.tch-rstate[data-tone='idle'] .tch-rstate__dot,
-.tch-rstate[data-tone='ended'] .tch-rstate__dot,
-.tch-rstate[data-tone='stopped'] .tch-rstate__dot {
-  background: var(--pn-ink-3);
-}
-
-.tch-rstate[data-tone='run'],
-.tch-rstate[data-tone='info'] {
-  color: var(--pn-info);
-}
-
-.tch-rstate[data-tone='wait'],
-.tch-rstate[data-tone='waiting'] {
-  color: var(--pn-wait);
-}
-
-.tch-rstate[data-tone='block'],
-.tch-rstate[data-tone='crashed'] {
-  color: var(--pn-block);
-}
-
-.tch-rstate[data-tone='done'],
-.tch-rstate[data-tone='completed'],
-.tch-rstate[data-tone='live'] {
-  color: var(--pn-run);
-}
-
-/* The live dot pulses on the kit's own keyframe (kit.css `pnPulse`). */
-.tch-rstate[data-tone='live'] .tch-rstate__dot {
-  animation: pnPulse 1.6s ease-in-out infinite;
-}
-
 /* ── a worker on the row's task ──────────────────────────────────────────── */
 
 .tch-rpill {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--pn-space-2);
   align-items: center;
-  padding: 2px 8px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-card);
+  min-height: 32px;
+  padding: 0 var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
   color: var(--pn-ink-2);
   font: inherit;
-  font-size: var(--pn-fs-micro);
   white-space: nowrap;
 }
 
@@ -266,10 +174,9 @@ button.tch-rpill {
   cursor: pointer;
 }
 
-button.tch-rpill:hover {
-  border-color: var(--pn-line-2);
-  background: var(--pn-hover);
-}
+@media (hover: hover) { button.tch-rpill:hover {
+    background: var(--pn-hover);
+  } }
 
 button.tch-rpill:focus-visible {
   outline: 2px solid var(--pn-brand);
@@ -278,11 +185,7 @@ button.tch-rpill:focus-visible {
 
 .tch-rpill__icon {
   display: inline-flex;
-  color: var(--pn-run);
-}
-
-.tch-rpill[data-tone='crashed'] .tch-rpill__icon {
-  color: var(--pn-block);
+  color: var(--pn-ink-3);
 }
 
 .tch-rpill__name {
@@ -299,20 +202,19 @@ button.tch-rpill:focus-visible {
 .tch-rthumb {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--pn-space-1) / 2);
   width: 44px;
   height: 32px;
-  padding: 4px 5px;
+  padding: var(--pn-space-1) var(--pn-space-1);
   overflow: hidden;
   border: 1px solid var(--pn-line);
-  border-radius: 4px;
+  border-radius: var(--pn-r-xs);
   background: var(--pn-card);
 }
 
 .tch-rthumb__bar {
   flex: none;
   height: 2px;
-  border-radius: 1px;
   background: var(--pn-ink-4);
 }
 
@@ -322,12 +224,12 @@ button.tch-rpill:focus-visible {
 }
 
 .tch-rthumb[data-kind='drawing'] {
-  padding: 3px;
+  padding: calc(var(--pn-space-1) / 2);
 }
 
 .tch-rthumb__shape {
-  fill: var(--pn-wait-soft);
-  stroke: var(--pn-wait);
+  fill: var(--pn-active);
+  stroke: var(--pn-ink-3);
   stroke-width: 1;
 }
 
@@ -340,8 +242,8 @@ button.tch-rpill:focus-visible {
   display: grid;
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 3px 1fr;
-  gap: 3px;
-  padding: 0 0 4px;
+  gap: calc(var(--pn-space-1) / 2);
+  padding: 0 0 var(--pn-space-1);
 }
 
 .tch-rthumb__chrome {
@@ -350,31 +252,32 @@ button.tch-rpill:focus-visible {
 }
 
 .tch-rthumb__block {
-  margin-left: 4px;
-  border-radius: 1px;
+  margin-left: var(--pn-space-1);
   background: var(--pn-line);
 }
 
 .tch-rthumb__block[data-wide] {
-  margin: 0 4px 0 0;
+  margin: 0 var(--pn-space-1) 0 0;
 }
 
 /* ── the cap ─────────────────────────────────────────────────────────────── */
 
 .tch-receipt__more {
-  display: block;
-  padding: 6px 4px 6px 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pn-space-1);
+  min-height: 32px;
+  padding: 0;
   border: none;
   background: none;
   color: var(--pn-ink-3);
-  font: inherit;
-  font-size: var(--pn-fs-micro);
+  font: 400 var(--pn-fs-sm) / 1.4 var(--pn-ui);
   cursor: pointer;
 }
 
-.tch-receipt__more:hover {
-  color: var(--pn-ink-2);
-}
+@media (hover: hover) { .tch-receipt__more:hover {
+    color: var(--pn-ink-2);
+  } }
 
 /* ── phone: the meta and the state wrap under the title ──────────────────── */
 
@@ -382,12 +285,13 @@ button.tch-rpill:focus-visible {
   .tch-rrow {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    padding-block: 2px;
+    padding-block: calc(var(--pn-space-1) / 2);
   }
 
+  /* Under the title: past the word, the mark and the two gaps. */
   .tch-rrow__end {
     justify-content: flex-start;
-    padding: 0 4px 4px 26px;
+    padding: 0 0 var(--pn-space-1) calc(7ch + 16px + 2 * var(--pn-space-2));
     white-space: normal;
   }
 
@@ -397,14 +301,13 @@ button.tch-rpill:focus-visible {
   }
 
   .tch-rrow:has(.tch-rrow__icon[data-thumb]) .tch-rrow__end {
-    padding-left: 78px;
+    padding-left: calc(7ch + 44px + 2 * var(--pn-space-2));
   }
 }
 
+/* A thumb needs 44. */
+.cv2-root[data-shell='mobile'] :is(button.tch-rrow__main, button.tch-rpill, .tch-receipt__more) { min-height: var(--mobile-touch-min, 44px); }
+
 @media (prefers-reduced-motion: reduce) {
-  .tch-rrow[data-enter],
-  .tch-rstate[data-tone='live'] .tch-rstate__dot,
-  .tch-rrow[data-mark='pending'] .tch-rrow__end::after {
-    animation: none;
-  }
+  .tch-rrow[data-enter] { animation: none; }
 }

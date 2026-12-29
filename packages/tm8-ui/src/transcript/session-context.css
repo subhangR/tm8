@@ -21,7 +21,7 @@
   border-radius: var(--pn-r-sm);
   font: inherit;
   font-family: var(--pn-mono);
-  font-size: 11px;
+  font-size: var(--pn-fs-micro);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--pn-ink-3);
@@ -34,7 +34,7 @@
   background: var(--pn-card);
 }
 .cv2-root .pn-context__num:focus-visible {
-  outline: 3px solid var(--pn-brand);
+  outline: 2px solid var(--pn-brand);
   outline-offset: 2px;
 }
 .cv2-root .pn-context[data-tone='delayed'] .pn-context__num { color: var(--pn-wait); }
@@ -51,9 +51,9 @@
   background: var(--pn-surface);
   color: var(--pn-ink);
   border: 1px solid var(--pn-line);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
-  font-size: 12px;
+  border-radius: var(--pn-r-md);
+  box-shadow: var(--pn-sh-pop);
+  font-size: var(--pn-fs-sm);
   font-weight: 400;
   text-align: left;
   cursor: default;

@@ -35,11 +35,11 @@ export function LaunchContextSection({
   if (state.phase !== 'ready') {
     return (
       <section className="pn-section pn-launch" data-testid="launch-context">
-        <Eyebrow faint>LAUNCH CONTEXT</Eyebrow>
+        <Eyebrow faint>What it started with</Eyebrow>
         {state.phase === 'loading' ? (
-          <p className="pn-launch__note" role="status">Reading the launch record…</p>
+          <p className="pn-launch__note" role="status">Reading what it started with…</p>
         ) : (
-          <p className="pn-launch__note" role="alert">{`Launch context unavailable: ${state.message}`}</p>
+          <p className="pn-launch__note" role="alert">{`What it started with could not be read: ${state.message}`}</p>
         )}
       </section>
     );
@@ -50,9 +50,9 @@ export function LaunchContextSection({
   if (!record.available || !context) {
     return (
       <section className="pn-section pn-launch" data-testid="launch-context">
-        <Eyebrow faint>LAUNCH CONTEXT</Eyebrow>
+        <Eyebrow faint>What it started with</Eyebrow>
         <p className="pn-launch__note" data-testid="launch-context-not-recorded">
-          Launch context not recorded for this session.
+          Nothing was written down about its start.
         </p>
       </section>
     );
@@ -85,7 +85,7 @@ export function LaunchContextSection({
 
   return (
     <section className="pn-section pn-launch" data-testid="launch-context">
-      <Eyebrow faint>{`LAUNCH CONTEXT · ${count}`}</Eyebrow>
+      <Eyebrow faint>{`What it started with · ${count}`}</Eyebrow>
       {count > 0 ? (
         <ul className="pn-peers">
           {context.entries.map((entry) => (
@@ -101,7 +101,7 @@ export function LaunchContextSection({
               <span className="pn-launch__text">{text}</span>
               <div className="pn-peers__rels">
                 <span className="pn-peers__rel">memory</span>
-                <span className="pn-peers__rel pn-launch__badge" title="Recorded as text, with no entity id">
+                <span className="pn-peers__rel pn-launch__badge" title="Written down as text only">
                   text only
                 </span>
               </div>
@@ -114,17 +114,17 @@ export function LaunchContextSection({
           ) : null}
         </ul>
       ) : null}
-      <FactStrip label="LAUNCH" facts={facts} testId="launch-context-facts" />
+      <FactStrip label="How it was started" facts={facts} testId="launch-context-facts" />
       <FactStrip
         // Rows not taken from the record name their own source.
-        label="HARNESS"
+        label="Its tool"
         facts={harnessFacts}
         testId="launch-context-harness"
       />
       {/* Its own strip, below the harness, because D4's whole point is that
           the two are independent: a connector is not something the harness
           surface grants or strips. */}
-      <FactStrip label="CONNECTORS" facts={connectorFacts} testId="launch-context-connectors" />
+      <FactStrip label="Connectors" facts={connectorFacts} testId="launch-context-connectors" />
     </section>
   );
 }

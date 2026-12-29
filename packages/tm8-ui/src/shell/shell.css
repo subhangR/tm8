@@ -1416,80 +1416,6 @@
   color: var(--pn-ink-3);
 }
 
-/* --- First-run welcome (zero spaces) -------------------------------------
-   NOT an error state — a brand-new node meeting its first user. It borrows
-   the auth card's finished grammar (paper ground, a surface card over a hair
-   line, r14, the pop shadow) so the first screen after claiming reads as
-   deliberately as the sign-in card that preceded it. Every value is a token;
-   the CTA is the same ink chip as the auth primary but self-contained, so it
-   does not depend on a Settings-only stylesheet ever having loaded. */
-.cv2-root .shell-welcome {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  overflow-y: auto;
-}
-.cv2-root .shell-welcome__card {
-  width: 100%;
-  max-width: 460px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 32px;
-  background: var(--pn-surface);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-lg);
-  box-shadow: var(--pn-sh-pop);
-}
-.cv2-root .shell-welcome__eyebrow {
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--pn-ink-4);
-}
-.cv2-root .shell-welcome__title {
-  margin: 0;
-  font-family: var(--pn-serif);
-  font-weight: 500;
-  font-size: var(--pn-fs-h2);
-  line-height: 1.18;
-  color: var(--pn-ink);
-}
-.cv2-root .shell-welcome__body {
-  margin: 0;
-  font-family: var(--pn-ui);
-  font-size: var(--pn-fs-body);
-  line-height: 1.5;
-  color: var(--pn-ink-2);
-}
-.cv2-root .shell-welcome__cta {
-  align-self: flex-start;
-  margin-top: 8px;
-  font-family: var(--pn-ui);
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 9px 16px;
-  border: 1px solid var(--pn-ink);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-ink);
-  color: var(--pn-paper);
-  cursor: pointer;
-}
-.cv2-root .shell-welcome__cta:hover {
-  background: var(--pn-x-btn-ink-hover);
-  border-color: var(--pn-x-btn-ink-hover);
-}
-.cv2-root .shell-welcome__note {
-  margin: 4px 0 0;
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-}
-
 /* --- Empty centre (02-LAYOUT §2.2) ---------------------------------------
    The roster that doubles as the grammar lesson. Lives inside the centre's
    dark scope, so every colour below resolves against the DARK token ramp. */
@@ -1966,7 +1892,6 @@
   font-size: 13px;
   font-weight: 600;
 }
-.cv2-root .shell-switcher__monogram--small { width: 20px; height: 20px; font-size: 11px; border-radius: 5px; }
 .cv2-root .shell-switcher__names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .cv2-root .shell-switcher__space {
   overflow: hidden;
@@ -2000,8 +1925,51 @@
   background: var(--pn-surface);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--pn-ink) 14%, transparent);
 }
-.cv2-root .shell-switcher__section + .shell-switcher__section { margin-top: 2px; }
-.cv2-root .shell-switcher__server,
+/* The spaces and servers, as the other menus of the frame are drawn (frame.css): rows of 32, words of 13. */
+.cv2-root .shell-spaces {
+  box-sizing: border-box;
+  width: 260px;
+  max-width: calc(100vw - var(--pn-space-8));
+  max-height: 480px;
+  overflow-y: auto;
+  padding: var(--pn-space-1);
+  border-color: var(--pn-line-2);
+  border-radius: var(--pn-r-md);
+  background: var(--pn-card);
+  box-shadow: var(--pn-sh-pop);
+}
+.cv2-root .shell-spaces__row,
+.cv2-root .shell-spaces__server {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: var(--pn-space-1) var(--pn-space-2);
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-sm) / 1.3 var(--pn-ui);
+  text-align: left;
+}
+.cv2-root .shell-spaces__server { color: var(--pn-ink-2); }
+.cv2-root .shell-spaces__row {
+  appearance: none;
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  cursor: pointer;
+}
+.cv2-root .shell-spaces__row:is(:hover, :focus-visible) { outline: none; background: var(--pn-hover); }
+.cv2-root .shell-spaces__row[aria-current] { font-weight: 600; }
+.cv2-root .shell-spaces__row[aria-disabled] { color: var(--pn-ink-4); cursor: not-allowed; }
+.cv2-root .shell-spaces__row .kit-vicon { flex: none; color: var(--pn-ink-3); }
+.cv2-root .shell-spaces__check { flex: none; width: 16px; height: 16px; }
+.cv2-root .shell-spaces__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv2-root .shell-spaces__state { flex: none; color: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink)); }
+.cv2-root .shell-spaces__rule { height: 0; margin: var(--pn-space-1) var(--pn-space-2); border: 0; border-top: 1px solid var(--pn-line); }
+.cv2-root[data-shell='mobile'] .shell-spaces__row { min-height: var(--mobile-touch-min, 44px); font-size: var(--pn-fs-body); }
+
 .cv2-root .shell-switcher__space-row,
 .cv2-root .shell-switcher__add {
   display: flex;
@@ -2018,19 +1986,8 @@
   text-align: left;
   cursor: pointer;
 }
-.cv2-root .shell-switcher__server:hover,
 .cv2-root .shell-switcher__space-row:hover,
 .cv2-root .shell-switcher__add:hover { background: var(--pn-hover); }
-.cv2-root .shell-switcher__server--active { cursor: default; }
-.cv2-root .shell-switcher__server--active:hover { background: transparent; }
-.cv2-root .shell-switcher__server-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .cv2-root .shell-switcher__space-row { padding-left: 14px; }
 .cv2-root .shell-switcher__space-row--active { color: var(--pn-brand-2); font-weight: 600; }
 .cv2-root .shell-switcher__check { width: 12px; flex: none; color: var(--pn-brand-2); font-size: 11px; }

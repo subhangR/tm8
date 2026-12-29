@@ -205,11 +205,12 @@
   box-shadow: 0 0 0 2px var(--tws-ts-bg, var(--pn-paper));
   pointer-events: none;
 }
-.tws-ts-lead > .tws-ts-state[data-state='running'] {
+.tws-ts-lead > .tws-ts-state:is([data-state='running'], [data-state='asks']) {
   width: 7px;
   height: 7px;
   background: var(--pn-run);
 }
+.tws-ts-lead > .tws-ts-state[data-state='asks'] { background: var(--kit-ask, var(--pn-wait)); outline: 1px solid var(--kit-ask-ink, var(--pn-ink)); }
 .tws-ts-lead > .tws-ts-state[data-state='running']::after {
   content: none;
 }

@@ -83,12 +83,17 @@ export interface MobileSheetProps {
    * messages. A surface with nothing to type into has no such pressure and
    * should keep the strip.
    *
+   * `'content'` is as high as what it holds, up to the cap of the default one,
+   * where it scrolls. For a short menu: a few choices with 72% of the screen
+   * around them read as a page that failed to load, and they stand far from
+   * the thumb.
+   *
    * It reaches the stylesheet as an ATTRIBUTE on the panel rather than as an
    * inline height, so the sizes stay beside each other in one rule and a test
    * can read the choice back without a layout engine — jsdom loads no
    * stylesheets, so the attribute is the only part of this a vitest can see.
    */
-  readonly size?: 'default' | 'full';
+  readonly size?: 'default' | 'full' | 'content';
 
   /** Marks the sheet element, so a test can find one host's sheet specifically. */
   readonly testId?: string;

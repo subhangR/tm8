@@ -21,8 +21,8 @@
  * CURRENT style plus an optional DARK style used while `followOs` is on and
  * the OS is dark. The painted style is derived from that pair and the OS, so
  * "follow the OS until you choose" is the same mechanism as "use Midnight when
- * dark" — a viewer with nothing stored is simply `{chatgpt-light, chatgpt-dark,
- * followOs}` (`BUILTIN_STYLE_IDS`; Atelier until 2026-10-14).
+ * dark" — a viewer with nothing stored is simply `{signal-light, signal-dark,
+ * followOs}` (`BUILTIN_STYLE_IDS`; Atelier, then ChatGPT, before it).
  *
  * THE STORE IS STILL A PAINTER. Where the pair comes from — the server's prefs,
  * the space default, a legacy key — is `style-sync.ts`'s job. The store only
@@ -178,10 +178,9 @@ function resolveDoc(doc: StyleDoc): ResolvedStyle {
 /**
  * A built-in as a pair entry. `null` for a slug this bundle does not ship.
  *
- * A RETIRED built-in (Atelier) answers as its replacement: every stored
- * `builtin:atelier-*` — the cache, a prefs row, a space default — was written
- * when Atelier was the only built-in, so it said "light" or "dark", and the
- * viewer who stored it sees the current default of that mode.
+ * A RETIRED built-in (Atelier, ChatGPT) answers as its replacement: whoever
+ * stored one — in the cache, a prefs row, a space default — sees the current
+ * default of that mode. What is stored is not rewritten.
  */
 export function builtinEntry(id: StyleRef): StyleEntry | null {
   const builtin = BUILTIN_STYLES[RETIRED_BUILTIN_ALIASES[id] ?? id];

@@ -6,7 +6,7 @@
  * seed it was started with.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ChatDefaultsMap, EntityId } from '@tm8/contract';
 import { modelCatalog } from '../domain/model-catalog';
 import { navStore, resetNav } from '../stores/navStore';
@@ -151,20 +151,21 @@ describe('the settings card (§3.4 rule 2)', () => {
     const seam = fakeSeam({ defaults: STALE, entityProject: 'p-own' });
     const composerFor = mount(seam);
     await waitFor(() => screen.getByTestId('new-chat-card'));
-    expect(screen.getByTestId('new-chat-card').textContent).toContain('The default for Task chats no longer resolves.');
+    expect(screen.getByTestId('new-chat-card').textContent).toContain('What was set for chats about tasks is not there any more.');
     expect((screen.getByTestId('new-chat-teammate') as HTMLSelectElement).value).toBe(BOB);
     expect((screen.getByTestId('new-chat-model') as HTMLSelectElement).value).toBe(MODEL_A);
-    expect((screen.getByTestId('new-chat-mode') as HTMLSelectElement).value).toBe('ask');
+    expect((screen.getByTestId('new-chat-mode') as HTMLSelectElement).selectedOptions[0]!.textContent).toBe('Talk it through');
     expect((screen.getByTestId('new-chat-project') as HTMLSelectElement).value).toBe('p-own');
-    expect(screen.getByTestId('new-chat-use-for-kind').parentElement?.textContent).toContain('Use for every Task chat');
+    expect(screen.getByTestId('new-chat-use-for-kind').parentElement?.textContent).toContain('Use this for every chat about tasks');
     expect(composerFor).not.toHaveBeenCalled();
     expect(seam.setChatDefaults).not.toHaveBeenCalled();
   });
 
-  it('a stale model is NAMED on the card, never swapped silently', async () => {
+  it('a model that is gone is named on the card, by its name, never swapped silently', async () => {
     mount(fakeSeam({ defaults: { task: { teammateId: BOB as EntityId, model: 'claude-retired-1' } } }));
     await waitFor(() => screen.getByTestId('new-chat-card'));
-    expect(screen.getByTestId('new-chat-problems').textContent).toContain('default model claude-retired-1 is no longer offered');
+    expect(screen.getByTestId('new-chat-problems').textContent).toContain('Claude Retired 1');
+    expect(screen.getByTestId('new-chat-problems').textContent).not.toContain('claude-retired-1');
     expect((screen.getByTestId('new-chat-teammate') as HTMLSelectElement).value).toBe(BOB);
   });
 
@@ -173,7 +174,7 @@ describe('the settings card (§3.4 rule 2)', () => {
     await waitFor(() => screen.getByTestId('new-chat-card'));
     fireEvent.change(screen.getByTestId('new-chat-teammate'), { target: { value: BOB } });
     fireEvent.change(screen.getByTestId('new-chat-model'), { target: { value: MODEL_B } });
-    fireEvent.change(screen.getByTestId('new-chat-mode'), { target: { value: 'build' } });
+    fireEvent.change(screen.getByTestId('new-chat-mode'), { target: { value: 'worker' } });
     fireEvent.change(screen.getByTestId('new-chat-project'), { target: { value: 'p-space' } });
     fireEvent.click(screen.getByTestId('new-chat-start'));
     await waitFor(() => screen.getByTestId('composer'));
@@ -183,12 +184,12 @@ describe('the settings card (§3.4 rule 2)', () => {
     expect(localStorage.getItem('tm8.chat.lastMode')).toBe('build');
   });
 
-  it('"Use for every ‹Kind› chat" writes the kind’s default, then starts with the card’s choices', async () => {
+  it('"Use this for every chat about tasks" sets it for them all, then starts with the card’s choices', async () => {
     const seam = fakeSeam({ defaults: STALE });
     mount(seam);
     await waitFor(() => screen.getByTestId('new-chat-card'));
     fireEvent.change(screen.getByTestId('new-chat-teammate'), { target: { value: ADA } });
-    fireEvent.change(screen.getByTestId('new-chat-mode'), { target: { value: 'plan' } });
+    fireEvent.change(screen.getByTestId('new-chat-mode'), { target: { value: 'planner' } });
     fireEvent.click(screen.getByTestId('new-chat-use-for-kind'));
     fireEvent.click(screen.getByTestId('new-chat-start'));
     await waitFor(() => screen.getByTestId('composer'));
@@ -202,7 +203,12 @@ describe('the settings card (§3.4 rule 2)', () => {
     fireEvent.click(screen.getByTestId('new-chat-use-for-kind'));
     fireEvent.click(screen.getByTestId('new-chat-start'));
     await waitFor(() => screen.getByTestId('new-chat-error'));
-    expect(screen.getByTestId('new-chat-error').textContent).toContain('only a space admin can set chat defaults');
+    const said = screen.getByTestId('new-chat-error');
+    expect(said.textContent).toContain('It could not be set for every chat. Untick the box to start this one alone.');
+    // The server's own words are one press away.
+    expect(said.textContent).not.toContain('only a space admin');
+    fireEvent.click(within(said).getByRole('button', { name: 'Details' }));
+    expect(said.textContent).toContain('only a space admin can set chat defaults');
     expect(screen.queryByTestId('composer')).toBeNull();
   });
 });

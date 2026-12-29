@@ -121,10 +121,10 @@ describe('NodeAdminPage', () => {
     render(<NodeAdminPage seam={seam} spaceId="space" initialSection="restarts" />);
     const list = await screen.findByRole('list', { name: 'Sessions the last restarts ended' });
     expect([...list.children].map((li) => [...li.querySelectorAll('span, p')].map((part) => part.textContent))).toEqual([
-      ['Session 1', 'Waits', 'Ended 10m ago', 'This server is busy: the load is 12.0 on 8 cores.'],
-      ['Session 2', 'Back', 'Ended 10m ago, back 8m ago'],
-      ['Session 3', 'Ended again', 'Ended 10m ago, back 8m ago, ended again 7m ago'],
-      ['A session in a Space you are not in', 'Not back', 'Ended 10m ago', 'Its folder is gone.'],
+      ['Session 1', 'Waits', 'Ended 10 min ago', 'This server is busy: the load is 12.0 on 8 cores.'],
+      ['Session 2', 'Back', 'Ended 10 min ago, back 8 min ago'],
+      ['Session 3', 'Ended again', 'Ended 10 min ago, back 8 min ago, ended again 7 min ago'],
+      ['A session in a Space you are not in', 'Not back', 'Ended 10 min ago', 'Its folder is gone.'],
     ]);
     const off = entry(1, { state: 'not_back', settledAt: minutesAgo(0), reason: 'Coming back by itself is switched off on this server.' });
     mocks.comeBack.read.mockResolvedValueOnce({ on: false, entries: [off] });

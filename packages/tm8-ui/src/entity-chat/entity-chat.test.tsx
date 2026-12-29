@@ -167,11 +167,23 @@ describe('the dispatch (Q1)', () => {
 describe('EntityChatPanel (§3.3)', () => {
   const rows: ChatAboutRow[] = chatsAboutFrom([aboutEdge(NEW), aboutEdge(OLD)]);
 
-  it('captions the switcher `Chat N of M`, `New chat`, or a bare `Chat` while the list catches up', () => {
+  it('captions the switcher `Chat N of M`, how many there are from a new one, or a bare `Chat` while the list catches up', () => {
     expect(switcherCaption('01a0-old' as EntityId, rows)).toBe('Chat 2 of 2');
-    expect(switcherCaption('new', rows)).toBe('New chat');
+    expect(switcherCaption('new', rows)).toBe('2 chats');
+    expect(switcherCaption('new', null)).toBe('Chat');
     expect(switcherCaption('01a0-just-made' as EntityId, rows)).toBe('Chat');
     expect(switcherCaption('01a0-old' as EntityId, null)).toBe('Chat');
+  });
+
+  it('a new chat has no "New chat", and without a chat about it there is no list to open', () => {
+    const panel = (chats: typeof rows) => (
+      <EntityChatPanel slot={{ about: TASK, thread: 'new' }} subject={{ id: TASK, title: 'Task A' }} chats={chats} onSelectThread={() => {}}><p>body</p></EntityChatPanel>
+    );
+    const view = render(panel(rows));
+    expect(screen.getByTestId('entity-chat-switcher').textContent).toBe('2 chats');
+    expect(screen.queryByTestId('entity-chat-new')).toBeNull();
+    view.rerender(panel([]));
+    expect(screen.queryByTestId('entity-chat-switcher')).toBeNull();
   });
 
   it('header: subject chip, switcher newest first with teammate, + New, close', () => {
@@ -192,7 +204,7 @@ describe('EntityChatPanel (§3.3)', () => {
       </EntityChatPanel>,
     );
     const chip = screen.getByTestId('entity-chat-subject');
-    expect(chip.textContent).toBe('about ▢ Task A');
+    expect(chip.textContent).toBe('About Task A');
     fireEvent.click(chip);
     expect(onOpenSubject).toHaveBeenCalledWith(TASK);
 
@@ -233,7 +245,7 @@ describe('EntityChatSlot — the host the layouts place', () => {
     /* A pass-through gate: this test is about the route, not the card (lane C). */
     render(<EntityChatSlot {...host(seam)} newChatGate={(composerFor) => composerFor()} subjectOf={() => ({ title: 'Task A', kind: 'task' })} />);
     expect(screen.getByTestId('stub-body').dataset.thread).toBe('new');
-    await waitFor(() => expect(screen.getByTestId('entity-chat-switcher').hasAttribute('disabled')).toBe(false));
+    await screen.findByTestId('entity-chat-switcher');
 
     fireEvent.click(screen.getByTestId('entity-chat-switcher'));
     fireEvent.click(screen.getByTestId('entity-chat-item-01a0-old'));

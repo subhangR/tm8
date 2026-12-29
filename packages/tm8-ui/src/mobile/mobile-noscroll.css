@@ -204,7 +204,6 @@
  * (`flex-wrap: wrap`), and a chip wider than the row ellipsises inside it.
  */
 .cv2-root[data-shell='mobile'] .provider-rail__chips,
-.cv2-root[data-shell='mobile'] .lcd3-lane,
 .cv2-root[data-shell='mobile'] .eh-film__strip,
 .cv2-root[data-shell='mobile'] .tch-thread-list {
   flex-wrap: wrap;
@@ -229,7 +228,6 @@
 .cv2-root[data-shell='mobile'] .tch-transcript,
 .cv2-root[data-shell='mobile'] .mdrawer__scroll,
 .cv2-root[data-shell='mobile'] .msheet__body,
-.cv2-root[data-shell='mobile'] .efab__list,
 .cv2-root[data-shell='mobile'] .tch-lpanel__body,
 .cv2-root[data-shell='mobile'] .pn-body,
 .cv2-root[data-shell='mobile'] .lp__body,

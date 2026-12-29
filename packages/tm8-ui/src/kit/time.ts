@@ -10,7 +10,9 @@
  * not solved". This is the solve.
  *
  * Rules the whole app inherits:
- *  · Relative inside the RELATIVE_WINDOW (7 days) — "just now", "4m ago", "3d ago".
+ *  · Relative inside the RELATIVE_WINDOW (7 days) — "just now", "4 min ago", "3 days ago".
+ *  · An age has ONE spelling, `age`: the largest unit, as a word of its own. "4m" and "4 min" side by side read as two
+ *    things, and "m" is a metre and a month.
  *  · Absolute past it — "12 Aug", or "12 Aug 2025" once the year differs.
  *  · The full local date and time is always available on inspect (`absTime`),
  *    so the relative label never has to be the only answer.
@@ -155,8 +157,28 @@ export function dayStart(value: string | number | Date | null | undefined): numb
   return t === null ? null : new Date(t).setHours(0, 0, 0, 0);
 }
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
 /**
- * The phone list's trailing time (t-lists): 'now', '4m', '2h', 'yesterday',
+ * How old, or how long: 'just now', '4 min', '3 h', '5 days'. Up to two days in hours, because "1 day" says too little about
+ * something that was started yesterday morning.
+ */
+export function age(ms: number): string {
+  if (!(ms >= MINUTE)) return 'just now';
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`;
+  if (ms < 2 * DAY) return `${Math.floor(ms / HOUR)} h`;
+  return `${Math.floor(ms / DAY)} days`;
+}
+
+/** 'just now', '4 min ago'. */
+export function ago(ms: number): string {
+  return ms >= MINUTE ? `${age(ms)} ago` : 'just now';
+}
+
+/**
+ * The phone list's trailing time (t-lists): 'just now', '4 min', '2 h', 'yesterday',
  * 'Tue', then `shortDate`. Tighter than `relTime` on purpose — it sits
  * `flex: none` beside a title that gives up its space first, so every
  * character here is one the title loses at 360px.
@@ -164,15 +186,10 @@ export function dayStart(value: string | number | Date | null | undefined): numb
 export function listTime(value: string | number | Date | null | undefined, now: number = Date.now()): string {
   const t = parseInstant(value);
   if (t === null) return '';
-  const delta = now - t;
-  if (delta < 60_000) return 'now';
-  const minutes = Math.floor(delta / 60_000);
-  if (minutes < 60) return `${minutes}m`;
   const today = new Date(now).setHours(0, 0, 0, 0);
-  if (t >= today) return `${Math.floor(minutes / 60)}h`;
-  const day = 86_400_000;
-  if (t >= today - day) return 'yesterday';
-  if (t >= today - 6 * day) return dateFormat({ weekday: 'short' }, t);
+  if (t >= today || now - t < HOUR) return age(now - t);
+  if (t >= today - DAY) return 'yesterday';
+  if (t >= today - 6 * DAY) return dateFormat({ weekday: 'short' }, t);
   return shortDate(t, now);
 }
 
@@ -198,8 +215,8 @@ export function dayLabel(value: string | number | Date | null | undefined, now: 
 }
 
 /**
- * 'just now' / '4m ago' / '3d ago' inside the relative window; the absolute
- * date past it. Future instants read forward ('in 2d') so an expiry or a due
+ * 'just now' / '4 min ago' / '3 days ago' inside the relative window; the absolute
+ * date past it. Future instants read forward ('in 2 days') so an expiry or a due
  * date never renders as though it had already happened.
  */
 export function relTime(
@@ -211,14 +228,13 @@ export function relTime(
   const delta = now - t;
   if (Math.abs(delta) >= RELATIVE_WINDOW_MS) return shortDate(t, now);
 
-  const ahead = delta < 0;
-  const span = spanLabel(Math.round(Math.abs(delta) / 1000));
-  if (span === null) return ahead ? 'in a moment' : 'just now';
-  return ahead ? `in ${span}` : `${span} ago`;
+  if (delta >= 0) return ago(delta);
+  /* An age is cut off, a time to come is rounded: three hours less a second are "in 3 h". */
+  return -delta < MINUTE ? 'in a moment' : `in ${age(-delta + MINUTE / 2)}`;
 }
 
 /**
- * Bare magnitude with no direction — 'since 4m', 'ran for 2h'. The caller
+ * Bare magnitude with no direction — 'since 4 min', 'ran for 2 h'. The caller
  * supplies the preposition, so it never reads as a point in time.
  */
 export function elapsed(
@@ -227,17 +243,8 @@ export function elapsed(
 ): string {
   const t = parseInstant(value);
   if (t === null) return '';
-  return spanLabel(Math.round(Math.abs(now - t) / 1000)) ?? '<1m';
-}
-
-/** '4m' / '3h' / '2d' for a magnitude in seconds; null below the noise floor. */
-function spanLabel(seconds: number): string | null {
-  if (seconds < 45) return null;
-  const m = Math.round(seconds / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.round(h / 24)}d`;
+  const passed = Math.abs(now - t);
+  return passed < MINUTE ? 'under 1 min' : age(passed);
 }
 
 /* ── the one clock ──────────────────────────────────────────────────────── */
@@ -360,26 +367,20 @@ export function useNowSeconds(active = true): number {
 }
 
 /**
- * Compact age — '8s' / '4m' / '2h' / '3d' — for a label that updates every
- * second and has no room for 'ago'. Null when the instant is unusable or lies
+ * An age that counts its first minute — '8 s' / '4 min' / '2 h' / '3 days' — for a label that
+ * updates every second. Null when the instant is unusable or lies
  * materially in the future, so a skewed or garbled timestamp reads as unknown
- * rather than as a confident '0s'.
+ * rather than as a confident '0 s'.
  */
 export function ageLabel(value: string | number | Date | null | undefined, now: number = Date.now()): string | null {
   const t = parseInstant(value);
   if (t === null) return null;
   const delta = now - t;
   if (delta < -FUTURE_SKEW_MS) return null;
-  const s = Math.max(0, Math.floor(delta / 1000));
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.floor(h / 24)}d`;
+  return delta < MINUTE ? `${Math.max(0, Math.floor(delta / 1000))} s` : age(delta);
 }
 
-/** '8s' → '8s ago': the one place a compact age gains its suffix. */
+/** '8 s' → '8 s ago': the one place such an age gains its suffix. */
 export function ageAgo(age: string): string {
   return `${age} ago`;
 }

@@ -590,7 +590,7 @@ describe('ConnectionsTab — the Links reading, grouped by family (task 01a115b8
     const row = work.querySelector('[data-peer-id="peer-done"]')!;
     // "Depends on" is the sub-heading; the row adds what the heading does not say.
     expect([...row.querySelectorAll('.pn-peers__rel')].map((n) => n.textContent)).toEqual(['Related']);
-    expect(row.querySelector('.pn-status')!.textContent).toBe('done');
+    expect(row.querySelector('.pn-status')!.textContent).toBe('Done');
   });
 
   it('draws the peer’s own state: task status, PR state and CI, and who linked it', () => {
@@ -599,7 +599,7 @@ describe('ConnectionsTab — the Links reading, grouped by family (task 01a115b8
     expect(prRow.querySelector('.pn-status')!.textContent).toBe('open');
     expect(prRow.textContent).toContain('#1101 · CI passing');
     expect(prRow.querySelector('.pn-link__by')!.textContent).toContain(self.createdBy.displayName);
-    expect(container.querySelector('[data-peer-id="peer-blocker"] .pn-status')!.textContent).toBe('working');
+    expect(container.querySelector('[data-peer-id="peer-blocker"] .pn-status')!.textContent).toBe('In progress');
   });
 
   it('counts what is linked in tiles, and drops them in compact mode', () => {

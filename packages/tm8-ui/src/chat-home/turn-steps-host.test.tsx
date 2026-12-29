@@ -55,7 +55,7 @@ describe('the host settles every turn but the live one', () => {
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} />);
     const line = await waitFor(() => view.getByTestId('chat-step-line'));
     expect(line.dataset.state).toBe('stopped');
-    expect(line.textContent).toContain('Stopped while running a shell command');
+    expect(line.textContent).toContain('Stopped while running a command');
     expect(view.container.querySelector('.tch-steps__line[data-state="running"]')).toBeNull();
   });
 
@@ -71,6 +71,6 @@ describe('the host settles every turn but the live one', () => {
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} />);
     const line = await waitFor(() => view.getByTestId('chat-step-line'));
     expect(line.dataset.state).toBe('running');
-    expect(line.textContent).toContain('Running a shell command…');
+    expect(line.textContent).toContain('Running a command');
   });
 });

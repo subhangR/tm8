@@ -103,7 +103,7 @@ function PhoneHost({ port }: { port: ChatHomePort }) {
   );
 }
 
-const GREETING = /Ask about your workspace or start something new/;
+const GREETING = /^What should .+ do\?$/;
 
 describe('a new conversation the viewer opened survives the space being busy', () => {
   /**

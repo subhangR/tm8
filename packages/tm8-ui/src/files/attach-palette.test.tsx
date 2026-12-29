@@ -40,7 +40,7 @@ afterEach(() => vi.useRealTimers());
 describe('the registry declares the palette', () => {
   it('is the ruled order, with the ruled link types', () => {
     expect(ROWS.map((row) => row.label)).toEqual([
-      'Memories', 'Drawings', 'Docs', 'Artifacts', 'Skills', 'Teammates', 'Sessions',
+      'Memories', 'Drawings', 'Docs', 'Artifacts', 'Skills', 'Teammates', 'Agents',
     ]);
     expect(ROWS.map((row) => [row.kind, row.edgeType, row.direction])).toEqual([
       ['memory', 'remembers', 'outgoing'],
@@ -85,7 +85,7 @@ describe('the chip row', () => {
     const palette = screen.getByTestId('attach-palette');
     const buttons = within(palette).getAllByRole('button');
     expect(buttons.map((b) => b.textContent)).toEqual([
-      '＋ Attach', 'Memories', 'Drawings', 'Docs', 'Artifacts', 'Skills', 'Teammates', 'Sessions',
+      '＋ Attach', 'Memories', 'Drawings', 'Docs', 'Artifacts', 'Skills', 'Teammates', 'Agents',
     ]);
   });
 

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
+import { Button, Notice } from '../kit';
 import type { AddServerInput } from './server-registry';
 
 export interface AddServerDialogProps {
@@ -7,12 +8,29 @@ export interface AddServerDialogProps {
   onAdd(input: AddServerInput): Promise<unknown>;
 }
 
+interface Refusal {
+  title: string;
+  why: string;
+}
+
+/** Why the server did not take it, in its own words where it gave some. */
+function saidBy(cause: unknown): string {
+  if (cause instanceof TypeError) return 'It did not answer. Try again in a moment.';
+  const words = cause instanceof Error ? cause.message : String(cause);
+  const code = /^tm8 returned HTTP (\d+)$/.exec(words)?.[1];
+  return code ? `The server gave no reason. It answered with the number ${code}.` : words;
+}
+
+/**
+ * ADD A SERVER, the one window behind the menu of the space and behind Search. It keeps an address and a name; nobody is
+ * signed in by it.
+ */
 export function AddServerDialog({ open, onDismiss, onAdd }: AddServerDialogProps) {
   const [baseUrl, setBaseUrl] = useState('http://127.0.0.1:4730');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -27,9 +45,10 @@ export function AddServerDialog({ open, onDismiss, onAdd }: AddServerDialogProps
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setError(null);
+    if (submitting) return;
+    setRefusal(null);
     if (!/^[a-z][a-z0-9-]{0,62}$/.test(name.trim().toLowerCase())) {
-      setError('Name must start with a letter and use lowercase letters, numbers, or hyphens.');
+      setRefusal({ title: 'This name does not work', why: 'It starts with a letter and has only letters, numbers and hyphens, at most 63 of them.' });
       return;
     }
     let normalizedUrl: string;
@@ -39,7 +58,7 @@ export function AddServerDialog({ open, onDismiss, onAdd }: AddServerDialogProps
       if (parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.username || parsed.password) throw new Error();
       normalizedUrl = parsed.origin;
     } catch {
-      setError('Enter an http(s) Server origin with no path or credentials.');
+      setRefusal({ title: 'This address does not work', why: 'It is only the start of a link, such as https://tm8.example.com, with nothing after it.' });
       return;
     }
     setSubmitting(true);
@@ -47,40 +66,38 @@ export function AddServerDialog({ open, onDismiss, onAdd }: AddServerDialogProps
       await onAdd({ name: name.trim().toLowerCase(), baseUrl: normalizedUrl, username: username.trim() || undefined });
       onDismiss();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setRefusal({ title: 'The server was not added', why: saidBy(cause) });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const busy = submitting ? 'It is being added' : null;
   const stop = (event: MouseEvent) => event.stopPropagation();
   return (
     <div className="server-dialog__backdrop" role="presentation" onMouseDown={() => !submitting && onDismiss()}>
       <form className="server-dialog" role="dialog" aria-modal="true" aria-labelledby="add-server-title" onSubmit={submit} onMouseDown={stop}>
-        <h2 id="add-server-title">Add server</h2>
-        <p>Connect another tm8 node. Its spaces and menu appear in this rail as a group.</p>
-
+        <div>
+          <h2 id="add-server-title">Add a server</h2>
+          <p className="server-dialog__says">Another tm8 server. It opens as soon as it is added, and stands in the menu of the space from then on.</p>
+        </div>
         <label className="server-dialog__field">
-          <span>SERVER URL</span>
-          <input autoFocus value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://tm8.example.com" />
+          <span>Address</span>
+          <input autoFocus inputMode="url" value={baseUrl} onFocus={(event) => event.target.select()} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://tm8.example.com" />
         </label>
         <label className="server-dialog__field">
-          <span>NAME</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="my-node" />
+          <span>Name</span>
+          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="my-server" />
         </label>
         <label className="server-dialog__field">
-          <span>USERNAME · OPTIONAL</span>
-          <input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="operator" />
+          <span>User name, if you like</span>
+          <input value={username} onChange={(event) => setUsername(event.target.value)} aria-describedby="add-server-note" />
         </label>
-
-        <div className="server-dialog__auth-note">Authentication is not sent yet. Username is saved as connection metadata.</div>
-        {error ? <div className="server-dialog__error" role="alert">{error}</div> : null}
-
+        <p className="server-dialog__says" id="add-server-note">It is only shown beside the server’s name. You sign in on that server itself.</p>
+        {refusal ? <Notice title={refusal.title}>{refusal.why}</Notice> : null}
         <div className="server-dialog__actions">
-          <button type="button" onClick={onDismiss} disabled={submitting}>Cancel</button>
-          <button type="submit" className="server-dialog__primary" disabled={submitting}>
-            {submitting ? 'Adding…' : 'Add server'}
-          </button>
+          <Button look="quiet" refused={busy} onClick={onDismiss}>Cancel</Button>
+          <Button look="primary" type="submit" refused={busy}>{submitting ? 'Adding' : 'Add'}</Button>
         </div>
       </form>
     </div>

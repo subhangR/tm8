@@ -33,9 +33,9 @@ describe('phoneTime — the compact trailing time', () => {
   it('reads now / minutes / hours / yesterday / weekday / date', () => {
     const local = new Date(NOW);
     const midnight = new Date(local).setHours(0, 0, 0, 0);
-    expect(phoneTime(ago(10_000), NOW)).toBe('now');
-    expect(phoneTime(ago(4 * MIN), NOW)).toBe('4m');
-    if (NOW - 2 * HOUR >= midnight) expect(phoneTime(ago(2 * HOUR), NOW)).toBe('2h');
+    expect(phoneTime(ago(10_000), NOW)).toBe('just now');
+    expect(phoneTime(ago(4 * MIN), NOW)).toBe('4 min');
+    if (NOW - 2 * HOUR >= midnight) expect(phoneTime(ago(2 * HOUR), NOW)).toBe('2 h');
     expect(phoneTime(new Date(midnight - HOUR).toISOString(), NOW)).toBe('yesterday');
     expect(phoneTime(new Date(midnight - 3 * DAY).toISOString(), NOW)).toMatch(/^[A-Z][a-z]{2}$/);
     expect(phoneTime(new Date(midnight - 30 * DAY).toISOString(), NOW)).toMatch(/\d/);
@@ -48,15 +48,26 @@ describe('phoneTime — the compact trailing time', () => {
 });
 
 describe('phoneRowOf — one anatomy, filled per kind', () => {
-  it('sessions: owner on the meta line, idle reads "waiting"', () => {
+  it('agents: who started it on the meta line, and one that rests is said to rest', () => {
     const row = phoneRowOf(
       summary({ state: { kind: 'work_session', status: 'idle', agentTool: null, model: null, shareMode: 'private' } as never }),
       NOW,
     );
     expect(row.meta).toBe('Subhang');
     expect(row.who?.initial).toBe('S');
-    expect(row.pill).toEqual({ label: 'waiting', tone: 'wait' });
+    expect(row.pill).toEqual({ label: 'Idle', tone: 'idle' });
     expect(row.tint).toBe('session');
+  });
+
+  it.each([
+    ['Checking', { status: 'running' }, 'stale'],
+    ['Checking', { status: 'idle' }, 'unknown'],
+    ['Account used up', { status: 'idle', stoppedBy: 'provider_limit' }, 'live'],
+    ['Login does not work', { status: 'idle', stoppedBy: 'login_failed' }, 'live'],
+    ['Cut off by a restart', { status: 'idle', stoppedBy: 'restart' }, 'live'],
+    ['Idle', { status: 'idle' }, 'live'],
+  ] as const)('an agent says "%s", and "Idle" only when it rests', (label, state, verdict) => {
+    expect(phoneRowOf(summary({ state: { kind: 'work_session', ...state } as never }), NOW, () => verdict).pill?.label).toBe(label);
   });
 
   it('tasks: assignee, status pill and P-rank', () => {
@@ -74,7 +85,7 @@ describe('phoneRowOf — one anatomy, filled per kind', () => {
       NOW,
     );
     expect(row.meta).toBe('Worker');
-    expect(row.pill).toEqual({ label: 'blocked', tone: 'block' });
+    expect(row.pill).toEqual({ label: 'Blocked', tone: 'block' });
     expect(row.rank).toEqual({ label: 'P0', hot: true });
   });
 
@@ -101,7 +112,7 @@ describe('phoneRowOf — one anatomy, filled per kind', () => {
     );
     expect(row.excerpt).toBe('# Heading First line second');
     expect(row.meta).toBe('Subhang');
-    expect(row.time).toBe('2m');
+    expect(row.time).toBe('2 min');
   });
 
   it('channels: last message and an unread dot', () => {
@@ -167,15 +178,15 @@ describe('phoneRowOf — a loop', () => {
   });
 
   it('carries its schedule, zone and the server\'s next run on the meta line', () => {
-    expect(phoneRowOf(loop(), NOW)).toMatchObject({ meta: '0 9 * * * · Europe/London · next in 3h' });
+    expect(phoneRowOf(loop(), NOW)).toMatchObject({ meta: '0 9 * * * · Europe/London · next in 3 h' });
     expect(phoneRowOf(loop(), NOW).pill).toBeUndefined();
   });
 
   it('says disabled, paused and a last error with a pill', () => {
-    expect(phoneRowOf(loop({ enabled: false }), NOW)).toMatchObject({ meta: '0 9 * * * · Europe/London · disabled', pill: { label: 'disabled' } });
+    expect(phoneRowOf(loop({ enabled: false }), NOW)).toMatchObject({ meta: '0 9 * * * · Europe/London · disabled', pill: { label: 'Disabled' } });
     expect(phoneRowOf(loop({ pausedUntil: new Date(NOW + 2 * HOUR).toISOString() }), NOW))
-      .toMatchObject({ meta: '0 9 * * * · Europe/London · paused, resumes in 2h', pill: { label: 'paused' } });
+      .toMatchObject({ meta: '0 9 * * * · Europe/London · paused, resumes in 2 h', pill: { label: 'Paused' } });
     // A park reason lives in lastError too ("schedule never matches within a year"): an error, not a failed run.
-    expect(phoneRowOf(loop({ lastError: 'schedule never matches within a year', nextRunAt: null }), NOW).pill).toEqual({ label: 'last error', tone: 'block' });
+    expect(phoneRowOf(loop({ lastError: 'schedule never matches within a year', nextRunAt: null }), NOW).pill).toEqual({ label: 'Error', tone: 'block' });
   });
 });

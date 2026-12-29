@@ -9,12 +9,11 @@
  * panel knowing which layout it is in. `EntityChatSlot` is the host that wires
  * it to the route and the seam.
  *
- * HEADER, left to right:
- *   · the SUBJECT CHIP — "about ‹title›", clickable (Q4: the chat stays pinned
- *     to its subject, and the chip is how the viewer gets back to it);
- *   · the SWITCHER — `Chat 2 of 3 ▾`, this entity's chats newest first, each
- *     with its title, teammate and last turn;
- *   · `+ New` and Close.
+ * HEADER, left to right: what the chat is about, by name, and the way back to it
+ * (Q4: the chat stays pinned to it); "Chat 2 of 3", the chats about it, newest
+ * first, each with its title, teammate and last turn; New chat; Close. What has
+ * nothing to do here is not drawn: no list while there is no chat about it yet, and
+ * no "New chat" in one.
  */
 import { EntityAttentionChip } from '../attention';
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
@@ -22,6 +21,7 @@ import type { EntityId } from '@tm8/contract';
 import type { ChatSlot } from '../routes';
 import { useDismissable } from '../panels/useDismissable';
 import { relativeTime } from '../messages/messages-model';
+import { ComposerIcon } from '../chat-home/composer/ComposerIcons';
 import type { ChatAboutRow } from './chatsAbout';
 
 export interface EntityChatSubject {
@@ -53,10 +53,10 @@ export interface EntityChatPanelProps {
   now?: Date;
 }
 
-/** `Chat 2 of 3`, `New chat`, or a bare `Chat` while the list catches up. */
+/** `Chat 2 of 3`; `3 chats` from a new one; a bare `Chat` while the list catches up. */
 export function switcherCaption(thread: EntityId | 'new', chats: readonly ChatAboutRow[] | null): string {
-  if (thread === 'new') return 'New chat';
   if (!chats) return 'Chat';
+  if (thread === 'new') return chats.length === 1 ? '1 chat' : `${String(chats.length)} chats`;
   const at = chats.findIndex((chat) => chat.id === thread);
   /* A just-created chat is on screen before the about-edge event has re-read
      the list. "Chat" is true; "Chat 0 of 2" would not be. */
@@ -82,8 +82,7 @@ export function EntityChatPanel({
   useDismissable(open, switcherRef, dismiss);
   const menuId = useId();
 
-  const title = subject.title ?? '…';
-  const subjectLabel = `${subject.glyph ? `${subject.glyph} ` : ''}${title}`;
+  const title = subject.title ?? '';
   const count = chats?.length ?? 0;
   const at = now ?? new Date();
 
@@ -103,14 +102,14 @@ export function EntityChatPanel({
             data-testid="entity-chat-subject"
             onClick={() => onOpenSubject(subject.id)}
           >
-            <span className="ecp__about">about</span> <span className="ecp__subject-title">{subjectLabel}</span>
+            <span className="ecp__about">About</span> <span className="ecp__subject-title">{title}</span>
           </button>
         ) : (
           <span className="ecp__subject" data-testid="entity-chat-subject">
-            <span className="ecp__about">about</span> <span className="ecp__subject-title">{subjectLabel}</span>
+            <span className="ecp__about">About</span> <span className="ecp__subject-title">{title}</span>
           </span>
         )}
-        <div className="ecp__switcher" ref={switcherRef}>
+        {count > 0 ? <div className="ecp__switcher" ref={switcherRef}>
           <button
             type="button"
             className="ecp__switch"
@@ -118,13 +117,10 @@ export function EntityChatPanel({
             aria-expanded={open}
             aria-controls={open ? menuId : undefined}
             data-testid="entity-chat-switcher"
-            /* Nothing to switch to while the list is empty — the button still
-               names where the viewer is, and `+ New` is beside it. */
-            disabled={count === 0}
             onClick={() => setOpen((value) => !value)}
           >
             {switcherCaption(slot.thread, chats)}
-            {count > 0 ? <span aria-hidden> ▾</span> : null}
+            <ComposerIcon name="chevronDown" size={14} />
           </button>
           {open && chats && chats.length > 0 ? (
             <ul className="ecp__menu" role="menu" id={menuId} data-testid="entity-chat-switcher-menu">
@@ -156,17 +152,13 @@ export function EntityChatPanel({
               })}
             </ul>
           ) : null}
-        </div>
+        </div> : null}
         {actions}
-        <button
-          type="button"
-          className="ecp__new"
-          data-testid="entity-chat-new"
-          disabled={slot.thread === 'new'}
-          onClick={() => onSelectThread('new')}
-        >
-          + New
-        </button>
+        {slot.thread === 'new' ? null : (
+          <button type="button" className="ecp__new" data-testid="entity-chat-new" onClick={() => onSelectThread('new')}>
+            New chat
+          </button>
+        )}
         {onClose ? (
           <button
             type="button"
@@ -176,7 +168,7 @@ export function EntityChatPanel({
             data-testid="entity-chat-close"
             onClick={onClose}
           >
-            ×
+            <ComposerIcon name="close" />
           </button>
         ) : null}
       </header>

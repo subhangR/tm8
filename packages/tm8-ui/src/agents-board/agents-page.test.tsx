@@ -1,395 +1,582 @@
 // @vitest-environment jsdom
-/** THE PAGES OF THE AGENTS, on given answers: what a person reads first, what stands under it, and where each line leads. */
+/** THE AGENTS, on given answers: three lists with one line for each, what is folded, what a press does, and that nothing here says more than the server does. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { BoardSession, EntityId } from '@tm8/contract';
-import { AttentionProvider } from '../attention';
-import { fakeSeam, req, SPACE as SPACE_ID } from '../attention/fake-attention-seam.test-support';
+import type { AttentionRequest, BoardSession, EntityId, EntitySummary } from '@tm8/contract';
+import { AttentionProvider, useNeedsYou } from '../attention';
+import { fakeSeam, req, SPACE } from '../attention/fake-attention-seam.test-support';
+import { READ_MS } from '../attention/use-read';
+import { retiredWordsIn } from '../domain/words';
+import { takeStartRequest } from '../new-session/start-request';
 import type { AgentsPage } from '../routes/types';
+import { acceptDoes } from './AgentNeeds';
 import { AgentsScreen } from './AgentsScreen';
 import { workReads } from './reads';
 import type { WorkDoors } from './view';
-import { ME, NOW, OTHER, SPACE, ask, back, board, checking, cutOff, failing, finished, list, neverRead, pull, row, session, withPull, workPort } from './work-board.testkit';
+import { ME, NOW, OTHER, ask, back, board, cutOff, failing, finished, list, record, row, session, workPort } from './work-board.testkit';
 
 const DAY = 24 * 60;
 const doors = {
   openEntity: vi.fn(), openPage: vi.fn(), openSteps: vi.fn(), bringBack: vi.fn(async () => undefined), letGo: vi.fn(async () => undefined),
-  requests: { openEntity: vi.fn(), openView: vi.fn(), memberName: () => null },
+  requests: { openEntity: vi.fn(), openView: vi.fn(), memberName: (id: string) => (id === OTHER.id ? 'Noor' : null) },
 } satisfies WorkDoors;
 beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
 
-type Answers = Parameters<typeof workPort>[0];
-const screenOf = (reads: ReturnType<typeof workReads>, page: AgentsPage = 'list', sessionId?: string) =>
-  <AgentsScreen reads={reads} page={page} sessionId={sessionId} viewerId={ME.id} who="mira" doors={doors} />;
-/** One page of a Space with these agents. */
-function show(sessions: BoardSession[], { page = 'list', sessionId, answers = {}, ...some }: { page?: AgentsPage; sessionId?: string; answers?: Answers; total?: number; ended?: number } = {}) {
-  return render(screenOf(workReads(workPort({ board: async () => board(sessions, some), pullRequests: async () => list([]), ...answers }), SPACE), page, sessionId));
+const MATE = { id: 'a-teammate', ownerMemberId: ME.id };
+const idle = (since = 11) => ({ status: 'idle', statusSince: back(since) }) as const;
+interface Options { /** What else the server has. */ seam?: object; page?: AgentsPage; sessionId?: string; answers?: Parameters<typeof workPort>[0]; requests?: AttentionRequest[]; records?: (s: BoardSession) => EntitySummary; ended?: number; total?: number }
+
+/** One page of a Space with these agents, in an app that also counts what needs the reader. */
+async function show(sessions: BoardSession[], { page = 'list', sessionId, answers = {}, requests = [], records = (s) => record(s), seam = {}, ...some }: Options = {}) {
+  const more = vi.fn(async (_space: string, ids: readonly string[]) => sessions.filter((s) => ids.includes(s.id)).map(records));
+  const port = workPort({ board: async () => board(sessions, some), pullRequests: async () => list([]), more, ...answers });
+  const fake = fakeSeam(requests, { v2: true });
+  const command = () => vi.fn(async (..._given: unknown[]): Promise<unknown> => ({}));
+  const commands = { workBoard: port, resume: command(), terminate: command(), complete: command(), work: command(), completeSession: command() };
+  Object.assign(fake.seam.commands, commands);
+  Object.assign(fake.seam, { connections: vi.fn(async () => ({ items: [], nextCursor: null })) });
+  vi.mocked(fake.seam.entity).mockImplementation(async (id) => ({ title: sessions.find((s) => s.id === id)?.title, state: { kind: 'work_session' } }) as never);
+  Object.assign(fake.seam, seam);
+  const count = { now: -1 };
+  function Bar() { const { count: n, ready } = useNeedsYou(); count.now = ready ? n : -1; return null; }
+  const view = render(
+    <AttentionProvider seam={fake.seam} spaceId={SPACE} viewerId={ME.id} delayMs={0}>
+      <Bar /><AgentsScreen reads={workReads(port, SPACE)} page={page} sessionId={sessionId} viewerId={ME.id} who="mira" doors={doors} />
+    </AttentionProvider>,
+  );
+  await waitFor(() => expect(count.now).toBeGreaterThanOrEqual(0));
+  await act(async () => {});
+  return { ...view, port, more, fake, commands: fake.seam.commands as unknown as typeof commands & { postMessage: ReturnType<typeof vi.fn> }, count };
 }
-const heading = async () => { await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('Reading')); return screen.getByRole('heading', { level: 1 }).textContent!.trim(); };
-const part = (name: string) => screen.findByRole('region', { name });
-/** The lines of a part: each word of a line apart. The marks before them say nothing of their own. */
-const lines = (el: HTMLElement) => [...el.querySelectorAll('.ab-line, .ab-fold__head')].map((line) => [...line.querySelectorAll('.ab-line__title, .ab-line__sub, .ab-line__who, .ab-line__meta, .ab-fold__title')].map((x) => x.textContent));
+const NEEDS = 'Agents that need you';
+const part = (name: string) => screen.getByRole('region', { name });
+const has = (name: string) => screen.queryByRole('region', { name }) !== null;
+/** The lines of a list: job, how it stands, what follows, whose, and since when. */
+const lines = (el: HTMLElement) => [...el.querySelectorAll('.kit-row')].map((r) => [...r.querySelectorAll('.ag-line__name, .kit-state, .ag-line__rest, .ag-who__name, .ag-who time')].map((x) => x.textContent!).filter(Boolean));
 const press = (el: HTMLElement, name: string | RegExp) => fireEvent.click(within(el).getByRole('button', { name }));
+const open = (el: HTMLElement, name: RegExp) => fireEvent.click([...el.querySelectorAll<HTMLElement>('.kit-row__in')].find((r) => name.test(r.textContent!))!);
 
-describe('the agents', () => {
-  it('answer in the first sentence who needs the person, who works and what ended, and show one line for each', async () => {
-    show([
-      session(1), session(2, { status: 'idle', statusSince: back(11), ask: ask(2, { words: 'Which colour?' }), asks: 1 }),
-      session(3, { ...finished, ...withPull(pull(3, failing)) }), session(4, { ...cutOff, endedAt: back(2 * DAY) }),
-    ], { answers: { pullRequests: async () => list([row(7), row(8, failing), row(9, { ...failing, session: null })]) } });
-    expect(await heading()).toBe('1 agent asks you something. 2 are working. 1 ended in the last day.');
-    await waitFor(async () => expect(lines(await part('Needs you'))).toEqual([
-      ['Which colour?', 'Work 2 asked you 40 min ago'],
-      ['1 pull request is ready to merge', 'widgets #7 Change 7'],
-      ['1 agent was cut off this week and did not come back', 'Work 4'],
-      ['2 pull requests need a fix, and no agent is on them', 'The newest: widgets #8 Change 8'],
-    ]));
-    expect((await part('Needs you')).querySelector('h2')!.textContent).toBe('Needs you4');
-    expect(lines(await part('Working'))).toEqual([['Work 1', 'Working for 3 h', 'Helper 1, Opus 5.5'], ['Work 2', 'Quiet for 11 min', 'Helper 2, Opus 5.5']]);
-    expect(lines(await part('Ended'))[0]).toEqual(['Work 3', 'Finished. Its pull request needs a fix', '2 h ago']);
+describe('the agents stand in three lists, one line each', () => {
+  const some = () => [
+    session(1), session(2, { ...idle(), title: 'The sale', ask: ask(2, { words: 'Which colour?', entityId: session(2).id }), asks: 1 }),
+    session(3, { ...finished, pullRequests: [row(3, failing)].map(({ session: _s, task: _t, tasks: _n, settledAt: _a, ...pr }) => pr), pulls: 1 }), session(4, { ...cutOff, endedAt: back(2 * DAY) }), session(5, idle(40)),
+  ];
+
+  it('who needs the reader, who works, and who has ended', async () => {
+    const requests = [req({ entityId: session(2).id, assigneeId: ME.id as EntityId, reason: 'Which colour?', createdAt: back(40), id: ask(2).id })];
+    const { count } = await show(some(), { requests });
+    expect(lines(part(NEEDS))).toEqual([['The sale', 'Asks', 'Which colour?', 'Agent', '40 min'], ['Work 4', 'Crashed', 'Helper 4', '2 days']]);
+    expect(lines(part('Working'))).toEqual([['Work 1', 'Working', 'Helper 1', '3 h'], ['Work 5', 'Idle', 'Helper 5', '40 min']]);
+    expect(lines(part('Ended'))).toEqual([['Work 3', 'Done', 'Its pull request needs a fix', 'Helper 3', '2 h']]);
+    expect(part(NEEDS).querySelector('h2')!.textContent).toBe('Agents that need you 2');
+    // The number on the bar is the number of this list.
+    expect(count.now).toBe(2);
   });
 
-  it('say what each does at this moment as soon as that is known, and nobody waits for it', async () => {
-    let known: (doing: Awaited<ReturnType<NonNullable<Answers['doing']>>>) => void = () => undefined;
-    show([session(1), session(2, { status: 'idle', statusSince: back(11) })], { answers: { doing: () => new Promise((done) => { known = done; }) } });
-    expect(await heading()).toBe('Nothing needs you. 2 agents are working. None ended in the last day.');
-    expect(lines(await part('Working'))).toEqual([['Work 1', 'Working for 3 h', 'Helper 1, Opus 5.5'], ['Work 2', 'Quiet for 11 min', 'Helper 2, Opus 5.5']]);
-    await act(async () => { known(new Map([[session(1).id, { step: { words: 'Run the tests', at: back(1) }, helpers: 6 }]])); });
-    expect(lines(await part('Working'))).toEqual([['Work 1', 'Run the tests', 'Helper 1, Opus 5.5', '1 min ago, 6 helpers'], ['Work 2', 'Quiet for 11 min', 'Helper 2, Opus 5.5']]);
+  it('nobody needs the reader: there is no list for it', async () => {
+    await show([session(1), session(2, finished)]);
+    expect([has(NEEDS), has('Working'), has('Ended')]).toEqual([false, true, true]);
   });
 
-  it('each line leads to what it names', async () => {
-    show([session(1), session(2, { ask: ask(2, { words: 'Which colour?' }) }), session(3, finished), session(4, { ...cutOff, endedAt: back(2 * DAY) })], { answers: { pullRequests: async () => list([row(7), row(8, failing), row(9, failing)]) } });
-    const needs = await part('Needs you');
-    await within(needs).findByRole('button', { name: /ready to merge/ });
-    press(needs, /Which colour/);
-    expect(doors.openPage).toHaveBeenLastCalledWith('agent', session(2).id);
-    press(needs, /cut off/);
-    expect(doors.openPage).toHaveBeenLastCalledWith('cut-off');
-    // One pull request opens itself, and several are on their page.
-    press(needs, /ready to merge/);
-    expect(doors.openEntity).toHaveBeenLastCalledWith(row(7).id, 'pull_request');
-    press(needs, /need a fix/);
+  it('the step that each takes comes when it is known, and nobody waits for it', async () => {
+    let known: (doing: Map<string, { step: { words: string; at: string } | null; helpers: number }>) => void = () => undefined;
+    await show([session(1)], { answers: { doing: () => new Promise((done) => { known = done; }) } });
+    expect(lines(part('Working'))[0]![1]).toBe('Working');
+    await act(async () => { known(new Map([[session(1).id, { step: { words: 'Runs the tests', at: back(1) }, helpers: 6 }]])); });
+    expect(lines(part('Working'))).toEqual([['Work 1', 'Runs the tests, 6 helpers', 'Helper 1', '3 h']]);
+    // Whoever hears the list hears that it works.
+    expect(part('Working').querySelector('.ag-line')!.textContent).toContain('Working');
+  });
+
+  it('a press on one opens its page', async () => {
+    await show([session(1), session(2, finished)]);
+    open(part('Working'), /Work 1/);
+    expect(doors.openEntity).toHaveBeenLastCalledWith(session(1).id, 'work_session');
+    open(part('Ended'), /Work 2/);
+    expect(doors.openEntity).toHaveBeenLastCalledWith(session(2).id, 'work_session');
+  });
+
+  it('starts another one from here, and leads to the pull requests with what is to do there', async () => {
+    await show([session(1)], { answers: { pullRequests: async () => list([row(7), row(8, failing), row(9, failing)]) } });
+    press(document.body, 'Start an agent');
+    expect(doors.requests.openView).toHaveBeenLastCalledWith({ view: 'newSession' });
+    expect(document.querySelector('.al-pulls')!.textContent).toBe('Pull requests 1 is ready to merge, 2 need a fix');
+    press(document.body, 'Pull requests');
     expect(doors.openPage).toHaveBeenLastCalledWith('pull-requests');
-    press(await part('Working'), /Work 1/);
-    expect(doors.openPage).toHaveBeenLastCalledWith('agent', session(1).id);
-    press(await part('Ended'), /Work 3/);
-    expect(doors.openPage).toHaveBeenLastCalledWith('agent', session(3).id);
-    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
-    expect(doors.openPage).toHaveBeenLastCalledWith('board');
-    fireEvent.click(screen.getByRole('button', { name: 'All pull requests' }));
-    expect(doors.openPage).toHaveBeenLastCalledWith('pull-requests');
   });
 
-  it('on a day on which nothing needs them, there is no place for it', async () => {
-    show([session(1), session(2, finished)]);
-    expect(await heading()).toBe('Nothing needs you. 1 agent is working. 1 ended in the last day.');
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+  it('has no retired word on it', async () => {
+    const { container } = await show(some(), { ended: 300 });
+    press(part('Ended'), /Work 3/);
+    expect(retiredWordsIn(container.textContent!)).toEqual([]);
+  });
+});
+
+describe('150 agents stay readable', () => {
+  const many = () => [
+    ...Array.from({ length: 5 }, (_, i) => session(i + 1, { ...cutOff, endedAt: back(60 + i) })),
+    ...Array.from({ length: 14 }, (_, i) => session(i + 10, i < 7 ? {} : idle(i))),
+    ...Array.from({ length: 131 }, (_, i) => session(i + 30, { ...finished, endedAt: back(200 + i * 40) })),
+  ];
+
+  it('what has ended is folded after the newest five, and every one is one press away, by its day', async () => {
+    await show(many());
+    // The five that broke stand in the first list, and are not counted twice.
+    expect(part('Ended').querySelector('h2')!.textContent).toBe('Ended 131');
+    expect(lines(part('Ended'))).toHaveLength(5);
+    expect(lines(part('Ended')).map(([name]) => name)).toEqual(['Work 30', 'Work 31', 'Work 32', 'Work 33', 'Work 34']);
+    press(part('Ended'), 'Show all 131');
+    expect(lines(part('Ended'))).toHaveLength(131);
+    expect([...part('Ended').querySelectorAll('h3')].map((h) => h.textContent).slice(0, 2)).toEqual(['Today', 'Yesterday']);
+    press(part('Ended'), 'Show the first 5');
+    expect(lines(part('Ended'))).toHaveLength(5);
   });
 
-  it('with no agent at all it says so, and still finds the old ones', async () => {
-    show([], { answers: { find: async () => [{ ...session(9, finished), title: 'An old map' }] } });
-    expect(await heading()).toBe('Nothing needs you. No agent is working. None ended in the last day.');
-    expect((await part('Working')).textContent).toBe('Working0One comes here when somebody starts it.');
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search every agent' }), { target: { value: 'map' } });
-    expect(await screen.findByText('An old map')).toBeTruthy();
-  });
-
-  it('twelve questions: five are read from the top, and the others are one press away', async () => {
-    show(Array.from({ length: 12 }, (_, i) => session(i + 1, { ask: ask(i + 1, { at: back(100 - i) }) })));
-    expect(await heading()).toBe('12 agents ask you something. 12 are working. None ended in the last day.');
-    const needs = await part('Needs you');
-    expect(needs.querySelectorAll('.ab-line')).toHaveLength(5);
-    press(needs, 'Show all 12');
-    expect(lines(needs).map(([words]) => words)).toEqual(Array.from({ length: 12 }, (_, i) => `Question ${i + 1}?`));
-  });
-
-  it('what ended since they last looked stands open, and what they have seen is folded into its day', async () => {
-    const sessions = [session(1, { ...finished, endedAt: back(5) }), session(2, { ...cutOff, endedAt: back(DAY + 5) }), session(3, { ...finished, endedAt: back(DAY + 9) })];
-    localStorage.setItem('tm8.agents-looked.v1.mira', JSON.stringify({ before: null, seen: NOW - 60 * 60_000 }));
-    show(sessions);
-    expect(await heading()).toBe('No agent asks you anything. No agent is working. 1 ended since you last looked.'.replace('No agent is', 'None is'));
-    const ended = await part('Ended');
-    expect(ended.querySelector('h3')!.textContent).toMatch(/^Since you last looked, today at /);
-    expect(lines(ended)).toEqual([['Work 1', 'Finished', '5 min ago'], ['Yesterday', '2: 1 finished, 1 cut off']]);
-    press(ended, /^Yesterday/);
-    expect(lines(ended).slice(2).map(([name, became]) => [name, became])).toEqual([['Work 2', 'Cut off'], ['Work 3', 'Finished']]);
+  it('of those that work twelve are read from the top', async () => {
+    await show(many());
+    expect(lines(part('Working'))).toHaveLength(12);
+    press(part('Working'), 'Show all 14');
+    expect(lines(part('Working'))).toHaveLength(14);
+    // One line each: no row has a second one of its own.
+    expect(part('Working').querySelector('[data-two]')).toBeNull();
   });
 
   it('says so when more ended than are here', async () => {
-    show([session(1, finished)], { ended: 812 });
-    expect((await part('Ended')).textContent).toContain('812 ended since 15 Dec, and the last 1 are here.'.replace('15 Dec', new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(new Date(2026, 11, 15))));
+    await show([session(1, finished), ...Array.from({ length: 6 }, (_, i) => session(i + 2, finished))], { ended: 1812 });
+    expect(part('Ended').querySelector('h2')!.textContent).toBe('Ended 1,812');
+    press(part('Ended'), /^Show all/);
+    expect(part('Ended').textContent).toContain('1,812 ended since');
+    expect(part('Ended').textContent).toContain('The search finds the others.');
   });
 
+  it('says how many ended since the reader last looked', async () => {
+    localStorage.setItem('tm8.agents-looked.v1.mira', JSON.stringify({ before: null, seen: NOW - 60 * 60_000 }));
+    await show([session(1, { ...finished, endedAt: back(5) }), session(2, { ...finished, endedAt: back(200) })]);
+    expect(part('Ended').textContent).toMatch(/1 since you last looked, today at \d\d:\d\d/);
+  });
+});
+
+describe('the records that the board leaves out', () => {
+  it('are asked for in one call, whatever the number of agents, and only for those that need it', async () => {
+    const { more } = await show([...Array.from({ length: 40 }, (_, i) => session(i + 1, { ...cutOff, endedAt: back(60 + i) })), session(50), session(51, finished), session(52, idle()), session(53, { status: 'exited', outcome: 'stopped', endedKind: 'stopped_by_operator', endedAt: back(5) })]);
+    // Once for what may need the reader, and once more for the names of those who stopped one, on the page that says them.
+    expect(more.mock.calls.length).toBeLessThanOrEqual(2);
+    const ids = new Set(more.mock.calls.flatMap(([, all]) => all));
+    expect(ids.size).toBe(42);
+    expect([ids.has(session(50).id), ids.has(session(51).id)]).toEqual([false, false]);
+  });
+
+  it('when that call fails the lists stand all the same: a broken agent has its word, without the name of its starter, and is not counted as the reader’s', async () => {
+    const more = vi.fn(async () => { throw new Error('the server is busy'); });
+    const { count } = await show([session(1, { ...cutOff, endedKind: 'out_of_memory' }), session(2)], { answers: { more } });
+    expect(more).toHaveBeenCalled();
+    expect([has(NEEDS), count.now]).toEqual([false, 0]);
+    expect(lines(part('Ended'))).toEqual([['Work 1', 'Crashed: out of memory', 'Helper 1', '30 min']]);
+    expect(lines(part('Working'))[0]![0]).toBe('Work 2');
+  });
+
+  it('are kept current by the events of the Space: an account that is used up is seen at once', async () => {
+    const quiet = session(1, idle());
+    const { port, count } = await show([quiet]);
+    expect(lines(part('Working'))[0]![1]).toBe('Idle');
+    await act(async () => { port.agent(record(quiet, MATE, { stoppedBy: 'provider_limit', limitEndsAt: back(-DAY) })); });
+    expect(lines(part(NEEDS))[0]!.slice(0, 2)).toEqual(['Work 1', 'Account used up']);
+    expect(count.now).toBe(1);
+  });
+});
+
+describe('what needs the reader is done where it stands', () => {
+  const restarted = (s: BoardSession) => record(s, MATE, { stoppedBy: 'restart', cameBackAt: back(4) });
+
+  it('one press tells all that a restart cut off to go on, and first to look at what they left behind', async () => {
+    const { commands } = await show([session(1, idle()), session(2, idle())], { records: restarted });
+    expect(lines(part(NEEDS))[0]!.slice(0, 2)).toEqual(['2 agents', 'Cut off by a restart']);
+    await act(async () => { press(part(NEEDS), /^Tell them to go on/); });
+    expect(commands.postMessage.mock.calls.map(([input]) => input.anchorIds)).toEqual([[session(1).id], [session(2).id]]);
+    const said = commands.postMessage.mock.calls[0]![0].body as string;
+    expect(said.indexOf('First look at what is on disk')).toBeGreaterThan(0);
+    expect(said.indexOf('go on where you stopped')).toBeGreaterThan(said.indexOf('First look'));
+  });
+
+  /* The item leaves with the press, and without a word nobody knows whether it was heard. */
+  it('what became of it is said where the item stood, until the next press', async () => {
+    const some = [session(1, idle()), session(2, idle()), session(3, { ...cutOff, title: 'The import' }), session(4, { ...idle(), title: 'The map', task: { id: row(4).task!.id, title: 'Draw it', status: 'in_review' }, tasks: 1 })];
+    await show(some, { records: (s) => (s.id === session(1).id || s.id === session(2).id ? restarted(s) : record(s)) });
+    const said = () => part(NEEDS).querySelector('.ny-said')!.textContent;
+    expect([said(), part(NEEDS).querySelector('.ny-said')!.getAttribute('role')]).toEqual(['', 'status']);
+    await act(async () => { press(part(NEEDS), /^Tell them to go on/); });
+    expect(said()).toBe('2 agents were told to go on.');
+    await act(async () => { press(part(NEEDS), /^Start again: The import/); });
+    expect(said()).toBe('The import was started again.');
+    open(part(NEEDS), /The map/);
+    expect(said()).toBe('');
+    await act(async () => { press(part(NEEDS), 'Accept'); });
+    expect(said()).toBe('The map was accepted.');
+    open(part(NEEDS), /The import/);
+    await act(async () => { press(part(NEEDS), 'Let it go'); });
+    expect(said()).toBe('The import counts as stopped now.');
+    open(part(NEEDS), /2 agents/);
+    press(part(NEEDS), 'Stop all 2');
+    await act(async () => { press(within(part(NEEDS)).getByRole('group', { name: /^Stop 2/ }), 'Stop all 2'); });
+    expect(said()).toBe('2 agents were stopped.');
+  });
+
+  it('one press starts a broken one again, and tells it the same', async () => {
+    const { commands } = await show([session(1, cutOff)]);
+    await act(async () => { press(part(NEEDS), /^Start again/); });
+    expect(commands.resume).toHaveBeenCalledWith(session(1).id, expect.anything());
+    expect(commands.postMessage).toHaveBeenCalledWith(expect.objectContaining({ anchorIds: [session(1).id], body: expect.stringContaining('First look at what is on disk') }));
+  });
+
+  it('what the server says against it stands beside the button', async () => {
+    const { commands } = await show([session(1, cutOff)]);
+    commands.resume.mockRejectedValueOnce(new Error('The folder of this agent is gone.'));
+    await act(async () => { press(part(NEEDS), /^Start again/); });
+    expect(within(part(NEEDS)).getByRole('alert').textContent).toBe('The folder of this agent is gone.');
+    expect(commands.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('a question is answered in the list', async () => {
+    const requests = [req({ entityId: session(1).id, assigneeId: ME.id as EntityId, reason: 'Which colour?', createdAt: back(40), id: 'r1' })];
+    const { fake, count } = await show([session(1, { ...idle(), ask: ask(1, { id: 'r1' }), asks: 1 })].map((s) => ({ ...s, ask: { ...s.ask!, id: 'r1' } })), { requests, answers: { board: async () => ({ ...board([session(1, idle())]), sessions: [{ ...session(1, idle()), ask: { ...ask(1), id: 'r1' }, asks: 1 }] }) } });
+    press(part(NEEDS), /^Answer/);
+    vi.setSystemTime(NOW + READ_MS);
+    fireEvent.change(within(part(NEEDS)).getByRole('textbox'), { target: { value: 'blue' } });
+    await act(async () => { press(part(NEEDS), 'Send the answer'); });
+    expect(fake.resolveAttention).toHaveBeenCalledWith(session(1).id, expect.objectContaining({ resolutionNote: 'blue' }));
+    await waitFor(() => expect(count.now).toBe(0));
+    expect(has(NEEDS)).toBe(false);
+  });
+});
+
+describe('finished work is looked at and answered in one place', () => {
+  const TASK = { id: '00000000-0000-4000-9000-000000000099', title: 'Draw the map', status: 'in_review' };
+  const done = session(1, { ...idle(), title: 'The map', task: TASK, tasks: 1 });
+  const work = (over: object = {}) => ({ type: 'working_on', source: { id: done.id }, target: { id: TASK.id, title: TASK.title, version: 7, state: { kind: 'task', status: TASK.status }, ...over } });
+  /** What it left behind: its last words, its task with what that asks for, and one changed file. */
+  const look = async () => {
+    const got = await show([done], { seam: {
+      connections: vi.fn(async () => ({ items: [work()], nextCursor: null })),
+      transcript: vi.fn(async () => ({ available: true, entries: [{ source: 'assistant', at: back(12), text: 'The map is drawn, with every gap as a gap.', truncated: false }], olderCursor: null })),
+      gitDiff: vi.fn(async () => ({ available: true, stat: { filesChanged: 1, additions: 12, deletions: 2 }, files: [{ path: 'src/map.ts', additions: 12, deletions: 2 }] })),
+      entity: vi.fn(async () => ({ id: TASK.id, title: TASK.title, state: { kind: 'task' }, content: { kind: 'task', description: '', acceptanceCriteria: [{ id: 'ac1', text: 'A gap is drawn as a gap', done: true }, { id: 'ac2', text: 'It prints', done: false }] } })),
+    } });
+    press(part(NEEDS), /^Look at it/);
+    await within(part(NEEDS)).findByText('The map is drawn, with every gap as a gap.');
+    return got;
+  };
+
+  it('its own words, what was asked for and what it changed stand there, and nothing was done yet', async () => {
+    const { commands } = await look();
+    const at = screen.getByTestId('look-at-work');
+    expect([...at.querySelectorAll('.wd-criteria li')].map((li) => li.textContent)).toEqual(['✓A gap is drawn as a gap, met', 'It prints, not met']);
+    expect(at.querySelector('.wd-stat')!.textContent).toContain('1 file, 12 lines added, 2 removed');
+    expect([commands.complete, commands.completeSession, commands.work, commands.postMessage].map((command) => command.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('says before the press what Accept does, and that it does not bring the work into the project', async () => {
+    await look();
+    expect(screen.getByTestId('look-at-work').textContent).toContain('Accept marks its task as done and closes the agent.');
+    const pulls = (n: number) => Array.from({ length: n }, (_, i) => row(i + 1));
+    const does = (some: Partial<BoardSession>) => acceptDoes({ session: { ...done, ...some } });
+    expect([
+      does({ pullRequests: pulls(1) }), does({ pullRequests: pulls(2) }), does({ pullRequests: [row(1, { state: 'merged' })] }), does({ tasks: 3 }), does({ tasks: 0, task: null }),
+      does({ status: 'exited', endedAt: back(5) }), does({ task: { ...TASK, status: 'done' } }),
+    ]).toEqual([
+      'Accept marks its task as done and closes the agent. What it changed is not in the project yet: that comes when somebody merges pull request #1.', 'Accept marks its task as done and closes the agent. What it changed is not in the project yet: that comes when somebody merges its pull requests.', 'Accept marks its task as done and closes the agent.',
+      'Accept marks the tasks it handed in as done and closes the agent.', 'Accept closes the agent.', 'Accept marks its task and the agent as done.', 'Accept closes the agent.',
+    ]);
+  });
+
+  it('accepted with one press: its task is done, by the teammate who did it, and so is the agent', async () => {
+    const { commands } = await look();
+    await act(async () => { press(part(NEEDS), 'Accept'); });
+    expect(commands.complete).toHaveBeenCalledWith(TASK.id, expect.objectContaining({ expectedVersion: 7, completerIds: [done.teammate!.id] }));
+    expect(commands.completeSession).toHaveBeenCalledWith(done.id, expect.objectContaining({ closeProcess: true }));
+    expect(commands.complete.mock.invocationCallOrder[0]).toBeLessThan(commands.completeSession.mock.invocationCallOrder[0]!);
+  });
+
+  it('an agent that left no last word is closed with “Accepted.”', async () => {
+    const { commands } = await look();
+    commands.completeSession.mockRejectedValueOnce(Object.assign(new Error('no receipt'), { details: { reason: 'receipt_required' } }));
+    commands.postMessage.mockResolvedValueOnce({ messages: [{ id: 'm-1' }] });
+    await act(async () => { press(part(NEEDS), 'Accept'); });
+    expect(commands.postMessage).toHaveBeenCalledWith(expect.objectContaining({ anchorIds: [done.id], body: 'Accepted.' }));
+    expect(commands.completeSession).toHaveBeenLastCalledWith(done.id, expect.objectContaining({ receiptMessageId: 'm-1' }));
+  });
+
+  it('sent back with what is missing: the agent is told first, and then its task is at work again', async () => {
+    const { commands } = await look();
+    press(part(NEEDS), 'Send back');
+    press(part(NEEDS), 'Send back');
+    expect(within(part(NEEDS)).getByRole('alert').textContent).toBe('Say what is missing, so that the agent knows what to do.');
+    fireEvent.change(within(part(NEEDS)).getByLabelText('What is missing?'), { target: { value: ' It does not print. ' } });
+    await act(async () => { press(part(NEEDS), 'Send back'); });
+    expect(commands.postMessage).toHaveBeenCalledWith(expect.objectContaining({ anchorIds: [done.id], body: 'It does not print.' }));
+    expect(commands.work).toHaveBeenCalledWith(TASK.id, expect.objectContaining({ status: 'working' }));
+    expect(commands.postMessage.mock.invocationCallOrder[0]).toBeLessThan(commands.work.mock.invocationCallOrder[0]!);
+    expect([commands.complete, commands.completeSession, commands.resume].map((command) => command.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+
+  it('what was begun stays after Cancel and while something else is open, until it is sent', async () => {
+    const { commands } = await look();
+    const field = () => within(part(NEEDS)).queryByLabelText('What is missing?') as HTMLTextAreaElement | null;
+    press(part(NEEDS), 'Send back');
+    fireEvent.change(field()!, { target: { value: 'It does not print.' } });
+    press(part(NEEDS), 'Cancel');
+    expect(field()).toBeNull();
+    press(part(NEEDS), 'Send back');
+    expect(field()!.value).toBe('It does not print.');
+    open(part(NEEDS), /The map/);
+    expect(field()).toBeNull();
+    open(part(NEEDS), /The map/);
+    expect(field()!.value).toBe('It does not print.');
+    await act(async () => { press(part(NEEDS), 'Send back'); });
+    expect(commands.postMessage).toHaveBeenCalledWith(expect.objectContaining({ body: 'It does not print.' }));
+    open(part(NEEDS), /The map/);
+    expect(field()).toBeNull();
+  });
+
+  it('when the agent cannot be told, its task stays where it is, the words stay in the field, and it says why', async () => {
+    const { commands } = await look();
+    commands.postMessage.mockRejectedValueOnce(new Error('The server is busy.'));
+    press(part(NEEDS), 'Send back');
+    fireEvent.change(within(part(NEEDS)).getByLabelText('What is missing?'), { target: { value: 'It does not print.' } });
+    await act(async () => { press(part(NEEDS), 'Send back'); });
+    expect(within(part(NEEDS)).getByRole('alert').textContent).toBe('The server is busy.');
+    expect([commands.work.mock.calls.length, (within(part(NEEDS)).getByLabelText('What is missing?') as HTMLTextAreaElement).value]).toEqual([0, 'It does not print.']);
+  });
+});
+
+describe('a used-up account is one thing to answer, for all agents on it', () => {
+  const limited = (s: BoardSession) => record(s, ME, { stoppedBy: 'provider_limit', limitEndsAt: back(-3 * DAY), stoppedSaid: 'You’ve hit your weekly limit · resets Dec 25' });
+  const three = () => [1, 2, 3].map((n) => session(n, { ...idle(), task: { id: row(n).task!.id, title: `Task ${n}`, status: 'working' }, tasks: 1 }));
+  const answer = async () => { const got = await show(three(), { records: limited }); press(part(NEEDS), /^What helps/); return got; };
+
+  it('says until when, names them, and has what the provider said one press away', async () => {
+    await answer();
+    const at = screen.getByTestId('account-used-up');
+    expect(at.querySelector('.an-words')!.textContent).toMatch(/^The Claude account is used up until .*\d\d:\d\d\. They cannot go on before that\.$/);
+    expect([...at.querySelectorAll('.an-those .wd-door')].map((door) => door.textContent)).toEqual(['Work 1', 'Work 2', 'Work 3']);
+    expect(at.querySelector('details')!.textContent).toContain('You’ve hit your weekly limit');
+  });
+
+  it('another model: the start box opens for all of them, each with its task and its teammate', async () => {
+    await answer();
+    press(part(NEEDS), 'Go on with another model');
+    expect(doors.requests.openView).toHaveBeenLastCalledWith({ view: 'newSession' });
+    const asked = takeStartRequest()!;
+    expect([asked.open, asked.from.map(({ id, taskId, teamMemberId }) => [id, taskId, teamMemberId])]).toEqual(['model', three().map((s) => [s.id, s.task!.id, s.teammate!.id])]);
+  });
+
+  it('or all are stopped: that is asked once more in its place, and "Keep them" stops none', async () => {
+    const { commands } = await answer();
+    press(part(NEEDS), 'Stop all 3');
+    const group = within(part(NEEDS)).getByRole('group', { name: /^Stop 3 agents\?/ });
+    expect(group.textContent).toBe('Stop 3 agents? They let go of their tasks, which stay open, and can be started again later.Stop all 3Keep them');
+    // The keyboard stands on the answer that changes nothing.
+    expect(document.activeElement!.textContent).toBe('Keep them');
+    press(group, 'Keep them');
+    expect(document.activeElement!.textContent).toBe('Stop all 3');
+    press(part(NEEDS), 'Stop all 3');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(within(part(NEEDS)).queryByRole('group', { name: /^Stop/ })).toBeNull();
+    expect(commands.terminate).not.toHaveBeenCalled();
+  });
+
+  it('one that cannot be stopped is named, and does not keep the others from it', async () => {
+    const { commands } = await answer();
+    commands.terminate.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('It is gone.'));
+    press(part(NEEDS), 'Stop all 3');
+    await act(async () => { press(part(NEEDS), 'Stop all 3'); });
+    expect(commands.terminate.mock.calls.map(([id]) => id)).toEqual([session(1).id, session(2).id, session(3).id]);
+    expect(within(part(NEEDS)).getByRole('alert').textContent).toBe('1 of 3 did not. Work 2: It is gone.');
+  });
+});
+
+/* 27 December 2026: three agents stood still long after their account worked again, and every list called them idle. */
+describe('when the limit of an account has ended', () => {
+  const over = (s: BoardSession) => record(s, MATE, { stoppedBy: 'provider_limit', limitEndsAt: back(25) });
+
+  it('those that it stopped need the person behind them, as one thing, and one press tells them to go on', async () => {
+    const { commands, count } = await show([session(1, idle()), session(2, idle()), session(3)], { records: over });
+    expect(lines(part(NEEDS))).toEqual([['2 agents', 'Account works again', 'They wait to be told to go on.', '25 min']]);
+    expect([count.now, lines(part('Working')).map(([name]) => name)]).toEqual([1, ['Work 3']]);
+    await act(async () => { press(part(NEEDS), /^Tell them to go on/); });
+    expect(commands.postMessage.mock.calls.map(([input]) => [input.anchorIds, (input.body as string).split(',')[0]])).toEqual([[[session(1).id], 'The account you work on was used up'], [[session(2).id], 'The account you work on was used up']]);
+  });
+
+  it('or lets them go, and it says what happened to them', async () => {
+    await show([session(1, idle()), session(2, idle())], { records: over });
+    open(part(NEEDS), /2 agents/);
+    expect(screen.getByTestId('go-on').querySelector('.an-words')!.textContent).toBe('The Claude account works again. They wait to be told to go on.');
+    press(part(NEEDS), 'Stop all 2');
+    expect(within(part(NEEDS)).getByRole('group', { name: /^Stop 2 agents\?/ })).toBeTruthy();
+  });
+});
+
+describe('a broken one', () => {
+  const broke = async (some: Partial<BoardSession> = {}) => { const got = await show([session(1, { ...cutOff, ...some })]); open(part(NEEDS), /Work 1/); return got; };
+
+  it('is let go when nobody wants its work any more', async () => {
+    const { commands } = await broke();
+    await act(async () => { press(part(NEEDS), 'Let it go'); });
+    expect(commands.terminate).toHaveBeenCalledWith(session(1).id, expect.objectContaining({ outcome: 'stop' }));
+    expect(commands.resume).not.toHaveBeenCalled();
+  });
+
+  it('alone it is let go with one press, and several only after one question', async () => {
+    const loop = [1, 2, 3].map((n) => session(n, { ...cutOff, title: 'Price watch', endedAt: back(n * DAY) }));
+    const { commands } = await show(loop);
+    open(part(NEEDS), /Price watch/);
+    press(part(NEEDS), 'Let all 3 go');
+    expect(commands.terminate).not.toHaveBeenCalled();
+    await act(async () => { press(within(part(NEEDS)).getByRole('group'), 'Let all 3 go'); });
+    expect(commands.terminate).toHaveBeenCalledTimes(3);
+  });
+
+  it('whose login was disconnected leads to the logins', async () => {
+    await broke({ endedKind: 'credential_revoked' });
+    press(part(NEEDS), 'Connect a login');
+    expect(doors.requests.openView).toHaveBeenLastCalledWith({ view: 'settings', section: 'credentials' });
+  });
+});
+
+describe('the search', () => {
   it('finds at once what is here, and a moment later the old ones, which open as what they are', async () => {
     const find = vi.fn(async () => [{ ...session(1), title: 'Draw the map' }, { ...session(77, { ...finished, endedAt: back(40 * DAY) }), title: 'The first map' }]);
-    show([session(1, { title: 'Draw the map' }), session(2)], { answers: { find } });
-    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search every agent' }), { target: { value: 'map' } });
-    expect(await screen.findByText('Searching…')).toBeTruthy();
-    await screen.findByText('2 agents.');
+    await show([session(1, { title: 'Draw the map' }), session(2)], { answers: { find } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search every agent' }), { target: { value: 'map' } });
+    expect(has('Working')).toBe(false);
+    expect(await screen.findByText('Searching')).toBeTruthy();
+    await screen.findByText('2 agents');
     expect(find).toHaveBeenCalledWith(SPACE, 'map');
-    const found = screen.getByRole('list', { name: 'Agents found' });
-    expect(lines(found)).toEqual([['Draw the map', 'Working for 3 h'], ['The first map', 'Finished', '40 days ago']]);
-    press(found, /Draw the map/);
-    expect(doors.openPage).toHaveBeenLastCalledWith('agent', session(1).id);
-    press(found, /The first map/);
+    const found = part('Agents found');
+    expect(lines(found)).toEqual([['Draw the map', 'Working', 'Helper 1', '3 h'], ['The first map', 'Done', '40 days']]);
+    open(found, /The first map/);
     expect(doors.openEntity).toHaveBeenLastCalledWith(session(77).id, 'work_session');
   });
 
+  it('an old one that is still recorded as running is not said to work: nobody has confirmed it', async () => {
+    await show([session(1)], { answers: { find: async () => [{ ...session(78), title: 'The lost map' }, { ...session(79, { status: 'idle' }), title: 'The quiet map' }] } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search every agent' }), { target: { value: 'map' } });
+    await screen.findByText('2 agents');
+    expect(lines(part('Agents found'))).toEqual([['The lost map', 'Checking'], ['The quiet map', 'Checking']]);
+  });
+
   it('says when nothing is found, and when the old ones could not be asked for', async () => {
-    show([session(1)], { answers: { find: async () => [] } });
-    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search every agent' }), { target: { value: 'zebra' } });
-    expect(await screen.findByText('No agent has “zebra” in its name, its task or its teammate.')).toBeTruthy();
+    await show([session(1)], { answers: { find: async () => [] } });
+    const field = screen.getByRole('searchbox', { name: 'Search every agent' });
+    fireEvent.change(field, { target: { value: 'map' } });
+    await screen.findByText('No agent has “map” in its name, its task or its teammate.');
     cleanup();
-    show([session(1)]);
-    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search every agent' }), { target: { value: 'Work' } });
-    expect(await screen.findByText('The older ones could not be searched.')).toBeTruthy();
-    expect(lines(screen.getByRole('list', { name: 'Agents found' }))).toEqual([['Work 1', 'Working for 3 h']]);
-  });
-
-  it('the pull requests cannot be read: the rest stands, and nothing is said about them', async () => {
-    show([session(1)], { answers: { pullRequests: async () => { throw Object.assign(new Error('x'), { code: 'upstream_unavailable' }); } } });
-    expect(await heading()).toBe('Nothing needs you. 1 agent is working. None ended in the last day.');
+    await show([session(1)]);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search every agent' }), { target: { value: 'map' } });
+    await screen.findByText('The older ones could not be searched.');
   });
 });
 
-describe('the board', () => {
-  it('is the same in four columns, a card of two lines for each', async () => {
-    show([
-      session(1), session(2, { ask: ask(2) }), session(3, { ...finished, ...withPull(pull(33, checking)) }), session(4, { ...finished, ...withPull(pull(44)) }), session(5, finished),
-    ], { page: 'board' });
-    expect(await heading()).toContain('1 agent asks you something.');
-    expect([...document.querySelectorAll('.ab-col')].map((col) => [col.querySelector('h2')!.textContent, [...col.querySelectorAll('.ab-card')].map((card) => card.textContent)])).toEqual([
-      ['Needs a person1', ['Work 2Waits for you40 min']], ['Running1', ['Work 1Working3 h']], ['In review1', ['Work 3Checks running2 h ago']], ['Ready to merge1', ['Work 4Ready to merge2 h ago']],
-    ]);
-    fireEvent.click(screen.getByRole('button', { name: /^Work 2/ }));
-    expect(doors.openPage).toHaveBeenLastCalledWith('agent', session(2).id);
-    expect(document.body.textContent).toContain('1 ended and need nobody. They are in the list, under their day.');
+describe('every address of the agents still opens something', () => {
+  it('the board was a second way to see the same, and opens the list', async () => {
+    await show([session(1)], { page: 'board' });
+    expect(lines(part('Working'))).toHaveLength(1);
   });
 
-  it('an empty column says so, and a long one shows six', async () => {
-    show(Array.from({ length: 8 }, (_, i) => session(i + 1)), { page: 'board', total: 700 });
-    const running = await screen.findByRole('region', { name: 'Running, 8' });
-    expect(running.querySelectorAll('.ab-card')).toHaveLength(6);
-    press(running, 'Show all 8');
-    expect(running.querySelectorAll('.ab-card')).toHaveLength(8);
-    expect(screen.getByRole('region', { name: 'Ready to merge, 0' }).textContent).toBe('Ready to merge0Nothing is ready.');
-    expect(document.body.textContent).toContain('700 agents belong here. These are the 8 that started last.');
-  });
-});
-
-describe('those that were cut off', () => {
-  const [sweep, other] = [{ ...cutOff, title: 'Daily sweep' }, { ...cutOff, endedKind: 'credential_revoked', endedAt: back(2 * DAY) }];
-  const sessions = [session(1, { ...sweep, endedAt: back(DAY) }), session(2, { ...sweep, endedAt: back(3 * 60) }), session(3, other)];
-
-  it('one line for each name, with what cut it off', async () => {
-    show(sessions, { page: 'cut-off' });
-    expect(await heading()).toBe('3 agents under 2 names ended with their work open, and nothing took their place.');
-    const rows = [...screen.getByRole('list', { name: 'Agents that were cut off' }).children].map((li) => li.textContent);
-    expect(rows).toEqual(['Daily sweep2 times, the last 3 h ago: it crashedBring backLet go', 'Work 32 days ago: its account was disconnectedBring backLet go']);
-    fireEvent.click(screen.getByRole('button', { name: 'Daily sweep' }));
-    expect(doors.openPage).toHaveBeenLastCalledWith('agent', session(2).id);
+  it('the page of those that were cut off has of what ended only what broke, all of it, and the rest is one press away', async () => {
+    await show([...Array.from({ length: 9 }, (_, i) => session(i + 1, { ...cutOff, endedAt: back(30 + i) })), session(20, finished)], { page: 'cut-off', records: (s) => record(s, OTHER) });
+    expect([lines(part('What broke')).length, part('What broke').querySelector('h2')!.textContent, has('Ended')]).toEqual([9, 'What broke 9', false]);
+    expect(document.querySelector('h2')!.textContent).toBe('What broke 9');
+    press(part('What broke'), 'All that ended');
+    expect([lines(part('Ended')).length, part('Ended').querySelector('h2')!.textContent]).toEqual([5, 'Ended 10']);
+    press(part('Ended'), 'Only what broke');
+    expect(lines(part('What broke'))).toHaveLength(9);
   });
 
-  it('the last one of a name comes back, all of them are let go, and then the page asks at once how it stands', async () => {
-    const asked = vi.fn(async () => board(sessions));
-    show(sessions, { page: 'cut-off', answers: { board: asked } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Bring back Daily sweep' }));
-    expect(screen.getByText('Starting again…')).toBeTruthy();
-    await waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
-    expect(doors.bringBack.mock.calls).toEqual([[session(2).id]]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Let go Daily sweep' }));
-    await waitFor(() => expect(asked).toHaveBeenCalledTimes(3));
-    expect(doors.letGo.mock.calls).toEqual([[session(2).id], [session(1).id]]);
+  /* Mira's own, one that a teammate of hers started for her, and Noor's. */
+  const mixed = (some: (n: number) => Partial<BoardSession>) => [1, 2, 3, 4].map((n) => session(n, some(n)));
+  const NOOR = { ...OTHER, displayName: 'Noor' };
+  const byWhom = (state?: object, forge = { ...MATE, displayName: 'forge' }) => (s: BoardSession) => record(s, [ME, ME, forge, NOOR][[1, 2, 3, 4].findIndex((n) => session(n).id === s.id)]!, state);
+
+  it('what broke is let go all at once, after one question: what is the reader’s to decide, and nothing of others', async () => {
+    const { commands } = await show([...mixed((n) => ({ ...cutOff, endedAt: back(30 + n) })), session(20, finished)], { records: byWhom() });
+    expect([lines(part(NEEDS)).map(([name]) => name), part('Ended').querySelector('h2')!.textContent]).toEqual([['Work 1', 'Work 2'], 'Ended 3']);
+    press(part('Ended'), 'Only what broke');
+    const broke = () => part('What broke');
+    expect([broke().querySelector('h2')!.textContent, lines(broke()).map(([name]) => name)]).toEqual(['What broke 4', ['Work 1', 'Work 2', 'Work 3', 'Work 4']]);
+    expect(broke().querySelector('.al-letgo .an-keys')!.textContent).toBe('Let all 2 go2 more were started by others.');
+    press(broke(), 'Let all 2 go');
+    expect(within(broke()).getByRole('group').textContent).toBe('Let 2 agents go? They count as stopped then, and nobody is asked about them any more.Let all 2 goKeep them');
+    await act(async () => { press(within(broke()).getByRole('group'), 'Let all 2 go'); });
+    expect(commands.terminate.mock.calls.map(([id, input]) => [id, (input as { outcome: string }).outcome])).toEqual([[session(1).id, 'stop'], [session(2).id, 'stop']]);
+    cleanup();
+    await show(mixed((n) => ({ ...cutOff, endedAt: back(30 + n) })), { page: 'cut-off', records: byWhom(undefined, ME as never) });
+    expect(broke().querySelector('.al-letgo .an-keys')!.textContent).toBe('Let all 3 go1 more was started by Noor.');
   });
 
-  it('all at once is asked once more, in place', async () => {
-    show(sessions, { page: 'cut-off' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Let all 3 go' }));
-    expect(doors.letGo).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep them' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Let all 3 go' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Let them go' }));
-    await waitFor(() => expect(doors.letGo).toHaveBeenCalledTimes(3));
+  it('and the list says what became of them, as soon as the server does', async () => {
+    const some = mixed((n) => ({ ...cutOff, endedAt: back(30 + n) }));
+    const over = new Set<string>();
+    const { commands } = await show(some, { page: 'cut-off', records: byWhom(), answers: { board: async () => board(some.map((s) => (over.has(s.id) ? { ...s, outcome: 'stopped' } : s))) } });
+    commands.terminate.mockImplementation(async (id) => { over.add(id as string); return {}; });
+    const broke = () => part('What broke');
+    press(broke(), 'Let all 2 go');
+    await act(async () => { press(within(broke()).getByRole('group'), 'Let all 2 go'); });
+    await waitFor(() => expect(lines(broke()).map(([name]) => name)).toEqual(['Work 3', 'Work 4']));
+    expect([within(broke()).getByRole('status').textContent, has(NEEDS), within(broke()).queryByRole('button', { name: /^Let/ })]).toEqual(['2 agents count as stopped now.', false, null]);
   });
 
-  it('what the server refuses is said on its line, and the others go on', async () => {
-    doors.letGo.mockImplementationOnce(async () => { throw new Error('You cannot act as this teammate.'); });
-    show(sessions, { page: 'cut-off' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Let all 3 go' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Let them go' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('You cannot act as this teammate.');
-    await waitFor(() => expect(doors.letGo).toHaveBeenCalledTimes(3));
+  it('each is let go once, however often somebody presses, also while the list has not been read again', async () => {
+    const { commands } = await show(mixed((n) => ({ ...cutOff, endedAt: back(30 + n) })), { page: 'cut-off', records: byWhom() });
+    const broke = () => part('What broke');
+    let answer: (value: unknown) => void = () => undefined;
+    commands.terminate.mockImplementationOnce(() => new Promise((done) => { answer = done; }));
+    press(broke(), 'Let all 2 go');
+    await act(async () => { press(within(broke()).getByRole('group'), 'Let all 2 go'); });
+    const button = within(broke()).getByRole('button', { name: 'Letting go…' });
+    fireEvent.click(button);
+    expect([button.getAttribute('aria-disabled'), within(broke()).queryByRole('group'), commands.terminate.mock.calls.length]).toEqual(['true', null, 1]);
+    await act(async () => { answer({}); });
+    // This server says of them what it said before. They are not asked about a second time.
+    expect([lines(broke()).length, within(broke()).queryByRole('button', { name: /^Let/ }), within(broke()).getByRole('status').textContent]).toEqual([4, null, '2 agents count as stopped now.']);
+    expect(commands.terminate.mock.calls.map(([id]) => id)).toEqual([session(1).id, session(2).id]);
   });
 
-  it('says so when nobody is', async () => {
-    show([session(1)], { page: 'cut-off' });
-    expect(await heading()).toBe('No agent is cut off.');
+  it('what a restart cut off is told to go on, and stopped, by the person it acts for: also one that a teammate started, and none of others', async () => {
+    const { commands } = await show(mixed(() => idle()), { records: byWhom({ stoppedBy: 'restart', cameBackAt: back(4) }) });
+    expect([lines(part(NEEDS)).map(([name]) => name), lines(part('Working')).map(([name]) => name)]).toEqual([['3 agents'], ['Work 4']]);
+    await act(async () => { press(part(NEEDS), /^Tell them to go on/); });
+    expect(commands.postMessage.mock.calls.map(([input]) => input.anchorIds[0])).toEqual([1, 2, 3].map((n) => session(n).id));
+    open(part(NEEDS), /3 agents/);
+    press(part(NEEDS), 'Stop all 3');
+    await act(async () => { press(within(part(NEEDS)).getByRole('group', { name: /^Stop 3/ }), 'Stop all 3'); });
+    expect(commands.terminate.mock.calls.map(([id]) => id)).toEqual([1, 2, 3].map((n) => session(n).id));
   });
-});
 
-describe('one agent', () => {
-  const one = (s: BoardSession, some: Parameters<typeof show>[1] = {}) => show([s, session(90)], { page: 'agent', sessionId: s.id, ...some });
-  const said = () => [...document.querySelectorAll('.ab-answer > p')].map((p) => p.textContent);
-  const task = { id: ask(1).id, title: 'Draw the map', status: 'in_progress' };
-
-  it('says for how long it works and on what, with its teammate and its model in one quiet line', async () => {
-    one(session(1, { task, tasks: 3 }));
-    expect(await heading()).toBe('Work 1');
-    expect(said()).toEqual(['It has worked for 3 h on “Draw the map” and 2 more tasks.', 'Helper 1, Opus 5.5']);
-    expect(document.querySelector('.ab-one__name .ab-state')!.textContent).toBe('Working');
-    fireEvent.click(screen.getByRole('button', { name: 'Open its session' }));
+  it('one agent at its address: its name, how far it is, and the way to its terminal', async () => {
+    await show([session(1, { title: 'Draw the map' })], { page: 'agent', sessionId: session(1).id });
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Draw the map');
+    expect(screen.getByTestId('agent-progress').textContent).toContain('Working for 3 h');
+    press(document.body, 'Open its terminal');
     expect(doors.openEntity).toHaveBeenLastCalledWith(session(1).id, 'work_session');
-    fireEvent.click(screen.getByRole('button', { name: 'Agents' }));
+    press(document.body, 'All agents');
     expect(doors.openPage).toHaveBeenLastCalledWith('list');
   });
-
-  it('says what it does at this moment, and what each of its helpers does, on which model', async () => {
-    const helpers = [
-      { key: 'helper.x.1', name: 'Builder: the table', model: 'claude-opus-5-6', step: { words: 'Change table.sql', at: back(2) } }, { key: 'helper.x.2', name: null, model: 'not_known', step: null },
-    ] as const;
-    const inside = vi.fn(async () => ({ step: { words: 'Run the tests', at: back(1) }, helpers: [...helpers] }));
-    one(session(1), { answers: { inside } });
-    const now = await part('At this moment');
-    expect(inside).toHaveBeenCalledWith(SPACE, session(1).id);
-    expect(now.querySelector('.ab-one__words')!.textContent).toBe('Run the tests 1 min ago');
-    expect(now.querySelector('h3')!.textContent).toBe('2 helpers at work');
-    expect(lines(now)).toEqual([['Builder: the table', 'Change table.sql', 'Opus 5.6', '2 min ago'], ['A helper without a name']]);
-    // They have no page of their own.
-    expect(within(now).queryByRole('button')).toBeNull();
-  });
-
-  it.each([
-    ['nothing is recorded', session(1), async () => ({ step: null, helpers: [] })], ['this server records nothing', session(1), undefined], ['it is over', session(1, finished), async () => ({ step: { words: 'Run the tests', at: back(1) }, helpers: [] })],
-  ] as const)('has no place for that when %s', async (_, s, inside) => {
-    one(s, { answers: inside ? { inside } : {} });
-    await heading();
-    await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
-    expect(screen.queryByRole('region', { name: 'At this moment' })).toBeNull();
-  });
-
-  it.each([
-    [session(1, { status: 'idle', statusSince: back(11), task, tasks: 1 }), 'It has been quiet for 11 min. It started 3 h ago on “Draw the map”.'],
-    [session(1, { ...finished, startedAt: back(300) }), 'It ended 2 h ago, after 3 h.'],
-  ])('%#: %s', async (s, words) => {
-    one(s);
-    await heading();
-    expect(said()[0]).toBe(words);
-  });
-
-  it('one that was cut off says why, and a person says whether it goes on', async () => {
-    const asked = vi.fn(async () => board([session(1, cutOff)]));
-    one(session(1, cutOff), { answers: { board: asked } });
-    const box = await part('Cut off');
-    expect(box.textContent).toBe('It crashed, and its work is still open.Bring it backLet it go');
-    press(box, 'Let it go');
-    await waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
-    expect(doors.letGo).toHaveBeenCalledWith(session(1).id);
-    doors.bringBack.mockImplementationOnce(async () => { throw new Error('Its login is gone.'); });
-    press(await part('Cut off'), 'Bring it back');
-    expect((await screen.findByRole('alert')).textContent).toBe('Its login is gone.');
-  });
-
-  it('has its pull requests, each with its checks and its state, and each opens itself', async () => {
-    one(session(1, { pullRequests: [pull(7, failing), pull(8, neverRead)], pulls: 14 }));
-    const pulls = await part('Pull requests');
-    expect(lines(pulls)).toEqual([
-      ['widgets #7 Change 7', '1 of 14 checks failed', 'Checks failed'],
-      ['widgets #8 Change 8', 'tm8 has never read it, so it does not know whether it is open. GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.', 'Not read yet'],
-    ]);
-    expect(pulls.textContent).toContain('The newest 2 are here.');
-    press(pulls, /#7/);
-    expect(doors.openEntity).toHaveBeenLastCalledWith(pull(7).id, 'pull_request');
-  });
-
-  it('what most people do not need is one press away', async () => {
-    one(session(1, { task, tasks: 1, project: { id: ask(2).id, title: 'Widgets' } }));
-    fireEvent.click(await screen.findByRole('button', { name: /^More about it/ }));
-    const more = screen.getByLabelText('More about Work 1');
-    expect([...more.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual(['Task', 'Project', 'Agent tool', 'Started', 'Ended', 'Why “Working”', 'In Observe']);
-    press(more, 'Draw the map');
-    expect(doors.openEntity).toHaveBeenLastCalledWith(task.id, 'task');
-    press(more, 'What happened, step by step');
-    expect(doors.openSteps).toHaveBeenCalledWith(session(1).id);
-  });
-
-  it('one that is not here any more opens as its session', async () => {
-    show([session(1)], { page: 'agent', sessionId: session(44).id });
-    expect(await heading()).toBe('This agent is not among those of the last 7 days.');
-    fireEvent.click(screen.getByRole('button', { name: 'Open its session' }));
-    expect(doors.openEntity).toHaveBeenLastCalledWith(session(44).id, 'work_session');
-  });
 });
 
-describe('a question', () => {
-  const asking = session(1, { ask: ask(1, { words: 'Which colour?' }), asks: 1 });
-  function asked() {
-    const fake = fakeSeam([
-      req({ id: asking.ask!.id, entityId: 'art-1', rootId: 'art-1' as EntityId, reason: 'Which colour?', assigneeId: ME.id as EntityId, sourceWorkSessionId: asking.id as EntityId, createdAt: back(40) }),
-    ], { v2: true });
-    const reads = workReads(workPort({ board: async () => board([asking, session(2)]), pullRequests: async () => list([]) }), SPACE);
-    const draw = (page: AgentsPage) => <AttentionProvider seam={fake.seam} spaceId={SPACE_ID} viewerId={ME.id} delayMs={0}>{screenOf(reads, page, asking.id)}</AttentionProvider>;
-    const view = render(draw('agent'));
-    return { fake, go: (page: AgentsPage) => view.rerender(draw(page)) };
-  }
-
-  it('is answered on the page of its agent, and is gone from the list before the board is read again', async () => {
-    const { fake, go } = asked();
-    const box = await screen.findByTestId('needs-you-request');
-    expect(box.textContent).toContain('Which colour?');
-    // Who asks stands above it already.
-    expect(box.textContent).not.toContain('Asked by');
-    expect(box.textContent).toContain('Your answer goes to the session that asked.');
-    fireEvent.change(within(box).getByRole('textbox', { name: 'Your answer' }), { target: { value: 'Green' } });
-    await act(async () => { vi.setSystemTime(NOW + 5_000); });
-    press(box, 'Send the answer');
-    await waitFor(() => expect(fake.table.rows[0]!.status).toBe('resolved'));
-    await waitFor(() => expect(screen.queryByTestId('needs-you-request')).toBeNull());
-    go('list');
-    expect(await heading()).toBe('Nothing needs you. 2 agents are working. None ended in the last day.');
+describe('when the server does not answer', () => {
+  it('says that the agents go on, and asks again on a press', async () => {
+    let broken = true;
+    await show([session(1)], { answers: { board: async () => { if (broken) throw new Error('gone'); return board([session(1)]); } } });
+    expect(screen.getByRole('alert').textContent).toContain('The agents could not be loadedThey go on. Only this page did not get an answer.');
+    broken = false;
+    await act(async () => { press(document.body, 'Try again'); });
+    await waitFor(() => expect(lines(part('Working'))).toHaveLength(1));
   });
 
-  it('leads to what it is about', async () => {
-    asked();
-    fireEvent.click(await within(await screen.findByTestId('needs-you-request')).findByRole('button', { name: 'Title art-1' }));
-    expect(doors.requests.openEntity).toHaveBeenCalledWith('art-1', 'task');
-  });
-
-  it('to somebody else does not need this person', async () => {
-    show([session(1, { ask: ask(1, { person: OTHER }) })]);
-    expect(await heading()).toBe('Nothing needs you. 1 agent is working. None ended in the last day.');
-  });
-});
-
-describe('an answer that does not come', () => {
-  const refuse = (code: string) => async () => { throw Object.assign(new Error('relation "x" does not exist'), { code }); };
-
-  it.each([
-    ['forbidden', 'You cannot see this.', false], ['not_implemented', 'tm8 has nothing to show here.', false], ['upstream_unavailable', 'tm8 could not read the agents.', true],
-  ] as const)('%s: %s', async (code, words, again) => {
-    show([], { answers: { board: refuse(code) } });
-    expect(await heading()).toBe(words);
-    expect(screen.queryByRole('button', { name: 'Try again' }) !== null).toBe(again);
-    expect(document.body.textContent).not.toContain('relation');
-  });
-
-  it('says nothing about what needs the person before it is known who that is', async () => {
-    const reads = workReads(workPort({ board: async () => board([session(1, { ask: ask(1) })]), pullRequests: async () => list([]) }), SPACE);
-    const draw = (viewerId: string | null) => <AgentsScreen reads={reads} page="list" viewerId={viewerId} who="mira" doors={doors} />;
-    const { rerender } = render(draw(null));
-    await act(async () => { await reads.board(null); });
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Reading the agents of this Space. ');
-    rerender(draw(ME.id));
-    expect(await heading()).toBe('1 agent asks you something. 1 is working. None ended in the last day.');
-  });
-
-  it('asking again brings it, and until then nothing old is shown', async () => {
-    let fails = true;
-    show([], { answers: { board: async () => { if (fails) throw new Error('gone'); return board([session(1)]); } } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    fails = false;
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    expect(await part('Working')).toBeTruthy();
+  it('tells a reader who may not see them, without a button that would not help', async () => {
+    await show([], { answers: { board: async () => { throw Object.assign(new Error('no'), { code: 'forbidden' }); } } });
+    expect(screen.getByRole('alert').textContent).toContain('You cannot see this.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });

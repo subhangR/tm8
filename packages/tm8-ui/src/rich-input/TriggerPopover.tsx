@@ -53,9 +53,6 @@ export function TriggerPopover({
 
   return (
     <div className="ri-popover" data-testid={testId ?? 'ri-popover'}>
-      {popover.query ? (
-        <p className="ri-popover__query">{`Matching “${popover.query}”`}</p>
-      ) : null}
       <div id={popover.listboxId} ref={listbox} role="listbox" aria-label={label}>
         {popover.options.map((option, index) => (
           <button

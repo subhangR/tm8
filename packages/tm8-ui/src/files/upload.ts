@@ -285,9 +285,9 @@ const SAFE_UPLOAD_ERRORS: Readonly<Record<string, string>> = {
   not_found: 'What this file was being attached to no longer exists.',
   rate_limited: 'Too many uploads at once.',
   version_conflict: 'Something else changed this at the same time.',
-  invariant_violation: 'The node took the bytes but could not record the file.',
-  upstream_unavailable: 'The node could not be reached.',
-  not_implemented: 'This node does not support file uploads.',
+  invariant_violation: 'The file arrived, but this server could not save it.',
+  upstream_unavailable: 'This server could not be reached.',
+  not_implemented: 'This server takes no files.',
 };
 
 /**

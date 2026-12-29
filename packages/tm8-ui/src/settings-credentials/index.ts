@@ -25,6 +25,7 @@ export {
 } from './setup-dismissal';
 export {
   credentialSetupState,
+  gapToClose,
   setupNudgeOf,
   shouldOfferSetup,
   mayOfferSetupOnBoot,

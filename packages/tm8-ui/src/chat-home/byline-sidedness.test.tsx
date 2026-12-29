@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ActorSummary, EntityId } from '@tm8/contract';
 import { ChatHomeScreen } from './ChatHomeScreen';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
@@ -136,5 +136,48 @@ describe('chat byline sidedness', () => {
     expect(other!.querySelector('.tch-parts')!.innerHTML).toBe(
       self!.querySelector('.tch-parts')!.innerHTML,
     );
+  });
+});
+
+describe('one’s own message, before the server has stored it', () => {
+  afterEach(() => cleanup());
+
+  /** Sends a message that is never answered for, and reads the name over it. */
+  async function nameOverIt(person: { viewerId?: string; viewerName?: string }, chat: 'open' | 'new') {
+    const { port } = createChatHomeFixturePort([sharedThread()]);
+    const never = () => new Promise<never>(() => undefined);
+    const view = render(
+      <ChatHomeScreen
+        port={{ ...port, postTurn: never, startThread: { ...port.startThread, create: never } }}
+        spaceId={SPACE_ID}
+        models={MODELS}
+        {...(chat === 'new' ? { coldStart: 'composer' as const } : {})}
+        {...person}
+      />,
+    );
+    if (chat === 'open') await waitFor(() => expect(view.container.querySelectorAll('.tch-turn').length).toBe(4));
+    const box = view.getByLabelText('Message the chat agent');
+    fireEvent.change(box, { target: { value: 'And the price list?' } });
+    await waitFor(() => expect(view.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBe('false'));
+    fireEvent.click(view.getByRole('button', { name: 'Send' }));
+    const sent = await waitFor(() => {
+      const turn = [...view.container.querySelectorAll('.tch-turn')].find((one) => one.textContent!.includes('And the price list?'));
+      expect(turn).toBeTruthy();
+      return turn!;
+    });
+    expect(sent.getAttribute('data-self')).toBe('true');
+    return sent.querySelector('.tch-turn__byline strong')!.textContent;
+  }
+
+  it('carries one’s own name at once, so nothing changes when it is stored', async () => {
+    const ada = { viewerId: '019f0000-0000-7000-8000-0000000000e7', viewerName: 'Ada' };
+    expect(await nameOverIt(ada, 'open')).toBe('Ada');
+    cleanup();
+    expect(await nameOverIt(ada, 'new')).toBe('Ada');
+    cleanup();
+    // A page that does not know the name: an earlier message of the same person does.
+    expect(await nameOverIt({ viewerId: OTHER_HUMAN.id }, 'open')).toBe('Priya');
+    cleanup();
+    expect(await nameOverIt({}, 'open')).toBe('You');
   });
 });

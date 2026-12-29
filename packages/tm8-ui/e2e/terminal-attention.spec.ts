@@ -11,7 +11,7 @@ test('session attention stays in the strip across desktop and short viewports', 
     const controls = await page.locator('.tws-astrip button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') ?? button.getAttribute('title') ?? button.textContent));
     await page.goto('/e2e/terminal-attention-harness.html');
     const trigger = page.getByTestId('entity-attention-control');
-    await expect(trigger).toHaveAccessibleName('Attention: 4 pending requests');
+    await expect(trigger).toHaveAccessibleName('4 questions wait here');
     await expect(page.getByTestId('session-waiting-banner')).toHaveCount(0);
     await expect(page.locator('.att-block-dock')).toHaveCount(0);
     const pendingBounds = await stage.boundingBox();
@@ -24,13 +24,15 @@ test('session attention stays in the strip across desktop and short viewports', 
     await trigger.click();
     const pop = page.getByTestId('entity-attention-popover');
     await expect(pop.locator('[data-attention-root]')).toHaveCount(3);
-    await expect(pop.getByTestId('attention-block-row')).toHaveCount(4);
+    await expect(pop.getByTestId('needs-you-request')).toHaveCount(4);
     await expect(pop.getByText('Sibling request affected by Resolve all')).toBeVisible();
     await expect(pop.getByText('Unrelated document notification')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`${viewport.width}-attention-roots.png`) });
     const taskA = pop.locator('[data-attention-root]').filter({ hasText: 'Session request rolled up to task A' });
-    await taskA.getByTestId('attention-block-resolve').click();
-    await expect(trigger).toHaveAccessibleName('Attention: 2 pending requests');
+    // Words need a second before an answer is for them, and so does the button that answers several.
+    await page.waitForTimeout(1_100);
+    await taskA.getByRole('button', { name: 'Close all 2 without an answer' }).click();
+    await expect(trigger).toHaveAccessibleName('2 questions wait here');
     await expect(pop.locator('[data-attention-root]')).toHaveCount(2);
     await expect(pop.getByText('Session-local decision')).toBeVisible();
     await expect(pop.getByText('Session raised this on task B')).toBeVisible();
