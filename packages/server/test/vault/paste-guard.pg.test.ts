@@ -25,7 +25,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { TM8_CLIENT_HEADER, TM8_CLIENT_HEADER_VALUE, VAULT_PASTE_WARNING_CODE } from '@tm8/contract';
 
-import { PRIVATE_INPUT_HIDDEN, PRIVATE_INPUT_NOTICE } from '../../src/bridges/private-input.js';
 import { createDb } from '../../src/db/client.js';
 import type { Db } from '../../src/db/types.js';
 import { loadConfig } from '../../src/http/config.js';
@@ -61,7 +60,6 @@ const github = (fill = 'A') => 'gh' + 'p_' + fill.repeat(36);
 const aws = () => 'AK' + 'IA' + 'Q'.repeat(16);
 const jwt = () => [Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url'), 'e30', Buffer.alloc(32, 7).toString('base64url')].join('.');
 const card = () => ['4111', '1111', '1111', '1111'].join(' ');
-const passwordWord = () => ['Tr0ub', '4dor&3'].join('');
 const leaks = (text: string, value: string) => text.toLowerCase().includes(value.toLowerCase());
 
 const person = { externalId: '919800000002@s.whatsapp.net', altId: null, name: 'Meera', fromMe: false };
@@ -256,28 +254,21 @@ describe('TM8_VAULT_PASTE_GUARD=on: what a person sends', () => {
     expect(await noticeCount(`vault-paste:${bridge}:3EB0PASTE1`)).toBe(1);
   });
 
-  it('a provider password edit is hidden without consuming it and queues one private-input notice', async () => {
+  it('an ordinary report edited at the provider is stored as sent, with no private-details notice', async () => {
     const first = await call('/v2/bridge-runtime/inbound', runtimeToken, frame('3EB0PASTE2', 'deploying staging now'));
     expect(first.body).toMatchObject({ status: 'stored' });
-    expect(await noticeCount(`vault-paste:${bridge}:3EB0PASTE2`)).toBe(0);
-    const text = `the password is ${passwordWord()}`;
+    // Shapes the old blanket inbound refusal took for secrets: a 13-digit id, "OTP - …", "Card - 3".
+    const text = 'Lead ID 1798536227538 retrieved. OTP - not requested. Card - 3 of 4 tests failed.';
     const changed = await call('/v2/bridge-runtime/inbound', runtimeToken,
       frame('3EB0PASTE2', text, { edit: { editedAt: 1_790_000_300 } }));
-    sent.push(passwordWord());
     expect(changed.body).toMatchObject({ status: 'edited', messageId: first.body.messageId });
-    const stored = await bodyOf(first.body.messageId);
-    expect(stored).toBe(PRIVATE_INPUT_HIDDEN);
-    expect(leaks(stored, passwordWord())).toBe(false);
-    const noticeKey = `private-input:${first.body.messageId}:edit:1790000300`;
-    const notice = await noticeFor(noticeKey);
-    expect(await bodyOf(notice.message_id)).toBe(PRIVATE_INPUT_NOTICE + ' Your original message may still exist with your chat provider.');
-    await call('/v2/bridge-runtime/inbound', runtimeToken,
-      frame('3EB0PASTE2', text, { edit: { editedAt: 1_790_000_300 } }));
-    expect(await noticeCount(noticeKey)).toBe(1);
+    expect(await bodyOf(first.body.messageId)).toBe(text);
+    expect(await noticeCount(`private-input:${first.body.messageId}:edit:1790000300`)).toBe(0);
+    expect(await noticeCount(`vault-paste:${bridge}:3EB0PASTE2`)).toBe(0);
   });
 
   it('nothing a person sent is in any table, any data-directory file or any line the server logged', async () => {
-    expect(sent).toHaveLength(4);
+    expect(sent).toHaveLength(3);
     const tables = await database.query<{ s: string; t: string }>(
       `select table_schema as s, table_name as t from information_schema.tables
         where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema') order by 1, 2`);
