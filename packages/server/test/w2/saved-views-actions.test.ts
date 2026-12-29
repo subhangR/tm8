@@ -298,7 +298,7 @@ describe('W2.G09 saved views and action discovery', () => {
     expect(operations).toContain('entities.commands.complete');
     expect(operations).not.toContain('entities.delete');
     expect(operations).not.toContain('execution.prompt');
-    expect(operations).not.toContain('search.query');
+    expect(operations).not.toContain('bridge.fetchBlob');
     expect(parsed.actorId).toBe(IDS.member);
     expect(parsed.targetEntityId).toBe(IDS.entity);
     expect(parsed.targetVersion).toBe(7);

@@ -13,6 +13,7 @@ import type { RemoteInvokeForwarder } from '../remote/forwarder.js';
 import type { BridgeAsks } from '../bridges/asks/service.js';
 import type { BridgePostApprovals } from '../bridges/post-approvals/service.js';
 import type { BridgeCommandHook } from '../bridges/runtime/command-hook.js';
+import type { SearchCapabilities } from '../search/query.js';
 
 export interface FacadeDeps {
   readonly db: Db;
@@ -33,6 +34,12 @@ export interface FacadeDeps {
   readonly bridgeCommands?: BridgeCommandHook;
   /** L4 bridge asks (448). main.ts builds it only with TM8_BRIDGE_ASKS=1; absent, the ask ops refuse. */
   readonly bridgeAsks?: BridgeAsks;
+  /**
+   * Search (510/511): what this node can do beyond keyword search. main.ts
+   * owns the object and fills it in when the model host is up; absent, search
+   * is keyword-only.
+   */
+  readonly search?: SearchCapabilities;
   /** 494 post approvals (TM8_BRIDGE_POST_APPROVALS=1). */
   readonly bridgePostApprovals?: BridgePostApprovals;
 }

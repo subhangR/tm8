@@ -13,9 +13,10 @@
  *
  * The one judgement encoded here: an operation the caller CANNOT invoke must
  * not outrank one they can. Internal and reserved rows are scored down rather
- * than excluded — hiding them would make `execution.prompt` and `search.query`
- * undiscoverable, which is the failure this whole surface exists to prevent —
- * but recommending them first would be answering a question with a dead end.
+ * than excluded — hiding them would make `execution.prompt` and
+ * `bridge.fetchBlob` undiscoverable, which is the failure this whole surface
+ * exists to prevent — but recommending them first would be answering a
+ * question with a dead end.
  */
 import type { CommandDiscovery, OperationDiscovery } from './operations.js';
 

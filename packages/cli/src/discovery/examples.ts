@@ -20,10 +20,9 @@
  * NOT HERE, on purpose:
  *   - the commands that take no argument at all (`tm8 whoami`, `tm8 link list`, …): their example
  *     would be the syntax line again, and the help test requires a placeholder in every example;
- *   - `search query`, which the catalog reserves and no node serves;
  *   - `container cp`, which this CLI refuses in both directions (it has no tar transport yet);
  *   - `project list`, whose only options (`--limit`, `--cursor`) the CLI refuses as unbound.
- * An example for any of those three would be a line that cannot work.
+ * An example for either of those two would be a line that cannot work.
  *
  * A body read from a file is written `@<file>`, as the catalog's own examples write it; `-` reads
  * standard input instead.

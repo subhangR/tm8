@@ -89,14 +89,14 @@ describe('command examples: they reach `tm8 help <command>`, and never replace a
     }
   });
 
-  it('every command that takes an argument now has an example, bar the three that cannot work', () => {
-    // `search query` is reserved and served by no node; `container cp` has no tar transport in this
-    // CLI; `project list` refuses both of its options as unbound. A line that cannot run is not an
-    // example. When one of them starts working, give it one and take it off this list.
+  it('every command that takes an argument now has an example, bar the two that cannot work', () => {
+    // `container cp` has no tar transport in this CLI; `project list` refuses both of its options as
+    // unbound. A line that cannot run is not an example. When one of them starts working, give it
+    // one and take it off this list.
     const without = commands()
       .filter((c) => c.examples.length === 0 && /<[^>]+>/.test(c.syntax))
       .map((c) => c.command)
       .sort();
-    expect(without).toEqual(['container cp', 'project list', 'search query']);
+    expect(without).toEqual(['container cp', 'project list']);
   });
 });

@@ -398,7 +398,8 @@ describe('W2.G12 entity kinds and Interaction Profiles PostgreSQL authority', ()
       templateKey: 'tm8.chat.unknown',
       toolDiscoveryPolicy: {
         ...DRAFT.toolDiscoveryPolicy,
-        providerToolRegistrationAllowlist: ['search.query'],
+        // A reserved row: catalogued, but not a v1 operation a profile may request.
+        providerToolRegistrationAllowlist: ['bridge.fetchBlob'],
       },
     };
     const invalid = await asApp<{ value: Record<string, unknown> }>(

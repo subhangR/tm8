@@ -12,7 +12,9 @@ local CLI, request a checkout path, or ask for passwords/tokens in chat.
    control. Read the [connection guide](../../references/mcp-connection.md).
    Do not claim a connection succeeded without a successful tool result.
 2. Call `sadhan_connected_space`. For a different space, reconnect and choose it.
-3. Use `sadhan_list_items` for titles/statuses and follow `nextCursor` as needed.
+3. Search first: `sadhan_search` looks in titles, bodies, messages and memories
+   and returns ranked hits with snippets. List second: `sadhan_list_items` gives
+   everything of a kind or status; follow `nextCursor` as needed.
    Read with `sadhan_read_item`, following `nextOffset` for remaining text.
    One page is not necessarily every matching item.
 4. For status questions, read and answer. Change a status only when asked.

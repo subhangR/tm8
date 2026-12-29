@@ -459,7 +459,7 @@ describe('A01–A03 — the CLI never disagrees with the node about availability
     // mistaken for a verdict: it means "registered, handler never ran".
     expect(await server.observe('spaces.list')).toBe('available');
     expect(await server.observe('spaces.create')).toBe('unknown');
-    expect(await server.observe('search.query')).toBe('unavailable');
+    expect(await server.observe('bridge.fetchBlob')).toBe('unavailable');
   });
 
   it('A01+A02 really round-trip the menu now that G14 is composed', async () => {

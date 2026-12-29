@@ -214,8 +214,9 @@ describe('per-operation availability, observed three-state and never collapsed',
 
   it('a permanently reserved row is still definitively unavailable — the probe discriminates', async () => {
     // Without this, "nothing came back 'unavailable'" would be consistent with
-    // a probe that cannot detect unavailability at all.
-    expect(await server.observe('search.query')).toBe('unavailable');
+    // a probe that cannot detect unavailability at all. `bridge.fetchBlob` is
+    // the reserved row; `search.query` held this line before search shipped.
+    expect(await server.observe('bridge.fetchBlob')).toBe('unavailable');
   });
 });
 

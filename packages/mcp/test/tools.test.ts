@@ -34,6 +34,7 @@ describe('tool curation', () => {
     expect(MCP_TOOL_NAMES).toContain('doc_create');
     expect(MCP_TOOL_NAMES).toContain('web_search');
     expect(MCP_TOOL_NAMES).toContain('memory_search');
+    expect(MCP_TOOL_NAMES).toContain('search');
     expect(MCP_TOOL_NAMES).toContain('git_diff');
     expect(MCP_TOOL_NAMES).toContain('repo_multi_edit');
   });
@@ -83,6 +84,32 @@ describe('tool curation', () => {
         },
       },
     ]);
+  });
+
+  it('lists search.query as a read whose template is a query the contract accepts (docs/features/search/DESIGN.md §13.2)', async () => {
+    const directory = await new Tm8ToolRouter(new RecordingTransport()).call('tm8_read', {});
+    const rows = directory.structuredContent.operations as Array<{
+      operation: string; summary: string; request: { params?: unknown; query?: Record<string, string>; body?: unknown };
+      catalog: { method: string; path: string; kind: string; status: string };
+    }>;
+    const row = rows.find((item) => item.operation === 'search.query')!;
+    expect(row.catalog).toMatchObject({ method: 'GET', path: '/v2/search', kind: 'read', status: 'v1' });
+    // Only what every call needs is templated: a filter shown here would be copied into calls that did not mean it.
+    expect(row.request).toEqual({ query: { spaceId: '<space-id>', q: '<words>', limit: '8' } });
+    expect(contract.SearchQuerySchema.safeParse({
+      spaceId: '019fa297-64e3-7000-8000-000000000001', q: row.request.query!.q, limit: Number(row.request.query!.limit),
+    }).success).toBe(true);
+    // The optional keys are described, and the lists as ONE comma-separated string: this door refuses a repeated key.
+    for (const word of ['kinds', 'status', 'labels', 'within', 'cursor', 'comma-separated', 'index.pending']) expect(row.summary).toContain(word);
+  });
+
+  it('dispatches search.query with its query string as given', async () => {
+    const transport = new RecordingTransport();
+    const query = { spaceId: '019fa297-64e3-7000-8000-000000000001', q: '"rating band" -elo', kinds: 'task,doc', limit: '5' };
+    const result = await new Tm8ToolRouter(transport, { mode: 'plan' }).call('tm8_read', { operation: 'search.query', query });
+    expect(result.isError).toBeUndefined();
+    expect(transport.calls).toEqual([{ operation: 'search.query', options: { query } }]);
+    expect(result.structuredContent).toMatchObject({ tool: 'tm8_read', operation: 'search.query' });
   });
 
   it('reads entities.context as v2 by default; schema "v1" is the escape (c761 §9)', async () => {

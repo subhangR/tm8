@@ -44,7 +44,10 @@ describe('taxonomy + honesty (DEV-8, DEV-13)', () => {
       rawRequest('GET', '/v2/entities/conf-missing-id'),
       rawRequest('GET', '/v2/no-such-route'),
       rawRequest('POST', '/v2/entities', undefined, { rawBody: 'nope{' }),
+      // No `spaceId`: a refusal from `search.query`, which is built now.
       rawRequest('GET', '/v2/search', undefined, { query: { q: 'x' } }),
+      // The one reserved row: the honest 501.
+      rawRequest('GET', '/v2/bridge/blobs/conf-missing-id'),
     ];
     for (const res of await Promise.all(probes)) {
       if (res.status < 400) continue;

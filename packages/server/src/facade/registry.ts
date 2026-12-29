@@ -49,10 +49,11 @@ export class HandlerRegistry {
    * Two tripwires, both deliberate:
    * - registering an unknown operation name throws — handlers cannot invent
    *   surface the catalog does not declare (T-L12);
-   * - registering a `reserved` operation throws — `search.query` and
-   *   `bridge.fetchBlob` are contractually unbuilt in v1 and must answer 501
-   *   forever until they are un-reserved by a contract amendment. Quietly
-   *   implementing one would make the deployment lie about its own contract.
+   * - registering a `reserved` operation throws — `bridge.fetchBlob`, the one
+   *   reserved row left, is contractually unbuilt in v1 and must answer 501
+   *   until it is un-reserved by a contract amendment, the way `search.query`
+   *   was when it was built. Quietly implementing a reserved row would make
+   *   the deployment lie about its own contract.
    */
   register(name: OperationName, handler: OperationHandler): this {
     if (!isOperationName(name)) {

@@ -125,6 +125,7 @@ describe('composeKernel', () => {
     expect(kernel).toMatch(/Never infer an identifier from a path, repo name, label, or message/);
     // Lazy discovery (§5.2, §9.4).
     expect(kernel).toContain('tm8 help --format json');
+    expect(kernel).toContain('Find things with `tm8 search query "<words>"`.');
     expect(kernel).toMatch(/Do not assume a command because it appeared in an earlier session/);
     expect(kernel).toMatch(/fetch its current allowed actions and version/);
     // Untrusted data (§18.2).
@@ -177,10 +178,12 @@ describe('composeKernel', () => {
     // status vocabulary and the entity-kind list are all discoverable; putting
     // any of them here is how a 6 KiB kernel becomes a 60 KiB one.
     const kernel = composeKernel(FACTS);
-    // The three discovery roots are allowed; a fourth command is not.
+    // Two lookup roots are named and no other command: `help` finds a
+    // command, `search query` finds an entity (docs/features/search/DESIGN.md
+    // §13.4). Each is one line that replaces a list; neither is an inventory.
     // A noun/verb starts with a letter; `--format` is a flag, not a verb.
     const commands = [...kernel.matchAll(/`tm8 ([a-z][a-z-]*(?: [a-z][a-z-]*)?)/g)].map((m) => m[1]);
-    expect(new Set(commands)).toEqual(new Set(['help']));
+    expect(new Set(commands)).toEqual(new Set(['help', 'search query']));
     for (const forbidden of [
       'entities.get',
       'in_review',

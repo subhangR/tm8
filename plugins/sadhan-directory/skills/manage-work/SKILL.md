@@ -40,8 +40,11 @@ it.
 
 ## Find and read
 
-- List or search items. Search matches titles only. It does not look inside the
-  text of items.
+- Search first. Search looks in titles, the text inside items, comments, chat
+  messages and memories, and returns the best matches first, each with the
+  passage that matched.
+- List second. A list gives everything of a kind or status and matches names
+  only.
 - A list shows tasks and documents unless you name another kind. Other kinds
   include memories, skills, AI teammates, chats, agent sessions, channels,
   collections, stories, crafts, diagrams, drawings, web pages, forms, files,

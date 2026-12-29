@@ -1523,7 +1523,9 @@ export interface CollectionQuery {
      * Additive (2026-09-23, task attach palette): entities whose TITLE
      * contains this text as a case-insensitive substring. Kind-neutral — pair
      * it with `kinds` to search one kind by title, which is what an entity
-     * picker needs and what the reserved `search.query` never delivered.
+     * picker needs and what `search.query`, then a reserved slot, did not yet
+     * deliver. `search.query` is built now and ranks across a whole Space;
+     * this stays the plain title filter on a list.
      * Trimmed and non-empty: a blank needle matches everything.
      */
     titleContains?: string;
