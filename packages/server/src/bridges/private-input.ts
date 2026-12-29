@@ -1,13 +1,27 @@
 /** Chat is never a private capture channel. Detection of unsolicited pastes is best effort. */
 import type { InboundFrame, ServerFrame } from '@tm8/contract';
-import { hidePrivateValues, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '@tm8/contract';
+import { hidePrivateValues, privateChatValue, privateValueShape, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '@tm8/contract';
 export { hidePrivateValues, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '@tm8/contract';
 const FIELD = /\b(?:passport|national\s+id|id\s*(?:number|details)|aadhaar|aadhar|pan\s*(?:number|card)|card\s*(?:number|details)|cvv|cvc|otp|verification\s*code|password)\b/i;
+/** The id WhatsApp puts in the text for a tagged person ("@258420431134809") has the length of a card number. Only the
+ * ids the provider itself lists as tags are taken out: "@" before any other number changes nothing. */
+function withoutTags(text: string, tags: readonly string[]): string {
+  if (tags.length === 0) return text;
+  return text.replace(/@(\d+)(?!\d)/g, (tag, id: string) => tags.includes(id) ? ' ' : tag);
+}
+/** A link carries long numbers of its own (a post, a product), which are no card numbers. In a link only a labelled value
+ * counts ("?card=...", "?otp=..."); the words around it are read as always. */
+const LINK = /\bhttps?:\/\/\S+/gi;
+function privateInboundText(text: string, tags: readonly string[]): boolean {
+  const said = withoutTags(text, tags);
+  return privateChatValue(said.replace(LINK, ' link ')) || (said.match(LINK) ?? []).some(link => privateValueShape(link));
+}
 export function guardPrivateInbound(frame: InboundFrame): { frame: InboundFrame; hidden: boolean } {
   if (!frame.sender || frame.sender.bot === true) return { frame, hidden: false };
   const media = frame.media ?? [];
-  const hidden = privateChatValue(typeof frame.body === 'string' ? frame.body : '')
-    || media.some(m => privateChatValue(m.caption ?? '') || FIELD.test(m.fileName ?? '') || FIELD.test(m.caption ?? ''));
+  const tags = (frame.mentions ?? []).filter(m => typeof m === 'string').map(m => m.split(/[@:]/)[0]!).filter(id => /^\d+$/.test(id));
+  const hidden = privateInboundText(typeof frame.body === 'string' ? frame.body : '', tags)
+    || media.some(m => privateInboundText(m.caption ?? '', tags) || FIELD.test(m.fileName ?? '') || FIELD.test(m.caption ?? ''));
   if (!hidden) return { frame, hidden: false };
   // No original body, media handle, filename or caption reaches storage, OCR, transcript or tools.
   return { frame: { ...frame, body: PRIVATE_INPUT_HIDDEN, media: [], kind: 'text' }, hidden: true };
