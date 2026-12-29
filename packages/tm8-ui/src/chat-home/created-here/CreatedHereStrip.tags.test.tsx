@@ -54,30 +54,28 @@ describe('CreatedHereStrip rollup and tags', () => {
     );
     const row = await view.findByTestId('created-here-row');
     expect(within(row).getByText('Doc 2')).toBeTruthy();
-    await waitFor(() => expect(within(row).getByText('made by Session 1')).toBeTruthy());
+    await waitFor(() => expect(within(row).getByText('from Session 1')).toBeTruthy());
 
-    // Under the agent that made it as well.
-    view.unmount();
-    const all = render(<CreatedHereStrip chatId={CHAT} spaceId={SPACE} reader={reader} storage={memoryStorage({ expanded: true, kind: 'work_session' })} />);
-    const body = await all.findByTestId('created-here-body');
-    const twisty = await within(body).findByRole('button', { name: 'Show what is under Session 1' });
+    fireEvent.click(view.getAllByTestId('created-here-kind').find((c) => c.getAttribute('data-kind') === 'work_session')!);
+    const body = await view.findByTestId('created-here-body');
+    const twisty = await within(body).findByRole('button', { name: /Expand Session 1/ });
     fireEvent.click(twisty);
     await waitFor(() => expect(within(body).getByText('Doc 2')).toBeTruthy());
   });
 
-  it('keeps an entry found by its words with the chat, over a reload, and lets it go again', async () => {
+  it('attaches an entity from search, keeps it across a remount, and removes it', async () => {
     const reader = fakeCreatedHereReader({ roots: [session(1)], searchable: [task(7)] });
     const storage = memoryStorage();
     const view = render(<CreatedHereStrip chatId={CHAT} spaceId={SPACE} reader={reader} storage={storage} />);
-    fireEvent.click(await view.findByTestId('created-here-toggle'));
-    fireEvent.click(view.getByTestId('created-here-keep'));
-    fireEvent.change(view.getByRole('combobox', { name: 'Find something in this space' }), { target: { value: 'task' } });
+    fireEvent.click(await view.findByTestId('created-here-attach'));
+    fireEvent.change(view.getByLabelText('Find an entity to attach to this chat'), { target: { value: 'task' } });
     const pick = await view.findByTestId('created-here-attach-result');
     await act(async () => {
       fireEvent.click(pick);
     });
     expect(reader.calls.tag).toEqual([id(7)]);
-    expect(view.queryByTestId('created-here-attach')).toBeNull();
+    expect(view.queryByTestId('created-here-attach-panel')).toBeNull();
+    // It opened the tagged entity's kind.
     const body = await view.findByTestId('created-here-body');
     expect(within(body).getByText('Task 7')).toBeTruthy();
     expect(within(body).getByTestId('created-here-tagged')).toBeTruthy();
@@ -87,44 +85,30 @@ describe('CreatedHereStrip rollup and tags', () => {
     const kept = await again.findByTestId('created-here-body');
     await waitFor(() => expect(within(kept).getByText('Task 7')).toBeTruthy());
     await act(async () => {
-      fireEvent.click(within(kept).getByRole('button', { name: 'Take Task 7 out of this chat' }));
+      fireEvent.click(within(kept).getByRole('button', { name: 'Remove Task 7 from this chat' }));
     });
     expect(reader.calls.untag).toEqual([`edge-${id(7)}`]);
     await waitFor(() => expect(again.queryByText('Task 7')).toBeNull());
   });
 
-  it('says that it was refused, keeps the search open, and has the server’s words one press away', async () => {
+  it('says why an attach was refused and keeps the picker open', async () => {
     const reader = fakeCreatedHereReader({ roots: [session(1)], searchable: [task(7)], refuseTag: 'kind not allowed' });
     const view = render(<CreatedHereStrip chatId={CHAT} spaceId={SPACE} reader={reader} storage={memoryStorage()} />);
-    fireEvent.click(await view.findByTestId('created-here-toggle'));
-    fireEvent.click(view.getByTestId('created-here-keep'));
-    fireEvent.change(view.getByRole('combobox', { name: 'Find something in this space' }), { target: { value: 'x' } });
+    fireEvent.click(await view.findByTestId('created-here-attach'));
+    fireEvent.change(view.getByLabelText('Find an entity to attach to this chat'), { target: { value: 'x' } });
     const pick = await view.findByTestId('created-here-attach-result');
     await act(async () => {
       fireEvent.click(pick);
     });
-    const said = await view.findByRole('alert');
-    expect(said.textContent).toBe('It could not be kept here.Details');
-    fireEvent.click(within(said).getByRole('button', { name: 'Details' }));
-    expect(said.textContent).toContain('kind not allowed');
-    expect(view.getByTestId('created-here-attach')).toBeTruthy();
+    expect((await view.findByRole('alert')).textContent).toBe('Not attached: kind not allowed');
+    expect(view.getByTestId('created-here-attach-panel')).toBeTruthy();
   });
 
-  /* "Keep something with this chat" in the chat's own menu: a chat that made nothing
-     draws no line above its box, and is still able to keep an entry. */
-  it('a chat that made nothing draws nothing, until its menu asks to keep something', async () => {
-    const reader = fakeCreatedHereReader({ searchable: [task(7)] });
-    const strip = (request: number) => (
-      <CreatedHereStrip chatId={CHAT} spaceId={SPACE} reader={reader} storage={memoryStorage()} turns={turns} request={request} />
-    );
-    const view = render(strip(0));
-    await waitFor(() => expect(reader.calls.roots).toBe(1));
-    expect(view.queryByTestId('created-here')).toBeNull();
-    view.rerender(strip(1));
-    fireEvent.change(await view.findByRole('combobox', { name: 'Find something in this space' }), { target: { value: 'task' } });
-    const pick = await view.findByTestId('created-here-attach-result');
-    await act(async () => { fireEvent.click(pick); });
-    expect(within(view.getByTestId('created-here-body')).getByText('Task 7')).toBeTruthy();
+  it('offers + on a chat that made nothing yet, once it has turns', async () => {
+    const reader = fakeCreatedHereReader({});
+    const view = render(<CreatedHereStrip chatId={CHAT} spaceId={SPACE} reader={reader} storage={memoryStorage()} turns={turns} />);
+    expect(await view.findByTestId('created-here-attach')).toBeTruthy();
+    expect(view.queryByTestId('created-here-toggle')).toBeNull();
   });
 
   it('draws a tag and drops it live from the edge events', async () => {
@@ -154,6 +138,8 @@ describe('CreatedHereStrip rollup and tags', () => {
     roots.push(doc(3));
     act(() => reader.emit(edgeEvent('edge.upsert', 'authored_from', 'e-3', doc(3), id(1))));
     await waitFor(() => expect(reader.calls.roots).toBeGreaterThan(before), { timeout: 2000 });
-    await waitFor(() => expect(view.getByTestId('created-here-toggle').textContent).toBe('Made here 1 agent and 1 doc'));
+    await waitFor(() =>
+      expect(view.getAllByTestId('created-here-kind').map((c) => c.getAttribute('data-kind'))).toEqual(['work_session', 'doc']),
+    );
   });
 });

@@ -1,7 +1,7 @@
 /** ANSWERS FOR TESTS of the agents board, the pull requests and the page of one, and for nothing else: nobody did this work. */
 import {
   AgentsBoardSchema, PullRequestListSchema, PullRequestPageSchema,
-  type AgentsBoard, type BoardSession, type EntitySummary, type PullRequestCheck, type PullRequestList, type PullRequestPage, type PullRequestRow, type PullRequestSession, type WorkAsk, type WorkPullRequest,
+  type AgentsBoard, type BoardSession, type PullRequestCheck, type PullRequestList, type PullRequestPage, type PullRequestRow, type PullRequestSession, type WorkAsk, type WorkPullRequest,
 } from '@tm8/contract';
 import type { WorkBoardPort } from './port';
 
@@ -62,24 +62,12 @@ export const page = (pullRequest: PullRequestRow, some: Partial<PullRequestPage>
   readAt: back(0), pullRequest, commit: null, checks: [], threads: [], tasks: pullRequest.task ? [pullRequest.task] : [], sentBack: [], merge: null, ...some,
 });
 
-/** What an agent's own record says beside the board: here who started it, and whatever a test adds to its state. */
-export const record = (s: BoardSession, by: { id: string; ownerMemberId?: string } = ME, state: object = {}): EntitySummary => ({
-  id: s.id, kind: 'work_session', title: s.title ?? '', createdAt: s.startedAt, updatedAt: s.statusSince, createdBy: { kind: by.ownerMemberId ? 'team_member' : 'member', displayName: 'Mira', isAgent: Boolean(by.ownerMemberId), ...by },
-  state: { kind: 'work_session', status: s.status, outcome: s.outcome, endedKind: s.endedKind, startedAt: s.startedAt, exitedAt: s.endedAt, model: s.model, ...state },
-} as unknown as EntitySummary);
-
-/** A server that gives these answers. What it is not given it does not have. `agent`: tells that a record has changed. */
-export function workPort(answers: Partial<Omit<WorkBoardPort, 'onMoved' | 'onStep' | 'onAgent'>>): WorkBoardPort & { move(): void; agent(changed: EntitySummary): void } {
+/** A server that gives these answers. What it is not given it does not have. */
+export function workPort(answers: Partial<Omit<WorkBoardPort, 'onMoved' | 'onStep'>>): WorkBoardPort & { move(): void } {
   const none = () => Promise.reject(Object.assign(new Error('no such operation'), { code: 'not_implemented' }));
   const listening = new Set<() => void>();
-  const told = new Set<(agent: EntitySummary) => void>();
   return {
-    board: none, pullRequests: none, pullRequest: none, find: none, doing: none, inside: none, more: none, onStep: () => () => undefined,
-    // Every agent that runs by the board also runs here, unless a test says otherwise.
-    live: async (space) => new Set((await (answers.board ?? none)(space) as AgentsBoard).sessions.filter((s) => s.endedAt === null).map((s) => s.id)),
-    ...answers,
-    onAgent: (changed) => { told.add(changed); return () => { told.delete(changed); }; },
-    agent: (changed) => told.forEach((tell) => tell(changed)),
+    board: none, pullRequests: none, pullRequest: none, find: none, doing: none, inside: none, onStep: () => () => undefined, ...answers,
     onMoved: (moved) => { listening.add(moved); return () => { listening.delete(moved); }; },
     move: () => listening.forEach((moved) => moved()),
   };

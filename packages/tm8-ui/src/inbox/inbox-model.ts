@@ -18,7 +18,6 @@
  *     an ordering the caller could vary is an ordering that will vary.
  */
 import type { EntitySummary, NotificationItem } from '@tm8/contract';
-import { age } from '../kit/time';
 
 // ---------------------------------------------------------------------------
 // Groups
@@ -141,14 +140,23 @@ function targetOf(target: EntitySummary | null | undefined): InboxRow['target'] 
   return { id: target.id, kind: target.kind, title: target.title };
 }
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
 /**
- * "12 min" / "2 h" / "3 days". `now` is INJECTED rather than read from the clock so the
+ * "12m" / "2h" / "1d". `now` is INJECTED rather than read from the clock so the
  * projection is a pure function and its tests are not time-of-day-dependent.
- * An unparseable timestamp returns `'—'`.
+ * An unparseable timestamp returns `'—'` rather than `NaNm`.
  */
 export function recencyOf(iso: string, now: Date): string {
   const then = Date.parse(iso);
-  return Number.isNaN(then) ? '—' : age(now.getTime() - then);
+  if (Number.isNaN(then)) return '—';
+  const delta = Math.max(0, now.getTime() - then);
+  if (delta < MINUTE) return 'now';
+  if (delta < HOUR) return `${Math.floor(delta / MINUTE)}m`;
+  if (delta < DAY) return `${Math.floor(delta / HOUR)}h`;
+  return `${Math.floor(delta / DAY)}d`;
 }
 
 export function inboxRowOf(item: NotificationItem, now: Date): InboxRow {

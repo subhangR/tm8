@@ -110,8 +110,6 @@
   border-radius: 6px;
   overflow: hidden;
 }
-/* The page around one file names it, and frames it if it wants to. */
-.cv2-root .kit-diff[data-single] .kit-diff__file { margin: 0; border: 0; border-radius: 0; }
 
 .cv2-root .kit-diff__file-head {
   display: flex;

@@ -8,7 +8,7 @@
  * — a finished turn coming back "working" — was fixed at the PORT by #875 and
  * is pinned in `real-port.test.ts`; it is not restated here.)
  */
-import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { EntityId } from '@tm8/contract';
 import { ChatHomeScreen, NO_TEAMMATE_REFUSAL } from './ChatHomeScreen';
@@ -116,15 +116,6 @@ describe('switching threads', () => {
   });
 });
 
-/** The answer above the box, with the server's own words opened. */
-function answerAbove(view: ReturnType<typeof mount>): string {
-  const answer = view.getByTestId('tch-answer');
-  const details = within(answer).getByRole('button', { name: 'Details' });
-  if (details.getAttribute('aria-expanded') !== 'true') fireEvent.click(details);
-  return answer.textContent ?? '';
-}
-const NOT_SENT = 'Your message was not sent.';
-
 describe('a failed send', () => {
   function failingPort(options: { failPost?: boolean; failReadAfterPost?: boolean } = {}) {
     const fixture = createChatHomeFixturePort([CHAT_HOME_FIXTURE_THREAD, secondThread()]);
@@ -151,18 +142,17 @@ describe('a failed send', () => {
     await openedOn(view, 'Plan the launch sequence');
     fireEvent.change(composer(view), { target: { value: 'This must survive.' } });
     fireEvent.click(view.getByRole('button', { name: /send/i }));
-    await waitFor(() => expect(view.getByRole('alert').textContent).toContain(NOT_SENT));
-    expect(answerAbove(view)).toContain('The node refused the message.');
+    await waitFor(() => expect(view.getByRole('alert').textContent).toBe('The node refused the message.'));
     expect(composer(view).value).toBe('This must survive.');
 
     openRow(view, /Retire the flaky migration/);
     await openedOn(view, 'Retire the flaky migration');
-    expect(view.queryByTestId('tch-answer')).toBeNull();
+    expect(view.queryByText('The node refused the message.')).toBeNull();
     expect(composer(view).value).toBe('');
 
     openRow(view, /Plan the launch sequence/);
     await openedOn(view, 'Plan the launch sequence');
-    expect(answerAbove(view)).toContain('The node refused the message.');
+    expect(view.getByText('The node refused the message.')).toBeTruthy();
     expect(composer(view).value).toBe('This must survive.');
   });
 
@@ -184,11 +174,11 @@ describe('a failed send', () => {
     openRow(view, /Retire the flaky migration/);
     await openedOn(view, 'Retire the flaky migration');
     await act(async () => { reject?.(new Error('The node refused the message.')); });
-    expect(view.queryByTestId('tch-answer')).toBeNull();
+    expect(view.queryByText('The node refused the message.')).toBeNull();
     expect(composer(view).value).toBe('');
     openRow(view, /Plan the launch sequence/);
     await openedOn(view, 'Plan the launch sequence');
-    expect(answerAbove(view)).toContain('The node refused the message.');
+    expect(view.getByText('The node refused the message.')).toBeTruthy();
     expect(composer(view).value).toBe('Typed in A.');
   });
 
@@ -205,7 +195,7 @@ describe('a failed send', () => {
     await openedOn(view, 'Plan the launch sequence');
     fireEvent.change(composer(view), { target: { value: 'Fails in A.' } });
     fireEvent.click(view.getByRole('button', { name: /send/i }));
-    await waitFor(() => expect(view.getByText(NOT_SENT)).toBeTruthy());
+    await waitFor(() => expect(view.getByText('The node refused the message.')).toBeTruthy());
 
     openRow(view, /Retire the flaky migration/);
     await openedOn(view, 'Retire the flaky migration');
@@ -216,7 +206,7 @@ describe('a failed send', () => {
     openRow(view, /Plan the launch sequence/);
     await openedOn(view, 'Plan the launch sequence');
     expect(composer(view).value).toBe('Fails in A.');
-    expect(answerAbove(view)).toContain('The node refused the message.');
+    expect(view.getByText('The node refused the message.')).toBeTruthy();
   });
 
   it('a second failure in another thread does not overwrite the first — each thread keeps its own', async () => {
@@ -231,18 +221,18 @@ describe('a failed send', () => {
     await openedOn(view, 'Plan the launch sequence');
     fireEvent.change(composer(view), { target: { value: 'Fails in A.' } });
     fireEvent.click(view.getByRole('button', { name: /send/i }));
-    await waitFor(() => expect(answerAbove(view)).toContain('A was refused.'));
+    await waitFor(() => expect(view.getByText('A was refused.')).toBeTruthy());
     openRow(view, /Retire the flaky migration/);
     await openedOn(view, 'Retire the flaky migration');
     fireEvent.change(composer(view), { target: { value: 'Fails in B.' } });
     fireEvent.click(view.getByRole('button', { name: /send/i }));
-    await waitFor(() => expect(answerAbove(view)).toContain('B was refused.'));
-    expect(answerAbove(view)).not.toContain('A was refused.');
+    await waitFor(() => expect(view.getByText('B was refused.')).toBeTruthy());
+    expect(view.queryByText('A was refused.')).toBeNull();
 
     openRow(view, /Plan the launch sequence/);
     await openedOn(view, 'Plan the launch sequence');
-    expect(answerAbove(view)).toContain('A was refused.');
-    expect(answerAbove(view)).not.toContain('B was refused.');
+    expect(view.getByText('A was refused.')).toBeTruthy();
+    expect(view.queryByText('B was refused.')).toBeNull();
   });
 
   it('a failed follow-up does not take the working button off a turn that is still streaming', async () => {
@@ -258,7 +248,7 @@ describe('a failed send', () => {
     await waitFor(() => expect(view.getByTestId('tch-send-working')).toBeTruthy());
     fireEvent.change(composer(view), { target: { value: 'And one more thing.' } });
     fireEvent.keyDown(composer(view), { key: 'Enter' });
-    await waitFor(() => expect(view.getByText(NOT_SENT)).toBeTruthy());
+    await waitFor(() => expect(view.getByText('The node refused the message.')).toBeTruthy());
     expect(view.getByTestId('tch-send-working')).toBeTruthy();
   });
 
@@ -360,7 +350,7 @@ describe('the refusal belongs to a NEW chat', () => {
     view.rerender(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={retired} />);
     fireEvent.click(view.getByRole('button', { name: /new chat/i }));
     await waitFor(() => expect(view.getByTestId('tch-model').textContent).toContain('Opus 5'));
-    expect(view.queryByText('No model can run here yet.')).toBeNull();
+    expect(view.queryByText('No model is available from the launch catalog.')).toBeNull();
   });
 });
 

@@ -11,11 +11,7 @@
  * Pure on purpose: what a row SAYS is decided here and tested here, and the
  * component only draws it.
  */
-import type { EntitySummary } from '@tm8/contract';
-import type { SessionLiveness } from '../data/seam';
-import { plainName } from '../domain/plain-names';
-import { sessionRowWord, shortWordOf, type SessionTone } from '../domain/session-outcome';
-import { TASK_GROUP_WORDS, taskStateWord } from '../domain/words';
+import type { EntitySummary, WorkSessionStatus } from '@tm8/contract';
 import { listTime } from '../kit/time';
 import { loopRowStatus, loopRowWords } from '../loops/row-facts';
 
@@ -31,7 +27,7 @@ export interface PhoneRow {
   id: string;
   kind: string;
   title: string;
-  /** Trailing time on line one: 'just now', '4 min', '2 h', 'yesterday', 'Tue', 'Oct 11'. */
+  /** Trailing time on line one: 'now', '4m', '2h', 'yesterday', 'Tue', 'Oct 11'. */
   time: string;
   /** The full instant, for `<time dateTime>` and the accessible name. */
   at: string;
@@ -59,13 +55,16 @@ export const phoneTime = (iso: string | null | undefined, now: number = Date.now
 /* ── per-kind facts ───────────────────────────────────────────────────── */
 
 /**
- * How an agent stands, in the words of every other screen (`session-outcome.ts`). That it rests is all its record says of
- * one that is idle: whether it waits for somebody is known where its questions are (`useNeedsYou`).
+ * Session status in the phone's words. `idle` reads **waiting** — the craft's
+ * default until the owner picks between it and the drawer's "needs you".
  */
-const SESSION_TONE: Readonly<Record<SessionTone, PhoneTone>> = { run: 'run', wait: 'wait', block: 'block', done: 'idle', idle: 'idle' };
-
-/** Whether tm8 finds the agent. Absent, its record is believed. */
-export type LivenessOf = (id: string) => SessionLiveness;
+const SESSION_PILL: Record<WorkSessionStatus, PhonePill> = {
+  spawning: { label: 'starting', tone: 'run' },
+  running: { label: 'running', tone: 'run' },
+  idle: { label: 'waiting', tone: 'wait' },
+  exited: { label: 'exited', tone: 'idle' },
+  failed: { label: 'failed', tone: 'block' },
+};
 
 /** Most urgent first — the order a collapsed root borrows its children's state in. */
 const URGENCY: readonly PhoneTone[] = ['block', 'wait', 'run', 'review', 'info', 'idle'];
@@ -75,13 +74,13 @@ export function moreUrgent(a: PhonePill, b: PhonePill): PhonePill {
 }
 
 const TASK_PILL: Record<string, PhonePill> = {
-  open: { label: taskStateWord('open').word, tone: 'idle' },
-  pulled: { label: taskStateWord('pulled').word, tone: 'info' },
-  working: { label: taskStateWord('working').word, tone: 'info' },
-  in_review: { label: taskStateWord('in_review').word, tone: 'review' },
-  blocked: { label: taskStateWord('blocked').word, tone: 'block' },
-  done: { label: taskStateWord('done').word, tone: 'run' },
-  cancelled: { label: taskStateWord('cancelled').word, tone: 'idle' },
+  open: { label: 'to do', tone: 'idle' },
+  pulled: { label: 'pulled', tone: 'info' },
+  working: { label: 'working', tone: 'info' },
+  in_review: { label: 'in review', tone: 'review' },
+  blocked: { label: 'blocked', tone: 'block' },
+  done: { label: 'done', tone: 'run' },
+  cancelled: { label: 'cancelled', tone: 'idle' },
 };
 
 const RANK: Record<string, { label: string; hot: boolean }> = {
@@ -92,10 +91,10 @@ const RANK: Record<string, { label: string; hot: boolean }> = {
 };
 
 const CATEGORY_PILL: Record<string, PhonePill> = {
-  to_do: { label: TASK_GROUP_WORDS.to_do, tone: 'idle' },
-  in_progress: { label: TASK_GROUP_WORDS.in_progress, tone: 'info' },
-  done: { label: TASK_GROUP_WORDS.done, tone: 'run' },
-  cancelled: { label: TASK_GROUP_WORDS.cancelled, tone: 'idle' },
+  to_do: { label: 'to do', tone: 'idle' },
+  in_progress: { label: 'in progress', tone: 'info' },
+  done: { label: 'done', tone: 'run' },
+  cancelled: { label: 'cancelled', tone: 'idle' },
 };
 
 function initialOf(name: string): string {
@@ -122,23 +121,20 @@ function prose(text: string | null | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
-export function sessionPill(row: EntitySummary, now: number = Date.now(), livenessOf?: LivenessOf): PhonePill | undefined {
-  const stands = sessionRowWord(row.state, livenessOf?.(row.id), { now, activityAt: row.activityAt });
-  if (!stands) return undefined;
-  /* The line has the name and the time to hold too. */
-  return { label: shortWordOf(stands), tone: SESSION_TONE[stands.tone] };
+export function sessionPill(row: EntitySummary): PhonePill | undefined {
+  return row.state.kind === 'work_session' ? SESSION_PILL[row.state.status] : undefined;
 }
 
 /**
  * One summary → one phone row. `now` is a parameter so the time column is
  * testable and so a whole list formats against one instant.
  */
-export function phoneRowOf(row: EntitySummary, now: number = Date.now(), livenessOf?: LivenessOf): PhoneRow {
+export function phoneRowOf(row: EntitySummary, now: number = Date.now()): PhoneRow {
   const at = row.activityAt || row.updatedAt;
   const base: PhoneRow = {
     id: row.id,
     kind: row.kind,
-    title: plainName(row),
+    title: row.title,
     time: phoneTime(at, now),
     at,
     meta: '',
@@ -160,7 +156,7 @@ export function phoneRowOf(row: EntitySummary, now: number = Date.now(), livenes
       };
     }
     case 'work_session': {
-      const pill = sessionPill(row, now, livenessOf);
+      const pill = SESSION_PILL[state.status];
       return { ...base, meta: author, who: person(author), ...(pill ? { pill } : {}) };
     }
     case 'doc': {
@@ -178,9 +174,9 @@ export function phoneRowOf(row: EntitySummary, now: number = Date.now(), livenes
       // The schedule and next run, as the server stored them; a loop with an error or idle says so.
       // `lastError` may be a park reason with no run behind it, so the words are "last error", not "failing".
       const status = loopRowStatus(state, now);
-      const pill: PhonePill | undefined = state.lastError ? { label: 'Error', tone: 'block' }
-        : status === 'disabled' ? { label: 'Disabled', tone: 'idle' }
-          : status === 'paused' ? { label: 'Paused', tone: 'idle' } : undefined;
+      const pill: PhonePill | undefined = state.lastError ? { label: 'last error', tone: 'block' }
+        : status === 'disabled' ? { label: 'disabled', tone: 'idle' }
+          : status === 'paused' ? { label: 'paused', tone: 'wait' } : undefined;
       return { ...base, meta: loopRowWords(row, now) ?? author, ...(pill ? { pill } : {}) };
     }
     case 'task': {

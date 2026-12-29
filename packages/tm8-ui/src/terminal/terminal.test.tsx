@@ -203,7 +203,7 @@ describe('fallbacks — each verdict states what is actually known', () => {
     const el = getByTestId('session-exited-fallback');
     expect(el.textContent).toContain('Session exited');
     // The record survives — that half of the old copy is unchanged.
-    expect(el.textContent).toContain('What it did and said stays here.');
+    expect(el.textContent).toContain('session record, discussion and connections stay');
     // "Read-only" is GONE on purpose: a resumable session is not read-only,
     // and the word next to a Resume button would be a false claim.
     expect(el.textContent).not.toMatch(/read-only/i);
@@ -267,7 +267,7 @@ describe('fallbacks — each verdict states what is actually known', () => {
     const unwired = render(<ExitedFallback />);
     const inert = unwired.getByTestId('session-open-transcript') as HTMLButtonElement;
     expect(inert.disabled).toBe(true);
-    expect(inert.title).toBe('The transcript cannot be opened from here.');
+    expect(inert.title).toMatch(/not wired/i);
     unwired.unmount();
 
     const calls: number[] = [];
@@ -295,7 +295,7 @@ describe('fallbacks — each verdict states what is actually known', () => {
     // Present, refused, and it says why. A missing button would claim the
     // session cannot be resumed, which is a different statement entirely.
     expect(btn.disabled).toBe(true);
-    expect(btn.title).toBe('It cannot be started again from here.');
+    expect(btn.title).toMatch(/not wired/i);
   });
 
   it('resume fires the host handler, and reports its own in-flight state', () => {
@@ -313,7 +313,7 @@ describe('fallbacks — each verdict states what is actually known', () => {
     rerender(<ExitedFallback onResume={() => calls.push(1)} resuming />);
     const busy = getByTestId('session-resume') as HTMLButtonElement;
     expect(busy.disabled).toBe(true);
-    expect(busy.textContent).toBe('Starting…');
+    expect(busy.textContent).toMatch(/resuming/i);
     fireEvent.click(busy);
     expect(calls).toHaveLength(1);
   });
@@ -334,10 +334,10 @@ describe('fallbacks — each verdict states what is actually known', () => {
     const el = getByTestId('session-stale-fallback');
     // The label arrived through the prop — it cannot have been hardcoded.
     expect(el.textContent).toContain(SENTINEL);
-    expect(el.textContent).toContain('its terminal is gone');
+    expect(el.textContent).toContain('Liveness never lies');
     // "reconnect" cannot work — the process is gone. Correcting the record can.
     // Spec D1 §5.6: "mark exited" became Mark lost — the reaper, now.
-    expect(el.textContent).toContain('Count as lost');
+    expect(el.textContent).toContain('Mark lost');
     expect(el.textContent).not.toMatch(/reconnect/i);
   });
 
@@ -351,14 +351,14 @@ describe('fallbacks — each verdict states what is actually known', () => {
     // In flight: never a second spawn onto the same session id.
     rerender(<StaleFallback onResume={onResume} resuming />);
     expect((getByTestId('session-stale-resume') as HTMLButtonElement).disabled).toBe(true);
-    expect(getByTestId('session-stale-resume').textContent).toBe('Starting…');
+    expect(getByTestId('session-stale-resume').textContent).toBe('Resuming…');
   });
 
   it('stale Resume unwired renders DISABLED with its reason, never hidden (L6)', () => {
     const { getByTestId } = render(<StaleFallback />);
     const button = getByTestId('session-stale-resume') as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(button.title).toBe('It cannot be started again from here.');
+    expect(button.title).toContain('not wired');
   });
 
   it('unverified claims neither life nor death', () => {
@@ -423,7 +423,7 @@ describe('copy has ONE home — no second authored sentence', () => {
   it('the stale fallback renders no long sentence it did not receive', () => {
     const { getByTestId } = render(<StaleFallback />);
     const el = getByTestId('session-stale-fallback');
-    expect(el.textContent).toContain('Checking');
+    expect(el.textContent).toContain('stale');
     expect(el.textContent).not.toContain('node restarted');
   });
 
@@ -444,7 +444,7 @@ describe('copy has ONE home — no second authored sentence', () => {
     // Never hidden — a missing chip would claim the session cannot be cleared.
     expect(chip).toBeTruthy();
     expect(chip.disabled).toBe(true);
-    expect(getByTestId('session-stale-fallback').textContent).toContain('It cannot be counted as lost from here.');
+    expect(getByTestId('session-stale-fallback').textContent).toContain('not wired');
   });
 
   it('the stale chip fires exactly once when a host DID wire it', () => {
@@ -454,7 +454,7 @@ describe('copy has ONE home — no second authored sentence', () => {
 
     expect(chip.disabled).toBe(false);
     // The unwired reason must not survive alongside a live handler.
-    expect(getByTestId('session-stale-fallback').textContent).not.toContain('It cannot be counted as lost');
+    expect(getByTestId('session-stale-fallback').textContent).not.toContain('not wired');
 
     fireEvent.click(chip);
     expect(onMarkExited).toHaveBeenCalledTimes(1);

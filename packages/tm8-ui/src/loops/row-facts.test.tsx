@@ -22,7 +22,7 @@ describe('a loop row in the generic lists', () => {
     render(<div>{loopRowNoteOf(row())}</div>);
     const note = screen.getByTestId('loop-row-note-loop-1');
     expect(note.textContent).toContain('every 2h · UTC');
-    expect(note.textContent).toMatch(/next in 2 h/);
+    expect(note.textContent).toMatch(/next in 2h/);
     expect(loopRowNoteOf({ ...row(), kind: 'task', state: { kind: 'task' } } as unknown as EntitySummary)).toBeNull();
   });
 

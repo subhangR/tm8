@@ -198,7 +198,7 @@ describe('usePanelPrimaries — Spec D1 outcome verbs', () => {
     const view = render(<Host />);
     act(() => api!.sessionVerb('reopen-session', 's1'));
     const dialog = await view.findByTestId('session-reopen-dialog');
-    expect(dialog.textContent).toContain('It goes on where it was closed. Its last word stays in its history.');
+    expect(dialog.textContent).toContain('Reopens this completed session; its receipt stays in history.');
     expect(commands.resume).not.toHaveBeenCalled();
     fireEvent.click(view.getByTestId('session-reopen-dialog-go'));
     await waitFor(() => expect(commands.resume).toHaveBeenCalledTimes(1));

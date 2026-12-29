@@ -62,7 +62,7 @@ describe('the phone field stylesheet', () => {
 
   it('leaves the desktop field on its own rule', () => {
     expect(CSS).not.toMatch(/\.cv2-root \.mobile-frame \.ri-card textarea/);
-    expect(rule('.ri-card textarea')).toMatch(/font:\s*var\(--pn-fs-sm\) \/ 1\.45/);
+    expect(rule('.ri-card textarea')).toMatch(/font:\s*13px\/1\.45/);
   });
 });
 

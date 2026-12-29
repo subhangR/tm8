@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import type { EntityId } from '@tm8/contract';
 import { KindIcon } from '../domain/KindIcon';
 import { getKind } from '../domain/registry';
-import { typeWords } from '../domain/words';
-import type { ChatEntityRef } from './entity-refs';
-import { CHAT_WORDS } from './words';
+import { truncateEntityId, type ChatEntityRef } from './entity-refs';
 
 /** Resolves a bare entity id to its kind/title — ChatHomeSurface builds this
  *  from `seam.entity`; fixture hosts may omit it entirely. */
@@ -88,10 +86,11 @@ export function useChatEntityRef(
 }
 
 /**
- * EntityChip: an entry of the space by its name, with the mark of its type. With
- * only an id in hand it says the type (or "Entry") and reads the title; when that
- * read fails it says so, and stays a way in, since the panel can try the read
- * itself. An identifier is never what a person reads.
+ * EntityChip — a graph entity referenced by a tool call, rendered first-class:
+ * the registry's kind mark, the title, and the kind word, clickable through to
+ * the entity detail panel. With only an id in hand it shows the id truncated
+ * and resolves the title lazily; resolution failure keeps the truncated id
+ * (the chip stays clickable — the panel can still try the read itself).
  */
 export function EntityChip({
   refInfo,
@@ -103,12 +102,13 @@ export function EntityChip({
   onOpen?: ((id: EntityId) => void) | undefined;
 }) {
   const { kind, title, state } = useChatEntityRef(refInfo.id, refInfo, resolve);
-  const type = kind ? typeWords(getKind(kind)).one : CHAT_WORDS.entry;
-  const says = title ? `${type}: ${title}` : state === 'unresolved' ? CHAT_WORDS.entryUnread : type;
   const body = (
     <>
-      {kind ? <KindIcon kind={kind} size={14} className="tch-entity-chip__icon" /> : null}
-      <span className="tch-entity-chip__title">{title ?? type}</span>
+      <span aria-hidden className="tch-entity-chip__icon">
+        {kind ? <KindIcon kind={kind} size={12} /> : '◇'}
+      </span>
+      <span className="tch-entity-chip__title">{title ?? truncateEntityId(refInfo.id)}</span>
+      <span className="tch-entity-chip__kind">{kind ? getKind(kind).label : 'entity'}</span>
     </>
   );
 
@@ -118,7 +118,7 @@ export function EntityChip({
       className="tch-entity-chip"
       data-testid="chat-entity-chip"
       data-resolved={state}
-      title={says}
+      title={refInfo.id}
       onClick={() => onOpen(refInfo.id as EntityId)}
     >
       {body}
@@ -128,7 +128,7 @@ export function EntityChip({
       className="tch-entity-chip"
       data-testid="chat-entity-chip"
       data-resolved={state}
-      title={says}
+      title={refInfo.id}
     >
       {body}
     </span>

@@ -22,8 +22,6 @@ import chatgptLight from './chatgpt-light.json' with { type: 'json' };
 import chatgptDark from './chatgpt-dark.json' with { type: 'json' };
 import nativeLight from './native-light.json' with { type: 'json' };
 import nativeDark from './native-dark.json' with { type: 'json' };
-import signalLight from './signal-light.json' with { type: 'json' };
-import signalDark from './signal-dark.json' with { type: 'json' };
 
 import type { BuiltinStyle, BuiltinStyleId } from '../style.js';
 
@@ -38,45 +36,32 @@ export const CHATGPT_DARK = chatgptDark as unknown as BuiltinStyle;
    grey sidebar surface. Hand-made, not extracted: it has no tokens.css block. */
 export const NATIVE_LIGHT = nativeLight as unknown as BuiltinStyle;
 export const NATIVE_DARK = nativeDark as unknown as BuiltinStyle;
-/* Signal: white pages in one grey frame, strong ink, yellow for what waits, green for what runs, red for what broke.
-   Hand-made, not extracted. What it does not speak about (terminal, charts, motion) has the ChatGPT values. */
-export const SIGNAL_LIGHT = signalLight as unknown as BuiltinStyle;
-export const SIGNAL_DARK = signalDark as unknown as BuiltinStyle;
 
 /**
  * THE DEFAULT PAIR — what "light" and "dark" mean for a viewer who has not
  * chosen a style, for the light/dark toggle, and for the server's default
- * prefs. Signal since 2026-12-28; ChatGPT since 2026-10-14;
- * Atelier before that.
+ * prefs. ChatGPT since 2026-10-14 (user ruling); Atelier before that.
  */
 export const BUILTIN_STYLE_IDS = {
-  light: 'builtin:signal-light',
-  dark: 'builtin:signal-dark',
+  light: 'builtin:chatgpt-light',
+  dark: 'builtin:chatgpt-dark',
 } as const satisfies Record<string, BuiltinStyleId>;
 
 /**
- * THE RETIRED PAIRS. Atelier and ChatGPT ("Soft") stay BUNDLED — personal and
- * space styles name them as their foundation, and those must keep resolving —
- * but they are no longer offered as a choice. A stored preference for one of
- * them is not rewritten: `RETIRED_BUILTIN_ALIASES` is how a client reads it, as
- * the present default of the same mode. Offering Soft again is taking its two
- * lines out of there, and nobody's stored choice was lost meanwhile.
+ * THE RETIRED PAIR. Atelier stays BUNDLED — personal and space styles name it
+ * as their foundation, and those must keep resolving — but it is no longer
+ * offered as a choice. A stored `builtin:atelier-*` preference was written
+ * when Atelier was the only built-in, so it meant "light" or "dark", not
+ * "Atelier"; `RETIRED_BUILTIN_ALIASES` is how a client reads it that way.
  */
 export const ATELIER_STYLE_IDS = {
   light: 'builtin:atelier-light',
   dark: 'builtin:atelier-dark',
 } as const satisfies Record<string, BuiltinStyleId>;
 
-export const CHATGPT_STYLE_IDS = {
-  light: 'builtin:chatgpt-light',
-  dark: 'builtin:chatgpt-dark',
-} as const satisfies Record<string, BuiltinStyleId>;
-
 export const RETIRED_BUILTIN_ALIASES: Readonly<Record<string, BuiltinStyleId>> = {
   [ATELIER_STYLE_IDS.light]: BUILTIN_STYLE_IDS.light,
   [ATELIER_STYLE_IDS.dark]: BUILTIN_STYLE_IDS.dark,
-  [CHATGPT_STYLE_IDS.light]: BUILTIN_STYLE_IDS.light,
-  [CHATGPT_STYLE_IDS.dark]: BUILTIN_STYLE_IDS.dark,
 };
 
 /** Keyed by id, which is the shape `resolveStyle(doc, builtins)` wants. */
@@ -85,13 +70,11 @@ export const BUILTIN_STYLES: Readonly<Record<string, BuiltinStyle>> = {
   [ATELIER_DARK.id]: ATELIER_DARK,
   [CHATGPT_LIGHT.id]: CHATGPT_LIGHT,
   [CHATGPT_DARK.id]: CHATGPT_DARK,
-  [SIGNAL_LIGHT.id]: SIGNAL_LIGHT,
-  [SIGNAL_DARK.id]: SIGNAL_DARK,
   [NATIVE_LIGHT.id]: NATIVE_LIGHT,
   [NATIVE_DARK.id]: NATIVE_DARK,
 };
 
-/** The built-ins a picker offers, the default first: every bundled one except the retired pairs. */
+/** The built-ins a picker offers: every bundled one except the retired pair. */
 export const OFFERED_BUILTIN_STYLES: readonly BuiltinStyle[] = Object.values(BUILTIN_STYLES).filter(
   (b) => !(b.id in RETIRED_BUILTIN_ALIASES),
 );
@@ -100,6 +83,6 @@ export const OFFERED_BUILTIN_STYLES: readonly BuiltinStyle[] = Object.values(BUI
  * The default foundation for a viewer with no stored preference and no OS
  * signal. Light, matching `theme/useTheme.ts`'s pre-style default — changing it
  * here would change first paint for every new viewer, which is a product
- * decision and not a refactor (the moves to ChatGPT and to Signal were two).
+ * decision and not a refactor (the 2026-10-14 move to ChatGPT was one).
  */
 export const DEFAULT_BUILTIN_STYLE_ID: BuiltinStyleId = BUILTIN_STYLE_IDS.light;

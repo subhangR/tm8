@@ -40,9 +40,9 @@ export function ChatContextNumber({ context, stale, fit = 'medium' }: ChatContex
   );
 }
 
-/** Why the number stands still: the agent of this chat is not running now. */
+/** What the header says about a runtime that is not measuring. */
 export function staleReason(runtimeState: 'cold' | 'live' | 'stopped' | undefined): string | null {
-  if (runtimeState === 'stopped') return 'the agent rests and goes on with the next message';
-  if (runtimeState === 'cold') return 'the agent starts with the next message';
+  if (runtimeState === 'stopped') return "the chat's runtime is stopped; it resumes on the next message";
+  if (runtimeState === 'cold') return "the chat's runtime is not running; it starts on the next message";
   return null;
 }

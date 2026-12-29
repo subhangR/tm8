@@ -61,7 +61,7 @@ describe('a re-read that fails, on a management surface', () => {
 describe('a launch picker over the last-known photograph', () => {
   function Launch({ port, initial, onReady }: { port: McpPort; initial?: McpSelection[]; onReady(ready: boolean, problem: string | null): void }) {
     const [value, setValue] = useState<McpSelection[] | undefined>(initial);
-    return <McpProvider port={port}><McpPicker targetId="task" value={value} onChange={setValue} onReady={onReady} /></McpProvider>;
+    return <McpProvider port={port}><McpPicker layout="compact" targetId="task" value={value} onChange={setValue} onReady={onReady} /></McpProvider>;
   }
   it('holds an EXPLICIT pick with "Checking connectors…" until its own read answers; an untouched one never waits', async () => {
     let release: (value: McpCatalog) => void = () => {};
@@ -77,7 +77,7 @@ describe('a launch picker over the last-known photograph', () => {
 
     const explicit = vi.fn();
     render(<Launch port={port} initial={[{ serverId: 'docs' }]} onReady={explicit} />);
-    expect(screen.getByTestId('mcp-picker-toggles-switch-docs')).toBeTruthy();
+    expect(screen.getByTestId('mcp-chip-toggle-docs')).toBeTruthy();
     expect(explicit).toHaveBeenLastCalledWith(false, 'Checking connectors…');
     await act(async () => { release(catalog()); });
     expect(explicit).toHaveBeenLastCalledWith(true, null);
@@ -94,15 +94,15 @@ describe('a launch picker over the last-known photograph', () => {
     await act(async () => { releases[1]!(fresh); });
     await act(async () => { releases[0]!(catalog()); });
     render(<Launch port={port} onReady={vi.fn()} />);
-    expect(screen.getByTestId('mcp-picker-toggles-switch-fresh')).toBeTruthy();
-    expect(screen.queryByTestId('mcp-picker-toggles-switch-docs')).toBeNull();
+    expect(screen.getByTestId('mcp-chip-toggle-fresh')).toBeTruthy();
+    expect(screen.queryByTestId('mcp-chip-toggle-docs')).toBeNull();
   });
 });
 
 describe('round 3: failures over a seed, and what they forget', () => {
-  function Launch({ port, initial, onReady = vi.fn() }: { port: McpPort; initial?: McpSelection[]; onReady?(ready: boolean, problem: string | null): void }) {
+  function Launch({ port, initial, onReady = vi.fn(), onCount = vi.fn() }: { port: McpPort; initial?: McpSelection[]; onReady?(ready: boolean, problem: string | null): void; onCount?(n: number): void }) {
     const [value, setValue] = useState<McpSelection[] | undefined>(initial);
-    return <McpProvider port={port}><McpPicker targetId="task" value={value} onChange={setValue} onReady={onReady} /></McpProvider>;
+    return <McpProvider port={port}><McpPicker layout="compact" targetId="task" value={value} onChange={setValue} onReady={onReady} onCount={onCount} /></McpProvider>;
   }
   /** Answers the first read, then does what `next` says for every read after. */
   function scripted(next: () => Promise<McpCatalog>): McpPort {
@@ -110,59 +110,61 @@ describe('round 3: failures over a seed, and what they forget', () => {
     return { catalog: vi.fn(() => (++reads === 1 ? Promise.resolve(catalog()) : next())) } as unknown as McpPort;
   }
 
-  it('a seeded explicit pick whose read FAILS is judged on the kept catalog, with a way to read again — not stuck on Checking', async () => {
+  it('a seeded explicit pick whose read FAILS is judged on the kept catalog, with Retry — not stuck on Checking', async () => {
     const port = scripted(() => Promise.reject(new Error('down')));
     const first = render(<Launch port={port} />);
-    await screen.findByTestId('mcp-picker-toggles-switch-docs');
+    await screen.findByTestId('mcp-chip-toggle-docs');
     first.unmount();
     const onReady = vi.fn();
     render(<Launch port={port} initial={[{ serverId: 'docs' }]} onReady={onReady} />);
     expect(onReady).toHaveBeenLastCalledWith(false, 'Checking connectors…');
     await screen.findByTestId('mcp-picker-error');
     expect(onReady).toHaveBeenLastCalledWith(true, null);
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry connectors' })).toBeTruthy();
   });
 
   it('forgets a copy no mount confirmed when its read fails, so a dead target stops seeding', async () => {
     const port = scripted(() => Promise.reject(new CollabError('forbidden', 'MCP defaults target is unavailable')));
     const first = render(<Launch port={port} />);
-    await screen.findByTestId('mcp-picker-toggles-switch-docs');
+    await screen.findByTestId('mcp-chip-toggle-docs');
     first.unmount();
     const second = render(<Launch port={port} />);
-    expect(screen.getByTestId('mcp-picker-toggles-switch-docs')).toBeTruthy();   // seeded
+    expect(screen.getByTestId('mcp-chip-toggle-docs')).toBeTruthy();   // seeded
     await screen.findByTestId('mcp-picker-error');                       // never confirmed: forgotten
     second.unmount();
     render(<Launch port={port} />);
-    expect(screen.getByTestId('mcp-picker-loading')).toBeTruthy();
+    expect(screen.getByTestId('mcp-compact-loading')).toBeTruthy();
   });
 
   it('keeps a copy this mount confirmed when a RE-read fails', async () => {
     const port = scripted(() => Promise.reject(new Error('blip')));
     const first = render(<Launch port={port} />);
-    await screen.findByTestId('mcp-picker-toggles-switch-docs');
+    await screen.findByTestId('mcp-chip-toggle-docs');
     await refocus();
     await screen.findByTestId('mcp-picker-error');
     first.unmount();
     render(<Launch port={port} />);
-    expect(screen.getByTestId('mcp-picker-toggles-switch-docs')).toBeTruthy();
+    expect(screen.getByTestId('mcp-chip-toggle-docs')).toBeTruthy();
   });
 
-  it('says that a later read failed even where the kept list is empty', async () => {
+  it('draws and counts the error line even when the kept catalog draws nothing', async () => {
     let reads = 0;
     const empty = catalog(); empty.servers = [];
     const port = { catalog: vi.fn(() => (++reads === 1 ? Promise.resolve(empty) : Promise.reject(new Error('down')))) } as unknown as McpPort;
-    render(<Launch port={port} />);
-    await screen.findByTestId('mcp-picker-toggles-empty');
+    const onCount = vi.fn();
+    render(<Launch port={port} onCount={onCount} />);
+    await waitFor(() => expect(port.catalog).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onCount).toHaveBeenLastCalledWith(0));
     await refocus();
     await screen.findByTestId('mcp-picker-error');
-    expect(screen.getByTestId('mcp-picker-toggles-empty')).toBeTruthy();
+    expect(onCount).toHaveBeenLastCalledWith(1);
   });
 });
 
 describe('round 4', () => {
   function Launch({ port, initial, onReady = vi.fn(), disabled = false }: { port: McpPort; initial?: McpSelection[]; onReady?(ready: boolean, problem: string | null): void; disabled?: boolean }) {
     const [value, setValue] = useState<McpSelection[] | undefined>(initial);
-    return <McpProvider port={port}><McpPicker targetId="task" value={value} onChange={setValue} onReady={onReady} disabled={disabled} /></McpProvider>;
+    return <McpProvider port={port}><McpPicker layout="compact" targetId="task" value={value} onChange={setValue} onReady={onReady} disabled={disabled} /></McpProvider>;
   }
   function seededPort(after: () => Promise<McpCatalog>, first: McpCatalog = catalog()): McpPort {
     let reads = 0;
@@ -182,7 +184,7 @@ describe('round 4', () => {
     await screen.findByTestId('mcp-picker-error');
     second.unmount();
     render(<Launch port={port} />);
-    expect(screen.getByTestId('mcp-picker-toggles-switch-docs')).toBeTruthy();
+    expect(screen.getByTestId('mcp-chip-toggle-docs')).toBeTruthy();
   });
 
   it('never holds [] on Checking — bind cannot refuse "no connectors"', async () => {
@@ -193,13 +195,11 @@ describe('round 4', () => {
     expect(onReady).toHaveBeenLastCalledWith(true, null);
   });
 
-  it('leaves Checking to the button that waits for it: the list draws no alert', async () => {
+  it('says Checking as a quiet status, never as an alert', async () => {
     const port = seededPort(() => new Promise<McpCatalog>(() => {}));
     await seed(port);
-    const onReady = vi.fn();
-    render(<Launch port={port} initial={[{ serverId: 'docs' }]} onReady={onReady} />);
-    expect(onReady).toHaveBeenLastCalledWith(false, 'Checking connectors…');
-    expect(screen.getByTestId('mcp-picker-toggles').textContent).not.toContain('Checking');
+    render(<Launch port={port} initial={[{ serverId: 'docs' }]} />);
+    expect(screen.getByTestId('mcp-compact-checking').getAttribute('role')).toBe('status');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -212,12 +212,11 @@ describe('round 4', () => {
     expect(onReady).toHaveBeenLastCalledWith(true, null);
   });
 
-  it('does not lead away from a launch in flight', async () => {
+  it('does not navigate away from a launch in flight through a Connect chip', async () => {
     const data = catalog(); data.servers.push(server({ id: 'figma', title: 'Figma', auth: 'oauth' }));
     render(<Launch port={{ catalog: vi.fn(async () => data) } as unknown as McpPort} disabled />);
-    const list = await screen.findByTestId('mcp-picker-toggles');
-    expect(list.querySelector('a')).toBeNull();
-    expect(within(list).getByLabelText('Connect Figma').getAttribute('aria-disabled')).toBe('true');
-    expect(within(list).getByText('Manage connectors').getAttribute('aria-disabled')).toBe('true');
+    const chip = await screen.findByTestId('mcp-chip-figma');
+    expect(chip.querySelector('a')).toBeNull();
+    expect(within(chip).getByLabelText('Connect Figma').getAttribute('aria-disabled')).toBe('true');
   });
 });

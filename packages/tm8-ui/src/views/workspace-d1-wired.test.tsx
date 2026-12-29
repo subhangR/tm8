@@ -42,7 +42,7 @@ describe('Spec D1 is reachable on the workspace page', () => {
     const config = getKind('work_session').list;
     expect(config?.categories?.map((t) => t.id)).toEqual(SESSION_TABS.map((t) => t.id));
     expect(config?.defaultCategory).toBe('running');
-    expect(SESSION_TABS.map((t) => t.label)).toEqual(['Working', 'Did not finish', 'Done', 'Stopped']);
+    expect(SESSION_TABS.map((t) => t.label)).toEqual(['Running', 'Interrupted', 'Completed', 'Stopped']);
   });
 
   it('every list mount wires the row verbs, the bulk verbs and the claims', () => {

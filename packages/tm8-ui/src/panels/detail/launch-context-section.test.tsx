@@ -67,7 +67,7 @@ describe('LaunchContextSection', () => {
       <LaunchContextSection state={{ phase: 'ready', record: record() }} onOpenEntity={onOpen} />,
     );
     // 4 entities + 1 text-only memory + 2 hidden.
-    expect(getByTestId('launch-context').textContent).toContain('What it started with · 7');
+    expect(getByTestId('launch-context').textContent).toContain('LAUNCH CONTEXT · 7');
     const rows = getAllByTestId('launch-context-entry');
     expect(rows.map((r) => r.textContent)).toEqual([
       'Dracoteammatelaunch',
@@ -97,11 +97,11 @@ describe('LaunchContextSection', () => {
     const facts = getByTestId('launch-context-facts').textContent ?? '';
     expect(facts).toContain('opus');
     expect(facts).toContain('high');
-    expect(facts).toContain('Jevwas asked');
+    expect(facts).toContain('Ask Jev');
     expect(facts).not.toContain('cred-should-not-show');
     const harness = getByTestId('launch-context-harness').textContent ?? '';
     // Nothing recorded: every row names its source.
-    expect(harness).toContain('What it loadsminimal (declared)');
+    expect(harness).toContain('Harness surfaceminimal (declared)');
     expect(harness).toContain('Pluginssales (declared)');
     // §10.6 / D4: there is NO "MCP servers" row any more. It read `all` under
     // `inherit` and the persona's always-empty `capabilities.launch.mcpServers`
@@ -109,9 +109,9 @@ describe('LaunchContextSection', () => {
     // MCP server. A session's real connectors are their own strip below.
     expect(harness).not.toContain('MCP servers');
     expect(harness).not.toContain('gh-mcp');
-    expect(harness).toContain('Skills of the tooltrimmed (declared)');
-    expect(harness).toContain('Skills it has at once1');
-    expect(harness).toContain('Skills it can look up2');
+    expect(harness).toContain('Harness skillstrimmed (declared)');
+    expect(harness).toContain('Native skills1');
+    expect(harness).toContain('Indexed skills2');
   });
 
   it('prefers the recorded harness over the pick and the declaration, and says which it shows', () => {
@@ -135,10 +135,10 @@ describe('LaunchContextSection', () => {
     const { getByTestId, unmount } = render(<LaunchContextSection state={{ phase: 'ready', record: recorded }} />);
     const harness = getByTestId('launch-context-harness').textContent ?? '';
     // #731-era record: plugins only, so the surface is the pick, tagged.
-    expect(harness).toContain('What it loadsinherit (picked)');
+    expect(harness).toContain('Harness surfaceinherit (picked)');
     expect(harness).toContain('Pluginsfigma@market');
     expect(harness).not.toContain('MCP servers');
-    expect(harness).toContain('Plugins it did not getslack@market (not allowlisted)');
+    expect(harness).toContain('Plugins deniedslack@market (not allowlisted)');
     expect(harness).not.toContain('sales');
     unmount();
 
@@ -176,13 +176,13 @@ describe('LaunchContextSection', () => {
     });
     const text = render(<LaunchContextSection state={{ phase: 'ready', record: full }} />)
       .getByTestId('launch-context-harness').textContent ?? '';
-    expect(text).toContain('What it loadsminimal (env)');
+    expect(text).toContain('Harness surfaceminimal (env)');
     // The persona bag is NOT the lane's connectors and is no longer drawn as
     // though it were (D4): `linear` here is a `capabilities.launch.mcpServers`
     // entry, which `asMcpServers` now refuses to launch at all.
     expect(text).not.toContain('linear');
     expect(text).not.toContain('github');
-    expect(text).toContain('Skills of the tooltrimmed (2 off, 1 name-only)');
+    expect(text).toContain('Harness skillstrimmed (2 off, 1 name-only)');
     expect(text).not.toMatch(/\((declared|picked)\)/);
   });
 

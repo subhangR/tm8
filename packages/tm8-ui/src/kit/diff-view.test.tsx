@@ -101,33 +101,6 @@ describe('DiffView', () => {
     expect(getByTestId('kit-diff').textContent).toContain('No changes.');
   });
 
-  describe('one file that the page around it names', () => {
-    const one = SAMPLE_DIFF.split(/(?=^diff --git )/m);
-    const parts = (c: HTMLElement) => [...c.querySelectorAll('.kit-diff__hunk')].map((part) => part.textContent);
-
-    it('is not named again, and each part begins with the line it starts at', () => {
-      const { container, queryByTestId } = render(<DiffView diff={one[0]!} single />);
-      expect([queryByTestId('kit-diff-summary'), queryByTestId('kit-diff-files'), container.querySelector('.kit-diff__file-head')]).toEqual([null, null, null]);
-      expect(container.textContent).not.toContain('projects.ts');
-      expect(parts(container)).toEqual([
-        expect.stringMatching(/^Line 12, import \{ W2ProjectsAssociationsService/),
-        'Line 42, export function projectsUpdate(deps: FacadeDeps): OperationHandler {',
-      ]);
-      expect(rows(container).length).toBeGreaterThan(0);
-    });
-
-    it('a new file and one that is gone both begin at line 1', () => {
-      expect(parts(render(<DiffView diff={one[1]!} single />).container)).toEqual(['Line 1']);
-      expect(parts(render(<DiffView diff={one[2]!} single />).container)).toEqual(['Line 1']);
-    });
-
-    it('keeps the names where there are more files than one', () => {
-      const { getByTestId, container } = render(<DiffView diff={SAMPLE_DIFF} single />);
-      expect(getByTestId('kit-diff-files').querySelectorAll('li')).toHaveLength(5);
-      expect(parts(container)[0]).toMatch(/^@@ -12,7 \+12,11 @@/);
-    });
-  });
-
   /**
    * PER-HUNK SELECTION — read-only unless a caller asks for it.
    *

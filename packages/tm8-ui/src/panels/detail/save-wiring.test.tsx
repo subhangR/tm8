@@ -722,7 +722,7 @@ describe('a launch never runs on text that is only staged in the panel', () => {
       </div>,
     );
     fireEvent.change(getByRole('textbox', { name: 'Description' }), { target: { value: 'Do the thing.' } });
-    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }));
+    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: /run/i }));
     expect(queryByTestId('launch-quick-config')).toBeNull();
     await waitFor(() => expect(getByTestId('launch-quick-config')).toBeTruthy());
     expect(patchTask).toHaveBeenCalledTimes(1);
@@ -745,7 +745,7 @@ describe('a launch never runs on text that is only staged in the panel', () => {
     );
     const description = getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
     fireEvent.change(description, { target: { value: 'Do the thing.' } });
-    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }));
+    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: /run/i }));
     await waitFor(() => expect(patchTask).toHaveBeenCalledTimes(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(queryByTestId('launch-quick-config')).toBeNull();
@@ -766,7 +766,7 @@ describe('a launch never runs on text that is only staged in the panel', () => {
         />
       </div>,
     );
-    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }));
+    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: /run/i }));
     expect(getByTestId('launch-quick-config')).toBeTruthy();
     expect(patchTask).not.toHaveBeenCalled();
   });

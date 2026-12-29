@@ -202,8 +202,8 @@ describe('elapsed phrasing', () => {
     // Formatted by `kit/time.ts` — the same words every other tm8 surface
     // uses for the same fact. A second formatter here is what
     // `kit/timestamp.test.tsx` bans, and what this originally did wrong.
-    expect(crewSummaryOf(ago(4)).startedLabel).toBe('Started 4 min ago');
-    expect(crewSummaryOf(ago(130)).startedLabel).toBe('Started 2 h ago');
+    expect(crewSummaryOf(ago(4)).startedLabel).toBe('Started 4m ago');
+    expect(crewSummaryOf(ago(130)).startedLabel).toBe('Started 2h ago');
     expect(crewSummaryOf(ago(0)).startedLabel).toBe('Started just now');
   });
 
@@ -214,9 +214,9 @@ describe('elapsed phrasing', () => {
   });
 
   it('has a terser, direction-free form for the strip', () => {
-    expect(crewSummaryOf(ago(3)).elapsedShort).toBe('3 min so far');
-    expect(crewSummaryOf(ago(130)).elapsedShort).toBe('2 h so far');
-    expect(crewSummaryOf(ago(0)).elapsedShort).toBe('under 1 min so far');
+    expect(crewSummaryOf(ago(3)).elapsedShort).toBe('3m so far');
+    expect(crewSummaryOf(ago(130)).elapsedShort).toBe('2h so far');
+    expect(crewSummaryOf(ago(0)).elapsedShort).toBe('<1m so far');
   });
 });
 

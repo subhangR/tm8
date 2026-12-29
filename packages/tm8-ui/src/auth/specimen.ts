@@ -368,7 +368,7 @@ export const ACCOUNT_MENU = {
   signOutNote: 'clears this browser only — agents keep running',
   /* GATE COPY — not oracle. This sign-out is a real server act: auth.logout
      revokes the session pass, and the copy says exactly that. */
-  gateSignOutNote: 'Signs you out on this device. Your agents keep running.',
+  gateSignOutNote: 'Ends this session. Your agents keep running.',
 } as const;
 
 /** 1q — the token surface. Oracle L433–L448. */

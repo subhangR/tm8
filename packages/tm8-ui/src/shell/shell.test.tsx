@@ -269,11 +269,11 @@ describe('MenuRail — three row grammars, chosen by data shape (LLD §4.1)', ()
     ) as HTMLElement;
     const rows = [...work.querySelectorAll('.shell-rail__row')];
     expect(rows.map((row) => row.querySelector('.shell-rail__label')?.textContent)).toEqual([
-      'Workspace', 'Projects', 'Pull requests', 'Worktrees', 'Git',
+      'Workspace', 'Projects', 'Pull requests', 'Worktrees', 'Code',
     ]);
     fireEvent.click(within(work).getByText('Pull requests'));
     expect(onNavigate).toHaveBeenCalledWith({ type: 'kind', ref: 'pull_request' });
-    fireEvent.click(within(work).getByText('Git'));
+    fireEvent.click(within(work).getByText('Code'));
     expect(onNavigate).toHaveBeenCalledWith({ type: 'view', ref: 'git' });
   });
 
@@ -622,13 +622,12 @@ describe('SpaceSwitcher — the identity block (revision 11)', () => {
 
   it('an INACTIVE server row is the switch; its spaces are honestly not listed', () => {
     const onSelectServer = vi.fn();
-    const { getByLabelText, getByRole, getByText } = renderSwitcher({ onSelectServer });
+    const { getByLabelText, getByText } = renderSwitcher({ onSelectServer });
     fireEvent.click(getByLabelText('Server and space: local · atelier'));
-    // Another server's spaces cannot be read from here: its row is the way to
-    // it, says that it does not answer, and pretends no list of its spaces.
-    const rows = [...getByRole('dialog').querySelectorAll('button')].map((row) => row.textContent);
-    expect(rows).toEqual(['atelier', 'playground', 'Go to utho · tm8Can’t be reached', 'New space', 'Add a server']);
-    fireEvent.click(getByText('Go to utho · tm8'));
+    // No cross-server aggregation exists: the popover says so instead of
+    // pretending to list a remote server's spaces.
+    expect(getByText('switch to see its spaces')).toBeTruthy();
+    fireEvent.click(getByText('utho · tm8'));
     expect(onSelectServer).toHaveBeenCalledWith('utho');
   });
 
@@ -647,10 +646,10 @@ describe('SpaceSwitcher — the identity block (revision 11)', () => {
     const onAddServer = vi.fn();
     const { getByLabelText, getByText } = renderSwitcher({ onAddSpace, onAddServer });
     fireEvent.click(getByLabelText('Server and space: local · atelier'));
-    fireEvent.click(getByText('New space'));
+    fireEvent.click(getByText('＋ new space'));
     expect(onAddSpace).toHaveBeenCalledOnce();
     fireEvent.click(getByLabelText('Server and space: local · atelier'));
-    fireEvent.click(getByText('Add a server'));
+    fireEvent.click(getByText('＋ add server'));
     expect(onAddServer).toHaveBeenCalledOnce();
   });
 

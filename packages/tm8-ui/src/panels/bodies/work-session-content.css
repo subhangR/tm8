@@ -10,15 +10,15 @@
 .cv2-root .pn-surface-switch [role="tablist"] .pn-surface-switch__tab[aria-selected='true'],
 .cv2-root .pn-surface-switch[role="tablist"] .pn-surface-switch__tab[aria-selected='true'],
 .cv2-root .pn-surface-switch .pn-surface-more__item[aria-checked='true'] {
-  background: var(--pn-active);
-  color: var(--pn-ink);
+  background: var(--pn-info-soft);
+  color: color-mix(in srgb, var(--pn-info) 78%, var(--pn-ink));
   border-color: transparent;
   font-weight: 600;
 }
 
 .cv2-root .pn-surface-switch .pn-surface-switch__tab:focus-visible,
 .cv2-root .pn-session-reader button:focus-visible {
-  outline: 2px solid var(--pn-brand);
+  outline: 2px solid var(--pn-info);
   outline-offset: -2px;
 }
 

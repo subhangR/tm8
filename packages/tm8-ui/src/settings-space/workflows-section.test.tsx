@@ -47,13 +47,13 @@ describe('W4 — Settings > Workflows', () => {
   it('the structural three are locked checkboxes carrying the schema reason; the narrowable four are live', () => {
     render(<WorkflowsSection axes={[TYPE_AXIS]} workflows={[]} onUpsert={noop} onDelete={noop} />);
     const row = screen.getAllByTestId('workflow-row')[1]!;
-    for (const structural of ['To do', 'In progress', 'Done']) {
+    for (const structural of ['open', 'working', 'done']) {
       const box = within(row).getByLabelText(new RegExp(`^${structural} is structural`)) as HTMLInputElement;
       expect(box.disabled).toBe(true);
       expect(box.checked).toBe(true);
-      expect(box.getAttribute('title')).toMatch(/structural — every workflow must keep To do, In progress and Done/);
+      expect(box.getAttribute('title')).toMatch(/structural — every workflow must keep open, working and done/);
     }
-    for (const narrowable of ['Picked up', 'In review', 'Blocked', 'Cancelled']) {
+    for (const narrowable of ['pulled', 'in review', 'blocked', 'cancelled']) {
       const box = within(row).getByLabelText(`code allows ${narrowable}`) as HTMLInputElement;
       expect(box.disabled).toBe(false);
     }
@@ -73,7 +73,7 @@ describe('W4 — Settings > Workflows', () => {
     );
     const row = screen.getAllByTestId('workflow-row')[1]!;
     // Uncheck three of the narrowable four; keep in_review.
-    for (const drop of ['Picked up', 'Blocked', 'Cancelled']) {
+    for (const drop of ['pulled', 'blocked', 'cancelled']) {
       fireEvent.click(within(row).getByLabelText(`code allows ${drop}`));
     }
     fireEvent.click(within(row).getByTestId('workflow-save'));
@@ -253,10 +253,10 @@ describe('W4 — Settings > Workflows, the layout contract', () => {
     // Every structural box lives in the first group, every narrowable in the
     // second — the flat wrap this replaces put all seven in one row where the
     // only difference was a greyed tick.
-    for (const id of ['To do', 'In progress', 'Done']) {
+    for (const id of ['open', 'working', 'done']) {
       expect(within(groups[0] as HTMLElement).getByLabelText(new RegExp(`^${id} is structural`))).toBeTruthy();
     }
-    for (const label of ['Picked up', 'In review', 'Blocked', 'Cancelled']) {
+    for (const label of ['pulled', 'in review', 'blocked', 'cancelled']) {
       expect(within(groups[1] as HTMLElement).getByLabelText(`code allows ${label}`)).toBeTruthy();
     }
 
@@ -266,17 +266,17 @@ describe('W4 — Settings > Workflows, the layout contract', () => {
     expect(ords.slice(0, 7)).toEqual(['1', '3', '6', '2', '4', '5', '7']);
 
     // The resulting vocabulary, written out in lifecycle order.
-    expect(within(row).getByTestId('workflow-path').textContent).toBe('To do·In progress·In review·Done');
+    expect(within(row).getByTestId('workflow-path').textContent).toBe('open·working·in review·done');
   });
 
   it('the vocabulary line follows the draft as boxes are toggled', () => {
     render(<WorkflowsSection axes={[TYPE_AXIS]} workflows={[CODE_RULE]} onUpsert={noop} onDelete={noop} />);
     const row = screen.getAllByTestId('workflow-row')[1]!;
-    fireEvent.click(within(row).getByLabelText('code allows Blocked'));
+    fireEvent.click(within(row).getByLabelText('code allows blocked'));
     // `blocked` is 5th in the lifecycle, so it lands between in_review and done
     // rather than on the end — the write is normalised the same way.
     expect(within(row).getByTestId('workflow-path').textContent).toBe(
-      'To do·In progress·In review·Blocked·Done',
+      'open·working·in review·blocked·done',
     );
   });
 
@@ -297,7 +297,7 @@ describe('W4 — Settings > Workflows, the layout contract', () => {
     // No rule at all: always live.
     expect((within(unruled).getByTestId('workflow-save') as HTMLButtonElement).disabled).toBe(false);
 
-    fireEvent.click(within(ruled).getByLabelText('code allows Blocked'));
+    fireEvent.click(within(ruled).getByLabelText('code allows blocked'));
     expect((within(ruled).getByTestId('workflow-save') as HTMLButtonElement).disabled).toBe(false);
   });
 

@@ -20,14 +20,9 @@
  *
  * THE INVARIANT. A list tile's colour AT REST is the panel's, so no tile root
  * rule may declare a background of its own. State is a different question and
- * still paints, in two cases: the row under the pointer and the open one. This
- * test requires both — a tile that lost its states would otherwise "pass" by
+ * still paints: hover, selected and attention each set one, and this test
+ * requires that too — a tile that lost its states would otherwise "pass" by
  * having no backgrounds anywhere.
- *
- * THAT SOMETHING IS ASKED IS NO FILL (28 December 2026). A row filled for it read
- * as the open one, in a second yellow beside the number on the bar. It is a lamp
- * and words in the row, `AttentionChipView`; `attention/s5b-surfaces.test.tsx`
- * holds it on all three anatomies.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -43,9 +38,9 @@ const sources: Record<string, string> = {
 
 /** The three list-tile anatomies the registry selects between (`list.tile.anatomy`). */
 const TILE_ROOTS = [
-  { anatomy: 'standard', selector: '.cv2-root .lp__tile', open: '--selected', file: 'panels.css' },
-  { anatomy: 'control-card', selector: '.cv2-root .pn-tt', open: '--active', file: 'maestro-task-tile.css' },
-  { anatomy: 'session-tree', selector: '.cv2-root .pn-st', open: '--selected', file: 'panels.css' },
+  { anatomy: 'standard', selector: '.cv2-root .lp__tile', file: 'panels.css' },
+  { anatomy: 'control-card', selector: '.cv2-root .pn-tt', file: 'maestro-task-tile.css' },
+  { anatomy: 'session-tree', selector: '.cv2-root .pn-st', file: 'panels.css' },
 ] as const;
 
 /** The body of `selector { ... }`, matched exactly — `.pn-tt` must not find `.pn-tt__main`. */
@@ -58,22 +53,23 @@ function ruleBody(css: string, selector: string): string | null {
 const declaresBackground = (body: string) => /(^|[;{\s])background(-color)?\s*:/.test(body);
 
 describe('list tile fill', () => {
-  for (const { anatomy, selector, open, file } of TILE_ROOTS) {
+  for (const { anatomy, selector, file } of TILE_ROOTS) {
     it(`${anatomy} (${selector}) takes its colour from the panel, not from itself`, () => {
       const body = ruleBody(sources[file]!, selector);
       expect(body, `${selector} not found in ${file}`).not.toBeNull();
       expect(declaresBackground(body!)).toBe(false);
     });
 
-    it(`${anatomy} (${selector}) paints the row under the pointer and the open one, and no question`, () => {
+    it(`${anatomy} (${selector}) still paints hover, selected and attention`, () => {
       // Without this half the invariant above is satisfiable by a tile with no
       // colour at all, which is a worse list than the one we started with.
-      const paints = (state: string) => {
-        const body = ruleBody(sources[file]!, `${selector}${state}`);
-        return body !== null && declaresBackground(body);
-      };
-      expect({ hover: paints(':hover'), open: paints(open) }).toEqual({ hover: true, open: true });
-      expect(sources[file]).not.toContain(`${selector}--attention`);
+      const states = [...sources[file]!.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+        .filter(([, sel]) => {
+          const s = sel.trim().replace(/\s+/g, ' ');
+          return s.startsWith(`${selector}:`) || s.startsWith(`${selector}--`);
+        })
+        .filter(([, , body]) => declaresBackground(body));
+      expect(states.length).toBeGreaterThanOrEqual(3);
     });
   }
 });

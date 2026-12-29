@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { EntityDetail } from '@tm8/contract';
 import { fixtureDetails, taskUuidTitle } from '../fixtures/entities';
-import { REAL_SEAM_STORAGE_KEY } from '../views/realSeamFlag';
 import { TransferControl } from './TransferControl';
 import { resetTransferDirectoryCache } from './transfer-client';
 
@@ -68,15 +67,6 @@ describe('TransferControl', () => {
     await waitFor(() => {
       expect(screen.queryByLabelText('Transfer to another server')).toBeNull();
     });
-  });
-
-  it('asks nobody on the sample data, which has no server', async () => {
-    window.localStorage.setItem(REAL_SEAM_STORAGE_KEY, '0');
-    vi.stubGlobal('fetch', fetchAnswering([CONNECTION]));
-    render(<TransferControl detail={taskDetail} />);
-    await new Promise((done) => setTimeout(done, 20));
-    expect(fetch).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText('Transfer to another server')).toBeNull();
   });
 
   it('shows the live button for a transferable kind once a connection exists', async () => {

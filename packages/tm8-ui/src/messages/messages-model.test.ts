@@ -572,14 +572,37 @@ describe('relativeTime', () => {
   const NOW = new Date('2026-08-13T12:00:00.000Z');
   const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
 
-  it('is written as every age in the app', () => {
-    expect([59, 60, 60 * 59, 3600 * 23, 86400 * 21].map((seconds) => relativeTime(ago(seconds), NOW))).toEqual(['just now', '1 min', '59 min', '23 h', '21 days']);
+  it('says "now" below a minute, on both sides of the boundary', () => {
+    expect(relativeTime(ago(0), NOW)).toBe('now');
+    expect(relativeTime(ago(59), NOW)).toBe('now');
+    expect(relativeTime(ago(60), NOW)).toBe('1m');
   });
 
-  it('clamps a future timestamp rather than showing a negative age', () => {
-    // Clock skew between the server stamp and the browser is normal; "-1 min" is
+  it('counts minutes up to an hour', () => {
+    expect(relativeTime(ago(60 * 5), NOW)).toBe('5m');
+    expect(relativeTime(ago(60 * 59), NOW)).toBe('59m');
+    expect(relativeTime(ago(60 * 60), NOW)).toBe('1h');
+  });
+
+  it('counts hours up to a day', () => {
+    expect(relativeTime(ago(3600 * 23), NOW)).toBe('23h');
+    expect(relativeTime(ago(3600 * 24), NOW)).toBe('1d');
+  });
+
+  it('counts days up to a week', () => {
+    expect(relativeTime(ago(86400 * 6), NOW)).toBe('6d');
+    expect(relativeTime(ago(86400 * 7), NOW)).toBe('1w');
+  });
+
+  it('counts weeks, then years', () => {
+    expect(relativeTime(ago(86400 * 21), NOW)).toBe('3w');
+    expect(relativeTime(ago(86400 * 400), NOW)).toBe('1y');
+  });
+
+  it('clamps a future timestamp to "now" rather than a negative age', () => {
+    // Clock skew between the server stamp and the browser is normal; "-1m" is
     // not a thing a reader should ever see.
-    expect(relativeTime(new Date(NOW.getTime() + 5000).toISOString(), NOW)).toBe('just now');
+    expect(relativeTime(new Date(NOW.getTime() + 5000).toISOString(), NOW)).toBe('now');
   });
 
   it('returns an empty string for an unparseable timestamp — never "NaN"', () => {

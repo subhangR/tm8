@@ -1,7 +1,7 @@
 /** THE WORDS OF PULL REQUESTS that depend on when they are read. What a state is called, and why, is pinned in the contract. */
 import { describe, expect, it } from 'vitest';
 import { HEAD, ME, NOW, back, check, checking, failing, merged, neverRead, owner, page, pull, row } from './work-board.testkit';
-import { checkTook, checkWord, checksLine, lastAsked, mergeDoubt, needsOf, nextMove, pullLine, storyOf } from './words';
+import { checkTook, checkWord, checksLine, lastAsked, mergeDoubt, needsOf, nextMove, settledLine, storyOf } from './words';
 
 describe('a pull request', () => {
   it('its checks are counted, and none is not the same as passed', () => {
@@ -16,11 +16,11 @@ describe('a pull request', () => {
     const lines = (some: Parameters<typeof pull>[1]) => needsOf(pull(1, some), NOW).map((n) => `${n.head}: ${n.text} (${n.tone})`);
     expect(lines({})).toEqual(['Checks: 14 of 14 checks passed on 5e0b3aa (run)', 'Conflicts: None with main (run)']);
     expect(lines({ ...failing, mergeState: 'conflicted', openThreads: 2 })).toEqual([
-      'Checks: 1 of 14 checks failed on 5e0b3aa (block)', 'Conflicts: With main (block)', 'Comments: 2 not resolved (idle)',
+      'Checks: 1 of 14 checks failed on 5e0b3aa (block)', 'Conflicts: With main (block)', 'Comments: 2 not resolved (wait)',
     ]);
     expect(lines({ ciStatus: null, checks: { passed: 0, failed: 0, running: 0 }, mergeState: null })).toEqual(['Checks: No result on 5e0b3aa (idle)', 'Conflicts: Not known (idle)']);
-    expect(lines({ heldByGitHub: 'blocked' })).toContain('GitHub: says that something it requires is missing, often a review (idle)');
-    expect(lines({ heldByGitHub: 'behind' })).toContain('GitHub: says that its branch is behind the branch it merges into, and has to be brought up to date first (idle)');
+    expect(lines({ heldByGitHub: 'blocked' })).toContain('GitHub: says that something it requires is missing, often a review (info)');
+    expect(lines({ heldByGitHub: 'behind' })).toContain('GitHub: says that its branch is behind the branch it merges into, and has to be brought up to date first (info)');
     // GitHub calls it blocked while a required check fails, too. The check already says that.
     expect(lines({ ...failing, heldByGitHub: 'blocked' })).toHaveLength(2);
   });
@@ -60,17 +60,10 @@ describe('a pull request', () => {
     ['linked a moment ago', row(1, { ...neverRead, problem: null, lastPolledAt: null }), 'tm8. It has not asked GitHub yet.', false],
   ] as const)('says whose move it is: %s', (_, pr, text, person) => { expect(nextMove(pr, NOW)).toEqual({ text, person }); });
 
-  it.each([
-    ['ready', {}, '14 of 14 checks passed', null, 'run'],
-    ['failed, and its agent runs', { ...failing, session: owner(1, { running: true, endedAt: null }) }, '1 of 14 checks failed', 'its agent is on it', 'trouble'],
-    ['failed, and its agent ended', failing, '1 of 14 checks failed', 'its agent has ended', 'trouble'],
-    ['conflicts, and nobody knows an agent for it', { mergeState: 'conflicted', session: null }, 'Conflicts with main', 'no agent is known for it', 'trouble'],
-    ['checks that run', checking, '5 of 14 checks still run', null, 'run'],
-    ['GitHub holds it back', { heldByGitHub: 'behind' }, 'Held back', 'GitHub says that its branch is behind the branch it merges into, and has to be brought up to date first', 'quiet'],
-    ['never read', neverRead, 'Not read yet', 'GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.', 'quiet'],
-    ['a draft', { state: 'draft' }, 'Draft', '14 of 14 checks passed', 'quiet'],
-    ['merged', { ...merged, settledAt: back(90) }, 'Merged', null, 'quiet'],
-  ] as const)('says what decides about it in one line: %s', (_, some, word, rest, tone) => { expect(pullLine(row(1, some as never), NOW)).toEqual({ word, rest, tone }); });
+  it('says when it was merged, or that nobody wrote it down', () => {
+    expect(settledLine(row(1, { ...merged, settledAt: back(90) }), NOW)).toBe('Merged 1 h 30 min ago');
+    expect(settledLine(row(1, { state: 'closed' }), NOW)).toBe('Closed, when is not recorded');
+  });
 
   it('a check has GitHub’s own word where that says more, and its time where both ends are known', () => {
     expect(checkWord(check('a'))).toEqual({ word: 'Passed', tone: 'done' });
@@ -113,7 +106,7 @@ describe('what happened to a pull request', () => {
   });
 
   it('a merge on GitHub is not said to be one of tm8’s', () => {
-    expect(storyOf(page(row(1, { ...merged, settledAt: back(10) }))).at(-1)).toMatchObject({ title: 'It was merged on GitHub' });
+    expect(storyOf(page(row(1, { ...merged, settledAt: back(10) }))).at(-1)).toMatchObject({ title: 'It was merged on GitHub', tone: 'merged' });
     expect(storyOf(page(row(1, { state: 'closed', settledAt: back(10) }))).at(-1)).toMatchObject({ title: 'It was closed without a merge' });
     expect(storyOf(page(row(1)))).toHaveLength(1);
   });

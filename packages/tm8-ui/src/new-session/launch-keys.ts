@@ -27,15 +27,15 @@ export function isTextField(el: EventTarget | null): boolean {
 
 /** The hint line under the card while it holds focus, in the controls' visual order. */
 export const LAUNCH_HINTS: readonly { key: string; label: string }[] = [
+  { key: LAUNCH_KEYS.workdir, label: 'directory' },
+  { key: LAUNCH_KEYS.worktree, label: 'branch' },
+  { key: LAUNCH_KEYS.options, label: 'more' },
   { key: LAUNCH_KEYS.model, label: 'model' },
   { key: LAUNCH_KEYS.effort, label: 'effort' },
-  { key: LAUNCH_KEYS.teammate, label: 'who does it' },
-  { key: LAUNCH_KEYS.workdir, label: 'project' },
-  { key: LAUNCH_KEYS.worktree, label: 'its own copy' },
-  { key: LAUNCH_KEYS.permission, label: 'what it may do' },
-  { key: LAUNCH_KEYS.options, label: 'more' },
-  { key: LAUNCH_KEYS.prompt, label: 'back to the words' },
-  { key: '⏎', label: 'start' },
+  { key: LAUNCH_KEYS.permission, label: 'permission' },
+  { key: LAUNCH_KEYS.teammate, label: 'teammate' },
+  { key: LAUNCH_KEYS.prompt, label: 'prompt' },
+  { key: '⏎', label: 'launch' },
 ];
 
 /**

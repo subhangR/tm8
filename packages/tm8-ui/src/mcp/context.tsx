@@ -13,7 +13,7 @@
  *   ready         the catalog is the latest read's answer
  *   failed        the latest read failed. A LAUNCH PICKER (`lastKnown`)
  *                 keeps what it was showing, with the error beside it, so a
- *                 re-read that fails does not empty a list that was right
+ *                 re-read that fails does not collapse chips that were right
  *                 a second ago. Every other surface gets no catalog, so its
  *                 error is drawn and a management surface never acts on a
  *                 stale `server.version`.
@@ -70,9 +70,9 @@ function step(current: CatalogSnapshot, event: CatalogEvent): CatalogSnapshot {
 
 /**
  * THE LAST CATALOG EACH SCOPE READ, for a picker that is mounted fresh every
- * time it is shown — the one of a start is. It seeds `revalidating`, so a list
- * that is opened again is there on the first frame instead of a round trip
- * later, and the same mount's read replaces it.
+ * time it is shown — the launch card is. It seeds `revalidating`, so a
+ * reopened card has its chips (and its count) on the first frame instead of a
+ * round trip later, and the same mount's read replaces it.
  *
  * Keyed by port, so a replaced port (another Space, a reconnect) never sees
  * this one's catalog, and by the EXACT scope: defaults and attachments are per

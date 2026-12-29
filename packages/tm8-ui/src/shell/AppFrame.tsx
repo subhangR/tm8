@@ -1,17 +1,15 @@
 /**
  * THE APP FRAME (chat + Observe shell alignment with Work, Subhang 2026-10-06):
  * every three-mode desktop screen that is not Work renders inside the same
- * chrome Work draws, so leaving Work never swaps the frame.
+ * chrome Work draws — no top bar, Work's 40px left header, Work's icon rail —
+ * so leaving Work never swaps the frame.
  *
- *   [top: tm8 · space ▾ | the screen's name and its own controls | Search · New]
- *   [bar][panel (optional)        ][content                      ][strip?]
+ *   [header: mark · space ▾ … View ▾][top band: the screen's items        ]
+ *   [rail][panel (optional)        ][content                     ][strip?]
  *
- * ONE TOP ON EVERY SCREEN (28 December 2026). A screen that named no
- * `pinnedMode` used to get the classic left header over the new rail: a second
- * band with a second tm8 mark, on New session, Files, Git, Messages, Inbox and
- * Help. The frame no longer asks; `AppTop` and `PlacesBar` are Work's own, and
- * read `ShellFrameContext`, which this provides outside Work. A place pressed
- * here goes to Work with that type's list.
+ * The header, the rail and its status cluster are Work's own components; they
+ * read `ShellFrameContext`, which this provides outside Work. A rail kind
+ * press here goes to Work with that kind's browser (round 1, Q3).
  *
  * Screens fill the slots in two ways: `panel` as a node (a group's MenuRail),
  * or by PORTAL into the hosts `useFrameSlots` exposes (Observe's controls, its
@@ -20,18 +18,15 @@
  */
 import { createContext, useCallback, useContext, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { EntityId } from '@tm8/contract';
 import type { WorkspaceGateHandles } from '../tab-workspace/view/context';
 import { ShellFrameContext, type ShellFrameValue } from '../tab-workspace/view/context';
-import { AppTop } from '../tab-workspace/view/AppTop';
 import { LeftHeader } from '../tab-workspace/view/LeftHeader';
 import { Navigator } from '../tab-workspace/view/Navigator';
 import { browserBounds, isNavigatorEnabled, isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
-import { PlacesBar } from '../tab-workspace/view/PlacesBar';
-import { useCollapseKey } from '../tab-workspace/view/railParts';
+import { PanelTop } from '../tab-workspace/view/Browser';
+import { ShowPanel } from '../tab-workspace/view/TabWorkspaceView';
 import { WorkspaceRail } from '../tab-workspace/view/WorkspaceRail';
 import { queueWorkKey } from '../tab-workspace/keys';
-import { getPlaceStore } from '../tab-workspace/runtime/placeStore';
 import { getRailStore } from '../tab-workspace/runtime/railStore';
 import { queueWorkArrival } from '../tab-workspace/runtime/arrival';
 import { getBrowserSourceStore } from '../tab-workspace/runtime/browserSourceStore';
@@ -91,7 +86,12 @@ export interface AppFrameProps {
   panelPlacement?: 'slot' | 'column';
   /** With the navigator on and nothing chosen yet, start it collapsed (Craft, §9). */
   navCollapsedDefault?: boolean;
-  /** The mode's id, for a mode whose styles need to know it (`data-pinned-rail`). Every screen has the frame. */
+  /**
+   * THE PINNED-ONLY RAIL'S SHELL (`tm8.ui.navigator = 'rail'`), per mode: the
+   * mode's id, set by a mode brought to Work's pinned-rail layout — full-height
+   * rail, no left header, the panel headed by Work's `PanelTop`. A mode that
+   * passes nothing keeps the frame it has.
+   */
   pinnedMode?: string;
   children: ReactNode;
 }
@@ -130,8 +130,8 @@ export function AppFrame({
   const navigator = useMemo(() => isNavigatorEnabled(), []);
   const navCollapsedStored = useStore(getRailStore(spaceId), (s) => s.collapsed);
   const navCollapsed = navigator && (navCollapsedStored ?? navCollapsedDefault);
-  const framed = useMemo(() => isPinnedRailEnabled(), []);
-  const panelCollapsed = framed && (navCollapsedStored ?? false);
+  const pinnedRail = useMemo(() => isPinnedRailEnabled(), []) && pinnedMode !== undefined;
+  const panelCollapsed = pinnedRail && (navCollapsedStored ?? false);
   const { min: PANEL_MIN, initial: PANEL_DEFAULT, max: PANEL_MAX } = useMemo(panelBounds, []);
   const panelPref = usePanelWidth('frame.panel', PANEL_DEFAULT, PANEL_MIN);
   const panelWidth = Math.min(Math.max(panelPref.width, PANEL_MIN), PANEL_MAX);
@@ -146,18 +146,9 @@ export function AppFrame({
         getBrowserSourceStore(spaceId).getState().setSource(null);
         queueWorkArrival(viewerId, spaceId, { open: [], activate: null, trail: [], browserKind: kind, chat: null });
       }
-      getPlaceStore(spaceId).getState().openList(true);
       goToWork();
     },
     [viewerId, spaceId, goToWork],
-  );
-  const goHome = useCallback(() => {
-    getPlaceStore(spaceId).getState().goHome();
-    goToWork();
-  }, [spaceId, goToWork]);
-  const openEntity = useCallback(
-    (_kind: string, entityId: string) => gate.navigateView({ view: 'tabs', tab: entityId as EntityId }),
-    [gate],
   );
   /* ＋ New from a framed screen: no Work runtime is mounted here, so the
      create is QUEUED and we navigate — `keys.ts`'s own mechanism for a command
@@ -172,30 +163,26 @@ export function AppFrame({
   const selectSource = useCallback(
     (sourceId: string) => {
       getBrowserSourceStore(spaceId).getState().setSource(sourceId);
-      getPlaceStore(spaceId).getState().openList();
       goToWork();
     },
     [spaceId, goToWork],
   );
-  const togglePanel = useCallback(() => {
-    const rail = getRailStore(spaceId).getState();
-    rail.setCollapsed(!(rail.collapsed ?? false));
-  }, [spaceId]);
   const hasPanel = panel !== null && !expanded && !panelCollapsed;
   /* Whether the panel renders inside the navigator's lower area (§9). */
   const inSlot = navigator && hasPanel && panelPlacement === 'slot';
   const panelEl = hasPanel ? (
     <div
-      className="app-frame-panel"
+      className={pinnedRail ? 'tws-browser app-frame-panel' : 'app-frame-panel'}
       data-testid="app-frame-panel"
       data-host={panel === 'host' || undefined}
       data-in-nav={inSlot || undefined}
-      ref={panel === 'host' && !framed ? setPanelHost : undefined}
+      ref={panel === 'host' && !pinnedRail ? setPanelHost : undefined}
     >
-      {/* A portal host under a head gets its own box (Observe's controls under its
-          list of pages): portalled children would otherwise land beside it. */}
+      {pinnedRail ? <PanelTop searchable /> : null}
+      {/* A portal host under PanelTop gets its own box (Observe's controls):
+          portalled children would otherwise land beside the row, not below it. */}
       {panel !== 'host' ? panel : panelHead ?? null}
-      {panel === 'host' && framed ? <div className="app-frame-panel-host" ref={setPanelHost} /> : null}
+      {panel === 'host' && pinnedRail ? <div className="app-frame-panel-host" ref={setPanelHost} /> : null}
     </div>
   ) : null;
   const frame = useMemo<ShellFrameValue>(
@@ -207,12 +194,10 @@ export function AppFrame({
       selectKind,
       selectSource,
       createKind,
-      openEntity,
-      goHome,
       /* No panel: the header still spans Work's default width, never narrow. */
       panelWidth: panel !== null ? panelWidth : PANEL_DEFAULT,
     }),
-    [gate, title, spaceId, selectKind, selectSource, createKind, openEntity, goHome, panel, panelWidth],
+    [gate, title, spaceId, selectKind, selectSource, createKind, panel, panelWidth],
   );
   const slots = useMemo<FrameSlots>(
     () => ({
@@ -240,53 +225,43 @@ export function AppFrame({
     <ShellFrameContext.Provider value={frame}>
       <FrameSlotsContext.Provider value={slots}>
         <div
-          className={framed ? 'tws-root app-frame fr-root' : 'tws-root app-frame'}
+          className="tws-root app-frame"
           data-panel={hasPanel ? 'on' : 'none'}
           data-strip={strip || undefined}
           data-expanded={expanded || undefined}
           data-nav={navigator || undefined}
           data-nav-collapsed={navCollapsed || undefined}
           data-nav-panel={inSlot ? 'slot' : undefined}
-          data-rail-expanded={(!framed && railExpanded) || undefined}
-          data-pinned-rail={framed ? pinnedMode ?? 'screen' : undefined}
+          data-rail-expanded={railExpanded || undefined}
+          data-pinned-rail={pinnedRail ? pinnedMode : undefined}
+          data-panel-collapsed={panelCollapsed || undefined}
           style={style}
           data-testid="app-frame"
         >
-          {framed ? (
-            <AppTop
-              list={panel !== null && !expanded ? { open: !panelCollapsed, onToggle: togglePanel } : null}
-              onShowBar={expanded ? () => setExpanded(false) : undefined}
-            >
-              <h1 className="fr-top__title">{title}</h1>
-              {/* The mode's own switcher, as the workspaces' leads the tabs in Work (Craft's crafts). */}
-              {gate.modeSwitcherSlot ? (
-                <div className="tws-mode-switcher-slot" data-testid="tws-mode-switcher-slot">{gate.modeSwitcherSlot}</div>
-              ) : null}
-              <div className="app-frame-top-host" data-testid="app-frame-top" ref={setTopHost} />
-            </AppTop>
-          ) : (
-            <>
-              {expanded ? null : <LeftHeader />}
-              <div className="app-frame-top" data-testid="app-frame-top">
-                {expanded ? (
-                  <button
-                    type="button"
-                    className="tws-icon-btn"
-                    aria-label="Restore navigation"
-                    title="Restore navigation"
-                    onClick={() => setExpanded(false)}
-                  >
-                    <VectorIcon paths={SIDEBAR_SHOW_ART} size={16} />
-                  </button>
-                ) : null}
-                <div className="app-frame-top-host" ref={setTopHost} />
-              </div>
-            </>
-          )}
-          {framed ? <PanelKey onToggle={togglePanel} /> : null}
-          {expanded ? null : framed ? (
-            <PlacesBar />
-          ) : navigator ? (
+          {expanded || pinnedRail ? null : <LeftHeader />}
+          <div className="app-frame-top" data-testid="app-frame-top">
+            {expanded ? (
+              <button
+                type="button"
+                className="tws-icon-btn"
+                aria-label="Restore navigation"
+                title="Restore navigation"
+                onClick={() => setExpanded(false)}
+              >
+                <VectorIcon paths={SIDEBAR_SHOW_ART} size={16} />
+              </button>
+            ) : panelCollapsed && panel !== null ? (
+              /* A screen without a panel (the Crafts home, the agents board) has none to show. */
+              <ShowPanel spaceId={spaceId} />
+            ) : null}
+            {/* Pinned: the mode's own switcher leads the band, as the
+                workspace switcher leads Work's strip (Craft's crafts ▾). */}
+            {pinnedRail && !expanded && gate.modeSwitcherSlot ? (
+              <div className="tws-mode-switcher-slot" data-testid="tws-mode-switcher-slot">{gate.modeSwitcherSlot}</div>
+            ) : null}
+            <div className="app-frame-top-host" ref={setTopHost} />
+          </div>
+          {expanded ? null : navigator ? (
             <Navigator
               slot={inSlot ? panelEl : null}
               collapsedDefault={navCollapsedDefault}
@@ -345,8 +320,3 @@ export function AppFrame({
   );
 }
 
-/** ⌘\ puts the panel away and brings it back, as the button over it does. */
-function PanelKey({ onToggle }: { onToggle(): void }) {
-  useCollapseKey(onToggle);
-  return null;
-}

@@ -24,7 +24,6 @@ import {
   sessionLineTwo,
   sessionRecordOf,
   sessionRowWord,
-  WORDS,
   type ActionRef,
 } from '../domain';
 
@@ -104,7 +103,7 @@ export function ExitedFallback({
   // "this session cannot be resumed", which is a different claim entirely.
   const disabled = !onResume || Boolean(resumeDisabledReason) || Boolean(resuming);
   const reason = !onResume
-    ? 'It cannot be started again from here.'
+    ? 'Resume is not wired on this surface yet.'
     : resumeDisabledReason;
 
   /* The shared 30s clock, subscribed ONLY here. This component mounts on a dead
@@ -174,7 +173,7 @@ export function ExitedFallback({
             aria-disabled={disabled}
             {...(reason ? { title: reason } : {})}
           >
-            {resuming ? 'Starting…' : WORDS.agentVerbs.again}
+            {resuming ? 'Resuming…' : 'Resume session'}
           </button>
           {/* THE SAME L6 RULE AS RESUME, applied to the control that had been
               breaking it since it was written. This button was ENABLED with
@@ -191,9 +190,9 @@ export function ExitedFallback({
             aria-disabled={!onOpenTranscript}
             {...(onOpenTranscript
               ? {}
-              : { title: 'The transcript cannot be opened from here.' })}
+              : { title: 'The transcript surface is not wired on this view.' })}
           >
-            Open the transcript
+            View transcript ↗
           </button>
           {record ? (
             <>
@@ -203,9 +202,9 @@ export function ExitedFallback({
                 data-testid="session-ended-complete"
                 onClick={() => onSessionVerb?.('complete-session')}
                 disabled={!onSessionVerb}
-                {...(onSessionVerb ? {} : { title: 'It cannot be marked as done from here.' })}
+                {...(onSessionVerb ? {} : { title: 'Completing is not wired on this view.' })}
               >
-                {WORDS.agentVerbs.done}
+                Complete
               </button>
               <button
                 type="button"
@@ -213,9 +212,9 @@ export function ExitedFallback({
                 data-testid="session-ended-stop"
                 onClick={() => onSessionVerb?.('dismiss-session')}
                 disabled={!onSessionVerb}
-                {...(onSessionVerb ? {} : { title: 'It cannot be stopped from here.' })}
+                {...(onSessionVerb ? {} : { title: 'Stopping is not wired on this view.' })}
               >
-                {WORDS.agentVerbs.letGo}
+                Stop for good
               </button>
             </>
           ) : null}
@@ -230,10 +229,10 @@ export function ExitedFallback({
             "your record survives" fact in exactly the case a user is most
             likely to fear losing it. */}
         <span className="term-fallback__caption">
-          What it did and said stays here.
+          The session record, discussion and connections stay.
           {reason
             ? ''
-            : ' Started again, it goes on where it stopped.'}
+            : ' Resume restores the agent’s own conversation — it picks up where it stopped, it does not start over.'}
         </span>
         {reason ? (
           <span className="term-fallback__meta" data-testid="session-resume-reason">
@@ -299,22 +298,22 @@ function SettledFallback({
     >
       <div className="term-fallback__inner">
         <span className="term-fallback__ring" aria-hidden />
-        <span className="term-fallback__title" data-testid="session-ended-title">{completed ? 'Done' : 'Stopped'}</span>
+        <span className="term-fallback__title" data-testid="session-ended-title">{completed ? 'Completed' : 'Stopped'}</span>
         {completed ? (
           <>
             <span className="term-fallback__receipt" data-testid="session-receipt-card">
-              {record.receiptMessageId ? 'Its last word stands in its messages.' : 'It left no last word.'}
+              {record.receiptMessageId ? 'Receipt recorded — the close-out message on this session.' : 'Completed without a recorded receipt (backfill).'}
             </span>
             <span className="term-fallback__meta" data-testid="session-exit-facts">
               {[
                 ran,
-                record.outcomeAt ? `done ${age(record.outcomeAt) ?? ''}`.trim() : null,
-                exitedAt ? `ended ${age(exitedAt) ?? ''}`.trim() : null,
+                record.outcomeAt ? `completed ${age(record.outcomeAt) ?? ''}`.trim() : null,
+                exitedAt ? `process closed ${age(exitedAt) ?? ''}`.trim() : null,
               ].filter(Boolean).join(' · ') || meta}
             </span>
             {crashedAfter ? (
               <span className="term-fallback__meta" data-testid="session-crash-after-completion">
-                It ended after its work was done: {endedPhraseOf(record) ?? 'cause not known'}. Nothing to do.
+                The process {endedPhraseOf(record) ?? 'ended'} after the work completed — nothing to do.
               </span>
             ) : null}
           </>
@@ -336,10 +335,10 @@ function SettledFallback({
               disabled={!onSessionVerb}
               aria-disabled={!onSessionVerb}
               title={onSessionVerb
-                ? 'It goes on where it was closed. Its last word stays in its history.'
-                : 'It cannot be started again from here.'}
+                ? 'Reopens this completed session; its receipt stays in history.'
+                : 'Reopening is not wired on this view.'}
             >
-              {WORDS.agentVerbs.again}
+              Reopen (resume)
             </button>
             <button
               type="button"
@@ -347,9 +346,9 @@ function SettledFallback({
               data-testid="session-follow-up"
               disabled
               aria-disabled
-              title="This is not there yet. Start a new agent on the same task instead."
+              title="Follow-up sessions are coming with D4. Start a new session on the same tasks for now."
             >
-              Start one that follows it
+              Start follow-up session
             </button>
             </>
           ) : (
@@ -360,9 +359,9 @@ function SettledFallback({
               onClick={onResume}
               disabled={resumeDisabled}
               aria-disabled={resumeDisabled}
-              {...(!onResume ? { title: 'It cannot be started again from here.' } : resumeDisabledReason ? { title: resumeDisabledReason } : {})}
+              {...(!onResume ? { title: 'Resume is not wired on this surface yet.' } : resumeDisabledReason ? { title: resumeDisabledReason } : {})}
             >
-              {resuming ? 'Starting…' : WORDS.agentVerbs.again}
+              {resuming ? 'Resuming…' : 'Resume session'}
             </button>
           )}
           <button
@@ -372,9 +371,9 @@ function SettledFallback({
             onClick={onOpenTranscript}
             disabled={!onOpenTranscript}
             aria-disabled={!onOpenTranscript}
-            {...(onOpenTranscript ? {} : { title: 'The transcript cannot be opened from here.' })}
+            {...(onOpenTranscript ? {} : { title: 'The transcript surface is not wired on this view.' })}
           >
-            Open the transcript
+            View transcript ↗
           </button>
         </div>
         {stats ?? null}
@@ -431,9 +430,9 @@ export function StaleFallback({
       <div className="term-fallback__inner">
         {/* Amber, never green. A record without proof does not get to borrow
             the color of a proven-live session. */}
-        <span className="term-fallback__stale-pill">{label ?? 'Checking'}</span>
+        <span className="term-fallback__stale-pill">{`⚠ ${label ?? 'stale'}`}</span>
         <span className="term-fallback__stale-body">
-          It was running, and its terminal is gone.
+          This session reported running, but its process is gone. Liveness never lies.
         </span>
         {reason ? <span className="term-fallback__meta">{reason}</span> : null}
         {/* Spec D1 §5.6 Stale: "Resume · Mark lost". Resume is the primary —
@@ -447,10 +446,10 @@ export function StaleFallback({
           disabled={resumeDisabled}
           aria-disabled={resumeDisabled}
           title={onResume
-            ? 'It goes on where it stopped.'
-            : 'It cannot be started again from here.'}
+            ? 'Marks the lost process and resumes the same conversation now.'
+            : 'Resume is not wired on this surface yet.'}
         >
-          {resuming ? 'Starting…' : WORDS.agentVerbs.again}
+          {resuming ? 'Resuming…' : 'Resume session'}
         </button>
         <button
           type="button"
@@ -459,17 +458,17 @@ export function StaleFallback({
           onClick={onMarkExited}
           disabled={markDisabled}
           {...(markDisabled
-            ? { title: 'It cannot be counted as lost from here.' }
-            : { title: 'Do not wait for it any longer. Its work stays open.' })}
+            ? { title: 'Marking lost is not wired on this surface yet.' }
+            : { title: 'Record the process as lost now — the ghost reaper, for this session. The work stays open: resume, complete or stop it.' })}
         >
           {/* Spec D1 §5.6: "mark exited" became MARK LOST — a process fact
               (`failed / lost`), never an outcome, so the session moves to
               Interrupted and its claims are kept. */}
-          {WORDS.agentVerbs.lost}
+          Mark lost
         </button>
         {markDisabled ? (
           <span className="term-fallback__meta" data-testid="session-stale-mark-unwired">
-            It cannot be counted as lost from here.
+            Marking lost is not wired on this surface yet.
           </span>
         ) : null}
       </div>

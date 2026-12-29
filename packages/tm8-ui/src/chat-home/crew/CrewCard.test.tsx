@@ -40,7 +40,7 @@ describe('what the card says', () => {
     render(<CrewCard crew={CREW_ONE_NEEDS_YOU} />);
     expect(screen.getByText('3 teammates are on this')).toBeTruthy();
     expect(
-      screen.getByText('Cleaning up the checkout page · Started 2 min ago · about 6 min left'),
+      screen.getByText('Cleaning up the checkout page · Started 2m ago · about 6 min left'),
     ).toBeTruthy();
   });
 

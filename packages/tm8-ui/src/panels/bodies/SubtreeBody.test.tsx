@@ -497,9 +497,11 @@ describe('SUBTREE — child work, counted and struck from registry data', () => 
 
   it('takes the status WORD from the registry, including its authored label', () => {
     const { getByTestId } = renderBody({ detail: withChildren([taskUuidTitle]) });
-    // The word is the one every list uses, and never the raw value.
+    // The task row authors `labels: { in_review: 'in review' }` — the humanized
+    // fallback would also produce 'in review', so this asserts the registry is
+    // consulted at all by checking the raw value is NOT what is shown.
     const row = within(getByTestId('subtree-section')).getAllByTestId('subtree-row')[0];
-    expect(row?.textContent).toContain('In review');
+    expect(row?.textContent).toContain('in review');
     expect(row?.textContent).not.toContain('in_review');
   });
 

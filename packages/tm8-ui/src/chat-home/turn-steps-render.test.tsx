@@ -9,8 +9,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
-import type { EntityId } from '@tm8/contract';
-import { ChatTurn } from './ChatTurn';
 import { TurnParts } from './TurnParts';
 import { STEP_TAIL } from './TurnSteps';
 import type { ChatTurnPart } from './types';
@@ -97,7 +95,7 @@ describe('a running call is visible from its first part (L1 → L3 repro)', () =
     const after = lines(view.container)[0]!;
     expect(after).toBe(node); // same DOM node — no re-add, no re-animated entrance
     expect(after.dataset.state).toBe('completed');
-    expect(after.textContent).toContain('Ran a command');
+    expect(after.textContent).toContain('Ran a shell command');
   });
 });
 
@@ -121,7 +119,7 @@ describe('a call is never stuck at running', () => {
       { seq: 4, kind: 'error', message: 'runtime ended without done' },
       { seq: 5, kind: 'done' },
     ];
-    const view = render(<ChatTurn turn={{ messageId: DOC as EntityId, role: 'assistant', author: null, createdAt: '2026-08-13T08:20:00.000Z', body: '', parts }} />);
+    const view = render(<TurnParts parts={parts} />);
     // The turn ended: its run collapses (D8), and nothing pulses.
     expect(view.getByTestId('chat-steps-head').getAttribute('aria-expanded')).toBe('false');
     expect(view.container.querySelector('[data-state="running"]')).toBeNull();
@@ -129,12 +127,8 @@ describe('a call is never stuck at running', () => {
     expect(pinned).toHaveLength(1);
     expect(pinned[0]!.dataset.state).toBe('stopped');
     expect(pinned[0]!.textContent).toContain('Stopped while reading tasks');
-    // The turn's own failure shows once, under the answer; the raw words are one press away.
-    const end = view.getByTestId('chat-turn-end');
-    expect(end.textContent).toContain('This answer stopped.');
-    expect(end.textContent).not.toContain('runtime ended');
-    fireEvent.click(within(end).getByRole('button', { name: 'Details' }));
-    expect(end.textContent).toContain('runtime ended without done');
+    // The turn's own failure still shows, once, as the alert it always was.
+    expect(view.getByRole('alert').textContent).toContain('runtime ended without done');
   });
 
   it('keeps a call LIVE when the same message continued after an earlier done', () => {
@@ -160,7 +154,7 @@ describe('a call is never stuck at running', () => {
 
 describe('failures are shown, once, where they happened', () => {
   const failing = (): ChatTurnPart[] => [
-    ...call(0, 'c1', 'Bash', { command: 'bun test', description: 'Run the tests' }, { result: 'No such file: signup.test.ts\nat line 3', isError: true }),
+    ...call(0, 'c1', 'Bash', { command: 'bun test', description: 'Run the tests' }, { result: 'Exit code 1\nFAIL x', isError: true }),
     ...call(3, 'c2', 'Bash', { command: 'bun test', description: 'Run the tests' }, { result: 'ok' }),
     { seq: 6, kind: 'done' },
   ];
@@ -169,9 +163,9 @@ describe('failures are shown, once, where they happened', () => {
     /* Before: an isError result on a plain call drew nothing at all. */
     const view = render(<TurnParts parts={failing()} />);
     const errline = view.getByTestId('chat-step-errline');
-    expect(errline.textContent).toContain('Running tests failed: No such file: signup.test.ts');
+    expect(errline.textContent).toContain('Running tests failed: Exit code 1');
     // A later identical call succeeded (D13).
-    expect(errline.textContent).toContain('The agent tried again.');
+    expect(errline.textContent).toContain('The agent retried');
     expect(view.getByTestId('chat-steps-head').textContent).toContain('· 1 failed');
     // Collapsed, the ✕ is NOT pinned a second time under the header (D19).
     expect(view.container.querySelector('[data-state="error"]')).toBeNull();
@@ -181,7 +175,7 @@ describe('failures are shown, once, where they happened', () => {
     const view = render(<TurnParts parts={failing()} />);
     fireEvent.click(view.getByTestId('chat-steps-head'));
     expect(states(view.container)).toEqual(['error', 'completed']);
-    expect(lines(view.container)[0]!.textContent).toContain('No such file: signup.test.ts');
+    expect(lines(view.container)[0]!.textContent).toContain('Exit code 1');
   });
 
   it('claims no retry when the later call acted on a DIFFERENT target', () => {
@@ -201,7 +195,7 @@ describe('failures are shown, once, where they happened', () => {
     const view = render(<TurnParts parts={parts} />);
     const errlines = view.getAllByTestId('chat-step-errline');
     expect(errlines).toHaveLength(2);
-    for (const line of errlines) expect(line.textContent).not.toContain('tried again');
+    for (const line of errlines) expect(line.textContent).not.toContain('retried');
     // The refused WRITE is its receipt's red row, with the server's reason.
     const refused = view.getAllByTestId('chat-receipt-row').filter((row) => row.dataset.mark === 'failed');
     expect(refused).toHaveLength(1);
@@ -236,7 +230,7 @@ describe('failures are shown, once, where they happened', () => {
         ]}
       />,
     );
-    expect(view.getByTestId('chat-step-errline').textContent).not.toContain('tried again');
+    expect(view.getByTestId('chat-step-errline').textContent).not.toContain('retried');
     // The same search in the same path, retried, still says so.
     cleanup();
     const retried = render(
@@ -248,7 +242,7 @@ describe('failures are shown, once, where they happened', () => {
         ]}
       />,
     );
-    expect(retried.getByTestId('chat-step-errline').textContent).toContain('The agent tried again.');
+    expect(retried.getByTestId('chat-step-errline').textContent).toContain('The agent retried');
   });
 
   it('claims no retry when the same-target retry ALSO failed', () => {
@@ -418,7 +412,7 @@ describe('a 150-tool-call turn is scannable', () => {
     expect(lines(view.container)).toHaveLength(0);
     const errlines = view.getAllByTestId('chat-step-errline').map((line) => line.textContent);
     expect(errlines).toHaveLength(2);
-    expect(errlines).toContainEqual(expect.stringMatching(/^Running a command failed 2 times(?!:)/));
+    expect(errlines).toContainEqual(expect.stringContaining('Running a shell command failed 2 times: Exit code 1'));
     // The answer is still there, after the block.
     expect(view.getAllByTestId('chat-turn-text').map((t) => t.textContent?.trim())).toContain('All 150 checked.');
   });
@@ -452,7 +446,7 @@ describe('a 150-tool-call turn is scannable', () => {
     expect(shown).toHaveLength(STEP_TAIL);
     expect(shown[shown.length - 1]!.dataset.state).toBe('running');
     // Call #149 is a shell command (the mix cycles read, shell, search, graph).
-    expect(shown[shown.length - 1]!.textContent).toContain('Running a command');
+    expect(shown[shown.length - 1]!.textContent).toContain('Running a shell command…');
     // Not a live region: the status row below the conversation is the only
     // thing that announces (D15 §2).
     expect(view.getByTestId('chat-steps').closest('[aria-live]')).toBeNull();
@@ -548,9 +542,11 @@ describe('the step block stylesheet', () => {
        the "earlier" control rendered in the UA's system-ui while the lines
        under them used the transcript's face. */
     const css = readFileSync(`${process.cwd()}/src/chat-home/turn-steps.css`, 'utf8');
-    const inherits = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .filter(([, , body]) => /\bfont: inherit;/.test(body!))
-      .flatMap(([, selectors]) => selectors!.split(',').map((selector) => selector.trim()));
-    expect(inherits).toEqual(expect.arrayContaining(['.tch-steps__head', '.tch-steps__earlier']));
+    for (const selector of ['.tch-steps__head {', '.tch-steps__earlier {']) {
+      const start = css.indexOf(selector);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const block = css.slice(start, css.indexOf('}', start));
+      expect(block).toMatch(/\bfont: inherit;/);
+    }
   });
 });

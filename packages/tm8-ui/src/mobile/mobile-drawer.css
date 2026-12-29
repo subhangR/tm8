@@ -132,8 +132,14 @@
 .mdrawer__space {
   flex: 1 1 auto;
   min-inline-size: 0;
-  font: 600 var(--pn-fs-title) / 1.3 var(--pn-ui);
-  color: var(--pn-ink);
+  font-family: var(--pn-mono);
+  font-weight: 600;
+  /* `--pn-fs-sm`, not `--pn-fs-micro`: DEF-040 measured 11px as the smallest
+     type in the phone shell and this is the same eyebrow treatment. */
+  font-size: var(--pn-fs-sm);
+  text-transform: uppercase;
+  letter-spacing: var(--pn-track-mega);
+  color: var(--pn-ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -198,8 +204,12 @@
 
 .mdrawer__label {
   margin: 0;
-  padding: var(--pn-space-2) var(--pn-space-3) var(--pn-space-1);
-  font: 500 var(--pn-fs-sm) / 1.4 var(--pn-ui);
+  padding: var(--pn-space-1) var(--pn-space-3);
+  font-family: var(--pn-mono);
+  font-weight: 600;
+  font-size: var(--pn-fs-sm);
+  text-transform: uppercase;
+  letter-spacing: var(--pn-track-mega);
   color: var(--pn-ink-3);
 }
 
@@ -729,54 +739,19 @@
   font-weight: 600;
 }
 
-/* Copy link, re-hosted from the phone header, as one more row of the foot.
-   `copy-link.css` gives the control no look of its own. */
+/* Copy link, re-hosted from the phone header. The control brings its own
+   appearance from `copy-link.css`; this only gives it the row geometry its
+   neighbours have, so the foot reads as one list rather than as a button
+   sitting on top of two rows. */
 .mdrawer__share {
   display: flex;
   padding-inline: var(--pn-space-2);
 }
 
 .mdrawer__share > * {
-  appearance: none;
   flex: 1;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--pn-space-2);
   min-block-size: var(--mobile-touch-min);
-  padding: 0 var(--pn-space-2);
-  border: 0;
-  border-radius: var(--pn-r-sm);
-  background: none;
-  color: var(--pn-ink-2);
-  font: 500 var(--pn-fs-body) / 1.2 var(--pn-ui);
-}
-.mdrawer__share > *:active { background: var(--pn-active); }
-
-/* ── MORE, OVER THE BAR ──────────────────────────────────────────────────────
-   One column of marks and one of words, begun where the page under it begins:
-   the arrow of a type that folds open stands at the end of its line, so types
-   and screens read as one list. */
-.mdrawer[data-over='bar'] :is(.mdrawer__head, .mdrawer__label) {
-  padding-inline-start: var(--pn-space-4);
-}
-.mdrawer[data-over='bar'] :is(.mdrawer__row:not(.mdrawer__row--item), .mdrawer__kindhead) {
-  gap: var(--pn-space-3);
-  padding-inline: var(--pn-space-4);
-}
-.mdrawer[data-over='bar'] .mdrawer__kindhead:not([aria-current]) {
-  font-weight: 500;
-}
-.mdrawer[data-over='bar'] .mdrawer__kindhead > .mdrawer__twisty {
-  order: 1;
-}
-.mdrawer[data-over='bar'] .mdrawer__total {
-  font-family: var(--pn-ui);
-}
-.mdrawer[data-over='bar'] :is(.mdrawer__foot, .mdrawer__share) {
-  padding-inline: 0;
-}
-.mdrawer[data-over='bar'] .mdrawer__share > * {
-  padding-inline: var(--pn-space-4);
+  justify-content: flex-start;
 }
 
 /*

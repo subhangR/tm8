@@ -22,16 +22,12 @@ import {
 } from 'react';
 import type { EntityDetail, EntityId, WorkSessionStatus } from '@tm8/contract';
 import type { SessionLiveness } from '../data/seam';
-import { modelName } from '../domain/model-catalog';
 import { getKind } from '../domain/registry';
-import { typeWords } from '../domain/words';
-import { sessionOutcomeOf, type SessionWord } from '../domain/session-outcome';
-import { useAgentWord } from './agent-word';
+import { sessionOutcomeOf } from '../domain/session-outcome';
 import { useChatEntityRef, type ChatEntityResolver } from './EntityChip';
 import { useFleetEntities, type FleetEntityReader } from './fleet/use-fleet-entities';
 import type { ChatLedger } from './ledger';
 import type { ChatModelOption } from './types';
-import { CHAT_WORDS } from './words';
 
 /* ── the host's capabilities ─────────────────────────────────────────────── */
 
@@ -82,11 +78,11 @@ export function LedgerHostProvider({
 /** The kind's own word, capitalised — "Task", "Session". A name we do not have
  *  yet is said as its kind, never as an id (D14: no ids on the surface). */
 export function kindLabel(kind: string | undefined): string {
-  return kind ? typeWords(getKind(kind)).one : CHAT_WORDS.entry;
+  return kind ? getKind(kind).label : 'Entity';
 }
 
 /** A status value in the registry's words for that kind (`in_review` →
- *  "In review"), the same words its status pill uses everywhere else. */
+ *  `in review`), the same words its status pill uses everywhere else. */
 export function statusWord(kind: string | undefined, value: string): string {
   const labels = kind ? getKind(kind).panel.statusPill?.labels : undefined;
   return labels?.[value] ?? value.replace(/_/g, ' ');
@@ -123,38 +119,40 @@ export function useEnterOnce(id: string): boolean {
   return enter;
 }
 
-/**
- * What a card DOES with an agent it started, and not what it says of it: while
- * one goes on, the state of its task is read again, and once more whenever this
- * changes (`useStatusNow`). The word is the rule's (`agent-word.ts`).
- */
-export type SessionVerdict = 'live' | 'quiet' | 'completed' | 'stopped' | 'crashed' | 'ended';
+/* SPEC D1 §5.7: the tag names the OUTCOME once the work is settled —
+   Completed or Stopped — and the process only while the work is open: Live,
+   Waiting, Crashed, or Ended (the process exited without completing). The old
+   "exited → Done" read a clean exit as finished work, which it is not. */
+export type SessionVerdict = 'live' | 'waiting' | 'completed' | 'stopped' | 'crashed' | 'ended';
 
-export interface SessionStanding {
-  verdict: SessionVerdict | null;
-  /** How it stands, in the word of its own page. Null until its record is read. */
-  word: SessionWord | null;
-}
+export const SESSION_TAG: Record<SessionVerdict, string> = {
+  live: 'Live',
+  waiting: 'Waiting',
+  completed: 'Completed',
+  stopped: 'Stopped',
+  crashed: 'Crashed',
+  ended: 'Ended',
+};
 
 /** How often a card whose session is still going re-asks the seam. The seam
  *  refreshes its snapshot on its own cadence; this only re-reads it, so a
- *  session that ends after the turn does not go on "working" on a quiet screen. */
+ *  session that ends after the turn does not stay `LIVE` on a quiet screen. */
 export const SESSION_VERDICT_TICK_MS = 5000;
 
 /**
- * How a spawned session stands — never a guess (D10).
+ * A spawned session's tag, or null — never a guess (D10).
  *
  * The recorded status comes from the fleet's shared read (one per id, ever);
  * the live half is the seam's verdict, re-asked on a tick while the session
  * is not terminal. That shared read is frozen at whatever the session was
  * when first read — `running`, usually — so when the verdict says it is no
- * longer live, the card reads the record ONCE more to learn how it ended. A
- * record that still says `running` with no live process is not known to run,
- * and its word says so.
+ * longer live, the card reads the record ONCE more to learn how it ended
+ * (`exited` → Done, `failed` → Failed). A record that still says `running`
+ * with no live process is stale: no tag, because none of the four words is
+ * true of it.
  */
-export function useSessionStanding(id: string): SessionStanding {
+export function useSessionVerdict(id: string): SessionVerdict | null {
   const host = useContext(LedgerHostContext);
-  const wordOf = useAgentWord();
   const reads = useFleetEntities(host.readEntity ? [id] : [], host.readEntity);
   const [fresh, setFresh] = useState<EntityDetail | null>(null);
   const cached = reads.get(id);
@@ -163,7 +161,7 @@ export function useSessionStanding(id: string): SessionStanding {
     ? ((detail.state as { status?: WorkSessionStatus }).status ?? null)
     : null;
   const outcome = detail ? sessionOutcomeOf(detail.state) : 'open';
-  // Settled work never changes its word again (§3 rule 1), so it stops asking too.
+  // Settled work never changes its tag again (§3 rule 1), so it stops asking too.
   const terminal = status === 'exited' || status === 'failed' || outcome !== 'open';
 
   const [, setTick] = useState(0);
@@ -192,7 +190,7 @@ export function useSessionStanding(id: string): SessionStanding {
         if (alive) setFresh(next);
       },
       () => {
-        /* The record stays what we last knew. */
+        /* The record stays what we last knew; the tag stays honest (none). */
       },
     );
     return () => {
@@ -200,14 +198,13 @@ export function useSessionStanding(id: string): SessionStanding {
     };
   }, [gone, terminal, readEntity, liveness, id]);
 
-  const verdict = (): SessionVerdict | null => {
-    if (outcome !== 'open') return outcome;
-    if (status === 'failed') return 'crashed';
-    if (status === 'exited') return 'ended';
-    if (liveness === 'live') return status === 'idle' ? 'quiet' : 'live';
-    return null;
-  };
-  return detail ? { verdict: verdict(), word: wordOf(detail, liveness) } : { verdict: null, word: null };
+  if (!detail) return null;
+  if (outcome === 'completed') return 'completed';
+  if (outcome === 'stopped') return 'stopped';
+  if (status === 'failed') return 'crashed';
+  if (status === 'exited') return 'ended';
+  if (liveness === 'live') return status === 'idle' ? 'waiting' : 'live';
+  return null;
 }
 
 
@@ -261,5 +258,5 @@ export function useStatusNow(
 /** The host's model catalog, for a session's human model name. */
 export function useModelLabel(model: string | undefined): string | undefined {
   const { models } = useContext(LedgerHostContext);
-  return model ? modelName(model, models?.find((option) => option.model === model)?.label) : undefined;
+  return model ? models?.find((option) => option.model === model)?.label : undefined;
 }

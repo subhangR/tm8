@@ -4,19 +4,16 @@
  * (store + dispatch), the viewer and space, and the GateApp handles.
  */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { SetupOffer } from '../../home';
 import type { MenuTarget, Notice, ShellTab } from '../../shell';
 import type { DetailReasons } from '../../panels';
 import type { NavView } from '../../routes/types';
+import type { HomeGate } from '../../views/HomeScreen';
 import type { GateData } from '../../views/useGateData';
 import type { WorkspaceRuntime } from '../runtime/dispatch';
 import { getBrowserSourceStore } from '../runtime/browserSourceStore';
-import { getPlaceStore, type PlaceState } from '../runtime/placeStore';
-import { activeTab } from '../runtime/selectors';
 import { useWorkspaceStore, type WorkspaceStore } from '../runtime/store';
 import { useStore } from 'zustand';
-import type { CommandEnvelope, Result, TabRecord, TypedCommand, WorkspaceState } from '../runtime/types';
-import { isPinnedRailEnabled } from './navigatorFlag';
+import type { CommandEnvelope, Result, TypedCommand, WorkspaceState } from '../runtime/types';
 
 /** What GateApp hands the Workspace view (Spec B §7 "GateApp"). */
 export interface WorkspaceGateHandles {
@@ -50,6 +47,8 @@ export interface WorkspaceGateHandles {
   /** The page Needs you is on the screen: the bell reads current, and its list does not lead there again. */
   atNeedsYou?: boolean;
   onSelectViewTab(id: string): void;
+  /** What Home shows and where it leads: the page the content shows while no tab is in front. */
+  home: HomeGate;
   /** The agents board (`/agents`), a screen of Work with no kind and no menu row of its own. Absent: no server to read it from. */
   agentsBoard?: { open(): void; current: boolean } | undefined;
   /** The existing SpaceSwitcher element, ready to mount. */
@@ -64,8 +63,6 @@ export interface WorkspaceGateHandles {
   screenLabel?: string | undefined;
   /** The existing AccountMenu element (with Inbox and Copy link rows), or undefined without an account. */
   accountSlot: ReactNode;
-  /** What this person has not connected, for the line on Home. Null: nothing, or they said "Not now". */
-  setup?: SetupOffer | null;
 }
 
 export interface WorkspaceContextValue {
@@ -96,13 +93,11 @@ export function WorkspaceProvider({ value, children }: { value: WorkspaceContext
 export interface ShellFrameValue {
   gate: WorkspaceGateHandles;
   spaceId: string;
-  /** Home is on the screen: Work with no tab shown and no list open. */
-  atHome?: boolean;
-  /** The kind Work's browser shows; null outside Work, while it is closed, or while a non-entity source shows (no rail kind reads current). */
+  /** The kind Work's browser shows; null outside Work, or while a non-entity source shows (no rail kind reads current). */
   currentKind: string | null;
   /** The non-entity browser source Work shows (`adapters/browserSources.ts`); null for a kind's list, and outside Work. */
   currentSource: string | null;
-  /** A type was asked for by name: its whole list, with its filters, beside what is open. From another screen it goes to Work with it. */
+  /** A rail kind press: Work swaps its browser; elsewhere it goes to Work with that browser. */
   selectKind(kind: string): void;
   /** A rail source press: Work shows that source in its browser; elsewhere it goes to Work with it. */
   selectSource(sourceId: string): void;
@@ -114,10 +109,6 @@ export interface ShellFrameValue {
    * command that makes sense from anywhere.
    */
   createKind(kind: string): void;
-  /** One entry, opened where Work shows it: as a tab. From another screen it goes to Work with it. */
-  openEntity(kind: string, entityId: string): void;
-  /** Home, from any screen. The open tabs stay open. */
-  goHome(): void;
   /** Width of the column beside the rail (Work's browser, a screen's panel). */
   panelWidth: number;
 }
@@ -135,35 +126,23 @@ function WorkspaceFrame({ value, children }: { value: WorkspaceContextValue; chi
   const panelWidth = useWorkspaceStore(value.store, (s) => s.layout.browserWidth);
   const { dispatch, gate, spaceId } = value;
   const sources = useMemo(() => getBrowserSourceStore(spaceId), [spaceId]);
-  const chosenSource = useStore(sources, (s) => s.source);
-  const place = usePlace(spaceId);
-  const { openList, goHome } = place;
-  const hasTab = useWorkspaceStore(value.store, (s) => activeTab(s) !== null);
-  const currentSource = place.list ? chosenSource : null;
-  const currentKind = place.list && chosenSource === null ? browserKind : null;
-  const atHome = !place.list && !place.named && !(place.tab && hasTab);
+  const currentSource = useStore(sources, (s) => s.source);
+  const currentKind = currentSource === null ? browserKind : null;
   const frame = useMemo<ShellFrameValue>(
     () => ({
       gate,
       spaceId,
-      atHome,
       currentKind,
       currentSource,
       panelWidth,
       selectKind: (kind) => {
         sources.getState().setSource(null);
         dispatch({ command: 'workspace.browser.set', args: { browserId: 'main', kind }, source: 'click' });
-        openList(true);
       },
-      selectSource: (sourceId) => {
-        sources.getState().setSource(sourceId);
-        openList();
-      },
+      selectSource: (sourceId) => sources.getState().setSource(sourceId),
       createKind: (kind) => dispatch({ command: 'workspace.drafts.open', args: { kind }, source: 'click' }),
-      openEntity: (kind, entityId) => dispatch({ command: 'workspace.tabs.open', args: { kind, entityId }, source: 'click' }),
-      goHome,
     }),
-    [gate, spaceId, atHome, currentKind, currentSource, panelWidth, dispatch, sources, openList, goHome],
+    [gate, spaceId, currentKind, currentSource, panelWidth, dispatch, sources],
   );
   return <ShellFrameContext.Provider value={frame}>{children}</ShellFrameContext.Provider>;
 }
@@ -172,39 +151,6 @@ export function useWorkspace(): WorkspaceContextValue {
   const value = useContext(WorkspaceContext);
   if (!value) throw new Error('useWorkspace must be used inside TabWorkspaceView');
   return value;
-}
-
-/** In the classic layouts the list is always on the screen, and so is the tab in front. With none in front, Home is (`runtime/home.ts`). */
-const CLASSIC: PlaceState = {
-  tab: true,
-  list: true,
-  filters: true,
-  named: null,
-  name: () => undefined,
-  goHome: () => undefined,
-  openList: () => undefined,
-  hideList: () => undefined,
-  showTab: () => undefined,
-  leaveTab: () => undefined,
-};
-
-/** Where the person is in Work: whether a tab is on the screen, and whether a list stands beside it. */
-export function usePlace(spaceId: string): PlaceState {
-  const store = useMemo(() => getPlaceStore(spaceId), [spaceId]);
-  const place = useStore(store);
-  return useMemo(() => isPinnedRailEnabled(), []) ? place : CLASSIC;
-}
-
-/** The same, read once: for a key press, which must not act on a tab that is not on the screen. */
-export function isTabShown(spaceId: string): boolean {
-  return !isPinnedRailEnabled() || getPlaceStore(spaceId).getState().tab;
-}
-
-/** The tab on the screen. Null while Home or a list alone is there, also with tabs open in the top. */
-export function useShownTab(): TabRecord | null {
-  const { spaceId } = useWorkspace();
-  const tab = useWorkspaceState(activeTab);
-  return usePlace(spaceId).tab ? tab : null;
 }
 
 /** Subscribe to a slice of the mounted workspace state. */

@@ -44,9 +44,9 @@ describe('resolvedAccount — §3 below the pin, as resolve_mcp_account orders i
 
 describe('the row for a dead pin', () => {
   const revoked = { ...mine, status: 'revoked', canUse: false };
-  it('names no account rather than the shared one the pick will NOT open', () => {
-    expect(accessFor(server({ accounts: [revoked, spaceOwned] }), 'mine')).toBe('');
-    expect(accessFor(server({ accounts: [revoked, spaceOwned] }))).toBe('This space’s');
+  it('says no access rather than the shared account the pick will NOT open', () => {
+    expect(accessFor(server({ accounts: [revoked, spaceOwned] }), 'mine')).toBe('—');
+    expect(accessFor(server({ accounts: [revoked, spaceOwned] }))).toBe('Shared');
   });
   it('marks the pin dead and names no account', () => {
     const [row] = connectorRows(catalog(server({ accounts: [revoked, spaceOwned] })), [{ serverId: 'notion', credentialId: 'mine' }], true);
@@ -68,13 +68,13 @@ describe('the launch gate', () => {
   });
   it('blocks, by name, every explicit pick bind would refuse', () => {
     expect(selectionGate(catalog(), [{ serverId: 'gone' }]))
-      .toEqual(blocked('A connector that was picked here no longer exists. Go back to the usual ones.'));
+      .toEqual(blocked('A connector picked here no longer exists. Reset the connectors to drop it.'));
     expect(selectionGate(catalog(server({ approved: false, accounts: [mine] })), [{ serverId: 'notion' }]))
-      .toEqual(blocked('Notion still waits for an admin. Switch it off here.'));
+      .toEqual(blocked('Notion is awaiting approval and would be refused. Switch it off.'));
     expect(selectionGate(catalog(server({ enabled: false, accounts: [mine] })), [{ serverId: 'notion' }]))
-      .toEqual(blocked('Notion was switched off by an admin. Switch it off here.'));
+      .toEqual(blocked('Notion is disabled by an admin and would be refused. Switch it off.'));
     expect(selectionGate(catalog(server({ transport: 'stdio', auth: 'none', source: { stdioTrusted: false } as McpServer['source'] })), [{ serverId: 'notion' }]))
-      .toEqual(blocked('Notion is not allowed on this server yet. Switch it off here.'));
+      .toEqual(blocked('Notion runs a local command this node does not trust and would be refused. Switch it off.'));
   });
   it('does not block for the target’s attach permission alone — bind never refuses a pick for it', () => {
     expect(selectionGate(catalog(server({ canAttach: false, accounts: [mine] })), [{ serverId: 'notion' }])).toEqual(OPEN_GATE);
@@ -90,17 +90,17 @@ describe('the launch gate', () => {
     expect(accountProblem(server({ accounts: [revoked, spaceOwned] }), { serverId: 'notion', credentialId: 'mine' }))
       .toBe('Choose a connected account for Notion.');
     expect(accountProblem(server({ accounts: [revoked] }), { serverId: 'notion', credentialId: 'mine' }))
-      .toBe('The account picked for Notion has to be connected again. Connect it, or switch Notion off.');
+      .toBe('The account picked for Notion needs reconnecting. Reconnect it, or switch Notion off.');
   });
   it('words a pick with no account by its remedy: reconnect the broken one, or connect one', () => {
     expect(accountProblem(server({ accounts: [{ ...mine, status: 'needs_reconnect', canUse: false }] }), { serverId: 'notion' }))
-      .toBe('Connect Notion again, or switch it off.');
+      .toBe('Reconnect Notion, or switch it off.');
     expect(accountProblem(server(), { serverId: 'notion' })).toBe('Connect an account for Notion, or switch it off.');
   });
   it('names the FIRST pick that would be refused', () => {
     const data = catalog(server({ id: 'off', title: 'Off', enabled: false }), server({ accounts: [sharedWithMe] }));
     expect(selectionGate(data, [{ serverId: 'notion' }, { serverId: 'off' }]).problem).toMatch(/^Choose an account for Notion/);
-    expect(selectionGate(data, [{ serverId: 'off' }, { serverId: 'notion' }]).problem).toMatch(/^Off was switched off/);
+    expect(selectionGate(data, [{ serverId: 'off' }, { serverId: 'notion' }]).problem).toMatch(/^Off is disabled/);
   });
 });
 
@@ -114,10 +114,10 @@ describe('round 2: what bind refuses that the gate used to pass', () => {
     expect(selectionGate(catalog(stdio), [{ serverId: 'notion' }]).blocked).toBe(true);
     expect(connectorRows(catalog(stdio), [], false)[0]?.status).toBe('stdio_not_trusted');
   });
-  it('labels a connection shared WITH the viewer as theirs-to-borrow, not as their own', () => {
+  it('labels a connection shared WITH the viewer as theirs-to-borrow, not "Just me"', () => {
     expect(accessFor(server({ accounts: [sharedWithMe] }), 'shared')).toBe('Shared with you');
-    expect(accessFor(server({ accounts: [mine] }))).toBe('Yours');
-    expect(accessFor(server({ accounts: [spaceOwned] }))).toBe('This space’s');
+    expect(accessFor(server({ accounts: [mine] }))).toBe('Just me');
+    expect(accessFor(server({ accounts: [spaceOwned] }))).toBe('Shared');
   });
 });
 

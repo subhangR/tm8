@@ -7,7 +7,7 @@
  * (`phone-chat-defects.test.tsx`, `phone-chat-open.test.tsx`). This file pins
  * the half that was missing: a reader who scrolled up during a long turn had no
  * sign anything was arriving below them and no way back but dragging the whole
- * thread. Now they get "To the end", or "2 new below" (advisor D5 / D16.4).
+ * thread. Now they get `↓ Jump to latest · N new` (advisor D5 / D16.4).
  *
  * jsdom lays nothing out, so — exactly as those two files do — the transcript's
  * `scrollHeight` / `clientHeight` are stubbed and every `scrollTop` write is
@@ -131,7 +131,7 @@ describe('the way back to the end', () => {
   it('is offered the moment the reader leaves the end, and they are not moved', async () => {
     const { view, controls, transcript } = await mounted();
     readBack(transcript);
-    expect(pill(view)?.textContent).toBe('To the end');
+    expect(pill(view)?.textContent).toBe('↓ Jump to latest');
     await act(async () => stepOnExistingTurn(controls));
     expect(writes).toEqual([]);
   });
@@ -143,9 +143,9 @@ describe('the way back to the end', () => {
     readBack(transcript);
     await act(async () => stepOnExistingTurn(controls));
     await act(async () => stepOnExistingTurn(controls));
-    expect(pill(view)?.textContent).toBe('To the end');
+    expect(pill(view)?.textContent).toBe('↓ Jump to latest');
     await act(async () => newMessage(controls, '019f0000-0000-7000-8003-000000000001'));
-    await waitFor(() => expect(pill(view)?.textContent).toBe('1 new below'));
+    await waitFor(() => expect(pill(view)?.textContent).toBe('↓ Jump to latest · 1 new'));
     expect(writes).toEqual([]);
   });
 

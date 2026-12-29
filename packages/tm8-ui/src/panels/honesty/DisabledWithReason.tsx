@@ -196,4 +196,4 @@ export function CheckingPermission({ label, glyph }: { label: string; glyph?: Re
   );
 }
 
-export const CHECKING_CAPTION = 'Checking whether you may do this. It is still loading.';
+export const CHECKING_CAPTION = 'Checking permissions… this entity hasn’t finished loading';

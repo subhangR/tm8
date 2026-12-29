@@ -1,71 +1,45 @@
 /**
  * A TRIGGER AND A SURFACE, for composer controls whose content is not a flat
- * option list: the model menu, the chat's settings, the ＋ menu, a crew worker's
- * options. Same plumbing as `ComposerSelect`: portalled through `useMenuAnchor`
- * on the laptop, a `MobileSheet` on the phone, dismissed by `useDismissable` only
- * where a sheet is not already doing that job.
- *
- * LOCKED IS NOT DISABLED. A control that cannot be used now stays
- * in the tab order, is drawn as locked, and a press says why, with the one thing a
- * person can do about it. On a phone a tooltip is never seen, so the reason lives
- * on the surface the press opens. `disabled` alone, with no reason, is for the
- * moment in which our own write is on its way.
+ * option list: the model+effort dial, the ⚙ options form, the ＋ menu, a crew
+ * worker's gear. Same plumbing as `ComposerSelect` — portalled through
+ * `useMenuAnchor` on the desktop, a `MobileSheet` on the phone, dismissed by
+ * `useDismissable` only where a sheet is not already doing that job.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, useMenuAnchor } from '../../kit';
+import { useMenuAnchor } from '../../kit';
 import { MobileSheet, useMobileSurface } from '../../mobile';
 import { useDismissable } from '../../panels/useDismissable';
-import './box-row.css';
-
-export interface Door {
-  label: string;
-  run: () => void;
-}
 
 export interface ComposerPopoverProps {
-  /** What the control is, for its accessible name. */
+  /** Accessible name of the trigger; stable across values. */
   label: string;
-  /** What the trigger reads now; part of the name, so that saying what stands there finds it. */
-  value?: string | undefined;
-  /** What the open surface is called, for a reader and at the top of the phone's sheet. */
-  heading?: string;
   /** What the trigger shows. */
   trigger: ReactNode;
   /** The surface's content; `close` lets a row dismiss on pick. */
   children: (close: () => void) => ReactNode;
   disabled?: boolean;
-  /** Why it cannot be used now. Present ⇒ the control is locked: a press says this instead of opening. */
+  /** Why it is disabled — rendered as the trigger's title, so a still control still explains itself. */
   disabledReason?: string;
-  /** What a person can do about a locked control. */
-  door?: Door | undefined;
   title?: string;
   className?: string;
-  /** A small count drawn on the trigger (what rides with the message). */
+  /** A small count drawn on the trigger (non-default options, enabled skills). */
   badge?: number;
   menuHeight?: number;
   menuWidth?: number;
   /** Cap the surface to the viewport and scroll inside it (see `useMenuAnchor`). */
   fitViewport?: boolean;
-  /** Open from the keyboard with ArrowDown, and return the focus to the trigger on dismissal. */
+  /** Open a searchable dialog from the keyboard and return focus on dismissal. */
   searchable?: boolean;
-  /** Opens it from outside: every change of this number is one press (an answer's "Use another model"). */
-  request?: number;
-  onClosed?: (() => void) | undefined;
   testId: string;
 }
 
-const LOCKED_WIDTH = 300;
-
 export function ComposerPopover({
   label,
-  value,
-  heading = label,
   trigger,
   children,
   disabled = false,
   disabledReason,
-  door,
   title,
   className,
   badge,
@@ -73,11 +47,8 @@ export function ComposerPopover({
   menuWidth = 260,
   fitViewport = false,
   searchable = false,
-  request = 0,
-  onClosed,
   testId,
 }: ComposerPopoverProps) {
-  const locked = disabled && disabledReason !== undefined;
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLSpanElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -87,26 +58,10 @@ export function ComposerPopover({
     }
     setOpen(false);
   }, [searchable]);
-  const seen = useRef(request);
-  useEffect(() => {
-    if (seen.current === request) return;
-    seen.current = request;
-    setOpen(true);
-  }, [request]);
-  const closed = useRef(onClosed);
-  closed.current = onClosed;
-  useEffect(() => { if (!open) closed.current?.(); }, [open]);
   const { oneSurface } = useMobileSurface();
-  const width = locked ? LOCKED_WIDTH : menuWidth;
   useDismissable(open && !oneSurface, [boxRef, menuRef], close);
-  const anchor = useMenuAnchor(open && !oneSurface, boxRef, menuRef, close, locked ? 120 : menuHeight, width, fitViewport);
+  const anchor = useMenuAnchor(open && !oneSurface, boxRef, menuRef, close, menuHeight, menuWidth, fitViewport);
   const menuId = useId();
-  const surface = locked ? (
-    <div className="tch-locked" role="note" data-testid={`${testId}-why`}>
-      <p className="tch-locked__why">{disabledReason}</p>
-      {door ? <Button onClick={() => { close(); door.run(); }}>{door.label}</Button> : null}
-    </div>
-  ) : children(close);
 
   return (
     <span className={['tch-pop', className ?? ''].filter(Boolean).join(' ')} ref={boxRef}>
@@ -114,15 +69,13 @@ export function ComposerPopover({
         type="button"
         className="tch-pop__trigger"
         data-testid={testId}
-        data-locked={locked || undefined}
-        aria-label={value ? `${label}: ${value}` : label}
-        aria-description={locked ? disabledReason : searchable ? title : undefined}
+        aria-label={label}
+        aria-description={searchable ? title : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-disabled={locked || undefined}
-        title={locked ? disabledReason : title}
-        disabled={disabled && !locked}
+        title={disabled ? disabledReason ?? title : title}
+        disabled={disabled}
         onKeyDown={(event) => {
           if (searchable && event.key === 'ArrowDown') {
             event.preventDefault();
@@ -139,8 +92,8 @@ export function ComposerPopover({
         ) : null}
       </button>
       {open && oneSurface ? (
-        <MobileSheet title={heading} size="content" onDismiss={close} testId={`${testId}-sheet`}>
-          <div id={menuId} className="tch-popmenu tch-popmenu--sheet">{surface}</div>
+        <MobileSheet title={`${label} panel`} onDismiss={close} testId={`${testId}-sheet`}>
+          <div id={menuId} className="tch-popmenu tch-popmenu--sheet">{children(close)}</div>
         </MobileSheet>
       ) : null}
       {open && !oneSurface && anchor
@@ -149,16 +102,17 @@ export function ComposerPopover({
               ref={menuRef}
               id={menuId}
               role="dialog"
-              aria-label={heading}
+              aria-label={`${label} panel`}
               className="tch-popmenu"
               onBlur={(event) => {
                 if (searchable && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)
                   && !boxRef.current?.contains(event.relatedTarget)) setOpen(false);
               }}
-              style={{ ...anchor.style, width }}
+              // Keep the search field still when filtering an upward-opening menu.
+              style={{ ...anchor.style, width: menuWidth, height: searchable ? menuHeight : undefined }}
               data-testid={`${testId}-menu`}
             >
-              {surface}
+              {children(close)}
             </div>,
             anchor.host,
           )

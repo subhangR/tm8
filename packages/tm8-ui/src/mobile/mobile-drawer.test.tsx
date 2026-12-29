@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRAWER_RECENT_LIMIT, MobileDrawer, accountInitial, drawerForest, resetDrawerOpenState } from './MobileDrawer';
 import { DEFAULT_WORKSPACE_RAIL_PINS, getRailStore, resetRailStores } from '../tab-workspace/runtime/railStore';
 import { MobileSurfaceProvider } from './surface';
-import type { SessionLiveness } from '../data/seam';
-import { collectionKinds, DRAWER_TREE_KINDS, getKind } from '../domain';
+import { DRAWER_TREE_KINDS, getKind } from '../domain';
 import type { EntityId, EntitySummary } from '@tm8/contract';
 
 /**
@@ -153,20 +152,6 @@ describe('MobileDrawer v3 — New chat, then collapsible trees', () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
-  it('an agent stands in the word its own list has: Checking for as long as tm8 has not found it', () => {
-    const agent = (title: string, status: string) => row(SESSION, { title, state: { kind: SESSION, status } as never });
-    const found: Record<string, SessionLiveness> = { Works: 'live', Rests: 'live', Lost: 'stale' };
-    const agents = [agent('Works', 'running'), agent('Rests', 'idle'), agent('Lost', 'running'), agent('Unasked', 'running')];
-    const view = mountDrawer({
-      rowsOf: (kind) => (kind === SESSION ? agents : []),
-      livenessOf: (id) => found[agents.find((entry) => entry.id === id)!.title] ?? 'unknown',
-    });
-    fireEvent.click(header(view, SESSION));
-    const stands = view.getAllByTestId('mobile-drawer-item').map((item) =>
-      ['.mdrawer__title', '.mdrawer__status'].map((part) => item.querySelector(part)?.textContent));
-    expect(stands).toEqual([['Unasked', 'Checking'], ['Lost', 'Checking'], ['Rests', 'Idle'], ['Works', 'Working']]);
-  });
-
   it('remembers what is open across a close and reopen, and starts collapsed', () => {
     const first = mountDrawer();
     fireEvent.click(header(first, TASK));
@@ -262,14 +247,14 @@ describe('MobileDrawer v3 — the Pin kinds sheet', () => {
     const view = mountDrawer({ spaceId: SPACE });
     const pinKinds = view.getByTestId('mobile-drawer-pin-kinds');
     /* MOVED, not copied: one trigger, in the foot, and none left in Pinned. */
-    expect(view.getAllByText('Choose types')).toHaveLength(1);
+    expect(view.getAllByText('Pin kinds')).toHaveLength(1);
     expect(view.getByTestId('mobile-drawer-foot').contains(pinKinds)).toBe(true);
     expect(view.getByTestId('mobile-drawer-pinned').contains(pinKinds)).toBe(false);
     expect(view.queryByTestId('mobile-pin-kinds')).toBeNull();
 
     fireEvent.click(pinKinds);
     const sheet = view.getByTestId('mobile-pin-kinds');
-    expect(within(sheet).getByRole('dialog', { name: 'Choose types' })).toBeTruthy();
+    expect(within(sheet).getByRole('dialog', { name: 'Pin kinds' })).toBeTruthy();
     /* The drawer stays mounted underneath, and the sheet comes after it in the
        host — the order the z-index rule relies on. */
     const drawer = view.getByTestId('mobile-drawer');
@@ -282,7 +267,7 @@ describe('MobileDrawer v3 — the Pin kinds sheet', () => {
     const sheet = view.getByTestId('mobile-pin-kinds');
     const fixed = Array.from(sheet.querySelectorAll('li.mpins__row')).map((el) => el.getAttribute('data-kind'));
     expect(fixed).toEqual([CHAT, SESSION, DOC, TASK]);
-    expect(within(sheet).getAllByText('always there')).toHaveLength(4);
+    expect(within(sheet).getAllByText('always shown')).toHaveLength(4);
     const switches = within(sheet).getAllByRole('switch');
     expect(switches.length).toBeGreaterThan(0);
     for (const el of switches) expect(DRAWER_TREE_KINDS).not.toContain(el.getAttribute('data-kind'));
@@ -381,7 +366,7 @@ describe('MobileDrawer — the foot (t-drawer-footer)', () => {
       'mobile-drawer-account',
     ]);
     expect(view.baseElement.querySelector('.mdrawer__scroll')!.contains(foot)).toBe(false);
-    expect(within(foot).getByText('Craft')).toBeTruthy();
+    expect(within(foot).getByText('Craft mode')).toBeTruthy();
   });
 
   it('Settings goes through the drawer\'s navigate and dismisses', () => {
@@ -434,78 +419,6 @@ describe('MobileDrawer — the foot (t-drawer-footer)', () => {
     const help = view.getByRole('button', { name: 'Help' });
     expect(foot.contains(help)).toBe(false);
     expect(view.queryAllByRole('button', { name: /^Craft( mode)?$/ })).toHaveLength(1);
-  });
-});
-
-describe('More, over the bar of the new frame', () => {
-  const SPACE = 'space-more';
-  const PAGE = { open: NOOP, current: false };
-  const more = (over: Partial<Parameters<typeof MobileDrawer>[0]> = {}) =>
-    mountDrawer({ spaceId: SPACE, onBar: [CHAT, TASK], agentsBoard: PAGE, ...over });
-  const lines = (view: ReturnType<typeof render>) =>
-    Array.from(view.baseElement.querySelectorAll('.mdrawer__scroll .mdrawer__name')).map((el) => el.textContent);
-
-  it('has the other types of the person, the screens, and all types: what the bar and the top have is not here again', () => {
-    const view = more({ needsYouCount: 3, onOpenAttention: NOOP, onOpenAccount: NOOP });
-    expect(view.getByRole('dialog', { name: 'More' })).toBeTruthy();
-    expect(lines(view)).toEqual([
-      'Agents', getKind(DOC).labelPlural, 'Artifacts', 'Teammates', 'Craft', 'Observe', 'Inbox', 'Help', 'Settings', 'All types',
-    ]);
-    for (const id of ['mobile-drawer-new-chat', 'mobile-drawer-needs-you', 'mobile-drawer-account']) expect(view.queryByTestId(id)).toBeNull();
-  });
-
-  it('every type is under All types or above it, and none is there twice', () => {
-    const view = more();
-    fireEvent.click(view.getByTestId('mobile-drawer-all-kinds'));
-    const kinds = Array.from(view.baseElement.querySelectorAll('.mdrawer__tree')).map((el) => el.getAttribute('data-kind'));
-    expect(new Set(kinds).size).toBe(kinds.length);
-    expect([...kinds].sort()).toEqual(collectionKinds().map((config) => config.kind).sort());
-    /* "Agents" is their page. The list of the type is called by what it has over the page. */
-    expect(lines(view).filter((line) => line === 'Agents')).toHaveLength(1);
-    expect(header(view, SESSION).textContent).toContain('Filter all agents');
-  });
-
-  it('Agents opens their page; where the server has none, it is a type like the others', () => {
-    const open = vi.fn();
-    const onDismiss = vi.fn();
-    const view = more({ agentsBoard: { open, current: true }, onDismiss });
-    expect(view.getByTestId('mobile-drawer-agents').getAttribute('aria-current')).toBe('page');
-    fireEvent.click(view.getByTestId('mobile-drawer-agents'));
-    expect(open).toHaveBeenCalledOnce();
-    expect(onDismiss).toHaveBeenCalledOnce();
-    view.unmount();
-    const older = more({ agentsBoard: undefined });
-    expect(older.queryByTestId('mobile-drawer-agents')).toBeNull();
-    expect(older.getByTestId('mobile-drawer-trees').contains(header(older, SESSION))).toBe(true);
-  });
-
-  it.each([['craft', 'craft'], ['inbox', 'inbox'], ['help', 'help'], ['settings', 'settings']])('the screen %s opens, and More goes', (id, ref) => {
-    const navigateTo = vi.fn();
-    const onDismiss = vi.fn();
-    const view = more({ navigateTo, onDismiss });
-    fireEvent.click(view.getByTestId(`mobile-drawer-${id}`));
-    expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ type: 'view', ref });
-    expect(onDismiss).toHaveBeenCalledOnce();
-  });
-
-  it('Observe opens its list of pages', () => {
-    const onOpenObserve = vi.fn();
-    const view = more({ onOpenObserve, observing: true });
-    expect(view.getByTestId('mobile-drawer-observe').getAttribute('aria-current')).toBe('page');
-    fireEvent.click(view.getByTestId('mobile-drawer-observe'));
-    expect(onOpenObserve).toHaveBeenCalledOnce();
-  });
-
-  it('Change the bar: every type is a switch, and the ones on the bar say so', () => {
-    const view = more();
-    fireEvent.click(view.getByTestId('mobile-drawer-pin-kinds'));
-    const sheet = within(view.getByTestId('mobile-pin-kinds'));
-    expect(sheet.getByRole('dialog', { name: 'Change the bar' })).toBeTruthy();
-    expect(sheet.queryByText('always there')).toBeNull();
-    expect(sheet.getAllByRole('switch')).toHaveLength(collectionKinds().length);
-    expect(sheet.getAllByText('On the bar').map((el) => el.parentElement!.getAttribute('data-kind')).sort()).toEqual([CHAT, TASK].sort());
-    fireEvent.click(sheet.getByTestId(`mobile-pin-kind-${TASK}`));
-    expect(getRailStore(SPACE).getState().pins).not.toContain(TASK);
   });
 });
 

@@ -52,6 +52,7 @@ describe('kit primitives', () => {
   it('Avatar defaults initials to the first character, uppercased', () => {
     const { container } = render(<Avatar actorId="actor-forge" provenance="agent" label="forge" size={15} />);
     expect(container.textContent).toBe('F');
+    expect(container.querySelector('.kit-avatar--mono')).not.toBeNull();
   });
 
   it('BootLoader announces itself as a live status, never a silent wait', () => {

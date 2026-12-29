@@ -277,8 +277,7 @@ describe('Observe on a phone', () => {
     fireEvent.scroll(scroller());
     await new Promise((done) => requestAnimationFrame(done));
     fireEvent.click(within(await nav()).getByRole('button', { name: /^Alerts/ }));
-    // The top of the phone has the name too; what is asked for here is the page under it.
-    await waitFor(() => expect(within(scroller()).getByRole('heading', { level: 1, name: 'Alerts' })).toBeTruthy(), { timeout: 5_000 });
+    await screen.findByRole('heading', { level: 1, name: 'Alerts' });
     expect(scroller().scrollTop).toBe(0);
     fireEvent.click(screen.getByTestId('mobile-header-back'));
     await nav();

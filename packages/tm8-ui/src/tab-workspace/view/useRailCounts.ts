@@ -128,7 +128,7 @@ export function useRailCounts(): RailCounts {
   const seam = data?.seam;
   const spaceId = data?.spaceId;
   const [queried, setQueried] = useState<RailCounts>({});
-  const sessions = useRunningAgents();
+  const [sessions, setSessions] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     setQueried({});
@@ -153,28 +153,18 @@ export function useRailCounts(): RailCounts {
     };
   }, [seam, spaceId]);
 
-  return sessions === undefined ? queried : { ...queried, work_session: sessions };
-}
-
-/** How many agents run in this space now, from the liveness the app keeps anyway. Undefined until it has answered. */
-export function useRunningAgents(): number | undefined {
-  const { gate } = useShellFrame();
-  const data = (gate as { data?: { seam?: Seam; spaceId?: string } } | undefined)?.data;
-  const seam = data?.seam;
-  const spaceId = data?.spaceId;
-  const [running, setRunning] = useState<number | undefined>(undefined);
   useEffect(() => {
-    setRunning(undefined);
-    if (!seam?.liveness || !spaceId) return undefined;
+    setSessions(undefined);
+    if (!seam || !spaceId) return undefined;
     let live = true;
     const unsubscribe = seam.liveness.onChange((snapshot) => {
-      if (live && snapshot.spaceId === spaceId) setRunning(sessionCountOf(snapshot));
+      if (live && snapshot.spaceId === spaceId) setSessions(sessionCountOf(snapshot));
     });
-    /* One read now, so the number does not wait a whole cadence to appear. */
+    /* One read now, so the badge does not wait a whole cadence to appear. */
     void seam.liveness
       .refresh(spaceId as never)
       .then((snapshot) => {
-        if (live) setRunning(sessionCountOf(snapshot));
+        if (live) setSessions(sessionCountOf(snapshot));
       })
       .catch(() => undefined);
     return () => {
@@ -182,5 +172,6 @@ export function useRunningAgents(): number | undefined {
       unsubscribe();
     };
   }, [seam, spaceId]);
-  return running;
+
+  return sessions === undefined ? queried : { ...queried, work_session: sessions };
 }

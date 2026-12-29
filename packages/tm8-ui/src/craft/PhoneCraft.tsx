@@ -84,7 +84,7 @@ export function PhoneCraft(props: PhoneCraftProps) {
       );
     }
     const about = (
-      <PhoneLinkRow kind={CRAFT_KIND} title="About this craft" note="Description, links and messages, and an agent or a chat about it" now={Date.now()} onOpen={() => props.onOpenOwnPage(craftId)} />
+      <PhoneLinkRow kind={CRAFT_KIND} title="About this craft" note="Description, links, messages, Run and Chat" now={Date.now()} onOpen={() => props.onOpenOwnPage(craftId)} />
     );
     const product = handle.craft?.product;
     if (product) {

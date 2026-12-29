@@ -54,7 +54,7 @@ it('mounts the host-composed conversation surface under the Transcript chip', ()
     />,
   );
 
-  expect(getByRole('tablist', { name: 'Views of this agent' })).toBeTruthy();
+  expect(getByRole('tablist', { name: /work session surface/i })).toBeTruthy();
   fireEvent.click(getByRole('tab', { name: 'Transcript' }));
   expect(onContentSurfaceChange).toHaveBeenCalledWith('transcript');
   expect(getByText('canonical session feed')).toBeTruthy();

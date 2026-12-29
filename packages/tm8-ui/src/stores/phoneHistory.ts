@@ -89,9 +89,9 @@ export function insideTalk({ view, session, group }: TalkPlace = {}): (string | 
 }
 export function destKeyOf(view: NavView): string {
   switch (view.view) {
-    /* The chat screen is a place of its own over Home, and so is each conversation: ‹ leads from it to what was below. */
+    /* The chat screen is a place of its own over Home. */
     case 'home':
-      return view.root?.type !== 'chats' ? 'v:home' : view.root.threadId ? `t:${view.root.threadId}` : 'v:home:chat';
+      return view.root?.type === 'chats' ? 'v:home:chat' : 'v:home';
     case 'entity':
       return `e:${view.entityId}`;
     case 'kind':

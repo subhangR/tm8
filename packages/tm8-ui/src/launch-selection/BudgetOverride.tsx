@@ -31,14 +31,11 @@ export function BudgetOverride({
   onChange,
   groups = LAUNCH_SELECTION_GROUPS,
   defaultOpen = false,
-  bare = false,
 }: {
   value: ContextBudgets;
   onChange(next: ContextBudgets): void;
   groups?: readonly SpawnSelectionGroup[];
   defaultOpen?: boolean;
-  /** Only the numbers, for a host that has a heading and opens it. */
-  bare?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = `lsel-budget-${useId()}`;
@@ -54,18 +51,6 @@ export function BudgetOverride({
     onChange(next);
   };
 
-  if (bare) {
-    return (
-      <div data-testid="launch-budget-override">
-        {groups.map((group) => (
-          <label key={group} className="nsx-name"><span>{LAUNCH_GROUP_LABEL[group]}, in bytes</span>
-            <input type="number" inputMode="numeric" min={0} max={BUDGET_MAX} step={256} placeholder="As the teammate is set up" data-testid={`launch-budget-${group}`} value={value[group] ?? ''} onClick={(event) => event.stopPropagation()} onChange={(event) => update(group, event.target.value)} />
-          </label>
-        ))}
-        <p className="nsx-note" role={overrun ? 'status' : undefined}>{overrun ? `That is ${overrun.over} bytes more than fits. It starts all the same, and the last things are left out.` : 'For this start only.'}</p>
-      </div>
-    );
-  }
   return (
     <section className="ls__section lsel lsel-budget" data-testid="launch-budget-override" aria-label="Budget for this launch">
       <button

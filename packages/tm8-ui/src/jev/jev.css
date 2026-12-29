@@ -1,206 +1,118 @@
 /* ==========================================================================
-   JEV: the button that asks, the panel with what Jev suggests, and the meter
-   that says how much of it fits.
+   ✦ ASK JEV — the advisor's marks on LaunchSheet and the Run popup
+   ==========================================================================
 
-   One stylesheet for the chat, which floats the panel over its box, and for the
-   start window, which opens it in place. Out of the tokens and the kit's own
-   buttons; every line is built to SHRINK and wrap, so no name can push a 390px
-   phone wider than its screen.
-   ========================================================================== */
+   One stylesheet for both surfaces, because they render the same components.
+   Palette tokens only (the package's hex ban), and every row is built to
+   SHRINK: a long memory statement truncates and the level/sources wrap under
+   it, so no row can push a 390px phone sheet wider than the screen. */
 
-/* -- the button ------------------------------------------------------------ */
+.jev-mark {
+  font-family: var(--pn-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--pn-brand-2);
+  white-space: nowrap;
+}
 
-.jev-entry { display: flex; flex-direction: column; gap: var(--pn-space-2); min-width: 0; }
-.jev-entry__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-1) var(--pn-space-2); min-width: 0; }
-.jev-entry__button {
+.jev-cost {
+  font-family: var(--pn-mono);
+  font-size: 9px;
+  color: var(--pn-ink-3);
+  white-space: nowrap;
+}
+.jev-cost--run { color: var(--pn-ink-2); }
+
+.jev-link {
   appearance: none;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pn-space-2);
-  min-width: 0;
-  max-width: 100%;
-  min-height: 32px;
-  padding: 0 var(--pn-space-2) 0 var(--pn-space-3);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  font: 400 var(--pn-fs-sm) / 1.35 var(--pn-ui);
+  background: transparent;
+  border: 0;
+  padding: 0 2px;
+  font-family: var(--pn-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--pn-brand-2);
   cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
-@media (hover: hover) { .jev-entry__button:hover { background: var(--pn-hover); } }
-.jev-entry__button[aria-expanded='true'] { background: var(--pn-hover); }
-.jev-entry__button[aria-disabled='true'] { color: var(--pn-ink-3); cursor: not-allowed; }
-.jev-entry__button[aria-busy='true'] { cursor: progress; }
-.jev-entry__button:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
-.jev-entry__badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jev-entry__chevron { flex: none; color: var(--pn-ink-3); }
 
-/* What asking cost, as the server priced it: figures that stand under each other, in the letters of the page. */
-.jev-cost { color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* -- the button ----------------------------------------------------------- */
 
-.jev-spin {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--pn-line-2);
-  border-top-color: var(--pn-ink-2);
-  border-radius: 50%;
-  animation: jev-spin 0.8s linear infinite;
+.jev-ask {
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  background: none;
+  border: 1px dashed var(--pn-brand);
+  color: var(--pn-brand-2);
+  cursor: pointer;
+  white-space: nowrap;
 }
-@keyframes jev-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .jev-spin { animation: none; } }
+.jev-ask:hover { background: var(--pn-brand-soft); }
+.jev-ask[aria-busy='true'] { cursor: progress; }
+.jev-ask[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
 
-/* -- the panel ------------------------------------------------------------- */
-
-.jev-panel {
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
-  max-height: 60vh;
-  padding: 0 var(--pn-space-4) var(--pn-space-3);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-md);
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
-  overflow-wrap: anywhere;
-  scrollbar-width: thin;
-  /* What takes the keyboard stops under the head, which stays. */
-  scroll-padding-top: var(--pn-space-12);
-}
-.jev-panel__head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pn-space-1) var(--pn-space-2);
-  margin-inline: calc(var(--pn-space-4) * -1);
-  padding: var(--pn-space-3) var(--pn-space-4) var(--pn-space-2);
-  background: var(--pn-card);
-}
-.jev-panel__title { flex: 1 1 auto; margin: 0; color: var(--pn-ink); font: 600 var(--pn-fs-body) / 1.35 var(--pn-ui); }
-.jev-panel__title:focus { outline: none; }
-.jev-panel__title:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs); }
-.jev-panel__note { margin: 0 0 var(--pn-space-2); color: var(--pn-ink-2); }
-
-/* One part of the answer is one line: what it is about, what Jev picks, the button. */
-.jev-part {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: var(--pn-space-1) var(--pn-space-3);
-  padding: var(--pn-space-2) 0;
-  border-top: 1px solid var(--pn-line);
-}
-.jev-part__name { margin: 0; color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui); }
-.jev-part__body { min-width: 0; }
-.jev-part__value { margin: 0; color: var(--pn-ink); font: 400 var(--pn-fs-body) / 1.5 var(--pn-ui); }
-.jev-part__note { margin: 0; color: var(--pn-ink-2); }
-.jev-part__act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--pn-space-1) var(--pn-space-2); }
-.jev-part__state { color: var(--pn-ink-2); }
-.jev-part__more { grid-column: 2 / -1; min-width: 0; }
+/* -- group states --------------------------------------------------------- */
 
 .jev-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--pn-space-1) var(--pn-space-2);
-  margin: 0;
-  color: var(--pn-ink-2);
+  gap: 6px;
+  margin: 4px 0 0;
+  font-family: var(--pn-mono);
+  font-size: 9.5px;
+  color: var(--pn-ink-3);
 }
-.jev-panel > .jev-status { padding: var(--pn-space-2) 0; }
-.jev-refusal { margin: 0; color: var(--pn-block); }
+.jev-status--failed { color: var(--pn-block); }
 
-/* Words that open what is behind them, the way "Details" does in the chat. */
-.jev-more > summary {
-  display: inline-block;
-  color: var(--pn-ink-2);
-  text-decoration: underline;
-  text-decoration-color: var(--pn-line-2);
-  text-underline-offset: 3px;
-  list-style: none;
+.jev-spin {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pn-brand-soft);
+  border-top-color: var(--pn-brand);
+  animation: jev-spin 0.8s linear infinite;
+  flex: none;
+}
+@keyframes jev-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .jev-spin { animation: none; } }
+
+/* -- levels: critical and useful are the highlighted two ------------------ */
+
+.jev-level {
+  font-family: var(--pn-mono);
+  font-size: 9px;
+  padding: 0 6px;
+  border-radius: var(--pn-r-pill);
+  color: var(--pn-ink-3);
+  white-space: nowrap;
+}
+.jev-level--critical { color: var(--pn-card); background: var(--pn-brand); font-weight: 600; }
+.jev-level--useful { color: var(--pn-brand-2); background: var(--pn-brand-soft); font-weight: 600; }
+.jev-level--background { color: var(--pn-ink-3); }
+.jev-level--irrelevant { color: var(--pn-ink-4); }
+.jev-hint__refusal { font-family: var(--pn-mono); font-size: 9px; color: var(--pn-block); line-height: 1.5; }
+.jev-apply {
+  padding: 1px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--pn-brand-soft);
+  border: 1px solid var(--pn-brand);
+  color: var(--pn-brand-2);
   cursor: pointer;
 }
-.jev-more > summary::-webkit-details-marker { display: none; }
-@media (hover: hover) { .jev-more > summary:hover { color: var(--pn-ink); } }
-.jev-more > summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
-.jev-more > :not(summary) { margin-top: var(--pn-space-2); }
-.jev-reasons { margin: var(--pn-space-1) 0 0; padding-inline-start: var(--pn-space-4); color: var(--pn-ink-3); }
+.jev-apply[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+.jev-ranks__nofit { font-size: 11px; color: var(--pn-ink-2); font-style: italic; }
+.jev-list__considered { font-family: var(--pn-mono); font-size: 9px; color: var(--pn-ink-3); }
+.jev-list__refusal { margin: 0; font-family: var(--pn-mono); font-size: 9.5px; color: var(--pn-block); }
 
-/* -- the entries Jev looked at --------------------------------------------- */
+/* -- LaunchSheet's footer, now four buttons wide ---------------------------
 
-.jev-rows { display: grid; gap: var(--pn-space-3); min-width: 0; margin: 0; padding: 0; list-style: none; }
-.jev-prow { min-width: 0; }
-.jev-prow__line { display: flex; align-items: baseline; gap: var(--pn-space-2); min-width: 0; color: var(--pn-ink); }
-label.jev-prow__line { cursor: pointer; }
-.jev-prow__line input { flex: none; align-self: center; width: 14px; height: 14px; margin: 0; accent-color: var(--pn-brand); }
-.jev-prow__title { flex: 1 1 auto; min-width: 0; }
-.jev-prow__level { flex: none; color: var(--pn-ink-3); font-variant-numeric: tabular-nums; }
-.jev-prow > p { margin: 0; color: var(--pn-ink-2); }
-/* Under the words of the line above, not under its box. */
-.jev-prow--tick > p { padding-inline-start: calc(14px + var(--pn-space-2)); }
-.jev-prow > .jev-prow__facts { color: var(--pn-ink-3); }
-.jev-prow > .jev-prow__why--default { color: var(--pn-wait); }
-.jev-prow > .jev-refusal { color: var(--pn-block); }
-
-/* -- what was applied, and what it cost ------------------------------------ */
-
-.jev-ledger, .jev-costs { padding: var(--pn-space-2) 0; border-top: 1px solid var(--pn-line); }
-.jev-ledger ul { margin: 0; padding: 0; list-style: none; }
-.jev-ledger__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--pn-space-2); min-width: 0; }
-.jev-ledger__what { flex: 1 1 12em; min-width: 0; color: var(--pn-ink); }
-.jev-costs dl { max-width: 280px; margin-bottom: 0; }
-.jev-costs dl > div { display: flex; justify-content: space-between; gap: var(--pn-space-3); }
-.jev-costs dt { color: var(--pn-ink-2); }
-.jev-costs dd { margin: 0; }
-
-/* -- how much of a part fits (BudgetMeter) --------------------------------- */
-
-.jev-meter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pn-space-1) var(--pn-space-2);
-  min-width: 0;
-  color: var(--pn-ink-2);
-  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
-  font-variant-numeric: tabular-nums;
-}
-.jev-meter__group { color: var(--pn-ink); font-weight: 500; }
-.jev-meter__bar {
-  position: relative;
-  flex: 0 1 96px;
-  min-width: 40px;
-  height: 4px;
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-line-2);
-  overflow: hidden;
-}
-.jev-meter__fill { position: absolute; inset: 0 auto 0 0; background: var(--pn-ink-2); border-radius: inherit; }
-.jev-meter__tip { color: var(--pn-ink-3); cursor: help; }
-.jev-meter--over .jev-meter__fill { background: var(--pn-wait); }
-.jev-meter--over .jev-meter__text { color: var(--pn-wait); }
-.jev-meter__over { flex-basis: 100%; color: var(--pn-wait); overflow-wrap: anywhere; }
-.jev-meter--off .jev-meter__text { color: var(--pn-ink-3); }
-
-/* -- under a thumb --------------------------------------------------------- */
-
-.cv2-root[data-shell='mobile'] .jev-entry__button { min-height: var(--mobile-touch-min, 44px); }
-.cv2-root[data-shell='mobile'] :is(.jev-more > summary, label.jev-prow__line) { display: flex; align-items: center; min-height: var(--mobile-touch-min, 44px); }
-.cv2-root[data-shell='mobile'] .jev-prow__line input { width: 20px; height: 20px; }
-.cv2-root[data-shell='mobile'] .jev-prow--tick > p { padding-inline-start: calc(20px + var(--pn-space-2)); }
-.cv2-root[data-shell='mobile'] .jev-part { grid-template-columns: 84px minmax(0, 1fr) auto; }
-.cv2-root[data-shell='mobile'] .jev-part__more { grid-column: 1 / -1; }
-
-/* -- the old start window's footer, four buttons wide -----------------------
-
-   Cancel · Ask Jev · Dispatch · Launch fill a 420px footer on their own, so
+   Cancel · ✦ Ask Jev · Dispatch · Launch fill a 420px footer on their own, so
    the capacity statement takes its own line ABOVE them (the order T5-5 asks
    for: capacity before commitment) instead of being squeezed into a column,
    and no label is allowed to break mid-word. The phone arrangement already
@@ -208,3 +120,145 @@ label.jev-prow__line { cursor: pointer; }
 .cv2-root .ls__foot { flex-wrap: wrap; }
 .cv2-root .ls__foot .ls__capacity { flex: 1 0 100%; }
 .cv2-root .ls__foot > button { white-space: nowrap; }
+
+/* -- the one entry point, its panel and the budget meter -------------------
+
+   Subhang's I9b note: ONE small collapsed ✦ button on the launch config. The
+   panel opens in place below it (a disclosure, not a dialog), and every row
+   and chip is built to wrap, so a 390px phone never scrolls sideways. */
+
+.jev-entry { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.jev-entry__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.jev-entry__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: var(--pn-r-pill);
+  border: 1px dashed var(--pn-brand);
+  background: none;
+  color: var(--pn-brand-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.jev-entry__button:hover { background: var(--pn-brand-soft); }
+.jev-entry__button[aria-expanded='true'] { border-style: solid; background: var(--pn-brand-soft); }
+.jev-entry__button[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+.jev-entry__button[aria-busy='true'] { cursor: progress; }
+.jev-entry__badge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.jev-entry__chevron { font-size: 9px; color: var(--pn-ink-3); }
+.jev-entry[data-state='unavailable'] .jev-entry__button { color: var(--pn-ink-3); border-color: var(--pn-line-2); }
+
+.jev-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--pn-line);
+  border-radius: 12px;
+  background: var(--pn-card);
+  max-height: 60vh;
+  overflow-y: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.jev-panel__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.jev-panel__title { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--pn-ink); }
+.jev-panel__title:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: 4px; }
+.jev-panel__spacer { flex: 1; }
+.jev-panel__note { margin: 0; font-size: 11px; color: var(--pn-ink-3); }
+.jev-panel__section { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.jev-panel__section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.jev-panel__eyebrow {
+  margin: 0;
+  font-family: var(--pn-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: var(--pn-track-label);
+  text-transform: uppercase;
+  color: var(--pn-ink-3);
+}
+.jev-panel__value { margin: 0; font-size: 11.5px; color: var(--pn-ink); overflow-wrap: anywhere; }
+.jev-panel__reasons { margin: 0; padding-left: 16px; font-size: 11px; color: var(--pn-ink-2); line-height: 1.5; }
+.jev-panel__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.jev-prow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.jev-prow--on { background: var(--pn-brand-soft); }
+.jev-prow__line { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.jev-prow__line input { margin: 0; flex: none; accent-color: var(--pn-brand); }
+.jev-prow__title {
+  font-size: 11.5px;
+  color: var(--pn-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.jev-prow__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; min-width: 0; }
+.jev-prow__text { margin: 0; font-size: 11px; color: var(--pn-ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+.jev-prow__why { margin: 0; font-family: var(--pn-mono); font-size: 9.5px; color: var(--pn-ink-3); overflow-wrap: anywhere; }
+.jev-prow__why--default { color: var(--pn-block); }
+
+.jev-chip {
+  font-family: var(--pn-mono);
+  font-size: 9px;
+  padding: 0 5px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-pill);
+  color: var(--pn-ink-3);
+  white-space: nowrap;
+}
+.jev-chip--default { color: var(--pn-ink); border-color: var(--pn-ink-3); }
+.jev-chip--authored { color: var(--pn-brand-2); border-color: var(--pn-brand); }
+
+.jev-ledger { border-top: 1px solid var(--pn-line); padding-top: 8px; }
+.jev-ledger__lines { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.jev-ledger__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 11px; min-width: 0; }
+.jev-ledger__group { font-weight: 600; color: var(--pn-ink); }
+.jev-ledger__what { color: var(--pn-ink-2); overflow-wrap: anywhere; min-width: 0; flex: 1 1 12em; }
+
+.jev-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  font-family: var(--pn-mono);
+  font-size: 9.5px;
+  color: var(--pn-ink-2);
+  min-width: 0;
+}
+.jev-meter__group { font-weight: 600; color: var(--pn-ink); }
+.jev-meter__bar {
+  position: relative;
+  flex: 0 1 96px;
+  min-width: 40px;
+  height: 5px;
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-line);
+  overflow: hidden;
+}
+.jev-meter__fill { position: absolute; inset: 0 auto 0 0; background: var(--pn-brand); border-radius: inherit; }
+.jev-meter__tip { color: var(--pn-ink-3); cursor: help; }
+.jev-meter--over .jev-meter__fill { background: var(--pn-block); }
+.jev-meter--over .jev-meter__text { color: var(--pn-block); font-weight: 600; }
+.jev-meter__over { flex-basis: 100%; color: var(--pn-block); font-size: 10.5px; overflow-wrap: anywhere; }
+.jev-meter--off .jev-meter__text { color: var(--pn-ink-3); font-style: italic; }

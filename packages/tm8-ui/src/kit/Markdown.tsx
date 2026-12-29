@@ -311,32 +311,6 @@ const COMPONENTS: Components = {
   },
 };
 
-type HastElement = NonNullable<ExtraProps['node']>;
-type HastPart = HastElement['children'][number];
-
-const textOf = (part: HastPart): string =>
-  part.type === 'text' ? part.value : part.type === 'element' ? part.children.map(textOf).join('') : '';
-
-/** Every element of this name under `parent`, in the order of the document. */
-const elementsIn = (parent: { children: readonly (HastPart | { type: 'doctype' })[] }, tagName: string): HastElement[] =>
-  parent.children.flatMap((part) => (part.type !== 'element' ? [] : part.tagName === tagName ? [part] : elementsIn(part, tagName)));
-
-/** As many columns as a phone can show side by side without breaking words. */
-const COLUMNS_ON_A_PHONE = 3;
-
-/** In a table with more columns than that, each cell is told the name of its own: on a phone such a table stands row by row (`markdown.css`). */
-function nameColumns() {
-  return (tree: Parameters<typeof elementsIn>[0]) => {
-    for (const table of elementsIn(tree, 'table')) {
-      const [head, ...rows] = elementsIn(table, 'tr');
-      const names = head ? elementsIn(head, 'th').map((cell) => textOf(cell).trim()) : [];
-      if (names.length <= COLUMNS_ON_A_PHONE) continue;
-      table.properties.dataWide = '';
-      for (const row of rows) elementsIn(row, 'td').forEach((cell, column) => { cell.properties.dataCol = names[column] ?? ''; });
-    }
-  };
-}
-
 /** The default element table, for a host override that handles one case of
  *  a tag (the chat's id-in-a-code-span chip) and hands the rest back. */
 export const MARKDOWN_COMPONENTS: Readonly<Components> = COMPONENTS;
@@ -373,7 +347,6 @@ export function Markdown({ source, className, testId = 'markdown', fileHref, com
     <div className={className ? `md-root ${className}` : 'md-root'} data-testid={testId}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[nameColumns]}
         components={componentsFor(source, fileHref, { ...components, a: (props) => {
           const match = /^tm8:\/\/skill\/([^/?#]+)$/.exec(props.href ?? '');
           const id = match ? decodeRef(match[1]) : null;

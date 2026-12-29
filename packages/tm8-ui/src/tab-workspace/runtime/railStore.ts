@@ -59,8 +59,6 @@ export interface RailState {
   /** The navigator's pinned rows folded to one icon strip; `null` ⇒ unchosen. */
   pinsFolded: boolean | null;
   togglePin(kind: string): boolean;
-  /** The whole list at once: "Change the bar" (More, on the laptop's bar). */
-  setPins(pins: readonly string[]): void;
   setOpen(sectionId: string, open: boolean): void;
   setExpanded(expanded: boolean): void;
   setCollapsed(collapsed: boolean): void;
@@ -203,11 +201,6 @@ export function createRailStore(spaceId: string): RailStore {
       });
       set({ pins: next, lifted: nextLifted });
       return pinning;
-    },
-    setPins(pins) {
-      const next = [...new Set(pins)];
-      persist({ pins: next }, () => write(railPinsKey(spaceId), next));
-      set({ pins: next });
     },
     setOpen(sectionId, open) {
       const next = { ...get().open, [sectionId]: open };

@@ -152,11 +152,43 @@
   grid-area: nav;
 }
 
-/* Observe: the screen's portalled controls, below its list of pages. */
+/*
+ * THE PINNED-ONLY RAIL'S SHELL (`tm8.ui.navigator = 'rail'`), for a mode that
+ * passes `pinnedMode`: Work's layout (workspace.css `[data-pinned-rail]`) —
+ * the rail and the panel run the full height, and only the content column has
+ * the top band over it. Collapsed, the panel's track is zero.
+ */
+.tws-root.app-frame[data-pinned-rail]:not([data-expanded]) {
+  grid-template-columns: var(--tws-rail-w) var(--tws-browser-w, 320px) minmax(0, 1fr) auto;
+  grid-template-areas:
+    'rail browser top top'
+    'rail browser content strip';
+}
+.tws-root.app-frame[data-pinned-rail][data-panel-collapsed]:not([data-expanded]) {
+  grid-template-columns: var(--tws-rail-w) 0 minmax(0, 1fr) auto;
+}
+/* A pinned mode with no panel at all (the Crafts home): no empty column. */
+.tws-root.app-frame[data-pinned-rail][data-panel='none']:not([data-expanded]) {
+  grid-template-columns: var(--tws-rail-w) 0 minmax(0, 1fr) auto;
+}
+/* Observe: the screen's portalled controls, below PanelTop. */
 .app-frame-panel-host {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
   overflow: auto;
+}
+/* Craft (pinned): the band leads with the crafts switcher, and it meets the
+   panel's own hairline rather than drawing a second one. */
+.tws-root.app-frame[data-pinned-rail='craft'] .app-frame-top {
+  border-left: 0;
+}
+.tws-root.app-frame[data-pinned-rail] .app-frame-top .tws-mode-switcher-slot {
+  flex: 0 1 auto;
+  align-items: center;
+  padding-left: 0;
+}
+.tws-root.app-frame[data-pinned-rail] .app-frame-top .tws-mode-switcher-slot::before {
+  content: none;
 }

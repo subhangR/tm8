@@ -14,9 +14,20 @@
 .pform .fq-text, .pform .fq-select { min-height: 44px; }
 .pform .pn-btn { min-height: 44px; padding-inline: 16px; font-size: 16px; }
 /* Submit closes the questions as one full-width button. The page goes on
-   with Linked and Messages. */
+   with Linked and Messages, so the round action button never covers it. */
 .pform { padding-bottom: 24px; }
 .pform .qn-bar--foot .qn-bar__actions { flex: 1 1 100%; }
 .pform .qn-bar--foot .qn-submit { flex: 1; justify-content: center; min-height: 48px; border-radius: 12px; border: 0; background: var(--pn-ink); color: var(--pn-card); font-weight: 600; }
 .pform .qn-bar--foot .qn-submit:disabled { opacity: 0.6; }
 .pform .qn-bar--foot .qn-bar__lead:empty { display: none; }
+/* The round action button stays off the questions (PhoneFormBody): hidden
+   while the end of the form is still under its corner, back once the reader
+   is past Submit. Never while it has focus or its menu is open. */
+.pform__end { display: block; height: 0; }
+.cv2-root[data-shell='mobile'] .mobile-frame:has(.pform[data-fab='away']) .efab__trigger:not(:focus-visible):not([aria-expanded='true']) {
+  opacity: 0; transform: translateY(16px) scale(0.85); pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv2-root[data-shell='mobile'] .mobile-frame:has(.pform[data-fab='away']) .efab__trigger { transition: none; }
+}

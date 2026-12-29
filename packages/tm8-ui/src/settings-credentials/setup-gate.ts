@@ -144,7 +144,7 @@ export function credentialSetupState(
 }
 
 /**
- * WHICH missing half can the member actually ACT ON from this flow? A login for an agent first; null is none.
+ * Is there a missing half the member can actually ACT ON from this flow?
  *
  * A provider whose binary is absent renders an inert row with NO Connect
  * button — correctly, since starting a login for a binary that is not there
@@ -152,11 +152,13 @@ export function credentialSetupState(
  * `unavailable` a dead end: every row inert, `Done` refused, and nothing on
  * the screen that can change it.
  */
-export function gapToClose(state: CredentialSetupState): 'login' | 'github' | null {
+function hasActionableGap(state: CredentialSetupState): boolean {
   // A stranded backend is no more actionable than an absent binary: signing in
   // to it would succeed and still leave the member unable to launch anything.
-  if (!state.hasAgent && state.agents.some((a) => !a.unavailable && !a.borrowsMissingBinary)) return 'login';
-  return !state.hasGit && state.git !== null && !state.git.unavailable ? 'github' : null;
+  const agentGap =
+    !state.hasAgent && state.agents.some((a) => !a.unavailable && !a.borrowsMissingBinary);
+  const gitGap = !state.hasGit && state.git !== null && !state.git.unavailable;
+  return agentGap || gitGap;
 }
 
 /**
@@ -190,7 +192,7 @@ export function shouldOfferSetup(
   const state = credentialSetupState(status);
   if (state.unreadable) return false;
   if (state.complete) return false;
-  return gapToClose(state) !== null;
+  return hasActionableGap(state);
 }
 
 /**
@@ -204,7 +206,7 @@ export function setupNudgeOf(state: CredentialSetupState): string | null {
      it must not read as something the member forgot to do. It is the one gap
      this node cannot close from the dialog, so the nudge names the cause. */
   if (!state.hasAgent && state.agents.length > 0 && state.agents.every((a) => a.unavailable)) {
-    return 'No agent tool is installed on this server.';
+    return 'no agent tool is installed on this node';
   }
   /* The same sentence for the same cause, reached differently: every provider
      that could still be signed in here is an API-key backend, and the binary it
@@ -213,12 +215,12 @@ export function setupNudgeOf(state: CredentialSetupState): string | null {
      no longer be true once two providers exist whose measured binary is `node`,
      which is never absent. */
   if (!state.hasAgent && state.agents.length > 0 && state.agents.every((a) => a.unavailable || a.borrowsMissingBinary)) {
-    return 'No agent tool is installed on this server.';
+    return 'no agent tool is installed on this node';
   }
-  if (!state.hasAgent && !state.hasGit) return 'No login is connected yet.';
-  if (!state.hasAgent) return 'No login for an agent is connected yet.';
-  if (state.git?.unavailable) return 'The GitHub CLI is not installed on this server.';
-  return 'GitHub is not connected, so agents cannot push their work or open a pull request.';
+  if (!state.hasAgent && !state.hasGit) return 'no agent tools connected yet';
+  if (!state.hasAgent) return 'no agent tool connected yet';
+  if (state.git?.unavailable) return 'the GitHub CLI is not installed on this node';
+  return 'GitHub not connected — agents cannot push or open PRs';
 }
 
 /** `/e/{id}` or `/s/{space}/e/{id}`, as a path or as a hash. */

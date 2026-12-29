@@ -1,8 +1,7 @@
 import { forwardRef, useId, useState, type ReactNode } from 'react';
-import type { JevCost, ModelTier, RankedEntity, RankedEntityHeader, RelevanceLevel } from '@tm8/contract';
+import type { RankedEntity, RankedEntityHeader } from '@tm8/contract';
 
-import { agentTool, EFFORT_LABELS } from '../domain/launch';
-import { Button, Timestamp } from '../kit';
+import { Timestamp } from '../kit';
 
 import { BudgetMeter, formatBytes } from './BudgetMeter';
 import { SOURCE_WORDS } from './format';
@@ -10,7 +9,6 @@ import { JevCostLine } from './JevCostLine';
 import { JevGroupStatus } from './JevGroupStatus';
 import {
   JEV_ENTITY_GROUPS,
-  JEV_UNAVAILABLE_COPY,
   type JevApplyReport,
   type JevApplyTarget,
   type JevEntityGroup,
@@ -37,30 +35,15 @@ const TARGET_WORD: Record<JevApplyTarget, string> = {
   skills: 'Skills',
   references: 'References',
 };
-/** Who wrote the lines that say what an entry is for. */
 const HEADER_SOURCE_WORDS: Record<RankedEntityHeader['source'], string> = {
-  authored: 'described by hand',
-  native: 'described by its own file',
-  derived: 'described by tm8',
-};
-/** How well an entry fits the work. */
-const LEVEL_WORDS: Record<RelevanceLevel, string> = {
-  critical: 'Needed',
-  useful: 'Useful',
-  background: 'Background',
-  irrelevant: 'Not about this',
-};
-/** The four steps of Jev's ladder (`TIER_LADDER`, packages/jev/src/model.ts), as the answer to "Why this model?". */
-const TIER_WORDS: Record<ModelTier, string> = {
-  economy: 'Simple work: a small, quick model is enough.',
-  standard: 'Everyday work: the usual model is enough.',
-  premium: 'Demanding work, or work that others depend on: it needs a strong model.',
-  frontier: 'The hardest work, or very much to read: it needs the strongest model.',
+  authored: 'authored header',
+  native: 'native header',
+  derived: 'derived header',
 };
 
-/** `Useful, 2.1 of 3` */
+/** `useful · 2.1` */
 function levelText(item: RankedEntity): string {
-  return `${LEVEL_WORDS[item.level]}, ${item.score.toFixed(1)} of 3`;
+  return `${item.level} · ${item.score.toFixed(1)}`;
 }
 
 /**
@@ -70,24 +53,24 @@ function levelText(item: RankedEntity): string {
  * this line it would vanish from the launch without anyone noticing.
  */
 export function untickedWhy(item: RankedEntity, value: { floor: number | null; budget?: number | null }): string {
-  const lead = item.default ? 'There by default, left out now. ' : '';
+  const lead = item.default ? 'A default, left out: ' : '';
   if (item.reason === 'below-floor') {
-    const floor = value.floor === null ? '' : `, and ${value.floor.toFixed(1)} is needed`;
-    return `${lead}It has too little to do with this work: ${item.score.toFixed(1)}${floor}.`;
+    const floor = value.floor === null ? '' : `, the group needs ${value.floor.toFixed(1)}`;
+    return `${lead}below the floor — scored ${item.score.toFixed(1)}${floor}.`;
   }
   if (item.reason === 'over-budget') {
     const budget = value.budget ?? null;
-    return `${lead}No room was left${budget === null ? '' : `: the ${formatBytes(budget)} for this part were full`}.`;
+    return `${lead}over budget — ${budget === null ? 'the prompt' : `the group’s ${formatBytes(budget)}`} was full when its turn came.`;
   }
-  return item.suggested ? `${lead}You took it out.` : `${lead}Jev did not suggest it.`;
+  return item.suggested ? `${lead}you unticked it.` : `${lead}Jev did not suggest it.`;
 }
 
 /**
- * Apply, or — once applied — Undo, plus "Apply again" when Jev's answer or ticks
+ * Apply, or — once applied — Undo, plus Re-apply when Jev's answer or ticks
  * moved on since. A REPLACED entry (the person's own later pick took its
- * place) says so, offers it again, and has no Undo: the launch already left it.
+ * place) says so, offers Re-apply, and has no Undo: the launch already left it.
  */
-function ApplyControl({ target, applied, current = true, replaced = null, refusal, onApply, onUndo, onReapply }: {
+function ApplyControl({ target, applied, current = true, replaced = null, refusal, label, onApply, onUndo, onReapply }: {
   target: JevApplyTarget;
   applied: boolean;
   /** False when the applied entry predates the current answer or ticks. */
@@ -95,77 +78,80 @@ function ApplyControl({ target, applied, current = true, replaced = null, refusa
   /** Why the launch no longer carries the applied entry; null while it does. */
   replaced?: string | null;
   refusal: string | null;
+  label?: string;
   onApply(): void;
   onUndo(): void;
   onReapply?(): void;
 }) {
-  const name = TARGET_WORD[target];
-  const apply = (word: string) => (
-    <Button data-testid={`jev-apply-${target}`} aria-label={`${word}: ${name}`} refused={refusal} onClick={onApply}>{word}</Button>
+  const apply = (words: string) => (
+    <button
+      type="button"
+      className="jev-apply"
+      data-testid={`jev-apply-${target}`}
+      aria-disabled={refusal ? true : undefined}
+      title={refusal ?? undefined}
+      onClick={() => { if (!refusal) onApply(); }}
+    >
+      {words}
+    </button>
   );
-  if (!applied) return apply('Apply');
+  if (!applied) return apply(label ?? `Apply ${TARGET_WORD[target].toLowerCase()}`);
   if (replaced) {
     return (
-      <>
-        <span className="jev-part__state" data-testid={`jev-replaced-${target}`}>{replaced}</span>
-        <Button data-testid={`jev-reapply-${target}`} aria-label={`Apply again: ${name}`} onClick={onReapply ?? onApply}>Apply again</Button>
-      </>
+      <span className="jev-panel__applied">
+        <span className="jev-mark" data-testid={`jev-replaced-${target}`}>{replaced}</span>
+        <button type="button" className="jev-apply" data-testid={`jev-reapply-${target}`} onClick={onReapply ?? onApply}>Re-apply</button>
+      </span>
     );
   }
   return (
-    <>
-      <span className="jev-part__state" data-testid={`jev-applied-${target}`}>{current ? 'Applied' : 'Applied. Jev’s picks changed since.'}</span>
-      {current ? null : apply('Apply again')}
-      <Button look="quiet" data-testid={`jev-undo-${target}`} aria-label={`Undo: ${name}`} onClick={onUndo}>Undo</Button>
-    </>
+    <span className="jev-panel__applied">
+      <span className="jev-mark" data-testid={`jev-applied-${target}`}>{current ? 'Applied ✓' : 'Applied · Jev’s picks changed since'}</span>
+      {current ? null : apply('Re-apply')}
+      <button type="button" className="jev-link" data-testid={`jev-undo-${target}`} onClick={onUndo}>Undo</button>
+    </span>
   );
 }
 
-/** One line of the answer: what it is about, what Jev picks, and the button for it. */
-function Section({ target, action, more, children }: {
+function Section({ target, title, state, action, children }: {
   target: JevApplyTarget;
-  action: ReactNode;
-  /** What stands one press away. */
-  more?: ReactNode;
-  children: ReactNode;
+  title: string;
+  state: JevGroupState<unknown>;
+  action: React.ReactNode;
+  children: React.ReactNode;
 }) {
   /* Generated, so two panels on one page never share a heading id. */
   const headingId = `${useId()}-${target}-h`;
   return (
-    <section className="jev-part" aria-labelledby={headingId} data-testid={`jev-panel-${target}`}>
-      <h3 className="jev-part__name" id={headingId}>{TARGET_WORD[target]}</h3>
-      <div className="jev-part__body">{children}</div>
-      <div className="jev-part__act">{action}</div>
-      {more ? <div className="jev-part__more">{more}</div> : null}
+    <section className="jev-panel__section" aria-labelledby={headingId} data-testid={`jev-panel-${target}`}>
+      <div className="jev-panel__section-head">
+        <h3 className="jev-panel__eyebrow" id={headingId}>{title}</h3>
+        {state.status === 'ok' ? <JevCostLine cost={state.cost} /> : null}
+        <span className="jev-panel__spacer" />
+        {action}
+      </div>
+      {children}
     </section>
   );
 }
 
-/** Folded where the panel floats over a page, open where it has a page of its own. */
-function More({ folded, label, children }: { folded: boolean; label: string; children: ReactNode }) {
-  if (!folded) return <>{children}</>;
-  return <details className="jev-more"><summary>{label}</summary>{children}</details>;
+function Chips({ item }: { item: RankedEntity }) {
+  return (
+    <span className="jev-prow__chips">
+      <span className={`jev-level jev-level--${item.level}`} data-testid={`jev-level-${item.entityId}`}>{levelText(item)}</span>
+      {item.default ? <span className="jev-chip jev-chip--default">default</span> : null}
+      {item.sources.map((source) => <span key={source} className="jev-chip">{SOURCE_WORDS[source]}</span>)}
+      <span className={`jev-chip jev-chip--${item.header.source}`} data-testid={`jev-header-source-${item.entityId}`}>
+        {HEADER_SOURCE_WORDS[item.header.source]}
+      </span>
+    </span>
+  );
 }
 
 /** Graph content: header text is plain text, never markup. A summary that only repeats the title says nothing, so it is left out. */
 function HeaderText({ item }: { item: RankedEntity }) {
   const text = item.header.summary ?? item.header.whenToUse;
   return text && text.trim() !== item.title.trim() ? <p className="jev-prow__text" data-testid={`jev-header-text-${item.entityId}`}>{text}</p> : null;
-}
-
-/** Where an entry comes from, who described it, and how much it adds, in one quiet line. */
-function Facts({ item, bytes }: { item: RankedEntity; bytes: boolean }) {
-  return (
-    <p className="jev-prow__facts">
-      {item.default ? 'There by default · ' : ''}{item.sources.map((source) => `${SOURCE_WORDS[source]} · `).join('')}
-      <span data-testid={`jev-header-source-${item.entityId}`}>{HEADER_SOURCE_WORDS[item.header.source]}</span>
-      {bytes ? ` · ${formatBytes(item.promptBytes)}` : ''}
-    </p>
-  );
-}
-
-function Level({ item }: { item: RankedEntity }) {
-  return <span className="jev-prow__level" data-testid={`jev-level-${item.entityId}`}>{levelText(item)}</span>;
 }
 
 function EntityRow({ row, view, refusal, onToggle }: {
@@ -180,82 +166,84 @@ function EntityRow({ row, view, refusal, onToggle }: {
   const refusalId = `${rowId}-refusal`;
   const describedBy = [row.ticked ? null : whyId, refusal ? refusalId : null].filter(Boolean).join(' ') || undefined;
   return (
-    <li className="jev-prow jev-prow--tick" data-testid={`jev-prow-${row.entityId}`}>
+    <li className={`jev-prow ${row.ticked ? 'jev-prow--on' : ''}`} data-testid={`jev-prow-${row.entityId}`}>
       <label className="jev-prow__line">
         <input type="checkbox" checked={row.ticked} onChange={onToggle} aria-describedby={describedBy} />
-        <span className="jev-prow__title">{row.title}</span>
-        <Level item={row} />
+        <span className="jev-prow__title" title={row.title}>{row.title}</span>
+        {view.inPrompt ? <span className="jev-chip jev-chip--bytes">{formatBytes(row.promptBytes)}</span> : null}
       </label>
+      <Chips item={row} />
       <HeaderText item={row} />
       {row.ticked ? null : (
         <p className={`jev-prow__why ${row.default ? 'jev-prow__why--default' : ''}`} id={whyId} data-testid={`jev-why-${row.entityId}`}>
           {untickedWhy(row, view)}
         </p>
       )}
-      {refusal ? <p className="jev-refusal" role="alert" id={refusalId} data-testid={`jev-tick-refusal-${row.entityId}`}>{refusal}</p> : null}
-      <Facts item={row} bytes={view.inPrompt} />
+      {refusal ? <p className="jev-list__refusal" role="alert" id={refusalId} data-testid={`jev-tick-refusal-${row.entityId}`}>{refusal}</p> : null}
     </li>
   );
+}
+
+function Review({ compact, label, children }: { compact: boolean; label: string; children: ReactNode }) {
+  if (!compact) return <>{children}</>;
+  return <details className="jev-review"><summary>{label}</summary>{children}</details>;
 }
 
 function EntitySection({ group, jev, say, compact }: { compact: boolean; group: JevEntityGroup; jev: JevPanelSource; say(text: string | null): void }) {
   const view = jev.entity[group];
   const state = view.state;
-  if (state.status !== 'ok') {
-    return <Section target={group} action={null}><JevGroupStatus group={group} state={state} onRetry={jev.retry} /></Section>;
-  }
-  const { considered, total } = state.value;
-  const rows = view.rows.length;
-  const room = (
-    <>
-      <BudgetMeter
-        group={group}
-        compact
-        usedBytes={view.usedBytes}
-        budget={view.budget}
-        count={view.ticked.length}
-        contextIndex={view.contextIndex ?? jev.contextIndex}
-      />
-      {view.budgetSource === 'override' ? <p className="jev-part__note">You set how much room this part has.</p> : null}
-      {considered < total ? (
-        <p className="jev-part__note" data-testid={`jev-panel-${group}-considered`}>Jev looked at {considered} of {total}.</p>
-      ) : null}
-    </>
-  );
   return (
     <Section
       target={group}
-      action={(
+      title={TARGET_WORD[group]}
+      state={state}
+      action={state.status === 'ok' ? (
         <ApplyControl
           target={group}
           applied={view.applied !== null}
           current={view.appliedIsCurrent}
           replaced={view.replaced}
           refusal={view.applyRefusal}
+          label="Apply this group"
           onApply={() => say(jev.applyGroup(group))}
           onUndo={() => say(jev.undo(group))}
           onReapply={() => say(jev.reapply(group))}
         />
-      )}
-      more={rows === 0 ? room : (
-        <More folded={compact} label={rows === 1 ? 'Look at it' : `Look at all ${String(rows)}`}>
-          <ul className="jev-rows">
-            {view.rows.map((row) => (
-              <EntityRow
-                key={row.entityId}
-                row={row}
-                view={view}
-                refusal={jev.tickRefusal?.group === group && jev.tickRefusal.id === row.entityId ? jev.tickRefusal.reason : null}
-                onToggle={() => { jev.toggle(group, row.entityId); }}
-              />
-            ))}
-          </ul>
-          {room}
-        </More>
-      )}
+      ) : null}
     >
-      <p className="jev-part__value">{rows === 0 ? 'Jev found nothing here.' : view.ticked.length === 0 ? 'None picked' : `${String(view.ticked.length)} picked`}</p>
-      {view.overBudget ? <p className="jev-part__note">More than there is room for. What fits least may be cut short.</p> : null}
+      {state.status !== 'ok' ? <JevGroupStatus group={group} state={state} onRetry={jev.retry} /> : (
+        <>
+          <BudgetMeter
+            group={group}
+            compact
+            usedBytes={view.usedBytes}
+            budget={view.budget}
+            count={view.ticked.length}
+            contextIndex={view.contextIndex ?? jev.contextIndex}
+          />
+          {view.budgetSource === 'override' ? <span className="jev-list__considered">budget set for this launch</span> : null}
+          {state.value.considered < state.value.total ? (
+            <span className="jev-list__considered" data-testid={`jev-panel-${group}-considered`}>
+              {state.value.considered} of {state.value.total} considered
+            </span>
+          ) : null}
+          {view.rows.length === 0 ? <p className="jev-status">✦ Jev ranked nothing here.</p> : (
+            <Review compact={compact} label={`Review picks (${view.ticked.length} of ${view.rows.length} selected)`}>
+              <ul className="jev-panel__rows">
+                {view.rows.map((row) => (
+                  <EntityRow
+                    key={row.entityId}
+                    row={row}
+                    view={view}
+                    refusal={jev.tickRefusal?.group === group && jev.tickRefusal.id === row.entityId ? jev.tickRefusal.reason : null}
+                    onToggle={() => { jev.toggle(group, row.entityId); }}
+                  />
+                ))}
+              </ul>
+            </Review>
+          )}
+        </>
+      )}
     </Section>
   );
 }
@@ -270,7 +258,7 @@ function titleOf(jev: JevPanelSource, id: string): string {
     const hit = teammates.value.items.find((item) => item.entityId === id);
     if (hit) return hit.title;
   }
-  return 'an entry Jev no longer names';
+  return id;
 }
 
 interface LedgerLineView { target: JevApplyTarget; at: number; what: string }
@@ -278,15 +266,14 @@ interface LedgerLineView { target: JevApplyTarget; at: number; what: string }
 /** The ledger as lines, oldest first. */
 export function ledgerLines(jev: JevPanelSource, modelLabel: string): LedgerLineView[] {
   const lines: LedgerLineView[] = [];
-  /** What was applied, and what became of it since. */
-  const said = (what: string, since: string | null) => (since ? `${what}. ${since}` : what);
   const { model, teammate } = jev.applied;
   if (model) {
-    const effort = model.value.reasoningEffort;
-    lines.push({ target: 'model', at: model.at, what: said(effort ? modelText(modelLabel, effort) : modelLabel, jev.replaced.model) });
+    const what = `${modelLabel} · ${model.value.reasoningEffort ?? 'default effort'} · ${model.value.agentToolId}`;
+    lines.push({ target: 'model', at: model.at, what: jev.replaced.model ? `${what} — ${jev.replaced.model}` : what });
   }
   if (teammate) {
-    lines.push({ target: 'teammate', at: teammate.at, what: said(titleOf(jev, teammate.teamMemberId), jev.replaced.teammate) });
+    const what = titleOf(jev, teammate.teamMemberId);
+    lines.push({ target: 'teammate', at: teammate.at, what: jev.replaced.teammate ? `${what} — ${jev.replaced.teammate}` : what });
   }
   for (const group of JEV_ENTITY_GROUPS) {
     const entry = jev.applied[group];
@@ -296,14 +283,12 @@ export function ledgerLines(jev: JevPanelSource, modelLabel: string): LedgerLine
     const { carried, replaced } = jev.entity[group];
     const parts: string[] = [];
     if (carried.added.length > 0) parts.push(`added ${carried.added.map((id) => titleOf(jev, id)).join(', ')}`);
-    if (carried.removed.length > 0) parts.push(`took out ${carried.removed.map((id) => titleOf(jev, id)).join(', ')}`);
-    const what = parts.length > 0 ? parts.join('; ') : replaced ? 'nothing of it is left' : 'changed nothing';
-    lines.push({ target: group, at: entry.at, what: said(what, replaced) });
+    if (carried.removed.length > 0) parts.push(`removed default ${carried.removed.map((id) => titleOf(jev, id)).join(', ')}`);
+    const what = parts.length > 0 ? parts.join('; ') : replaced ? 'nothing of it is left' : 'kept the defaults as they are';
+    lines.push({ target: group, at: entry.at, what: replaced ? `${what} — ${replaced}` : what });
   }
   return lines.sort((a, b) => a.at - b.at);
 }
-
-const modelText = (label: string, effort: keyof typeof EFFORT_LABELS): string => `${label}, effort ${EFFORT_LABELS[effort].toLowerCase()}`;
 
 /**
  * What Apply all did not apply, one line per REASON: a teammate change skips
@@ -316,32 +301,15 @@ export function applyAllNotice(report: JevApplyReport): string | null {
   }
   if (byReason.size === 0) return null;
   const lines = [...byReason].map(([why, targets]) => `${targets.map((t) => TARGET_WORD[t]).join(', ')}: ${why}`);
-  return `Applied ${String(report.applied.length)}. Not applied: ${lines.join(' · ')}`;
-}
-
-/** What each part of the answer cost, and all of it together: one press away, at the end of the panel. */
-function Costs({ jev }: { jev: JevPanelSource }) {
-  if (!jev.run || jev.run.calls === 0) return null;
-  const parts = ([['Model', jev.groups.model], ['Teammate', jev.groups.teammates],
-    ...JEV_ENTITY_GROUPS.map((group) => [TARGET_WORD[group], jev.groups[group]])] as [string, JevGroupState<unknown>][])
-    .flatMap(([name, state]): [string, JevCost][] => (state.status === 'ok' || (state.status === 'failed' && state.cost.calls > 0) ? [[name, state.cost]] : []));
-  return (
-    <details className="jev-more jev-costs">
-      <summary>What asking cost</summary>
-      <dl>
-        {parts.map(([name, cost]) => <div key={name}><dt>{name}</dt><dd><JevCostLine cost={cost} /></dd></div>)}
-        <div><dt>Together</dt><dd><JevCostLine run={jev.run} /></dd></div>
-      </dl>
-    </details>
-  );
+  return `Applied ${String(report.applied.length)}. Not applied — ${lines.join(' · ')}`;
 }
 
 /**
  * JEV PANEL — every recommendation in one view (Subhang's I9b note): Model,
- * Teammate, Memories, Skills and References, each one line with its own Apply
- * and Undo, Apply all on top, and what was applied so far at the bottom, built
- * from the hook's applied ledger. Nothing here changes the launch except a click
- * on Apply, and every Apply can be undone. A refused action says why, in words.
+ * Teammate, Memories, Skills and References, each with its own Apply and Undo,
+ * Apply all on top, and "Applied to this launch" at the bottom, built from the
+ * hook's applied ledger. Nothing here changes the launch except a click on
+ * Apply, and every Apply can be undone. A refused action says why, in words.
  *
  * Header text, titles and summaries are graph content and render as plain
  * text. Every unticked row says why it is unticked.
@@ -352,7 +320,7 @@ export const JevPanel = forwardRef<HTMLHeadingElement, {
   modelLabel: string;
   onClose?(): void;
   id?: string;
-  /** What the note under the heading says. Default: that nothing changes by itself. */
+  /** What the note under the heading says. Default: the launch's words. */
   note?: string;
   /** A surface's own recommendation rows (the new chat's mode), above Model. */
   extra?: ReactNode;
@@ -378,138 +346,141 @@ export const JevPanel = forwardRef<HTMLHeadingElement, {
   return (
     <div className="jev-panel" id={id} data-testid="jev-panel" role="region" aria-labelledby={titleId}>
       <div className="jev-panel__head">
-        <h2 className="jev-panel__title" id={titleId} ref={headingRef} tabIndex={-1}>What Jev suggests</h2>
+        <h2 className="jev-panel__title" id={titleId} ref={headingRef} tabIndex={-1}>✦ Jev’s recommendations</h2>
+        {jev.run && jev.run.calls > 0 ? <JevCostLine run={jev.run} /> : null}
+        <span className="jev-panel__spacer" />
         {lines.length > 0 ? (
-          <Button look="quiet" data-testid="jev-undo-all" onClick={() => { jev.undoAll(); setNotice(null); }}>Undo all</Button>
+          <button type="button" className="jev-link" data-testid="jev-undo-all" onClick={() => { jev.undoAll(); setNotice(null); }}>
+            Undo all
+          </button>
         ) : null}
-        <Button
-          look="primary"
+        <button
+          type="button"
+          className="jev-apply"
           data-testid="jev-apply-all"
-          refused={anyAnswer ? null : 'Jev has not answered yet.'}
-          title="Each one can be undone."
-          onClick={applyAll}
+          aria-disabled={anyAnswer ? undefined : true}
+          title={anyAnswer ? 'Apply every recommendation to this launch. Each one can be undone.' : 'Jev has not answered yet.'}
+          onClick={() => { if (anyAnswer) applyAll(); }}
         >
           Apply all
-        </Button>
-        {onClose ? <Button look="quiet" data-testid="jev-panel-close" onClick={onClose}>Close</Button> : null}
+        </button>
+        {onClose ? (
+          <button type="button" className="jev-link" data-testid="jev-panel-close" onClick={onClose}>Close</button>
+        ) : null}
       </div>
-      <p className="jev-panel__note">{note ?? 'Nothing changes until you apply it.'}</p>
+      <p className="jev-panel__note">{note ?? 'Nothing changes until you apply it. What you apply goes out with Launch.'}</p>
       {notice ? <p className="jev-status" role="status" data-testid="jev-panel-notice">{notice}</p> : null}
       {jev.state === 'stale' ? (
         <p className="jev-status" role="status" data-testid="jev-panel-stale">
-          You changed something since Jev looked.
-          <Button data-testid="jev-panel-ask-again" onClick={() => jev.ask()}>Ask again</Button>
+          Changed since Jev looked —{' '}
+          <button type="button" className="jev-link" data-testid="jev-panel-ask-again" onClick={() => jev.ask()}>Ask again</button>
         </p>
       ) : null}
 
-      {/* No key is one fact, not five: one line stands where the parts would be. */}
-      {jev.state === 'unavailable' ? <p className="jev-status">{JEV_UNAVAILABLE_COPY}</p> : (
-        <>
-          {extra}
+      {extra}
 
-          <Section
+      <Section
+        target="model"
+        title="Model"
+        state={model}
+        action={model.status === 'ok' ? (
+          <ApplyControl
             target="model"
-            action={model.status === 'ok' ? (
-              <ApplyControl
-                target="model"
-                applied={Boolean(jev.applied.model)}
-                replaced={jev.replaced.model}
-                refusal={jev.modelRefusal ?? (jev.modelMatches ? 'This model and effort are set already.' : null)}
-                onApply={() => setNotice(jev.applyModel())}
-                onUndo={() => setNotice(jev.undo('model'))}
-                onReapply={() => setNotice(jev.reapply('model'))}
-              />
+            applied={Boolean(jev.applied.model)}
+            replaced={jev.replaced.model}
+            refusal={jev.modelRefusal ?? (jev.modelMatches ? 'The launch already runs this model, tool and effort.' : null)}
+            onApply={() => setNotice(jev.applyModel())}
+            onUndo={() => setNotice(jev.undo('model'))}
+            onReapply={() => setNotice(jev.reapply('model'))}
+          />
+        ) : null}
+      >
+        {model.status !== 'ok' ? <JevGroupStatus group="model" state={model} onRetry={jev.retry} /> : (
+          <>
+            <p className="jev-panel__value" data-testid="jev-panel-model-value">
+              {modelLabel} · {model.value.effort} · {model.value.tier} · {model.value.agentTool}
+            </p>
+            {jev.modelRefusal ? <p className="jev-hint__refusal" data-testid="jev-panel-model-refusal">{jev.modelRefusal}</p> : null}
+            {model.value.reasons.length > 0 ? (
+              <Review compact={compact} label="Why this model?">
+                <ul className="jev-panel__reasons">{model.value.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+              </Review>
             ) : null}
-            more={model.status === 'ok' ? (
-              <More folded={compact} label="Why this model?">
-                <p className="jev-part__note">{TIER_WORDS[model.value.tier]}{agentTool(model.value.agentTool) ? ` It runs on ${agentTool(model.value.agentTool)!.label}.` : ''}</p>
-                {/* Jev's own reckoning, as it wrote it. */}
-                {model.value.reasons.length > 0 ? <ul className="jev-reasons">{model.value.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null}
-              </More>
-            ) : null}
-          >
-            {model.status !== 'ok' ? <JevGroupStatus group="model" state={model} onRetry={jev.retry} /> : (
-              <>
-                <p className="jev-part__value" data-testid="jev-panel-model-value">{modelText(modelLabel, model.value.effort)}</p>
-                {jev.modelRefusal ? <p className="jev-refusal" data-testid="jev-panel-model-refusal">{jev.modelRefusal}</p> : null}
-              </>
-            )}
-          </Section>
+          </>
+        )}
+      </Section>
 
-          <Section
+      <Section
+        target="teammate"
+        title="Teammate"
+        state={teammates}
+        action={teammates.status === 'ok' ? (
+          <ApplyControl
             target="teammate"
-            action={teammates.status === 'ok' ? (
-              <ApplyControl
-                target="teammate"
-                applied={Boolean(jev.applied.teammate)}
-                replaced={jev.replaced.teammate}
-                refusal={jev.teammateRefusal}
-                onApply={() => setNotice(jev.applyTeammate())}
-                onUndo={() => setNotice(jev.undo('teammate'))}
-                onReapply={() => setNotice(jev.reapply('teammate'))}
-              />
-            ) : null}
-            more={teammates.status === 'ok' && teammates.value.items.length > 0 ? (
-              <More folded={compact} label="Everybody Jev looked at">
-                <ol className="jev-rows">
-                  {[...teammates.value.items].sort((a, b) => b.score - a.score).map((item) => (
-                    <li key={item.entityId} className="jev-prow" data-testid={`jev-prow-${item.entityId}`}>
-                      <span className="jev-prow__line">
-                        <span className="jev-prow__title">{item.title}</span>
-                        <Level item={item} />
-                      </span>
-                      <HeaderText item={item} />
-                      {item.suggested ? null : (
-                        <p className="jev-prow__why" data-testid={`jev-why-${item.entityId}`}>
-                          {untickedWhy(item, { floor: teammates.value.floor })}
-                        </p>
-                      )}
-                      <Facts item={item} bytes={false} />
-                    </li>
-                  ))}
-                </ol>
-              </More>
-            ) : null}
-          >
-            {teammates.status !== 'ok' ? <JevGroupStatus group="teammates" state={teammates} onRetry={jev.retry} /> : (
-              <>
-                {teammates.value.noFit ? <p className="jev-part__value" data-testid="jev-panel-nofit">Nobody fits this work well.</p> : null}
-                {top ? <p className="jev-part__value">{top.title}</p> : null}
-              </>
-            )}
-          </Section>
+            applied={Boolean(jev.applied.teammate)}
+            replaced={jev.replaced.teammate}
+            refusal={jev.teammateRefusal}
+            label={top && !compact ? `Apply ${top.title}` : 'Apply teammate'}
+            onApply={() => setNotice(jev.applyTeammate())}
+            onUndo={() => setNotice(jev.undo('teammate'))}
+            onReapply={() => setNotice(jev.reapply('teammate'))}
+          />
+        ) : null}
+      >
+        {teammates.status !== 'ok' ? <JevGroupStatus group="teammates" state={teammates} onRetry={jev.retry} /> : (
+          <>
+            {teammates.value.noFit ? <p className="jev-ranks__nofit" data-testid="jev-panel-nofit">Nobody fits this work well.</p> : null}
+            {compact && top && <p className="jev-panel__value">{top.title}</p>}
+            <Review compact={compact} label={`View teammate rankings (${teammates.value.items.length})`}>
+              <ol className="jev-panel__rows">
+                {[...teammates.value.items].sort((a, b) => b.score - a.score).map((item) => (
+                  <li key={item.entityId} className="jev-prow" data-testid={`jev-prow-${item.entityId}`}>
+                    <span className="jev-prow__line">
+                      <span className="jev-prow__title" title={item.title}>{item.title}</span>
+                    </span>
+                    <Chips item={item} />
+                    <HeaderText item={item} />
+                    {item.suggested ? null : (
+                      <p className="jev-prow__why" data-testid={`jev-why-${item.entityId}`}>
+                        {untickedWhy(item, { floor: teammates.value.floor })}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </Review>
+          </>
+        )}
+      </Section>
 
-          {JEV_ENTITY_GROUPS.map((group) => <EntitySection compact={compact} key={group} group={group} jev={jev} say={setNotice} />)}
-        </>
-      )}
+      {JEV_ENTITY_GROUPS.map((group) => <EntitySection compact={compact} key={group} group={group} jev={jev} say={setNotice} />)}
 
-      {lines.length === 0 ? (
-        compact ? null : <p className="jev-status" data-testid="jev-ledger-empty">Nothing is applied yet.</p>
-      ) : (
-        <section className="jev-ledger" aria-labelledby={ledgerId} data-testid="jev-ledger">
-          <h3 className="jev-part__name" id={ledgerId}>Applied so far</h3>
-          <ul>
+      <section className="jev-panel__section jev-ledger" aria-labelledby={ledgerId} data-testid="jev-ledger">
+        <h3 className="jev-panel__eyebrow" id={ledgerId}>Applied to this launch</h3>
+        {lines.length === 0 ? (
+          <p className="jev-status" data-testid="jev-ledger-empty">Nothing yet — this launch goes out as you set it.</p>
+        ) : (
+          <ul className="jev-ledger__lines">
             {lines.map((line) => (
               <li key={line.target} className="jev-ledger__line" data-testid={`jev-ledger-${line.target}`}>
-                <span className="jev-ledger__what">{TARGET_WORD[line.target]}: {line.what}</span>
+                <span className="jev-ledger__group">{TARGET_WORD[line.target]}</span>
+                <span className="jev-ledger__what">{line.what}</span>
                 <Timestamp className="jev-cost" at={line.at} />
                 {((line.target === 'model' || line.target === 'teammate') ? jev.replaced[line.target] : jev.entity[line.target].replaced) ? null : (
-                  <Button
-                    look="quiet"
+                  <button
+                    type="button"
+                    className="jev-link"
                     data-testid={`jev-ledger-undo-${line.target}`}
-                    aria-label={`Undo: ${TARGET_WORD[line.target]}`}
                     onClick={() => setNotice(jev.undo(line.target))}
                   >
                     Undo
-                  </Button>
+                  </button>
                 )}
               </li>
             ))}
           </ul>
-        </section>
-      )}
-
-      <Costs jev={jev} />
+        )}
+      </section>
     </div>
   );
 });

@@ -1,12 +1,23 @@
 // @vitest-environment jsdom
 /**
- * THE FIELD OF A SHORT LIST SAYS WHAT IS CHOSEN, at every width.
+ * THE HOOK THE NARROW FOOT HANGS ON, AND WHY IT NEEDS A TEST AT ALL.
  *
- * It used to hide a teammate's name in a narrow box and keep the face alone. The box
- * has no such field any more ("This chat" took its place), and where it still stands,
- * in the panel of the agents and in the loop form, there is room for the name.
+ * Below a 360px composer the foot drops the teammate trigger's NAME and keeps
+ * its avatar, because the face already answers "which teammate" and the word
+ * beside it was the only thing in the row that could go without costing an
+ * answer. That rule is CSS (`.tch-pick--faced .tch-pick__value`), and jsdom
+ * loads no stylesheets — so nothing here can assert that the name disappears
+ * at 359px and stays at 361px. A browser did that; the numbers are in the
+ * chat-home.css docblock.
+ *
+ * What jsdom CAN hold is the seam the rule selects on, which is the half that
+ * silently rots: `tch-pick--faced` is emitted by this component and consumed
+ * by a stylesheet that never imports it. Rename or drop the class and the CSS
+ * simply stops matching — no type error, no failing render, just a composer
+ * that quietly goes back to overlapping its Send button on a narrow pane. That
+ * is the defect this file is a witness for, and the reason the assertions are
+ * about the class and the tooltip rather than about layout.
  */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { EntityId } from '@tm8/contract';
@@ -19,21 +30,37 @@ const TEAMMATES = [
 ];
 const MODELS = [{ id: 'claude-opus-5', label: 'Claude Opus 5', hint: 'Anthropic' }];
 
-describe('ComposerSelect', () => {
-  it('a teammate is a face and a name', () => {
+describe('ComposerSelect in a narrow foot', () => {
+  it('marks a trigger that draws a face, so the CSS can trade its word for the avatar', () => {
     const { getByTestId } = render(
       <ComposerSelect
-        label="Who does it"
-        testId="crew-teammate"
+        label="Chat teammate"
+        testId="tch-teammate"
         options={TEAMMATES}
         value={ACTOR_ID}
         onChange={vi.fn()}
-        emptyNote="This space has no teammate yet."
+        emptyNote="No agent teammate is available in this space."
       />,
     );
-    expect(getByTestId('crew-teammate').textContent).toContain('Opus 5 Teammate');
-    const css = readFileSync(`${process.cwd()}/src/chat-home/composer-select.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(css).not.toMatch(/tch-pick__value[^{]*\{[^}]*display:\s*none/);
+
+    const pick = getByTestId('tch-teammate').closest('.tch-pick');
+    expect(pick?.classList.contains('tch-pick--faced')).toBe(true);
+  });
+
+  it('does NOT mark a trigger that is only a word — hiding that value would leave a caret with no subject', () => {
+    const { getByTestId } = render(
+      <ComposerSelect
+        label="Chat model"
+        testId="tch-model"
+        options={MODELS}
+        value="claude-opus-5"
+        onChange={vi.fn()}
+        emptyNote="No model is available from the launch catalog."
+      />,
+    );
+
+    const pick = getByTestId('tch-model').closest('.tch-pick');
+    expect(pick?.classList.contains('tch-pick--faced')).toBe(false);
   });
 
   it('keeps the full selection reachable as a tooltip, since the visible value is ellipsized or hidden', () => {

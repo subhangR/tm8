@@ -6,7 +6,6 @@ import {
   type ServerConnection,
 } from '@tm8/contract';
 import { authTokenFor, noteServerOrigin, readSpaceSessionsEnforced } from '../auth/pass-store';
-import { isSampleChosen } from '../views/realSeamFlag';
 import { ACTIVE_SERVER_KEY, LOCAL_SERVER_ID, routeBaseUrlFor } from './server-key';
 
 export type ServerReachability = 'checking' | 'online' | 'offline';
@@ -147,10 +146,6 @@ export function useServerRegistry(): ServerRegistryState {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (isSampleChosen()) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     setError(null);
     try {

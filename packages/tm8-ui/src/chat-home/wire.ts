@@ -52,7 +52,7 @@ export function turnItemFromMessagePart(part: MessagePart): ChatTurnItem {
     case 'usage':
       return { kind: 'usage', usage: chatUsageFromWire(part.payload) };
     case 'error':
-      return { kind: 'error', message: part.payload.message, ...(part.payload.code ? { code: part.payload.code } : {}) };
+      return { kind: 'error', message: part.payload.message };
     case 'done':
       // The reason is how a turn that FAILED is told from one that merely
       // carried an error item; absent on an older node.

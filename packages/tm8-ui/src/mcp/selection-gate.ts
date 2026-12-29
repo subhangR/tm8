@@ -64,24 +64,24 @@ export function accountProblem(server: McpServer, selection: McpSelection): stri
     const pinned = server.accounts.find(a => a.id === selection.credentialId);
     return pinned && pinned.status === 'connected'
       ? `You can no longer use the account picked for ${server.title}. Switch ${server.title} off.`
-      : `The account picked for ${server.title} has to be connected again. Connect it, or switch ${server.title} off.`;
+      : `The account picked for ${server.title} needs reconnecting. Reconnect it, or switch ${server.title} off.`;
   }
   if (usable) return `Choose an account for ${server.title}: a connection shared with you is used only when you pick it.`;
   return connectorAction(server) === 'reconnect'
-    ? `Connect ${server.title} again, or switch it off.`
+    ? `Reconnect ${server.title}, or switch it off.`
     : `Connect an account for ${server.title}, or switch it off.`;
 }
 
 const REFUSAL = {
-  not_approved: 'still waits for an admin',
-  disabled: 'was switched off by an admin',
-  stdio_not_trusted: 'is not allowed on this server yet',
+  not_approved: 'is awaiting approval',
+  disabled: 'is disabled by an admin',
+  stdio_not_trusted: 'runs a local command this node does not trust',
 } as const;
 
 function pickProblem(server: McpServer | undefined, selection: McpSelection): string | null {
-  if (!server) return 'A connector that was picked here no longer exists. Go back to the usual ones.';
+  if (!server) return 'A connector picked here no longer exists. Reset the connectors to drop it.';
   const refused = definitionRefusal(server);
-  if (refused) return `${server.title} ${REFUSAL[refused]}. Switch it off here.`;
+  if (refused) return `${server.title} ${REFUSAL[refused]} and would be refused. Switch it off.`;
   return accountProblem(server, selection);
 }
 

@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { Markdown } from './Markdown';
@@ -72,30 +70,5 @@ describe('Markdown images', () => {
   it('always carries alt text, even when the author wrote none', () => {
     const { getByTestId } = render(<Markdown source="![](tm8://file/file-1)" fileHref={href} />);
     expect((getByTestId('markdown-image') as HTMLImageElement).getAttribute('alt')).toBe('image');
-  });
-});
-
-describe('Markdown tables', () => {
-  const table = (...columns: string[]) => [columns, columns.map(() => '---'), columns.map((_, i) => `cell ${i + 1}`)].map((row) => `| ${row.join(' | ')} |`).join('\n');
-
-  it('more than three columns: every cell carries the name of its column, so that a row can stand by itself on a phone', () => {
-    const { container } = render(<Markdown source={table('Step', '**Who** does it', 'Until', '')} />);
-    expect(container.querySelector('table')!.hasAttribute('data-wide')).toBe(true);
-    expect([...container.querySelectorAll('td')].map((cell) => [cell.textContent, cell.getAttribute('data-col')]))
-      .toEqual([['cell 1', 'Step'], ['cell 2', 'Who does it'], ['cell 3', 'Until'], ['cell 4', '']]);
-  });
-
-  it('up to three stand side by side everywhere, and carry nothing', () => {
-    const { container } = render(<Markdown source={table('Step', 'Who', 'Until')} />);
-    expect(container.querySelector('[data-wide], [data-col]')).toBeNull();
-    expect(container.querySelectorAll('td')).toHaveLength(3);
-  });
-});
-
-describe('Markdown code', () => {
-  it('the button over a block of code can be hit: 32 high, and 44 under a thumb', () => {
-    const css = readFileSync(join(process.cwd(), 'src/kit/markdown.css'), 'utf8');
-    expect(css).toMatch(/^\.cv2-root \.md-fence__copy \{\s*min-height: 32px;/m);
-    expect(css).toMatch(/^\.cv2-root\[data-shell='mobile'\] \.md-fence__copy \{ min-height: var\(--mobile-touch-min, 44px\); \}/m);
   });
 });

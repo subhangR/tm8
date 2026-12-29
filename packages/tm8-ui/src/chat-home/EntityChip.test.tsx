@@ -4,7 +4,7 @@ import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import type { EntityId } from '@tm8/contract';
 import { ChatHomeScreen } from './ChatHomeScreen';
 import { EntityChip, resetChatEntityResolutionCache, type ChatEntityResolver } from './EntityChip';
-import { extractEntityRefs } from './entity-refs';
+import { extractEntityRefs, truncateEntityId } from './entity-refs';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
 import { getKind } from '../domain/registry';
 import { CUSTOM_KIND_FALLBACK } from '../domain/types';
@@ -53,7 +53,7 @@ describe('EntityChip', () => {
   /* The transcript stopped rendering chips (the ledger lines replaced them —
      no-tool-boxes.test.tsx owns that surface now). The chip itself survives
      in the entity tray, so these cover it directly. */
-  it('shows the title, says the type on hover, and opens the entry on click', () => {
+  it('renders title and kind and opens the entity on click', () => {
     const onOpenEntity = vi.fn();
     const view = render(
       <EntityChip
@@ -63,7 +63,7 @@ describe('EntityChip', () => {
     );
     const chip = view.getByTestId('chat-entity-chip');
     expect(within(chip).getByText('Unblock the storage lane')).toBeTruthy();
-    expect(chip.title).toBe('Task: Unblock the storage lane');
+    expect(within(chip).getByText(/task/i)).toBeTruthy();
     fireEvent.click(chip);
     expect(onOpenEntity).toHaveBeenCalledWith(TASK_ID);
   });
@@ -85,7 +85,7 @@ describe('EntityChip', () => {
     );
     const chip = view.getByTestId('chat-entity-chip');
     expect(within(chip).getByText('Plan the launch sequence')).toBeTruthy();
-    expect(chip.title).toBe('Chat: Plan the launch sequence');
+    expect(within(chip).getByText(/chat/i)).toBeTruthy();
     // Its OWN artwork, not the fallback row's.
     const paths = [...chip.querySelectorAll('path')].map((p) => p.getAttribute('d'));
     expect(paths.length).toBeGreaterThan(0);
@@ -93,19 +93,19 @@ describe('EntityChip', () => {
     expect(paths).not.toEqual(getKind(CUSTOM_KIND_FALLBACK).iconArt.map((d) => d));
   });
 
-  it('says that it is an entry while its title is read, never an identifier', async () => {
+  it('shows a truncated id while resolving, then the resolved title', async () => {
     const resolve: ChatEntityResolver = vi
       .fn()
       .mockResolvedValue({ id: BARE_ID, kind: 'work_session', title: 'Nightly sweep' });
     const view = render(<EntityChip refInfo={{ id: BARE_ID }} resolve={resolve} />);
     const chip = view.getByTestId('chat-entity-chip');
-    expect(chip.textContent).toBe('Entry');
+    expect(chip.textContent).toContain(truncateEntityId(BARE_ID));
     await waitFor(() => expect(within(chip).getByText('Nightly sweep')).toBeTruthy());
-    expect(chip.title).toBe('Agent: Nightly sweep');
+    expect(within(chip).getByText(/session/i)).toBeTruthy();
     expect(resolve).toHaveBeenCalledWith(BARE_ID as EntityId);
   });
 
-  it('says so when the title could not be read, and still opens', async () => {
+  it('falls back to the truncated id when resolution fails, staying clickable', async () => {
     const onOpenEntity = vi.fn();
     const resolve: ChatEntityResolver = vi.fn().mockRejectedValue(new Error('refused'));
     const view = render(
@@ -113,8 +113,7 @@ describe('EntityChip', () => {
     );
     const chip = view.getByTestId('chat-entity-chip');
     await waitFor(() => expect(chip.getAttribute('data-resolved')).toBe('unresolved'));
-    expect(chip.textContent).toBe('Entry');
-    expect(chip.title).toBe('tm8 could not read this entry.');
+    expect(chip.textContent).toContain(truncateEntityId(BARE_ID));
     fireEvent.click(chip);
     expect(onOpenEntity).toHaveBeenCalledWith(BARE_ID);
   });

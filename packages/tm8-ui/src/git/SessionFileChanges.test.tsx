@@ -26,15 +26,6 @@ describe('files this session changed', () => {
     expect(rows[0]!.textContent).toContain('2 edits');
   });
 
-  it('shows the lines of each edit: they were in the record, and every file read “No changes”', async () => {
-    render(<SessionFileChanges seam={createFixtureSeam()} sessionId={sessionLive.id as EntityId} />);
-    await screen.findByTestId('session-file-changes');
-    const row = screen.getAllByTestId('session-file-change')[0]!;
-    expect(row.textContent).not.toContain('No changes');
-    expect(row.querySelectorAll('.kit-diff__row--add').length).toBeGreaterThan(0);
-    expect(row.querySelectorAll('.kit-diff__row--del').length).toBeGreaterThan(0);
-  });
-
   it('a text-elided hunk keeps its counts and says the text was elided', async () => {
     render(<SessionFileChanges seam={createFixtureSeam()} sessionId={sessionLive.id as EntityId} />);
     await screen.findByTestId('session-file-changes');

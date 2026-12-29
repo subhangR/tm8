@@ -105,7 +105,7 @@ type ReadTarget =
   | { readonly key: string; readonly input: LaunchDefaultsInput }
   | { readonly key: null; readonly reason: string };
 
-const READ_FAILED_LINE = 'What it gets to read could not be loaded.';
+const READ_FAILED_LINE = 'Couldn’t read this launch’s defaults from the node.';
 
 function lineOf(read: LaunchDefaultsRead, block: string | null, retry: () => void): LaunchSelection['defaultsLine'] {
   const note = defaultsNote(read);

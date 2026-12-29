@@ -19,9 +19,9 @@ describe('launchCredentialFacts', () => {
       spaceCredentialIds: { anthropic: CRED_A, github: CRED_GH },
     }, labels);
     expect(facts).toEqual([
-      { label: 'Claude login', value: 'space ▸ Team Claude', mono: false },
-      { label: 'Codex login', value: 'node', mono: false },
-      { label: 'GitHub login', value: 'space ▸ Release bot', mono: false },
+      { label: 'Claude credential', value: 'space ▸ Team Claude', mono: false },
+      { label: 'Codex credential', value: 'node', mono: false },
+      { label: 'GitHub credential', value: 'space ▸ Release bot', mono: false },
     ]);
   });
 
@@ -44,7 +44,7 @@ describe('launchCredentialFacts', () => {
   it('marks a request-only manifest as REQUESTED, not as what ran', () => {
     const [fact] = launchCredentialFacts({ credentialSources: { openai: 'member' } });
     expect(fact).toEqual({
-      label: 'Codex login',
+      label: 'Codex credential',
       value: 'yours (requested; the resolved source was not recorded)',
       mono: false,
     });
@@ -74,7 +74,7 @@ describe('launchSpaceCredentialIds / describeLaunchManifest', () => {
     const { facts } = describeLaunchManifest({
       launch: { model: 'opus', effectiveCredentialSources: { anthropic: 'space' }, spaceCredentialIds: { anthropic: CRED_A } },
     }, labels);
-    expect(facts.find((f) => f.label === 'Claude login')?.value).toBe('space ▸ Team Claude');
+    expect(facts.find((f) => f.label === 'Claude credential')?.value).toBe('space ▸ Team Claude');
   });
 });
 

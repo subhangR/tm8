@@ -32,7 +32,7 @@ describe('toolNote', () => {
     expect(view.getByTestId('chat-steps-head').textContent).toContain('1 step');
     const row = view.getByTestId('chat-receipt-row');
     expect(row.dataset.mark).toBe('edited');
-    expect(row.textContent).toBe('ChangedGraphnodes');
+    expect(row.textContent).toBe('✎Graphnodes');
     expect(view.container.textContent).not.toContain('tm8_act');
     expect(view.container.textContent).not.toContain('entities.patch');
   });

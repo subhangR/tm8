@@ -10,7 +10,6 @@
  *      did resolve, and NAME what did not (`problems`), never swap it silently.
  */
 import type { ChatDefault } from '@tm8/contract';
-import { modelName } from '../domain/model-catalog';
 
 export interface ChatDefaultResolveContext {
   /** Does this teammate still exist in the space? */
@@ -35,11 +34,11 @@ export function resolveChatDefault(entry: ChatDefault | null | undefined, ctx: C
   let model: string | null = null;
   if (entry?.teammateId) {
     if (ctx.teammateExists(entry.teammateId)) teammateId = entry.teammateId;
-    else problems.push('The teammate set for these chats is no longer in this space.');
+    else problems.push(`default teammate ${entry.teammateId} is no longer in this space`);
   }
   if (entry?.model) {
     if (ctx.modelOffered(entry.model)) model = entry.model;
-    else problems.push(`${modelName(entry.model)}, the model set for these chats, is no longer offered.`);
+    else problems.push(`default model ${entry.model} is no longer offered`);
   }
   return { skip: teammateId !== null && model !== null, teammateId, model, problems };
 }

@@ -5,7 +5,7 @@
  * A look lasts for as long as they come back within half an hour. Until then what is new stays new: whoever opens an agent
  * and goes back finds the list as they left it.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { browserStorage } from '../data/browser-store';
 import { useNow } from '../kit/time';
 
@@ -42,6 +42,5 @@ export function useLastLook(who: string): LastLook {
     const { before } = look(who, now);
     setMine((was) => (was.who === who && was.before === before ? was : { who, began: now, before }));
   }, [who, now]);
-  // The same one until the look is another: the lists of the agents are drawn again only for what is new (`AgentsScreen`).
-  return useMemo(() => ({ at: mine.before ?? mine.began - FIRST_LOOK_BACK_MS, first: mine.before === null }), [mine]);
+  return { at: mine.before ?? mine.began - FIRST_LOOK_BACK_MS, first: mine.before === null };
 }

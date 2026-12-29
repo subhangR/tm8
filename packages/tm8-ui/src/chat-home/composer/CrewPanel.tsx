@@ -1,126 +1,210 @@
 /**
- * THE AGENTS A NEW "SPLIT THE WORK" CHAT MAY START, set before the first message.
+ * THE CREW — the orchestrate pool, set at creation.
  *
- * Each line is a teammate, a model with its effort, and what else that agent should
- * get. Under them stands how they are started. None of it is a limit the server
- * keeps: all of it is told to the chat's agent in the first message, which starts
- * them. The panel says so, and the last line shows the exact words it is told.
+ * The composer row above configures a CHAT THREAD (coordinator: teammate +
+ * claude-code model + effort). This panel configures SPAWN DEFAULTS — N
+ * workers, each a teammate + ANY catalog model (codex included) + effort +
+ * a ⚙ with the rest of its spawn shape. Two objects, two validity rules, two
+ * different model lists: that is why GPT 5.6 is pickable here and disabled
+ * up there.
+ *
+ * Crew, not wizard: at creation you set the POOL and the POLICY. Assignment
+ * happens later, in the thread, at dispatch. The policy (parallelism,
+ * autonomy, on-failure) is orchestrate's ⚙ in the row, so it is shown here
+ * read-only rather than owned twice.
+ *
+ * A worker's access mode is CAPPED by the thread's permission: options above
+ * the rung render disabled with the reason, and the brief the coordinator
+ * receives is already capped, so the cap holds even against a stale pick.
  */
-import { useMemo, useState } from 'react';
-import type { EntityId, EntitySummary, LaunchModelEffort } from '@tm8/contract';
-import { WORDS } from '../../domain/words';
-import { Button } from '../../kit';
-import { useMcpCatalog } from '../../mcp/context';
+import type { LaunchModelEffort } from '@tm8/contract';
+import { Avatar } from '../../kit';
 import { ComposerSelect } from '../ComposerSelect';
-import { EntryPicker } from '../EntryPicker';
 import type { ChatModelOption, ChatTeammateOption } from '../types';
-import { CHAT_WORDS, CREW_WORDS } from '../words';
-import { ComposerIcon } from './ComposerIcons';
 import { ComposerPopover } from './ComposerPopover';
 import { ModelEffortPicker } from './ModelEffortPicker';
 import {
-  CREW_POLICY,
-  PERMISSION_RUNGS,
+  MODE_OPTION_FIELDS,
+  capWorkerAccess,
   crewBrief,
+  modeOptionValue,
   newCrewWorker,
-  policyValue,
   workerAccessOptions,
   workerExtraCount,
-  type CrewPolicy,
+  workerModelChoices,
   type CrewSpec,
   type CrewWorker,
-  type ModelChoice,
+  type ModeOptionValues,
   type PermissionRung,
 } from './composer-model';
 
 export interface CrewPanelProps {
-  /** Who will start them. */
-  who: string | null;
   crew: CrewSpec;
   onChange: (crew: CrewSpec) => void;
   teammates: readonly ChatTeammateOption[];
   models: readonly ChatModelOption[];
-  choices: readonly ModelChoice[];
-  /** What all of them may do; one of them can be allowed less. */
   permission: PermissionRung;
-  onPermissionChange: (rung: PermissionRung) => void;
-  policy: CrewPolicy | undefined;
-  onPolicyChange: (policy: CrewPolicy) => void;
-  skills?: readonly NamedOption[];
-  /** Finds a memory of this space by its title. Absent ⇒ none can be added. */
-  searchMemories?: ((text: string) => Promise<readonly EntitySummary[]>) | undefined;
+  policy: ModeOptionValues | undefined;
+  skillIds?: readonly { id: string; label: string }[];
   testId?: string;
 }
 
-export interface NamedOption {
-  id: string;
-  label: string;
-}
+const MAX_WORKERS = 8;
 
-const MAX_AGENTS = 8;
-
-export function CrewPanel({
-  who, crew, onChange, teammates, models, choices, permission, onPermissionChange, policy, onPolicyChange, skills = [],
-  searchMemories, testId = 'tch-crew',
-}: CrewPanelProps) {
-  const { catalog } = useMcpCatalog();
-  const connectors = useMemo<NamedOption[]>(() => (catalog?.servers ?? []).map(({ title }) => ({ id: title, label: title })), [catalog]);
+export function CrewPanel({ crew, onChange, teammates, models, permission, policy, skillIds = [], testId = 'tch-crew' }: CrewPanelProps) {
   const update = (key: string, patch: Partial<CrewWorker>) =>
     onChange({ workers: crew.workers.map((worker) => (worker.key === key ? { ...worker, ...patch } : worker)) });
+  const remove = (key: string) => onChange({ workers: crew.workers.filter((worker) => worker.key !== key) });
   const add = () => {
-    const first = teammates.find((teammate) => teammate.mode === 'worker' || teammate.mode === 'coordinated-worker') ?? teammates[0];
-    const model = models[0];
+    const firstWorker = teammates.find((teammate) => teammate.mode === 'worker' || teammate.mode === 'coordinated-worker') ?? teammates[0];
+    const firstModel = models[0];
     onChange({
-      workers: [...crew.workers, newCrewWorker({
-        teammateId: first?.id ?? '',
-        model: model?.model ?? '',
-        effort: model?.efforts?.includes('high') ? 'high' : model?.efforts?.[0] ?? null,
-      })],
+      workers: [
+        ...crew.workers,
+        newCrewWorker({
+          teammateId: firstWorker?.id ?? '',
+          model: firstModel?.model ?? '',
+          effort: firstModel?.efforts?.includes('high') ? 'high' : firstModel?.efforts?.[0] ?? null,
+        }),
+      ],
     });
   };
-  const full = crew.workers.length >= MAX_AGENTS;
-  const refused = teammates.length === 0 ? CREW_WORDS.nobody : full ? CREW_WORDS.full(MAX_AGENTS) : undefined;
-  const brief = crewBrief(crew, { teammates, models, permission, policy });
+  const teammateOptions = teammates.map((teammate) => ({
+    id: teammate.id as string,
+    label: teammate.label,
+    actor: { id: teammate.id, avatar: teammate.avatar ?? null },
+    ...(teammate.mode ? { hint: teammate.mode } : {}),
+  }));
+  const modelChoices = workerModelChoices(models);
+  const brief = crewBrief(crew, { teammates, models, permission, options: policy });
+
   return (
-    <section className="tch-crew" data-testid={testId} aria-label={CREW_WORDS.title}>
+    <section className="tch-crew" data-testid={testId} aria-label="Crew">
       <header className="tch-crew__head">
-        <h3 className="tch-crew__title">{CREW_WORDS.title}</h3>
-        <Button data-testid={`${testId}-add`} onClick={add} {...(refused ? { refused } : {})}>{CREW_WORDS.add}</Button>
+        <span className="tch-crew__title">Crew</span>
+        <span className="tch-crew__sub">the pool this coordinator may dispatch · assignment happens at dispatch</span>
       </header>
-      {crew.workers.length === 0 ? <p className="tch-crew__note">{CREW_WORDS.none(who)}</p> : (
-        <>
-          <ol className="tch-crew__list">
-            {crew.workers.map((worker, index) => (
-              <CrewRow
-                key={worker.key}
-                n={index + 1}
-                worker={worker}
-                teammates={teammates}
-                models={models}
-                choices={choices}
-                permission={permission}
-                skills={skills}
-                connectors={connectors}
-                searchMemories={searchMemories}
-                onChange={(patch) => update(worker.key, patch)}
-                onRemove={() => onChange({ workers: crew.workers.filter((entry) => entry.key !== worker.key) })}
-                testId={`${testId}-w${index + 1}`}
+      {crew.workers.length === 0 ? (
+        <p className="tch-crew__empty">No workers yet — the coordinator will have to do everything itself.</p>
+      ) : null}
+      <ol className="tch-crew__list">
+        {crew.workers.map((worker, index) => {
+          const { accessMode, capped } = capWorkerAccess(permission, worker.accessMode);
+          const extra = workerExtraCount(worker);
+          const wid = `${testId}-w${index + 1}`;
+          const teammate = teammates.find((entry) => entry.id === worker.teammateId);
+          return (
+            <li key={worker.key} className="tch-crew__row" data-testid={wid}>
+              <span className="tch-crew__n">{index + 1}</span>
+              <ComposerSelect
+                label={`Worker ${index + 1} teammate`}
+                testId={`${wid}-teammate`}
+                options={teammateOptions}
+                value={worker.teammateId}
+                onChange={(id) => update(worker.key, { teammateId: id as CrewWorker['teammateId'] })}
+                emptyNote="No agent teammate is available in this space."
               />
-            ))}
-          </ol>
-          <div className="tch-crew__policy" data-testid={`${testId}-policy`}>
-            <PolicyRow label={CREW_WORDS.mayDo} testId={`${testId}-may`} value={permission}
-              choices={PERMISSION_RUNGS.map(({ id, says }) => ({ id, label: says }))} onChange={(id) => onPermissionChange(id as PermissionRung)} />
-            {CREW_POLICY.map((field) => (
-              <PolicyRow key={field.key} label={field.label} testId={`${testId}-${field.key}`} value={policyValue(field, policy)}
-                choices={field.choices} onChange={(id) => onPolicyChange({ ...policy, [field.key]: id })} />
-            ))}
-          </div>
-        </>
-      )}
+              <ModelEffortPicker
+                label={`Worker ${index + 1} model`}
+                testId={`${wid}-model`}
+                models={models}
+                choices={modelChoices}
+                value={worker.model}
+                onChange={(model) => {
+                  const next = models.find((entry) => entry.model === model);
+                  const keep = worker.effort && next?.efforts?.includes(worker.effort) ? worker.effort : next?.efforts?.[0] ?? null;
+                  update(worker.key, { model, effort: keep });
+                }}
+                effort={worker.effort}
+                onEffortChange={(effort: LaunchModelEffort) => update(worker.key, { effort })}
+                compact
+              />
+              <ComposerPopover
+                label={`Worker ${index + 1} options`}
+                testId={`${wid}-gear`}
+                badge={extra}
+                title={`skills, MCPs, memories, access · ${extra} set`}
+                menuWidth={300}
+                menuHeight={380}
+                trigger={<span className="tch-pop__gear" aria-hidden>⚙</span>}
+              >
+                {() => (
+                  <div className="tch-optform" data-testid={`${wid}-gearform`}>
+                    <p className="tch-optform__head">
+                      {teammate ? <Avatar actorId={teammate.id} provenance="agent" label={teammate.label} size={15} src={teammate.avatar ?? null} /> : null}
+                      <b>{teammate?.label ?? `Worker ${index + 1}`}</b>
+                    </p>
+                    <label className="tch-optform__row">
+                      <span className="tch-optform__label">Access</span>
+                      <select
+                        data-testid={`${wid}-access`}
+                        value={worker.accessMode ?? ''}
+                        onChange={(event) => update(worker.key, { accessMode: (event.target.value || null) as CrewWorker['accessMode'] })}
+                      >
+                        <option value="">thread default ({capWorkerAccess(permission, null).accessMode})</option>
+                        {workerAccessOptions(permission).map((option) => (
+                          <option key={option.id} value={option.id} disabled={Boolean(option.disabledReason)}>
+                            {option.label}{option.disabledReason ? ` — ${option.disabledReason}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {capped ? (
+                      <p className="tch-optform__capped" role="note" data-testid={`${wid}-capped`}>
+                        Capped to {accessMode}: a worker cannot exceed the thread's permission.
+                      </p>
+                    ) : null}
+                    <ListField label="Skills" testId={`${wid}-skills`} values={worker.skills} onChange={(skills) => update(worker.key, { skills })} suggestions={skillIds.map((s) => s.id)} placeholder="skill id, Enter" />
+                    <ListField label="MCPs" testId={`${wid}-mcps`} values={worker.mcps} onChange={(mcps) => update(worker.key, { mcps })} placeholder="server name, Enter" />
+                    <ListField label="Memories" testId={`${wid}-memories`} values={worker.memories} onChange={(memories) => update(worker.key, { memories })} placeholder="memory id, Enter" />
+                    <label className="tch-optform__row tch-optform__row--col">
+                      <span className="tch-optform__label">Prompt extra</span>
+                      <textarea
+                        data-testid={`${wid}-prompt`}
+                        rows={2}
+                        value={worker.promptExtra}
+                        onChange={(event) => update(worker.key, { promptExtra: event.target.value })}
+                        placeholder="one or two lines the worker is told on spawn"
+                      />
+                    </label>
+                  </div>
+                )}
+              </ComposerPopover>
+              <button
+                type="button"
+                className="tch-crew__remove"
+                data-testid={`${wid}-remove`}
+                aria-label={`Remove worker ${index + 1}`}
+                title="remove this worker"
+                onClick={() => remove(worker.key)}
+              >
+                ×
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="tch-crew__foot">
+        <button
+          type="button"
+          className="tch-linkbtn"
+          data-testid={`${testId}-add`}
+          onClick={add}
+          disabled={crew.workers.length >= MAX_WORKERS || teammates.length === 0}
+          title={teammates.length === 0 ? 'no teammate is available to be a worker' : crew.workers.length >= MAX_WORKERS ? `at most ${MAX_WORKERS} workers` : undefined}
+        >
+          + Add worker
+        </button>
+        <span className="tch-crew__policy" data-testid={`${testId}-policy`}>
+          {MODE_OPTION_FIELDS.orchestrate.map((field) => (
+            <span key={field.key}>{field.label} <b>{String(modeOptionValue(field, policy))}</b></span>
+          ))}
+          <span className="tch-crew__policyhint">· change in ⚙</span>
+        </span>
+      </div>
       {brief ? (
         <details className="tch-crew__brief" data-testid={`${testId}-brief`}>
-          <summary>{CREW_WORDS.told(who)}</summary>
+          <summary>Sent to the coordinator with your first message</summary>
           <pre>{brief.trim()}</pre>
         </details>
       ) : null}
@@ -128,149 +212,44 @@ export function CrewPanel({
   );
 }
 
-function PolicyRow({ label, value, choices, onChange, testId }: {
-  label: string; value: string; choices: readonly NamedOption[]; onChange: (id: string) => void; testId: string;
-}) {
+function ListField({
+  label, values, onChange, suggestions = [], placeholder, testId,
+}: { label: string; values: string[]; onChange: (values: string[]) => void; suggestions?: readonly string[]; placeholder?: string; testId: string }) {
+  const listId = `${testId}-list`;
   return (
-    <div className="tch-crew__rule">
-      <span>{label}</span>
-      <ComposerSelect label={label} testId={testId} options={choices} value={value} onChange={onChange} emptyNote="" />
-    </div>
-  );
-}
-
-function CrewRow({ n, worker, teammates, models, choices, permission, skills, connectors, searchMemories, onChange, onRemove, testId }: {
-  n: number;
-  worker: CrewWorker;
-  teammates: readonly ChatTeammateOption[];
-  models: readonly ChatModelOption[];
-  choices: readonly ModelChoice[];
-  permission: PermissionRung;
-  skills: readonly NamedOption[];
-  connectors: readonly NamedOption[];
-  searchMemories: CrewPanelProps['searchMemories'];
-  onChange: (patch: Partial<CrewWorker>) => void;
-  onRemove: () => void;
-  testId: string;
-}) {
-  const extra = workerExtraCount(worker);
-  /** The titles of memories found here; the worker itself keeps ids for the agent that starts it. */
-  const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map());
-  return (
-    <li className="tch-crew__row" data-testid={testId}>
-      <ComposerSelect
-        label={`${CREW_WORDS.agent(n)}: ${WORDS.whoDoesIt}`}
-        testId={`${testId}-teammate`}
-        options={teammates.map((teammate) => ({ id: teammate.id, label: teammate.label, actor: { id: teammate.id, avatar: teammate.avatar ?? null } }))}
-        value={worker.teammateId}
-        onChange={(id) => onChange({ teammateId: id as EntityId })}
-        emptyNote={CREW_WORDS.nobody}
-      />
-      <ModelEffortPicker
-        label={`${CREW_WORDS.agent(n)}: ${CHAT_WORDS.model}`}
-        testId={`${testId}-model`}
-        models={models}
-        choices={choices}
-        value={worker.model}
-        onChange={(model) => {
-          const next = models.find((entry) => entry.model === model);
-          onChange({ model, effort: worker.effort && next?.efforts?.includes(worker.effort) ? worker.effort : next?.efforts?.[0] ?? null });
-        }}
-        effort={worker.effort}
-        onEffortChange={(effort: LaunchModelEffort) => onChange({ effort })}
-      />
-      <ComposerPopover
-        label={`${CREW_WORDS.agent(n)}: ${CREW_WORDS.more}`}
-        heading={CREW_WORDS.agent(n)}
-        testId={`${testId}-gear`}
-        badge={extra}
-        menuWidth={340}
-        menuHeight={460}
-        fitViewport
-        trigger={<span className="tch-pop__value">{CREW_WORDS.more}</span>}
-      >
-        {() => (
-          <div className="tch-crew__form" data-testid={`${testId}-gearform`}>
-            <label className="tch-field">
-              <span className="tch-field__label">{WORDS.mayDo}</span>
-              <select
-                data-testid={`${testId}-access`}
-                value={worker.accessMode ?? ''}
-                onChange={(event) => onChange({ accessMode: (event.target.value || null) as CrewWorker['accessMode'] })}
-              >
-                <option value="">{CREW_WORDS.sameAsAll}</option>
-                {workerAccessOptions(permission).map((option) => (
-                  <option key={option.id} value={option.id} disabled={Boolean(option.disabledReason)}>
-                    {option.disabledReason ? `${option.label} (${option.disabledReason})` : option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <NamesField label={CREW_WORDS.skills} testId={`${testId}-skills`} values={worker.skills} options={skills} onChange={(next) => onChange({ skills: next })} />
-            <NamesField label={CREW_WORDS.connectors} testId={`${testId}-mcps`} values={worker.mcps} options={connectors} onChange={(next) => onChange({ mcps: next })} />
-            {searchMemories ? (
-              <div className="tch-field">
-                <span className="tch-field__label">{CREW_WORDS.memories}</span>
-                <Picked values={worker.memories} nameOf={(id) => titles.get(id) ?? CREW_WORDS.memory} onChange={(memories) => onChange({ memories })} />
-                <EntryPicker
-                  label={CREW_WORDS.findMemory}
-                  testId={`${testId}-memories`}
-                  focus={false}
-                  search={searchMemories}
-                  taken={(entry) => worker.memories.includes(entry.id)}
-                  onPick={(entry) => {
-                    setTitles((current) => new Map(current).set(entry.id, entry.title));
-                    onChange({ memories: [...worker.memories, entry.id] });
-                  }}
-                />
-              </div>
-            ) : null}
-            <label className="tch-field">
-              <span className="tch-field__label">{CREW_WORDS.extra}</span>
-              <textarea data-testid={`${testId}-prompt`} rows={2} value={worker.promptExtra} onChange={(event) => onChange({ promptExtra: event.target.value })} />
-            </label>
-          </div>
-        )}
-      </ComposerPopover>
-      <button type="button" className="tch-iconbtn" data-testid={`${testId}-remove`} aria-label={CREW_WORDS.remove(n)} title={CREW_WORDS.remove(n)} onClick={onRemove}>
-        <ComposerIcon name="close" />
-      </button>
-    </li>
-  );
-}
-
-/** What was picked, each with its way out. */
-function Picked({ values, nameOf, onChange }: { values: readonly string[]; nameOf: (id: string) => string; onChange: (values: string[]) => void }) {
-  if (values.length === 0) return null;
-  return (
-    <ul className="tch-picked">
-      {values.map((value) => (
-        <li key={value}>
-          <span>{nameOf(value)}</span>
-          <button type="button" className="tch-iconbtn" aria-label={CHAT_WORDS.removeNamed(nameOf(value))} onClick={() => onChange(values.filter((entry) => entry !== value))}>
-            <ComposerIcon name="close" size={14} />
+    <div className="tch-optform__row tch-optform__row--col">
+      <span className="tch-optform__label">{label}</span>
+      <span className="tch-optform__pills">
+        {values.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className="tch-pill"
+            title={`remove ${value}`}
+            onClick={() => onChange(values.filter((entry) => entry !== value))}
+          >
+            {value} <span aria-hidden>×</span>
           </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Several of a short list, by name: the device's own select adds, a press removes. */
-function NamesField({ label, values, options, onChange, testId }: {
-  label: string; values: readonly string[]; options: readonly NamedOption[]; onChange: (values: string[]) => void; testId: string;
-}) {
-  const left = options.filter((option) => !values.includes(option.id));
-  return (
-    <div className="tch-field">
-      <span className="tch-field__label">{label}</span>
-      <Picked values={values} nameOf={(id) => options.find((option) => option.id === id)?.label ?? id} onChange={onChange} />
-      {left.length > 0 ? (
-        <select data-testid={testId} aria-label={label} value="" onChange={(event) => { if (event.target.value) onChange([...values, event.target.value]); }}>
-          <option value="">{CHAT_WORDS.add}</option>
-          {left.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-        </select>
-      ) : values.length === 0 ? <span className="tch-crew__note">{CREW_WORDS.noneHere}</span> : null}
+        ))}
+      </span>
+      <input
+        type="text"
+        data-testid={testId}
+        list={suggestions.length ? listId : undefined}
+        placeholder={placeholder}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          const input = event.currentTarget;
+          const next = input.value.trim();
+          if (!next) return;
+          event.preventDefault();
+          if (!values.includes(next)) onChange([...values, next]);
+          input.value = '';
+        }}
+      />
+      {suggestions.length ? (
+        <datalist id={listId}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
+      ) : null}
     </div>
   );
 }

@@ -1,35 +1,26 @@
 /**
  * THE AGENTS and the pull requests beside them. Several pages of one screen, each with an address of its own, over reads
- * the whole app shares: a page that is opened from another is there at once.
- *
- *   list, board   the one list of the agents. The board was a second way to see the same; its address opens the list
- *   cut-off       the same, and of what has ended only what broke: each with its word, the last one first
- *   agent         how far one agent is
- *   pull-requests what tm8 follows on GitHub
+ * they share: a page that is opened from another is there at once.
  *
  * The shell draws itself again on every live event of the Space. This has its own reads, so it is drawn again only when
  * something it was given has changed (`memo`).
  */
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { EntityId } from '@tm8/contract';
 import { useAttentionOptional } from '../attention';
-import { useNeedsYou, useOpenAsks } from '../attention/needs-you-store';
 import type { AgentsPage } from '../routes/types';
-import { WORDS } from '../domain/words';
-import { Button, EmptyState, Notice } from '../kit';
+import { useNow } from '../kit/time';
 import { readAt } from '../observability/words';
-import { AgentPageDoorsContext, AgentProgress } from './AgentProgress';
+import { AgentPage } from './AgentPage';
 import { AgentsList } from './AgentsList';
-import { nameOf } from './agents';
+import { CutOffView } from './CutOff';
 import { useLastLook } from './last-looked';
 import { AGENTS_TITLE } from './page-names';
-import { Stale, waitingFor, whyNothing } from './parts';
+import { Answer, Key, Stale, Switch, waitingFor, whyNothing } from './parts';
 import { PullRequestsView } from './PullRequests';
-import { useAgents, useWork, type WorkReads } from './reads';
-import { Doors, useDoors, type WorkDoors } from './view';
+import { useWork, type WorkReads } from './reads';
+import { Doors, type WorkDoors } from './view';
 import './agents-board.css';
-import './agents-list.css';
 
 export interface AgentsScreenProps {
   reads: WorkReads;
@@ -53,69 +44,63 @@ export const AgentsScreen = memo(function AgentsScreen({ doors, band, ...props }
   return (
     <Doors.Provider value={doors}>
       {band ? createPortal(<span className="ab-band">{AGENTS_TITLE[page]}</span>, band) : null}
-      {page === 'agent' && sessionId ? <One key={sessionId} id={sessionId} /> : (
-        <div className="ab-page" ref={scroller} data-testid="agents-screen" data-page={page}>
-          <div className="ab-page__in">{page === 'pull-requests' ? <PullRequests reads={props.reads} /> : <All {...props} page={page} />}</div>
-        </div>
-      )}
+      <div className="ab-page" ref={scroller} data-testid="agents-screen" data-page={page}>
+        <div className="ab-page__in">{page === 'pull-requests' ? <PullRequests reads={props.reads} /> : <Agents {...props} page={page} />}</div>
+      </div>
     </Doors.Provider>
   );
 });
 
-const List = memo(AgentsList);
-function All({ reads, page, viewerId, who }: Omit<AgentsScreenProps, 'doors' | 'band'>) {
-  const attention = useAttentionOptional();
-  const { requests } = useDoors();
-  const asks = useOpenAsks(attention);
-  /* A way to ask for names that stays the same while the members do not change. */
-  const [names] = useState(() => ({ of: requests.memberName }));
-  names.of = requests.memberName;
-  const [memberName] = useState(() => (id: string) => names.of(id));
-  const { data, agents, failure, now, retry } = useAgents(reads, { viewerId, asks, memberName }, true);
+function Agents({ reads, page, sessionId, viewerId, who }: Omit<AgentsScreenProps, 'doors' | 'band' | 'page'> & { page: Exclude<AgentsPage, 'pull-requests'> }) {
+  const live = useWork(reads.board, null, reads.onMoved);
   const look = useLastLook(who);
+  const now = useNow();
+  const { data, failure, readAgain } = live;
   // Who reads is known a moment after the Space. Before that nobody can say what needs them.
-  if (!data || !agents || viewerId === null) {
-    if (!failure) return <EmptyState>Loading the agents</EmptyState>;
+  if (!data || viewerId === null) {
+    if (!failure) return <Answer says={['Reading the agents of this Space.']} />;
     const failed = failure.kind === 'failed';
-    const [first, then] = failed ? ['The agents could not be loaded', 'They go on. Only this page did not get an answer.'] : whyNothing(failure);
-    return <Notice title={first} actions={failed ? [{ label: WORDS.tryAgain, run: retry }] : []}>{then}</Notice>;
+    const [first, then] = failed ? ['tm8 could not read the agents.', 'The agents themselves go on. This page only reads them.'] : whyNothing(failure);
+    return (
+      <>
+        <Answer says={[first]} />
+        <p className="ab-note" role="status">{then}</p>
+        {failed ? <p className="ab-more"><Key press={live.retry}>Try again</Key></p> : null}
+      </>
+    );
   }
   return (
     <>
-      <Stale live={{ data, answered: true, failure, retry }} at={data.board.readAt} />
-      <List agents={agents} board={data.board} reads={reads} look={look} now={now} onlyBroken={page === 'cut-off'} />
+      <Stale live={live} at={data.readAt} />
+      {page === 'agent' ? <AgentPage key={sessionId} data={data} reads={reads} sessionId={sessionId} now={now} readAgain={readAgain} />
+        : page === 'cut-off' ? <CutOffView data={data} now={now} readAgain={readAgain} />
+        : <All page={page} data={data} reads={reads} viewerId={viewerId} look={look} now={now} />}
     </>
   );
 }
 
-/** One agent at an address of its own: the same as the first view of its page, with the way back and the way to its terminal. */
-function One({ id }: { id: string }) {
-  const { openEntity, openPage } = useDoors();
-  const { source } = useNeedsYou();
-  const page = useMemo(() => ({ openEntity: (entity: EntityId, kind?: string) => openEntity(entity, kind ?? 'work_session'), show: () => openEntity(id, 'work_session') }), [openEntity, id]);
-  if (!source) return <div className="ab-page" data-testid="agents-screen" data-page="agent"><EmptyState>Loading the agent</EmptyState></div>;
-  return (
-    <div className="al-one" data-testid="agents-screen" data-page="agent">
-      <AgentPageDoorsContext.Provider value={page}>
-        <AgentProgress source={source} id={id} head={(agent) => (
-          <div className="al-one__head">
-            <Button look="quiet" className="al-back" onClick={() => openPage('list')}>All agents</Button>
-            <div><h1>{nameOf(agent.session)}</h1><Button onClick={() => openEntity(id, 'work_session')}>Open its terminal</Button></div>
-          </div>
-        )} />
-      </AgentPageDoorsContext.Provider>
-    </div>
-  );
+const List = memo(AgentsList);
+/**
+ * All agents, with what the store behind the bell says still waits: what was answered a moment ago is gone from the page
+ * before the board is read again. That store moves with every event of the Space, and only what waits is handed on.
+ */
+function All(props: Omit<Parameters<typeof AgentsList>[0], 'waits'>) {
+  const attention = useAttentionOptional();
+  const waits = attention?.status === 'ready' ? attention.queue('all', 'all').flatMap(({ requests }) => requests.map(({ id }) => id)).sort().join(' ') : null;
+  return <List {...props} waits={waits} />;
 }
 
+const PAGES = [{ page: 'list', name: AGENTS_TITLE.list }, { page: 'pull-requests', name: AGENTS_TITLE['pull-requests'] }] as const;
 function PullRequests({ reads }: { reads: WorkReads }) {
   const live = useWork(reads.pullRequests, null, reads.onMoved);
-  const { openPage } = useDoors();
   return (
     <>
-      <Button look="quiet" className="al-back" onClick={() => openPage('list')}>All agents</Button>
+      <header className="ab-head">
+        <div className="ab-head__row"><h1>{AGENTS_TITLE['pull-requests']}</h1><Switch label="Agents or pull requests" page="pull-requests" pages={PAGES} /></div>
+        <p>tm8 asks GitHub about every open one that a task tracks, and sends what fails back to its agent. Only a person merges.{live.data ? <span className="ab-quiet"> Read at {readAt(live.data.readAt)}.</span> : null}</p>
+      </header>
       {waitingFor(live)}
-      {live.data ? <><Stale live={live} at={live.data.readAt} /><PullRequestsView data={live.data} /><p className="al-quiet">Read from GitHub at {readAt(live.data.readAt)}</p></> : null}
+      {live.data ? <><Stale live={live} at={live.data.readAt} /><PullRequestsView data={live.data} /></> : null}
     </>
   );
 }

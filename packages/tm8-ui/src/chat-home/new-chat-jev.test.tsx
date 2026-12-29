@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Ask Jev in the NEW-chat composer (doc 01a154f2, Phase 1).
+ * ✦ Ask Jev in the NEW-chat composer (doc 01a154f2, Phase 1).
  *
- * What must hold: the chip sits in the composer foot beside the model
+ * What must hold: the ✦ chip sits in the composer foot beside the model
  * picker, and only before the first message; one press asks `launch.suggest`
  * about the prompt (subject = the about entity, else the home anchor); nothing
  * changes until Apply; applied model, effort, mode and teammate go out through
@@ -19,8 +19,7 @@ import { answeringPort, item, okGroup, pendingPort, SKILLS, MEMORIES, REFERENCES
 import type { JevPort } from '../jev';
 import { ChatHomeScreen } from './ChatHomeScreen';
 import { createChatHomeFixturePort } from './fixtures';
-import { CLAUDE_RUNG, modeForWorkKind, withoutCodex, type ChatJevPort } from './new-chat-jev';
-import { withReferences } from './references';
+import { CLAUDE_RUNG, modeForWorkKind, withJevReferences, withoutCodex, type ChatJevPort } from './new-chat-jev';
 import type { ChatModelOption } from './types';
 
 const SPACE_ID = '019f0000-0000-7000-8000-000000000091';
@@ -80,7 +79,7 @@ describe('pure helpers', () => {
   it('a Codex pick becomes the same rung’s Claude model and says why; a Claude pick is untouched', () => {
     const swapped = withoutCodex(CODEX_PICK);
     expect(swapped).toMatchObject({ model: 'claude-opus-5', agentTool: 'claude-code', effort: 'high', tier: 'premium' });
-    expect(swapped.reasons.at(-1)).toBe('You have no OpenAI login, so OpenAI’s models were left out.');
+    expect(swapped.reasons.at(-1)).toContain('Codex left out');
     const claude = { ...CODEX_PICK, model: 'claude-sonnet-5', agentTool: 'claude-code' as const };
     expect(withoutCodex(claude)).toBe(claude);
   });
@@ -94,25 +93,25 @@ describe('pure helpers', () => {
   });
 
   it('puts skills as / references and context as entity ids under the prompt', () => {
-    const body = withReferences('Fix the invite flow', [
-      { id: 'sk-1' as EntityId, kind: 'skill', title: 'code review' },
-      { id: 'doc-1' as EntityId, kind: 'doc', title: 'Join `spec`' },
-      { id: 'mem-1' as EntityId, kind: 'memory', title: 'Links expire' },
+    const body = withJevReferences('Fix the invite flow', [
+      { id: 'sk-1' as EntityId, kind: 'skill', title: 'code review', group: 'skills' },
+      { id: 'doc-1' as EntityId, kind: 'doc', title: 'Join `spec`', group: 'references' },
+      { id: 'mem-1' as EntityId, kind: 'memory', title: 'Links expire', group: 'memories' },
     ]);
     expect(body).toBe(
       'Fix the invite flow\n\nSkills: [/code review](tm8://skill/sk-1)\n\nContext: Join \'spec\' `doc-1` · Links expire `mem-1`',
     );
-    expect(withReferences('As typed', [])).toBe('As typed');
+    expect(withJevReferences('As typed', [])).toBe('As typed');
   });
 });
 
-describe('Ask Jev in the new-chat composer', () => {
+describe('✦ Ask Jev in the new-chat composer', () => {
   it('sits in the composer foot beside the model picker; without a port there is no chip', async () => {
     const { view } = await renderChat(chatJev(answeringPort(GROUPS)));
     const chip = view.getByTestId('tch-jev');
     /* The very next control in the same foot row is the model picker. */
     expect(chip.nextElementSibling?.contains(view.getByTestId('tch-model'))).toBe(true);
-    expect(within(chip).getByTestId('jev-entry-badge').textContent).toBe('Ask Jev');
+    expect(within(chip).getByTestId('jev-entry-badge').textContent).toBe('✦ Ask Jev');
     cleanup();
 
     const bare = await renderChat();
@@ -164,12 +163,12 @@ describe('Ask Jev in the new-chat composer', () => {
     expect(jev.inputs[0]?.subjectId).toBe(HOME);
   });
 
-  it('opens what stands behind an answer without changing picks, and closes on Escape or outside press', async () => {
+  it('opens compact rankings without changing picks and closes on Escape or outside press', async () => {
     const { view, box } = await renderChat(chatJev(answeringPort(GROUPS)));
     type(box, 'Fix the invite flow');
     const entry = view.getByTestId('jev-entry-button');
     fireEvent.click(entry);
-    const summary = await view.findByText('Everybody Jev looked at');
+    const summary = await view.findByText(/View teammate rankings/);
     const details = summary.closest('details')!;
     expect(details.open).toBe(false);
     fireEvent.click(summary);
@@ -194,10 +193,8 @@ describe('Ask Jev in the new-chat composer', () => {
     expect(view.getByTestId('tch-model').textContent).toContain('Sonnet 5');
     /* No OpenAI credential: the Codex pick is left out for its Claude rung. */
     expect(view.getByTestId('jev-panel-model-value').textContent).toContain('Opus 5');
-    // Which tool runs it stands behind "Why this model?", by its name.
-    expect(view.getByTestId('jev-panel-model-value').textContent).toBe('Opus 5, effort high');
-    expect(view.getByTestId('jev-panel-model').textContent).toContain('It runs on Claude Code.');
-    expect(view.getByTestId('jev-panel-mode-value').textContent).toBe('Do the work');
+    expect(view.getByTestId('jev-panel-model-value').textContent).toContain('claude-code');
+    expect(view.getByTestId('jev-panel-mode-value').textContent).toContain('build');
 
     fireEvent.click(view.getByTestId('jev-apply-mode'));
     fireEvent.click(view.getByTestId('jev-apply-model'));
@@ -208,11 +205,11 @@ describe('Ask Jev in the new-chat composer', () => {
     await waitFor(() => expect(view.getByTestId('tch-model').textContent).toContain('Opus 5'));
     expect(view.getByTestId('tch-settings-role').getAttribute('data-mode')).toBe('build');
     /* What Apply put in the first message is shown, and removable. */
-    const strip = view.getByTestId('tch-refs');
-    expect(within(strip).getByTestId('tch-ref-sk-a')).toBeTruthy();
-    expect(within(strip).getByTestId('tch-ref-ref-a')).toBeTruthy();
-    fireEvent.click(view.getByTestId('tch-ref-remove-ref-b'));
-    expect(within(strip).queryByTestId('tch-ref-ref-b')).toBeNull();
+    const strip = view.getByTestId('chat-jev-refs');
+    expect(within(strip).getByTestId('chat-jev-ref-sk-a')).toBeTruthy();
+    expect(within(strip).getByTestId('chat-jev-ref-ref-a')).toBeTruthy();
+    fireEvent.click(view.getByTestId('chat-jev-ref-remove-ref-b'));
+    expect(within(strip).queryByTestId('chat-jev-ref-ref-b')).toBeNull();
 
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(controls.roots).toHaveLength(1));
@@ -226,7 +223,7 @@ describe('Ask Jev in the new-chat composer', () => {
 
     /* The chat has started: no Jev on its turns. */
     await waitFor(() => expect(view.queryByTestId('tch-jev')).toBeNull());
-    expect(view.queryByTestId('tch-refs')).toBeNull();
+    expect(view.queryByTestId('chat-jev-refs')).toBeNull();
   });
 
   it('with an OpenAI credential the Codex pick stays Jev’s', async () => {

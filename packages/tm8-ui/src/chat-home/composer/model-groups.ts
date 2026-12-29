@@ -1,68 +1,68 @@
-import { chatCredentialProviderForModel } from '@tm8/contract';
-import { CREDENTIAL_PROVIDER_LABEL } from '../../domain/launch';
-import { modelNames } from '../../domain/model-catalog';
 import type { ChatModelOption } from '../types';
-import { CHAT_WORDS } from '../words';
-import type { Door } from './ComposerPopover';
 import type { ModelChoice } from './composer-model';
 
-/** Who makes a model, in the words the app's login pages use; null when nobody said. A maker tm8 has no word for goes by its own. */
-export function knownMaker(model: Pick<ChatModelOption, 'model' | 'provider'>): string | null {
-  const known = chatCredentialProviderForModel(model.model);
-  if (known) return CREDENTIAL_PROVIDER_LABEL[known];
-  const given = model.provider.trim();
-  return given === '' || given.toLowerCase() === 'custom' ? null : given[0]!.toUpperCase() + given.slice(1);
+const PROVIDERS = new Map([
+  ['anthropic', 'Anthropic'], ['openai', 'OpenAI'], ['moonshot', 'Moonshot AI'],
+  ['deepseek', 'DeepSeek'], ['grok', 'xAI'], ['antigravity', 'Google Antigravity'], ['groq', 'Groq'], ['custom', 'Custom'],
+]);
+
+/** Group on the stable IDs. A local rename must not change the family or routing. */
+function familyOf(id: string): string {
+  const claude = /^claude-(opus|fable|sonnet|haiku)-/.exec(id);
+  const gpt = /^gpt-[\d.]+-(astra|sol|terra|luna)$/.exec(id);
+  const name = claude?.[1] ?? gpt?.[1];
+  if (name) return name[0]!.toUpperCase() + name.slice(1);
+  if (id.startsWith('grok-')) return 'Grok';
+  if (id.startsWith('kimi-')) return 'Kimi';
+  if (id.startsWith('gemini-')) return 'Gemini';
+  return '';
 }
 
-/** The heading a model stands under in the list. */
-export const makerName = (model: Pick<ChatModelOption, 'model' | 'provider'>): string => knownMaker(model) ?? CHAT_WORDS.addedByYou;
-
-/** Every choice under a name of its own. Two equal names are told apart by maker, tool or number, never by the identifier. */
-export function namedModelChoices(choices: readonly ModelChoice[], models: readonly ChatModelOption[]): ModelChoice[] {
-  const byId = new Map(models.map((model) => [model.model, model]));
-  const names = modelNames(choices.map((choice) => {
-    const model = byId.get(choice.id);
-    return { model: choice.id, label: choice.label, ...(model ? { maker: makerName(model), tool: toolName(model.agentTool) } : {}) };
-  }));
-  return choices.map((choice) => ({ ...choice, label: names.get(choice.id) ?? choice.label }));
+function modelName({ id, label }: ModelChoice): string {
+  // The original 5.6 Sol catalog label omits its variant.
+  if (id === 'gpt-5.6-sol' && /^(OpenAI )?GPT 5\.6$/i.test(label)) return `${label} Sol`;
+  if (id.endsWith('[1m]') && !/\b1m\b/i.test(label)) return `${label} (1M)`;
+  return label.trim() || id;
 }
 
-/** `claude-code` → Claude Code. */
-function toolName(tool: string): string {
-  return tool.split(/[-_\s]+/).filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1)).join(' ');
+/** Custom catalog names can collide. Keep their IDs visible even while filtering. */
+export function namedModelChoices(choices: readonly ModelChoice[]): ModelChoice[] {
+  const names = choices.map(modelName);
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const name of names) {
+    if (seen.has(name)) duplicates.add(name);
+    seen.add(name);
+  }
+  return choices.map((choice, index) => {
+    const name = names[index]!;
+    return { ...choice, label: duplicates.has(name) ? `${name} (${choice.id})` : name };
+  });
 }
 
 export interface ModelGroup {
-  maker: string;
+  provider: string;
+  family: string;
   choices: ModelChoice[];
-  /** Why none of this maker's models can run, when that is so for all of them. */
-  why?: string;
-  door?: Door;
 }
 
-/**
- * All of them by maker, in the order of tm8's list, the makers that can run
- * first. A search looks at the name, the maker, the tool and the identifier:
- * who knows an identifier finds the model by it, and still reads a name.
- */
+/** Preserve catalog order within each family, including separate, keyboard-selectable context variants. */
 export function modelGroups(choices: readonly ModelChoice[], models: readonly ChatModelOption[], query: string): ModelGroup[] {
-  const byId = new Map(models.map((model) => [model.model, model]));
+  const byId = new Map(models.map(model => [model.model, model]));
+  const providers = new Map<string, Map<string, ModelGroup>>();
   const terms = query.trim().toLowerCase().split(/\s+/);
-  const whole = new Map<string, ModelChoice[]>();
-  const found = new Map<string, ModelChoice[]>();
   for (const choice of choices) {
     const model = byId.get(choice.id);
-    const maker = model ? makerName(model) : CHAT_WORDS.notOffered;
-    whole.set(maker, [...(whole.get(maker) ?? []), choice]);
-    const text = [maker, choice.label, choice.id, model?.agentTool].join(' ').toLowerCase();
-    if (terms.every((term) => text.includes(term))) found.set(maker, [...(found.get(maker) ?? []), choice]);
+    const key = model?.provider.trim() || (model ? 'Other' : 'Saved model');
+    const provider = PROVIDERS.get(key.toLowerCase()) ?? key;
+    const family = familyOf(choice.id);
+    const search = [provider, key, family, choice.label, choice.id, model?.agentTool].join(' ').toLowerCase();
+    if (!terms.every(term => search.includes(term))) continue;
+    const families = providers.get(provider) ?? new Map<string, ModelGroup>();
+    providers.set(provider, families);
+    const group = families.get(family) ?? { provider, family, choices: [] };
+    group.choices.push(choice);
+    families.set(family, group);
   }
-  const groups = [...found].map(([maker, rows]): ModelGroup => {
-    const all = whole.get(maker)!;
-    const why = all[0]!.disabledReason;
-    return why && all.every((choice) => choice.disabledReason === why)
-      ? { maker, choices: rows, why, ...(all[0]!.door ? { door: all[0]!.door } : {}) }
-      : { maker, choices: rows };
-  });
-  return [...groups.filter((group) => !group.why), ...groups.filter((group) => group.why)];
+  return [...providers.values()].flatMap(families => [...families.values()]);
 }

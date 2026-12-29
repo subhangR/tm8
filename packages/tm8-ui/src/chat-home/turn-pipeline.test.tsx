@@ -137,7 +137,7 @@ describe('send paints in the same frame', () => {
     const view = await openThread(port);
 
     type(view, 'This will fail.');
-    await waitFor(() => expect(view.getByText('Your message was not sent.')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('node refused the post')).toBeTruthy());
     expect(within(transcript(view)).queryByText('This will fail.')).toBeNull();
     expect((view.getByLabelText('Message the chat agent') as HTMLTextAreaElement).value).toBe('This will fail.');
     expect(view.queryByTestId('chat-turn-shell')).toBeNull();
@@ -158,7 +158,7 @@ describe('send paints in the same frame', () => {
     const typed = '  Indented first line\nthen a blank line after\n\n';
 
     type(view, typed);
-    await waitFor(() => expect(view.getByText('Your message was not sent.')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('node refused the post')).toBeTruthy());
     expect((view.getByLabelText('Message the chat agent') as HTMLTextAreaElement).value).toBe(typed);
   });
 });
@@ -182,7 +182,7 @@ describe('a failed send leaves a turn already running alone', () => {
     // The button is Stop while a turn streams; Enter still sends.
     fireEvent.change(view.getByLabelText('Message the chat agent'), { target: { value: 'And another thing.' } });
     fireEvent.keyDown(view.getByLabelText('Message the chat agent'), { key: 'Enter' });
-    await waitFor(() => expect(view.getByText('Your message was not sent.')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('node refused the post')).toBeTruthy());
     expect(transcript(view).getAttribute('data-turn-phase')).toBe('streaming');
     expect(view.getByTestId('tch-send-working')).toBeTruthy();
     expect(view.getByText('Still working on the last one.').closest('article')?.getAttribute('data-live')).toBe('true');

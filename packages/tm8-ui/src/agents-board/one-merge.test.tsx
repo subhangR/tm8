@@ -23,9 +23,7 @@ const detail = {
 type Port = ReturnType<typeof workPort>;
 function mount(answer?: Parameters<typeof row>[1], pullRequest: Port['pullRequest'] = async () => page(row(212, { id: '00000000-0000-4000-9000-000000000212', ...answer }))) {
   const seam = createFixtureSeam();
-  // The sample server has a board of its own. Without an answer this is an older server, which has none.
   if (answer) seam.commands.workBoard = workPort({ pullRequest });
-  else delete seam.commands.workBoard;
   render(
     <EntityDetailPanel detail={detail} ctx={{ spaceId: FIXTURE_SPACE_ID }} reasons={{} as never} commands={seam.commands as never} mergePr={mergePrPortFor(seam)} />,
   );

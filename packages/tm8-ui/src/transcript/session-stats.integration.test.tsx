@@ -15,26 +15,20 @@
  * `0` and `—` both appear, and a chain that quietly lost the distinction
  * anywhere along it fails here.
  */
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { sessionExited, sessionFailed } from '../fixtures';
-import { MobileSurfaceProvider } from '../mobile';
 import { sessionStatsSurfaceFor } from '../views/sessionStatsSurface';
 
-/** The page of the agent, with "What it used" opened: it is read only then. */
-async function mount(id: string) {
+function mount(id: string) {
   const seam = createFixtureSeam();
-  const view = render(<>{sessionStatsSurfaceFor(seam, id)}</>);
-  const used = await waitFor(() => { const found = view.container.querySelector<HTMLDetailsElement>('.ap-figures'); expect(found).toBeTruthy(); return found!; });
-  used.open = true;
-  fireEvent(used, new Event('toggle'));
-  return view;
+  return render(<>{sessionStatsSurfaceFor(seam, id)}</>);
 }
 
 describe('the exited session’s post-mortem, end to end over the fixture seam', () => {
   it('reads real numbers through the real helper, keeping 0 and — apart', async () => {
-    const { getByTestId } = await mount(sessionExited.id);
+    const { getByTestId } = mount(sessionExited.id);
     await waitFor(() => expect(getByTestId('session-stats').dataset.phase).toBe('ready'));
 
     // A MEASURED ZERO survives the whole chain as a digit…
@@ -55,25 +49,25 @@ describe('the exited session’s post-mortem, end to end over the fixture seam',
     // …while `partial: false` means the tail warning correctly stays away.
     expect(getByTestId('session-stats').textContent).not.toMatch(/newest part/i);
 
-    expect(getByTestId('session-stats-models').textContent).toContain('Fable 5');
+    expect(getByTestId('session-stats-models').textContent).toContain('claude-fable-5');
   });
 
   it('asks the seam for the file accounting, which only a one-shot read can afford', async () => {
     // Proves the `files: true` option actually reaches the seam: the fixture
     // attaches `fileChanges` ONLY when asked, exactly as the server does.
-    const { getByTestId } = await mount(sessionExited.id);
+    const { getByTestId } = mount(sessionExited.id);
     await waitFor(() => expect(getByTestId('session-stats-files-provenance')).toBeTruthy());
-    expect(getByTestId('session-stats-files-provenance').textContent).toMatch(/^\d+, \+\d/);
+    expect(getByTestId('session-stats-files-provenance').textContent).toMatch(/not a git diff/i);
   });
 
   it('renders the explained empty, per reason, for a session with no transcript', async () => {
     // Every fixture session but the live one and the exited one answers
     // `no_transcript_file`, so this is the common real-world case: a panel that
     // states why there is nothing rather than a grid of zeroes.
-    const { getByTestId } = await mount(sessionFailed.id);
+    const { getByTestId } = mount(sessionFailed.id);
     await waitFor(() => expect(getByTestId('session-stats').dataset.phase).toBe('unavailable'));
     expect(getByTestId('session-stats-unavailable').textContent).toMatch(
-      /^It has no record/,
+      /no transcript file exists/i,
     );
   });
 
@@ -82,15 +76,5 @@ describe('the exited session’s post-mortem, end to end over the fixture seam',
     // dashes claiming the provider reported nothing.
     expect(sessionStatsSurfaceFor(undefined, sessionExited.id)).toBeUndefined();
     expect(sessionStatsSurfaceFor(createFixtureSeam(), null)).toBeUndefined();
-  });
-
-  it('does not say which agent it is: over it the band does on a laptop, and the header on a phone', async () => {
-    const surface = () => <>{sessionStatsSurfaceFor(createFixtureSeam(), sessionExited.id)}</>;
-    for (const page of [<MobileSurfaceProvider sheetHost={document.body}>{surface()}</MobileSurfaceProvider>, surface()]) {
-      const view = render(page);
-      await waitFor(() => expect(view.getByTestId('agent-progress')).toBeTruthy());
-      expect(view.container.querySelector('h1')).toBeNull();
-      view.unmount();
-    }
   });
 });

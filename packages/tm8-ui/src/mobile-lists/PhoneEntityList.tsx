@@ -53,7 +53,6 @@ import {
   phoneRowOf,
   phoneTree,
   sessionPill,
-  type LivenessOf,
   type PhonePill,
   type PhoneRow,
 } from './phone-row';
@@ -78,8 +77,6 @@ export interface PhoneEntityListProps {
   /** Absent for a kind nobody can create from a list — the ＋ is then not drawn. */
   onCreate?: () => void;
   capabilitiesOf?: (id: string) => EntityCapabilities | undefined;
-  /** Whether tm8 finds an agent: one that it does not find is not said to work. */
-  livenessOf?: LivenessOf;
   onTerminate?: (id: string) => void;
   onComplete?: (id: string) => void;
   onArchive?: (id: string) => void;
@@ -108,7 +105,7 @@ const LIVE_STATUSES = new Set(['spawning', 'running', 'idle']);
 const EMPTY_SENTENCE: Readonly<Record<string, string>> = {
   chat: 'Start a chat to ask the team for something, plan work or review a change.',
   channel: 'Channels are where the team talks. Start one to get going.',
-  work_session: 'An agent does a piece of work and shows how far it is. Start one from a task, or from Home.',
+  work_session: 'Sessions are teammates doing work. Launch one from a task.',
   doc: 'Docs hold plans, audits and decisions the team keeps coming back to.',
   task: 'No tasks yet. Create one to give the team something to pick up.',
 };
@@ -158,7 +155,7 @@ function markHintSeen(): void {
 }
 
 export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
-  const { config, spaceId, livenessOf } = props;
+  const { config, spaceId } = props;
   const kind = config.kind;
   const labelFilters = config.list.tile.anatomy === 'control-card';
   const noun = config.label.toLowerCase();
@@ -429,10 +426,10 @@ export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
 
   /* ── render ───────────────────────────────────────────────────────── */
   const pillFor = (row: EntitySummary, children: readonly EntitySummary[]): PhonePill | undefined => {
-    const own = phoneRowOf(row, now, livenessOf).pill;
+    const own = phoneRowOf(row, now).pill;
     if (!own || kind !== 'work_session') return own;
     return children.reduce<PhonePill>((acc, c) => {
-      const p = sessionPill(c, now, livenessOf);
+      const p = sessionPill(c);
       return p ? moreUrgent(acc, p) : acc;
     }, own);
   };
@@ -496,7 +493,7 @@ export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
     body = (
       <ul className="pl-rows" role="list">
         {tree.map(({ row, children }) => {
-          const view = phoneRowOf(row, now, livenessOf);
+          const view = phoneRowOf(row, now);
           const pill = pillFor(row, children);
           const isOpen = expanded.has(row.id);
           const kidsId = `pl-kids-${row.id}`;
@@ -533,7 +530,7 @@ export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
                   {isOpen ? (
                     <ul className="pl-kidrows" id={kidsId} role="list">
                       {children.map((child) => {
-                        const cv = phoneRowOf(child, now, livenessOf);
+                        const cv = phoneRowOf(child, now);
                         return (
                           <li key={child.id} data-row-id={child.id}>
                             <button

@@ -52,7 +52,7 @@ describe('something live', () => {
     render(<LiveDock crew={CREW_ALL_WORKING} />);
     const head = screen.getByTestId('live-dock-toggle');
     expect(head.textContent).toContain('2 working');
-    expect(head.textContent).toContain('Cleaning up the checkout page · 2 min so far');
+    expect(head.textContent).toContain('Cleaning up the checkout page · 2m so far');
   });
 
   it('starts closed and expands to a row per helper', () => {

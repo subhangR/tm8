@@ -67,32 +67,18 @@
  * absent count draws NOTHING, and `anyUnseen` returns `null` rather than
  * `false` when it could not count at all, which is how the ☰ tells "everything
  * is read" apart from "nobody could say".
- *
- * ── MORE, OVER THE BAR (28 December 2026) ───────────────────
- *
- * In the new frame a bar stands at the bottom again, with five places, and this
- * panel is its last one. All of the above is the older phone, whose only way
- * around is this panel. Given `onBar`, it draws `Rest` instead: what the bar and
- * the top do not have, and nothing a second time.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import {
-  AGENT_LIST_NAME,
-  AGENT_TYPE,
   KIND_ART,
   KindIcon,
-  MORE_SCREENS,
-  PHONE_INSTEAD,
-  WORDS,
   collectionKinds,
   drawerTreeKinds,
   getKind,
   homeRailGroups,
-  isAgentType,
   isDrawerChatKind,
-  placeName,
   VIEW_ART,
   type KindArt,
   type KindConfig,
@@ -105,7 +91,6 @@ import type { EntityId, EntitySummary, MenuViewRef } from '@tm8/contract';
 import type { SessionLiveness } from '../data/seam';
 import { homeRowOf } from '../home/home-model';
 import { relativeTime } from '../messages/messages-model';
-import { sessionPill } from '../mobile-lists/phone-row';
 import { useDragDismiss } from './layerMotion';
 import { useMobileSurface } from './surface';
 import { PinKindsSheet } from './PinKindsSheet';
@@ -281,7 +266,7 @@ export interface MobileDrawerProps {
   readonly rowsOf: (kind: string) => readonly EntitySummary[];
   /** Hydrate a kind when its section opens. Idempotent (`GateData.ensureKind`). */
   readonly ensureKind: (kind: string) => void;
-  /** Whether tm8 finds an agent. Without it, a row believes the agent's record. */
+  /** The seam's liveness verdict, so a session row says running/waiting. */
   readonly livenessOf?: ((id: string) => SessionLiveness) | undefined;
   /** Open one entity on the phone (`openEntityOnPhone`). */
   readonly onOpenEntity: (id: EntityId, kind: string) => void;
@@ -333,9 +318,6 @@ export interface MobileDrawerProps {
    */
   readonly spaceId?: string | undefined;
 
-  /** The types that stand on the bar at the bottom. Given, this is More over that bar. Absent: the older phone. */
-  readonly onBar?: readonly string[] | undefined;
-
   readonly onDismiss: () => void;
   /**
    * The exit is playing (`usePresence` in the shell): the drawer stays mounted
@@ -370,15 +352,13 @@ export function MobileDrawer(props: MobileDrawerProps) {
     pinKindsRef.current?.focus();
   }, []);
 
-  /* The agents have a page of their own, whose door is above the trees. */
-  const hasBoard = props.agentsBoard !== undefined;
-  const treeKinds = useMemo(() => drawerTreeKinds().filter((config) => !(hasBoard && isAgentType(config.kind))), [hasBoard]);
+  const treeKinds = useMemo(() => drawerTreeKinds(), []);
   /* Kinds already drawn as trees above are skipped, so no kind is drawn twice. */
   const pins = useRailPins(props.spaceId);
   const pinnedKinds = useMemo(() => {
-    const shown = new Set(drawerTreeKinds().map((config) => config.kind));
+    const shown = new Set(treeKinds.map((config) => config.kind));
     return workspacePinnedKinds(pins).filter((config) => !shown.has(config.kind));
-  }, [pins]);
+  }, [pins, treeKinds]);
   const otherGroups = useMemo(() => {
     const shown = new Set([...treeKinds, ...pinnedKinds].map((config) => config.kind));
     return homeRailGroups()
@@ -389,9 +369,9 @@ export function MobileDrawer(props: MobileDrawerProps) {
   const closing = props.closing === true;
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  /* Focus moves to "+ New chat", or to the first row of More, Tab stays in, the
-     screen behind is inert, and focus returns to its opener on close (audit C3). */
-  useModalFocus(rootRef, !closing, { initial: props.onBar ? '.mdrawer__scroll button' : '.mdrawer__new' });
+  /* Focus moves to "+ New chat", Tab stays in, the screen behind is inert,
+     and focus returns to the ☰ on close (audit C3). */
+  useModalFocus(rootRef, !closing, { initial: '.mdrawer__new' });
   /* Swipe left to close (audit C4). The exit animation starts from where the
      finger let go. Close only: no edge-swipe opens it (`layerMotion.ts`). */
   useDragDismiss(panelRef, {
@@ -465,43 +445,6 @@ export function MobileDrawer(props: MobileDrawerProps) {
      there is nowhere for a modal layer to live, and rendering in place would
      put the drawer inside whatever screen happened to mount it. */
   if (!sheetHost) return null;
-
-  if (props.onBar) {
-    return createPortal(
-      <div
-        ref={rootRef}
-        className="mdrawer"
-        data-over="bar"
-        data-state={closing ? 'closing' : 'open'}
-        data-testid="mobile-drawer"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) onDismiss();
-        }}
-      >
-        <nav ref={panelRef} className="mdrawer__panel" role="dialog" aria-modal="true" aria-label={WORDS.more}>
-          <div className="mdrawer__head">
-            <span className="mdrawer__space">{WORDS.more}</span>
-            <button type="button" className="mdrawer__close" aria-label="Close" onClick={onDismiss}>
-              <span aria-hidden>✕</span>
-            </button>
-          </div>
-          <div className="mdrawer__scroll">
-            <Rest props={props} onBar={props.onBar} pins={pins} ctx={ctx} go={go} />
-          </div>
-          <div className="mdrawer__foot">
-            {props.share ? <div className="mdrawer__share">{props.share}</div> : null}
-            {props.spaceId ? (
-              <button ref={pinKindsRef} type="button" className="mdrawer__row mdrawer__row--verb" data-testid="mobile-drawer-pin-kinds" aria-haspopup="dialog" onClick={() => setPinSheetOpen(true)}>
-                Change the bar
-              </button>
-            ) : null}
-          </div>
-        </nav>
-        {pinSheetOpen && props.spaceId ? <PinKindsSheet spaceId={props.spaceId} onBar={props.onBar} onDismiss={closePinSheet} /> : null}
-      </div>,
-      sheetHost,
-    );
-  }
 
   return createPortal(
     <div
@@ -620,7 +563,7 @@ export function MobileDrawer(props: MobileDrawerProps) {
               <span className="mdrawer__twisty" aria-hidden>
                 ▸
               </span>
-              <span className="mdrawer__name">All types</span>
+              <span className="mdrawer__name">All kinds</span>
             </button>
             {allKindsOpen ? (
               <>
@@ -635,7 +578,7 @@ export function MobileDrawer(props: MobileDrawerProps) {
                   </div>
                 ))}
                 <div className="mdrawer__group">
-                  <h2 className="mdrawer__label">Screens</h2>
+                  <h2 className="mdrawer__label">Views</h2>
                   <ul className="mdrawer__rows">
                     {DESTINATION_REFS.map((ref) => (ref === OBSERVE_REF && props.onOpenObserve ? (
                       <DestinationRow
@@ -680,7 +623,7 @@ export function MobileDrawer(props: MobileDrawerProps) {
                 onClick={() => setPinSheetOpen(true)}
               >
                 <VectorIcon paths={PIN_ART} size={18} strokeWidth={1.4} />
-                <span>Choose types</span>
+                <span>Pin kinds</span>
               </button>
             ) : (
               <span aria-hidden />
@@ -694,7 +637,7 @@ export function MobileDrawer(props: MobileDrawerProps) {
             />
             <FootLink
               viewRef={CRAFT_REF}
-              label="Craft"
+              label="Craft mode"
               testId="mobile-drawer-craft"
               tone="craft"
               activeTarget={activeTarget}
@@ -731,90 +674,16 @@ export function MobileDrawer(props: MobileDrawerProps) {
   );
 }
 
-/** The screens More has on the laptop, without those that have no phone layout. */
-const PHONE_SCREENS = MORE_SCREENS.filter((one) => !(one.id in PHONE_INSTEAD));
-
-/**
- * WHAT THE BAR AND THE TOP DO NOT HAVE: the person's other types, then the screens, then every type there is, closed. A
- * type of the bar is among all of them, with its latest entries, and nowhere else.
- */
-function Rest({ props, onBar, pins, ctx, go }: {
-  props: MobileDrawerProps;
-  onBar: readonly string[];
-  pins: readonly string[];
-  ctx: TreeContext;
-  go(target: MenuTarget): void;
-}) {
-  const { agentsBoard, onDismiss, onOpenObserve } = props;
-  const [all, toggleAll] = useOpen('all-kinds');
-  /* The agents have a page of their own. The list of their type, with its filters, is among all types. */
-  const hasPage = (config: KindConfig) => agentsBoard !== undefined && isAgentType(config.kind);
-  const own = workspacePinnedKinds(pins).filter((config) => !onBar.includes(config.kind) && !hasPage(config));
-  const above = new Set(own.map((config) => config.kind));
-  const groups = homeRailGroups()
-    .map((group) => ({ ...group, kinds: group.kinds.filter((config) => !above.has(config.kind)) }))
-    .filter((group) => group.kinds.length > 0);
-  const leave = (open: () => void) => () => {
-    open();
-    onDismiss();
-  };
-  return (
-    <>
-      <div className="mdrawer__section">
-        <ul className="mdrawer__trees" data-testid="mobile-drawer-trees">
-          {agentsBoard && !onBar.includes(AGENT_TYPE) ? (
-            <DestinationRow art={KIND_ART[AGENT_TYPE]} label={WORDS.agents} current={agentsBoard.current} onPress={leave(agentsBoard.open)} testId="mobile-drawer-agents" />
-          ) : null}
-          {own.map((config) => <KindTree key={config.kind} config={config} ctx={ctx} />)}
-        </ul>
-      </div>
-      <div className="mdrawer__section">
-        <h2 className="mdrawer__label">Screens</h2>
-        <ul className="mdrawer__rows">
-          {PHONE_SCREENS.map((one) => {
-            const observe = one.id === 'observe';
-            const target: MenuTarget = { type: 'view', ref: observe ? OBSERVE_REF : (one.id as MenuViewRef) };
-            return (
-              <DestinationRow
-                key={one.id}
-                art={one.art}
-                label={one.label}
-                current={(observe && props.observing === true) || sameTarget(props.activeTarget, target)}
-                onPress={observe && onOpenObserve ? leave(onOpenObserve) : () => go(target)}
-                testId={`mobile-drawer-${one.id}`}
-              />
-            );
-          })}
-        </ul>
-      </div>
-      <div className="mdrawer__section">
-        <button type="button" className="mdrawer__kindhead mdrawer__kindhead--quiet" aria-expanded={all} data-testid="mobile-drawer-all-kinds" onClick={toggleAll}>
-          <span className="mdrawer__twisty" aria-hidden>▸</span>
-          <span className="mdrawer__name">All types</span>
-        </button>
-        {all ? groups.map((group) => (
-          <div key={group.id} className="mdrawer__group">
-            <h2 className="mdrawer__label">{group.label}</h2>
-            <ul className="mdrawer__trees">
-              {group.kinds.map((config) => <KindTree key={config.kind} config={config} ctx={ctx} name={hasPage(config) ? AGENT_LIST_NAME : placeName(config)} />)}
-            </ul>
-          </div>
-        )) : null}
-      </div>
-    </>
-  );
-}
-
 /**
  * One view destination, named and marked by `VIEW_PRESENTATION` — the desktop
  * rail's own table, so "File browser" reads "File browser" on both shells and
  * neither can be renamed without the other following. Observe is the one that
  * table cannot name: its seat is the graph's, and its word is the mode's.
  */
-function DestinationRow({ art, label, current, onPress, testId }: { art: KindArt; label: string; current: boolean; onPress: () => void; testId?: string }) {
+function DestinationRow({ art, label, current, onPress }: { art: KindArt; label: string; current: boolean; onPress: () => void }) {
   return (
     <li>
-      <button type="button" className="mdrawer__row" aria-current={current ? 'page' : undefined} onClick={onPress} data-testid={testId}>
+      <button type="button" className="mdrawer__row" aria-current={current ? 'page' : undefined} onClick={onPress}>
         <span className="mdrawer__mark" aria-hidden>
           <VectorIcon paths={art} size={16} />
         </span>
@@ -864,7 +733,7 @@ function FootLink({
  * ONE KIND AS A COLLAPSIBLE TREE — the header (mark, name, unread, total) and,
  * once opened, its most recent roots and a See all.
  */
-function KindTree({ config, ctx, name }: { config: KindConfig; ctx: TreeContext; name?: string }) {
+function KindTree({ config, ctx }: { config: KindConfig; ctx: TreeContext }) {
   const [open, toggle] = useOpen(`kind:${config.kind}`);
   const { ensureKind } = ctx;
   /* Hydrated when OPENED, not when the drawer mounts: a closed section costs
@@ -897,7 +766,7 @@ function KindTree({ config, ctx, name }: { config: KindConfig; ctx: TreeContext;
         <span className="mdrawer__mark" aria-hidden>
           <KindIcon kind={config.kind} size={16} />
         </span>
-        <span className="mdrawer__name">{name ?? label}</span>
+        <span className="mdrawer__name">{label}</span>
         {/*
           ABSENT IS NOT ZERO. `counts` is undefined for a kind the node could
           not count, and there the header draws nothing rather than a `0`
@@ -978,9 +847,10 @@ function ItemNode({
      be one page of them. Absent ⇒ never counted, fall back to what is loaded. */
   const childTotal = Math.max(row.childCount ?? 0, children.length);
   const expandable = children.length > 0 && depth < MAX_DEPTH;
-  /* An agent stands here in the word of its own list, which asks whether tm8 finds it; any other entry in its type's. */
-  const agent = sessionPill(row, ctx.now.getTime(), ctx.livenessOf);
-  const { word, tone } = agent ? { word: agent.label, tone: agent.tone } : homeRowOf(row);
+  const status = homeRowOf(row, {
+    ...(ctx.livenessOf ? { liveness: ctx.livenessOf(row.id) } : {}),
+    compact: true,
+  });
   const branchId = `mdrawer-item-${row.id}`;
 
   return (
@@ -1012,9 +882,9 @@ function ItemNode({
             <span className="mdrawer__title">{row.title}</span>
             <span className="mdrawer__preview">{itemDetail(row, childTotal, ctx.now)}</span>
           </span>
-          {word ? (
-            <span className="mdrawer__status" data-tone={tone}>
-              {word}
+          {status.word ? (
+            <span className="mdrawer__status" data-tone={status.tone} title={status.detail}>
+              {status.word}
             </span>
           ) : null}
         </button>

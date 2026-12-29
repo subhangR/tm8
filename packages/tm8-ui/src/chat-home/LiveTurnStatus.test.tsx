@@ -70,17 +70,17 @@ describe('each phase', () => {
     expect(el.getAttribute('role')).toBe('status');
     expect(el.classList.contains('tch-wait')).toBe(true);
     expect(el.dataset.phase).toBe('sending');
-    expect(text(container, 'chat-live-now')).toBe('Sending');
+    expect(text(container, 'chat-live-now')).toBe('Sending your message…');
     expect(text(container, 'chat-live-meta')).toBeNull();
     expect(container.querySelector('[data-testid="ribbon-mark"]')).not.toBeNull();
   });
 
-  it('waiting: Thinking, timed from the send', () => {
+  it('waiting: Thinking…, timed from the send', () => {
     vi.setSystemTime(T0 + 14 * S);
     const { container } = render(<LiveTurnStatus turn={turn({ phase: 'waiting', lastFrameAt: null })} parts={[]} />);
     expect(row(container).dataset.testid).toBe('chat-thinking');
-    expect(text(container, 'chat-live-now')).toBe('Thinking');
-    expect(text(container, 'chat-live-meta')).toBe('14 s');
+    expect(text(container, 'chat-live-now')).toBe('Thinking…');
+    expect(text(container, 'chat-live-meta')).toBe('14s');
   });
 
   it('streaming, a step running: its present tense, and a different test id', () => {
@@ -90,41 +90,42 @@ describe('each phase', () => {
     expect(el.dataset.testid).toBe('chat-live-turn');
     expect(el.classList.contains('tch-wait')).toBe(false);
     const words = describeToolStep('Bash', BASH_ARGS);
-    expect(text(container, 'chat-live-now')).toBe(`${words.active}`);
+    expect(text(container, 'chat-live-now')).toBe(`${words.active}…`);
     // The agent's own description of the command rides muted beside it.
     expect(text(container, 'chat-live-aside')).toBe(words.detail);
-    expect(text(container, 'chat-live-meta')).toBe('0 s');
+    expect(text(container, 'chat-live-meta')).toBe('step 1 · 0s');
   });
 
   it('streaming, a create running: the title is in the sentence', () => {
     const { container } = render(<LiveTurnStatus turn={turn()} parts={create('c1')} />);
-    expect(text(container, 'chat-live-now')).toBe(`${describeToolStep('mcp__tm8__tm8_act', CREATE_ARGS).active}`);
+    expect(text(container, 'chat-live-now')).toBe(`${describeToolStep('mcp__tm8__tm8_act', CREATE_ARGS).active}…`);
     expect(text(container, 'chat-live-now')).toContain('Provider interface');
   });
 
   /** The USUAL state of a turn (lane 1: ~0.4s tools, then ~12s of model
    *  silence). The finished step is NOT kept in the present tense. */
-  it('streaming, between blocks: Thinking, with the settled step muted', () => {
+  it('streaming, between blocks: Thinking…, with the settled step muted', () => {
     const { container } = render(<LiveTurnStatus turn={turn()} parts={bash('b1', true)} />);
-    expect(text(container, 'chat-live-now')).toBe('Thinking');
+    expect(text(container, 'chat-live-now')).toBe('Thinking…');
     expect(text(container, 'chat-live-aside')).toContain(describeToolStep('Bash', BASH_ARGS, 'ok').done);
   });
 
   it('stopping: the spinner keeps turning', () => {
     const { container } = render(<LiveTurnStatus turn={turn({ phase: 'stopping' })} parts={bash('b1', true)} />);
     expect(row(container).dataset.testid).toBe('chat-live-turn');
-    expect(text(container, 'chat-live-now')).toBe('Stopping');
+    expect(text(container, 'chat-live-now')).toBe('Stopping…');
     expect(container.querySelector('[data-testid="ribbon-mark"]')).not.toBeNull();
   });
 
-  it('stopped: frozen, and no timer left running', () => {
+  it('stopped: ■, frozen, and no timer left running', () => {
     const parts = [...bash('b1', true), ...bash('b2')];
     const { container } = render(
       <LiveTurnStatus turn={turn({ phase: 'stopped', lastFrameAt: T0 + 30 * S, endedAt: T0 + 72 * S })} parts={parts} />,
     );
     expect(container.querySelector('[data-testid="ribbon-mark"]')).toBeNull();
+    expect(container.querySelector('.tch-live__glyph--stopped')?.textContent).toBe('■');
     expect(text(container, 'chat-live-now')).toBe('Stopped');
-    expect(text(container, 'chat-live-aside')).toBe('after 2 steps, 1 min 12 s');
+    expect(text(container, 'chat-live-aside')).toBe('after 2 steps · 1m 12s');
     expect(text(container, 'chat-live-meta')).toBeNull();
     const before = container.textContent;
     act(() => {
@@ -135,8 +136,8 @@ describe('each phase', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  /** How an answer ended stands under the answer (`TurnEnd`), once. */
-  it('failed: no line here, so that nobody reads it twice', () => {
+  /** D16: the transcript already renders the error part as `role=alert`. */
+  it('failed: ✕, the step count, and not the error text a second time', () => {
     const { container } = render(
       <TranscriptDock
         turn={turn({ phase: 'failed', error: 'Provider refused the request', endedAt: T0 + 5 * S })}
@@ -146,32 +147,37 @@ describe('each phase', () => {
         onJump={() => {}}
       />,
     );
-    expect(container.innerHTML).toBe('');
+    expect(container.querySelector('.tch-live__glyph--failed')?.textContent).toBe('✕');
+    expect(text(container, 'chat-live-now')).toBe('Turn failed');
+    expect(text(container, 'chat-live-aside')).toBe('after 1 step · 5s');
+    expect(container.textContent).not.toContain('Provider refused');
+    // The failed card's red edge hangs off the dock's phase (live-turn-status.css).
+    expect((container.querySelector('[data-testid="chat-dock"]') as HTMLElement).dataset.phase).toBe('failed');
   });
 });
 
 describe('the clock', () => {
   it('ticks once a second and shows the silence only from 5s (D3)', () => {
     const { container } = render(<LiveTurnStatus turn={turn()} parts={bash('b1', true)} />);
-    expect(text(container, 'chat-live-meta')).toBe('0 s');
+    expect(text(container, 'chat-live-meta')).toBe('step 1 · 0s');
     act(() => {
       vi.advanceTimersByTime(4 * S);
     });
-    expect(text(container, 'chat-live-meta')).toBe('4 s');
+    expect(text(container, 'chat-live-meta')).toBe('step 1 · 4s');
     act(() => {
       vi.advanceTimersByTime(S);
     });
-    expect(text(container, 'chat-live-meta')).toBe('5 s, last step 5 s ago');
+    expect(text(container, 'chat-live-meta')).toBe('step 1 · 5s · last step 5s ago');
   });
 
-  it('turns calm into "still working" past 90s, in the wait tone, never an error one', () => {
+  it('turns calm into `still working` past 90s, in the wait tone, never an error one', () => {
     const { container } = render(<LiveTurnStatus turn={turn()} parts={bash('b1', true)} />);
     expect(row(container).dataset.quiet).toBeUndefined();
     act(() => {
       vi.advanceTimersByTime(100 * S);
     });
     expect(row(container).dataset.quiet).toBe('long');
-    expect(text(container, 'chat-live-meta')).toBe('Still working, 1 min 40 s since the last step');
+    expect(text(container, 'chat-live-meta')).toBe('step 1 · 1m 40s · still working · 1m 40s since last step');
   });
 });
 
@@ -187,7 +193,7 @@ describe('a11y — one status region, and it is not chatty (D4 / D16.5)', () => 
     expect(container.querySelector('.tch-live__meta')?.getAttribute('aria-hidden')).toBe('true');
     const spoken = container.querySelector('[data-testid="chat-live-announcement"]')!;
     expect(spoken.closest('[aria-hidden="true"]')).toBeNull();
-    expect(spoken.textContent).toBe('Thinking');
+    expect(spoken.textContent).toBe('Thinking…');
     expect(row(container).getAttribute('aria-atomic')).toBe('true');
   });
 
@@ -195,7 +201,7 @@ describe('a11y — one status region, and it is not chatty (D4 / D16.5)', () => 
     const first = bash('b1');
     const { container, rerender } = render(<LiveTurnStatus turn={turn()} parts={first} />);
     const spoken = () => text(container, 'chat-live-announcement');
-    const bashNow = `${describeToolStep('Bash', BASH_ARGS).active}`;
+    const bashNow = `${describeToolStep('Bash', BASH_ARGS).active}…`;
     expect(spoken()).toBe(bashNow);
 
     act(() => {
@@ -203,7 +209,7 @@ describe('a11y — one status region, and it is not chatty (D4 / D16.5)', () => 
     });
     const next = [...first, { seq: (seq += 1), kind: 'tool_result' as const, toolCallId: 'b1', content: 'ok' }, ...create('c1')];
     rerender(<LiveTurnStatus turn={turn({ lastFrameAt: T0 + 2 * S })} parts={next} />);
-    const createNow = `${describeToolStep('mcp__tm8__tm8_act', CREATE_ARGS).active}`;
+    const createNow = `${describeToolStep('mcp__tm8__tm8_act', CREATE_ARGS).active}…`;
     expect(text(container, 'chat-live-now')).toBe(createNow); // the eye sees it at once
     expect(spoken()).toBe(bashNow); // the ear does not, yet
     act(() => {
@@ -212,7 +218,7 @@ describe('a11y — one status region, and it is not chatty (D4 / D16.5)', () => 
     expect(spoken()).toBe(createNow);
 
     rerender(<LiveTurnStatus turn={turn({ phase: 'stopping', lastFrameAt: T0 + 2 * S })} parts={next} />);
-    expect(spoken()).toBe('Stopping');
+    expect(spoken()).toBe('Stopping…');
   });
 
   it('announces the 90s escalation exactly once', () => {
@@ -227,7 +233,7 @@ describe('a11y — one status region, and it is not chatty (D4 / D16.5)', () => 
       });
       if (spoken() !== last) said.push((last = spoken()) ?? '');
     }
-    expect(said).toEqual(['Still working, 1 min 30 s since the last step']);
+    expect(said).toEqual(['Still working, 1m 30s since the last step']);
   });
 });
 
@@ -243,25 +249,25 @@ describe('the dock and the way back (D5 / D16.4)', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('a reader away with no turn gets the way back alone', () => {
+  it('a reader away with no turn gets the pill alone, not a card', () => {
     const onJump = vi.fn();
     const { container, getByRole } = render(
       <TranscriptDock turn={null} parts={null} away unseen={0} onJump={onJump} />,
     );
     expect(dock(container)!.dataset.live).toBeUndefined();
     expect(container.querySelector('.tch-live')).toBeNull();
-    const pill = getByRole('button', { name: 'To the end' });
+    const pill = getByRole('button', { name: 'Jump to latest' });
     fireEvent.click(pill);
     expect(onJump).toHaveBeenCalledTimes(1);
   });
 
-  it('while an answer runs the way back stands at the end of its line, and counts new messages', () => {
+  it('while a turn runs the pill sits in the card’s right slot, and counts new messages', () => {
     const { container, getByRole } = render(
       <TranscriptDock turn={turn()} parts={bash('b1')} away unseen={3} onJump={() => {}} />,
     );
     const card = dock(container)!;
     expect(card.dataset.live).toBe('true');
-    const pill = getByRole('button', { name: '3 new below' });
+    const pill = getByRole('button', { name: 'Jump to latest · 3 new' });
     expect(pill.parentElement).toBe(card);
     expect(card.lastElementChild).toBe(pill);
     // The pill is NOT inside the status region, or its label would be announced.

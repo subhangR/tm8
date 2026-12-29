@@ -5,11 +5,10 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
-import type { DurableWorkspaceEvent } from '@tm8/contract';
+import type { AgentsBoard, DurableWorkspaceEvent } from '@tm8/contract';
 import { isGateOperation } from '../auth/space-sessions';
 import { createHttpClient } from '../data/real/http';
 import { EVERY_MINUTE } from '../observability/reads';
-import type { AgentsRead } from './agents';
 import { FOUND_MAX, createWorkBoardPort, movesWork } from './port';
 import { AFTER_MOVE_MS, AT_MOST_EVERY_MS, useWork, workReads, type WorkLive } from './reads';
 import { SPACE, board, session, workPort } from './work-board.testkit';
@@ -87,9 +86,9 @@ describe('the port', () => {
 });
 
 describe('asked again when something moved', () => {
-  let seen: WorkLive<AgentsRead>;
+  let seen: WorkLive<AgentsBoard>;
   function Probe({ reads }: { reads: ReturnType<typeof workReads> }) {
-    seen = useWork(reads.agents, null, reads.onMoved);
+    seen = useWork(reads.board, null, reads.onMoved);
     return null;
   }
   const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -113,13 +112,13 @@ describe('asked again when something moved', () => {
       if (server.refuses) throw new Error('gone');
       return board([session(n)]);
     });
-    const port = workPort({ board: ask, live: async () => new Set() });
+    const port = workPort({ board: ask });
     const view = render(<Probe reads={workReads(port, SPACE)} />);
     await pass(0);
     expect(ask).toHaveBeenCalledTimes(1);
     return { ask, port, view, server };
   };
-  const shown = () => seen.data?.board.sessions[0]?.title;
+  const shown = () => seen.data?.sessions[0]?.title;
 
   it('once for a burst, with the old answer on screen until the new one is there', async () => {
     const { ask, port } = await start();
@@ -194,26 +193,6 @@ describe('asked again when something moved', () => {
     expect(shown()).toBe('Work 2');
   });
 
-  /* The list under a press stood still for fifteen seconds after it, while the number on the bar had fallen: each of the two
-     asked for itself. */
-  it('for everybody who shows it: one request, and its answer is on every page', async () => {
-    const pages: WorkLive<AgentsRead>[] = [];
-    function Page({ reads, n }: { reads: ReturnType<typeof workReads>; n: number }) { pages[n] = useWork(reads.agents, null, reads.onMoved); return null; }
-    let answers = 0;
-    const ask = vi.fn(async () => { answers += 1; return board([session(answers)]); });
-    const port = workPort({ board: ask, live: async () => new Set() });
-    render(<><Page reads={workReads(port, SPACE)} n={0} /><Page reads={workReads(port, SPACE)} n={1} /></>);
-    await pass(0);
-    const both = () => pages.map((page) => page.data?.board.sessions[0]?.title);
-    expect([ask.mock.calls.length, both()]).toEqual([1, ['Work 1', 'Work 1']]);
-    await act(async () => { pages[1]!.readAgain(); await vi.advanceTimersByTimeAsync(0); });
-    expect([ask.mock.calls.length, both()]).toEqual([2, ['Work 2', 'Work 2']]);
-    // What moves is heard by both, and is asked about once as well.
-    port.move();
-    await pass(4 * AT_MOST_EVERY_MS - 1);
-    expect([ask.mock.calls.length, both()]).toEqual([3, ['Work 3', 'Work 3']]);
-  });
-
   it('and nobody is asked any more once the page is closed', async () => {
     const { ask, port, view } = await start();
     view.unmount();
@@ -236,6 +215,5 @@ it('what the shell loads from here holds no screen and none of their words', () 
     }
   };
   follow(join(here, 'index.ts'));
-  // `agents.ts` and `port.ts` came with the number on the bar, which counts the agents that wait. The pages did not.
-  expect([...seen].map((f) => relative(here, f)).sort()).toEqual(['Lazy.tsx', 'agents.ts', 'index.ts', 'page-names.ts', 'port.ts', 'reads.ts']);
+  expect([...seen].map((f) => relative(here, f)).sort()).toEqual(['Lazy.tsx', 'index.ts', 'page-names.ts', 'reads.ts']);
 });

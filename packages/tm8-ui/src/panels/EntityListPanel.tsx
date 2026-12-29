@@ -105,7 +105,7 @@ import { TileProgressBar } from './list/TileProgressBar';
 import { PendingFormsChip, hasPendingFormsChip } from '../forms/PendingFormsChip';
 import { usePendingForms } from '../forms/pending';
 import { TileLinkCounts } from './list/TileLinkCounts';
-import { SESSION_TABS, actionGlyph, allKinds, hasTileLinkCounts, launchedRowsFilter, plainName, sessionTabOf, tileChildCount, treeParentOf } from '../domain';
+import { SESSION_TABS, actionGlyph, allKinds, hasTileLinkCounts, launchedRowsFilter, sessionTabOf, tileChildCount, treeParentOf } from '../domain';
 import { TILE_LINK_GROUPS, UNCOUNTED_LINK_GROUPS } from '../domain/tile-counts';
 import { TileSignal, UrgentMark, isUrgent, signalIsAvatar } from './list/TileSignal';
 import { SessionDetails } from './list/SessionDetails';
@@ -1032,6 +1032,7 @@ export function EntityListPanel(input: EntityListPanelProps) {
       merged
       glyph={props.toolbarInline ? 'settings' : 'funnel'}
       allInOne={props.toolbarInline}
+      showLabel={labelled}
       {...(props.toolbarInline && tierRow && !keepStatusFilter ? { omitFilterIds: ['status'] } : {})}
     />
   ) : null;
@@ -2419,6 +2420,7 @@ function FilterRow({
   section = 'narrow',
   glyph = 'funnel',
   allInOne = false,
+  showLabel = false,
   omitFilterIds,
 }: {
   config: KindConfig;
@@ -2462,9 +2464,10 @@ function FilterRow({
   /**
    * ONE "LIST SETTINGS" MENU (pinned-only rail, Subhang 2026-10-17): the
    * narrowing trigger also carries Sort, Group by and View (with Show
-   * sub-items), there is no `⋯`, and it carries its word. Only read when `merged`.
+   * sub-items), and there is no `⋯`. Only read when `merged`.
    */
   allInOne?: boolean;
+  showLabel?: boolean;
   /** Filter specs not offered here (the status filter where tiers are tabs). */
   omitFilterIds?: readonly string[];
 }) {
@@ -2788,7 +2791,7 @@ function FilterRow({
        read as the other being open. `view` is already in `ListPicker`. */
     const key: ListPicker = section === 'view' ? 'view' : 'filters';
     const open = picker === key;
-    const filterLabel = allInOne ? 'Filters and list settings' : 'Filters';
+    const filterLabel = showLabel ? 'Filters and list settings' : allInOne ? 'List settings' : 'Filters';
     const label = section === 'view' ? 'View and sort' : filterLabel;
     const body =
       section === 'view' ? (
@@ -2896,7 +2899,7 @@ function FilterRow({
           ) : (
             <VectorIcon paths={glyph === 'settings' ? SETTINGS_MARK : FILTER_MARK} size={16} />
           )}
-          {allInOne ? <span>Filters</span> : null}
+          {showLabel ? <span>Filters</span> : null}
           {changed > 0 ? <span className="lp__chip-count">{changed}</span> : null}
         </button>
         {narrowing(
@@ -4435,7 +4438,7 @@ function TreeRows({
                     count={folded.length}
                     label={sessionTab === 'running' ? 'ended' : 'on other tabs'}
                     open={foldOpen}
-                    parentTitle={plainName(node.row)}
+                    parentTitle={node.row.title}
                     onToggle={() => toggleOpen(`${node.row.id}${FOLD_KEY_SUFFIX}`)}
                   />
                   {foldOpen ? folded.map(renderNode) : null}
@@ -5016,8 +5019,6 @@ export function Tile({
 }) {
   const { oneSurface } = useMobileSurface();
   const glow = useFreshGlow(row.id);
-  /* What a machine filed under an id has no name, and says so. */
-  const title = plainName(row);
   const crumbs = useContext(SessionCrumbContext);
   /* Attention v2 (chapter 4): a CHIP replaces the words "Needs attention".
      `attention` also carries a kind's derived predicate (session liveness),
@@ -5235,7 +5236,7 @@ export function Tile({
   const lead = leadMode ? (
     <RowLead
       icon={leadIcon}
-      rowTitle={title}
+      rowTitle={row.title}
       tooltip={leadTooltip(statusTitle, getKind(row.kind).label)}
       childCount={childCount}
       expanded={expanded}
@@ -5243,7 +5244,7 @@ export function Tile({
     />
   ) : null;
   const parentCrumb = parentOutside ? (
-    <ParentCrumb parentId={parentOutside} rowTitle={title} onOpen={props.onSelect} />
+    <ParentCrumb parentId={parentOutside} rowTitle={row.title} onOpen={props.onSelect} />
   ) : null;
   if (sessionTree) {
     /* EACH PR, NOT A COUNT (task 01a18209, Subhang 2026-10-28: "individual pr,
@@ -5342,7 +5343,7 @@ export function Tile({
       <MaestroSessionTile
         leadMode={leadMode}
         id={row.id}
-        title={title}
+        title={row.title || 'Session'}
         agentTool={agentTool}
         sessionKind={sessionKind}
         teammate={teammate}
@@ -5351,6 +5352,7 @@ export function Tile({
         status={recordedStatus}
         attention={flagged}
         attentionChip={chipView}
+        attentionTone={chip?.tone}
         selected={selected}
         archived={archived}
         completed={completed}
@@ -5381,14 +5383,14 @@ export function Tile({
             />
           ) : undefined
         }
-        time={<Timestamp short className="lp__time" at={row.activityAt} title="last activity" />}
+        time={<Timestamp className="lp__time" at={row.activityAt} title="last activity" />}
         rowMenu={(verbs) => (
           <span className="lp__rowmenu" data-open={rowMenuOpen ? 'true' : undefined}>
             <button
               type="button"
               className="lp__rowmenu-trigger"
               title="Row actions"
-              aria-label={`Actions for ${title}`}
+              aria-label={`Actions for ${row.title}`}
               aria-expanded={rowMenuOpen}
               aria-haspopup="menu"
               data-testid="row-menu-trigger"
@@ -5471,12 +5473,13 @@ export function Tile({
         lead={lead ?? undefined}
         rootRef={tileRef}
         id={row.id}
-        title={title}
+        title={row.title}
         depth={depth}
         selected={selected}
         attention={flagged}
         attentionReason={row.badges.attention?.latestReason}
         attentionChip={chipView}
+        attentionTone={chip?.tone}
         archived={archived}
         childCount={childCount}
         childrenExpanded={expanded}
@@ -5493,8 +5496,8 @@ export function Tile({
         }}
         /* The quiet row's three slots (§6), identical to the standard tile's
            — one answer to "what does a row show", drawn by two anatomies. */
-        urgent={urgent ? <UrgentMark title={title} /> : undefined}
-        time={<Timestamp short className="lp__time" at={row.activityAt} title="last activity" />}
+        urgent={urgent ? <UrgentMark title={row.title} /> : undefined}
+        time={<Timestamp className="lp__time" at={row.activityAt} title="last activity" />}
         rowMenu={
           <span className="lp__rowmenu" data-open={rowMenuOpen ? 'true' : undefined}>
             <button
@@ -5505,7 +5508,7 @@ export function Tile({
                  its own class and its own rule. */
               className="lp__rowmenu-trigger"
               title="Row actions"
-              aria-label={`Actions for ${title}`}
+              aria-label={`Actions for ${row.title}`}
               aria-expanded={rowMenuOpen}
               aria-haspopup="menu"
               data-testid="row-menu-trigger"
@@ -5676,9 +5679,11 @@ export function Tile({
       className={[
         'lp__tile',
         selected ? 'lp__tile--selected' : '',
+        flagged ? 'lp__tile--attention' : '',
       ]
         .filter(Boolean)
         .join(' ')}
+      data-attention-tone={chip?.tone}
       data-testid="list-tile"
       /* The session anatomy publishes `data-session-node`; this is the same
          identity on the default one, so `TileFlightLayer` can find either
@@ -5746,14 +5751,14 @@ export function Tile({
               <ChildCountToggle
                 count={childCount}
                 expanded={expanded}
-                rowTitle={title}
+                rowTitle={row.title}
                 onToggle={onToggleChildren}
               />
             ) : null}
           </span>
           )}
 
-          {urgent ? <UrgentMark title={title} /> : null}
+          {urgent ? <UrgentMark title={row.title} /> : null}
 
           <button
             type="button"
@@ -5772,14 +5777,14 @@ export function Tile({
             ]
               .filter(Boolean)
               .join(' ')}
-            title={title}
+            title={row.title}
             aria-current={selected ? 'true' : undefined}
             onClick={(event) => {
               event.stopPropagation();
               selectRow(props, row);
             }}
           >
-            {title}
+            {row.title}
             {glow.srSuffix ? <span className="sr-only">{glow.srSuffix}</span> : null}
           </button>
 
@@ -5826,7 +5831,7 @@ export function Tile({
               with its own position would be worse than no time at all. On hover
               CSS hides it and the `⋯` menu takes the same slot (§6), so the
               row never changes width under the pointer. */}
-          <Timestamp short className="lp__time" at={row.activityAt} title="last activity" />
+          <Timestamp className="lp__time" at={row.activityAt} title="last activity" />
 
           {/* D67 — THE DETAILS DISCLOSURE, AND IT STAYS IN THE ROW.
               DELIBERATELY NOT inside the `⋯` below: the expand is not a verb,
@@ -5846,7 +5851,7 @@ export function Tile({
                 : 'lp__rowaction lp__rowaction--ind'
             }
             title="Details"
-            aria-label={`${detailsExpanded ? 'Collapse' : 'Expand'} details for ${title}`}
+            aria-label={`${detailsExpanded ? 'Collapse' : 'Expand'} details for ${row.title}`}
             aria-expanded={detailsExpanded}
             data-testid="row-details-toggle"
             onClick={(event) => {
@@ -5883,7 +5888,7 @@ export function Tile({
                  its own class and its own rule. */
               className="lp__rowmenu-trigger"
               title="Row actions"
-              aria-label={`Actions for ${title}`}
+              aria-label={`Actions for ${row.title}`}
               aria-expanded={rowMenuOpen}
               aria-haspopup="menu"
               data-testid="row-menu-trigger"

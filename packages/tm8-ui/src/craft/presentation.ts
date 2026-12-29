@@ -9,7 +9,6 @@
  * prompt teaches the agent.
  */
 import { ORCHESTRATION_EDGE_TYPES, type OrchestrationEdgeRole } from '@tm8/contract';
-import { taskStateWord } from '../domain/words';
 import type { BlueprintExistence, BlueprintView } from './blueprint-types';
 
 export type CraftViewId = 'flow' | 'lanes' | 'outline' | 'table';
@@ -76,7 +75,6 @@ export const EXISTENCE: Readonly<Record<BlueprintExistence, { tag: string; says:
 };
 
 export function humanStatus(status: string | null): string {
-  if (status === 'working' || status === 'pulled') return taskStateWord(status).word.toLowerCase();
   return status ? status.replace(/[_-]+/g, ' ') : '';
 }
 

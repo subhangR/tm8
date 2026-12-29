@@ -138,12 +138,3 @@ export function seamSource(): SeamSource {
 export function isRealSeamEnabled(): boolean {
   return seamSource() === 'real';
 }
-
-/**
- * Somebody chose the sample data by name. There is no server behind it, so the two parts that ask one outside the seam
- * must not: the list of servers (`servers/server-registry.ts`) and the one a copy to another server starts from
- * (`transfer/transfer-client.ts`). Under vitest nobody chose, and those parts are given answers of their own.
- */
-export function isSampleChosen(): boolean {
-  return readSeamFlag(import.meta.env as unknown as SeamEnv) === '0';
-}

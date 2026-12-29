@@ -1,10 +1,10 @@
 /**
- * PATHS IN A CHANGES LIST — which ones belong on screen, and what they share.
+ * PATHS IN A CHANGES LIST — which ones belong on screen, and how they nest.
  *
- * Pure functions, for every form of the view Changes: git's own list
- * (repo-relative paths) and the list out of an agent's record (whatever path
- * its Edit/Write call named — absolute on every real one, relative in the
- * fixtures).
+ * Pure functions, shared by the two Changes bodies: the lane's git list
+ * (repo-relative paths from porcelain) and the transcript list a session
+ * without a worktree falls back to (whatever path the agent's Edit/Write call
+ * named — absolute on every real transcript, relative in the fixtures).
  */
 import type { SessionFileChange, SessionFileChanges } from '@tm8/contract';
 
@@ -86,4 +86,116 @@ export function commonDir(paths: readonly string[]): string {
 /** `path` with `root` taken off the front, when it is there. */
 export function relativeTo(root: string, path: string): string {
   return root !== '' && path.startsWith(root) ? path.slice(root.length) : path;
+}
+
+export interface ChangeTreeDir<T> {
+  kind: 'dir';
+  /** One segment, or several joined with `/` where a folder held one folder. */
+  name: string;
+  /** The folder's full relative path — its identity for collapse state. */
+  path: string;
+  children: ChangeTreeNode<T>[];
+  /** Files anywhere beneath it. */
+  fileCount: number;
+}
+
+export interface ChangeTreeFile<T> {
+  kind: 'file';
+  name: string;
+  path: string;
+  item: T;
+}
+
+export type ChangeTreeNode<T> = ChangeTreeDir<T> | ChangeTreeFile<T>;
+
+interface Building<T> {
+  dirs: Map<string, Building<T>>;
+  files: ChangeTreeFile<T>[];
+  path: string;
+}
+
+/**
+ * Nest relative paths into folders.
+ *
+ * COMPACT FOLDERS. A folder whose only child is another folder is drawn as one
+ * row (`packages/tm8-ui/src`), the way editors draw a changes tree. A changes
+ * tree is mostly such chains, so drawing every link would push the files —
+ * the only rows anyone came for — off the side of a narrow panel.
+ *
+ * Folders before files, each in code-point order: stable across machines,
+ * which a locale-aware sort is not.
+ */
+export function buildChangeTree<T>(entries: readonly { rel: string; item: T }[]): ChangeTreeNode<T>[] {
+  const root: Building<T> = { dirs: new Map(), files: [], path: '' };
+  for (const { rel, item } of entries) {
+    const parts = rel.split('/').filter((s) => s !== '');
+    if (parts.length === 0) continue;
+    let at = root;
+    for (const segment of parts.slice(0, -1)) {
+      let next = at.dirs.get(segment);
+      if (!next) {
+        next = { dirs: new Map(), files: [], path: at.path === '' ? segment : `${at.path}/${segment}` };
+        at.dirs.set(segment, next);
+      }
+      at = next;
+    }
+    at.files.push({ kind: 'file', name: parts[parts.length - 1]!, path: parts.join('/'), item });
+  }
+  return finish(root);
+}
+
+const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+function finish<T>(at: Building<T>): ChangeTreeNode<T>[] {
+  const dirs: ChangeTreeDir<T>[] = [];
+  for (const [segment, child] of at.dirs) {
+    let name = segment;
+    let node = child;
+    while (node.files.length === 0 && node.dirs.size === 1) {
+      const [[nextName, next]] = [...node.dirs] as [[string, Building<T>]];
+      name = `${name}/${nextName}`;
+      node = next;
+    }
+    const children = finish(node);
+    dirs.push({ kind: 'dir', name, path: node.path, children, fileCount: countFiles(children) });
+  }
+  return [...dirs.sort(byName), ...[...at.files].sort(byName)];
+}
+
+function countFiles<T>(nodes: readonly ChangeTreeNode<T>[]): number {
+  let n = 0;
+  for (const node of nodes) n += node.kind === 'file' ? 1 : node.fileCount;
+  return n;
+}
+
+export interface ChangeTreeRow<T> {
+  node: ChangeTreeNode<T>;
+  depth: number;
+}
+
+/**
+ * The rows on screen, in order: every folder, and the contents of every folder
+ * not in `collapsed`. OPEN BY DEFAULT — the set holds what the viewer shut.
+ * Every row in this tree is a changed file, so a tree that started shut would
+ * hide exactly the list the reviewer opened the tab for.
+ */
+export function visibleChangeRows<T>(
+  nodes: readonly ChangeTreeNode<T>[],
+  collapsed: ReadonlySet<string>,
+  depth = 0,
+): ChangeTreeRow<T>[] {
+  const rows: ChangeTreeRow<T>[] = [];
+  for (const node of nodes) {
+    rows.push({ node, depth });
+    if (node.kind === 'dir' && !collapsed.has(node.path)) {
+      rows.push(...visibleChangeRows(node.children, collapsed, depth + 1));
+    }
+  }
+  return rows;
+}
+
+/** Every file beneath a folder — for a folder row to summarise its contents. */
+export function filesUnder<T>(node: ChangeTreeNode<T>): T[] {
+  if (node.kind === 'file') return [node.item];
+  return node.children.flatMap((child) => filesUnder(child));
 }

@@ -22,7 +22,7 @@
  * the same case, so a column header and a card pill cannot disagree.
  */
 import type { CollectionGroup, EntitySummary } from '@tm8/contract';
-import { taskStateWord, type QueryFilter } from '../domain';
+import type { QueryFilter } from '../domain';
 import type { PillTone } from '../kit';
 
 /** The three axes `collections.query` can group tasks by. `axis:*` is out of
@@ -47,13 +47,13 @@ export interface ColumnSpec {
  * board must not pretend otherwise by hiding or re-ordering members.
  */
 export const STATUS_COLUMNS: readonly ColumnSpec[] = [
-  { key: 'open', label: taskStateWord('open').word, tone: 'idle' },
-  { key: 'pulled', label: taskStateWord('pulled').word, tone: 'wait' },
-  { key: 'working', label: taskStateWord('working').word, tone: 'run' },
-  { key: 'in_review', label: taskStateWord('in_review').word, tone: 'info' },
-  { key: 'blocked', label: taskStateWord('blocked').word, tone: 'block' },
-  { key: 'done', label: taskStateWord('done').word, tone: 'run' },
-  { key: 'cancelled', label: taskStateWord('cancelled').word, tone: 'idle' },
+  { key: 'open', label: 'Open', tone: 'idle' },
+  { key: 'pulled', label: 'Pulled', tone: 'wait' },
+  { key: 'working', label: 'Working', tone: 'run' },
+  { key: 'in_review', label: 'In review', tone: 'info' },
+  { key: 'blocked', label: 'Blocked', tone: 'block' },
+  { key: 'done', label: 'Done', tone: 'run' },
+  { key: 'cancelled', label: 'Cancelled', tone: 'idle' },
 ];
 
 /** Descending urgency — the order a triage eye actually scans. */

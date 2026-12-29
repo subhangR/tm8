@@ -8,34 +8,29 @@
  * what the reads returned. Everything here is a function of its inputs so the
  * rules are testable without a host.
  *
- * THE STATE IS SAID IN ITS WORD ALONE. The reason behind an agent's word is on its
- * page.
- *
- * STATUS IS NOT RE-DERIVED. An agent's word and tone come from the rule every
- * list of agents asks (`agent-word.ts`); any other entry's from `homeRowOf`, the
- * one summary→row projection. This file only folds them into the strip's marks,
- * by which it counts and filters, and a `closed` flag for greying.
+ * STATUS IS NOT RE-DERIVED. The word and tone come from `homeRowOf` — the one
+ * summary→row projection Home, the rail and the fleet use — composed with the
+ * seam's liveness verdict. This file only folds that into the strip's four
+ * marks (running, done, waiting on a human, failed) and a `closed` flag for
+ * greying. A pulse is reachable only through `homeRowOf`'s live treatment.
  */
 import type { EntitySummary, WorkSessionStatus } from '@tm8/contract';
 import type { SessionLiveness } from '../../data/seam';
-import { isProcessRecordedLive, shortWordOf, STATE_TONE, type AgentState } from '../../domain/session-outcome';
 import { homeRowOf } from '../../home/home-model';
-import { AGENT_TYPE, type StateTone } from '../../domain/words';
-import { wordByRecord, type AgentWordOf } from '../agent-word';
-import { capital, kindWord } from '../ledger';
+import type { PillTone } from '../../kit';
 
-/** What the strip counts and filters by. `quiet` is an agent that rests with its work open; `null` = this kind has no status to show. */
-export type MadeMark = 'running' | 'quiet' | 'done' | 'waiting' | 'failed' | 'open' | null;
-
-const AGENT_MARK: Readonly<Record<AgentState, MadeMark>> = { working: 'running', 'needs-you': 'waiting', idle: 'quiet', done: 'done', unfinished: 'failed' };
+/** The strip's one-glyph status. `null` = this kind has no status to show. */
+export type MadeMark = 'running' | 'done' | 'waiting' | 'failed' | 'open' | null;
 
 export interface MadeStatus {
   mark: MadeMark;
-  /** What stands on the row: how an agent stands, in the word of its own page; any other entry's own status. */
+  /** homeRowOf's word, for the row's title and the screen reader. */
   word: string | null;
-  tone: StateTone;
+  tone: PillTone;
   /** Ended session, closed task: drawn greyed. */
   closed: boolean;
+  /** The long-form honest sentence for a degraded verdict, when there is one. */
+  detail?: string | undefined;
 }
 
 export type LivenessOf = (session: { id: string; status: WorkSessionStatus | null }) => SessionLiveness;
@@ -46,21 +41,29 @@ export function livenessFor(summary: EntitySummary, livenessOf: LivenessOf | und
   return livenessOf({ id: summary.id, status });
 }
 
-export function madeStatusOf(summary: EntitySummary, livenessOf?: LivenessOf | undefined, wordOf: AgentWordOf = wordByRecord()): MadeStatus {
-  const state = summary.state as { kind: string; status?: string; outcome?: string };
+export function madeStatusOf(summary: EntitySummary, livenessOf?: LivenessOf | undefined): MadeStatus {
   const liveness = livenessFor(summary, livenessOf);
-  const agent = summary.kind === AGENT_TYPE ? wordOf(summary, liveness) : null;
-  if (agent) {
-    const over = !isProcessRecordedLive(state.status) || state.outcome === 'stopped' || (state.outcome === 'completed' && liveness !== 'live');
-    return { mark: AGENT_MARK[agent.state], word: shortWordOf(agent), tone: STATE_TONE[agent.tone], closed: over };
+  const row = homeRowOf(summary, liveness ? { liveness } : {});
+  const state = summary.state as {
+    kind: string; status?: string; outcome?: string; endedKind?: string | null;
+  };
+  const category = summary.category;
+  const base = { word: row.word, tone: row.tone, ...(row.detail ? { detail: row.detail } : {}) };
+
+  if (summary.kind === 'work_session') {
+    const ended = state.status === 'exited' || state.status === 'failed';
+    if (state.status === 'failed' || state.endedKind === 'crashed') return { ...base, mark: 'failed', closed: true };
+    if (state.outcome === 'completed') return { ...base, mark: 'done', closed: ended || liveness !== 'live' };
+    if (state.outcome === 'stopped') return { ...base, mark: 'done', closed: true };
+    if (liveness === 'live') {
+      /* A live session sitting idle with open work is waiting on its human —
+         the registry's own word for that state, not a rule invented here. */
+      if (state.status === 'idle') return { ...base, mark: 'waiting', closed: false };
+      return { ...base, mark: 'running', closed: false };
+    }
+    return { ...base, mark: ended ? 'done' : 'open', closed: ended || liveness === 'not-running' };
   }
 
-  const row = homeRowOf(summary);
-  const category = summary.category;
-  /* The registry says which statuses move, wait or are broken. Yellow is for a person who is asked, and
-     no entry but an agent asks; a task in work is quiet, as on Home. */
-  const tone: StateTone = row.tone === 'block' ? 'trouble' : row.tone === 'run' && state.kind !== 'task' ? 'run' : 'quiet';
-  const base = { word: row.word && capital(row.word), tone };
   if (category === 'done') return { ...base, mark: 'done', closed: true };
   if (category === 'cancelled') return { ...base, mark: 'failed', closed: true };
   if (state.status === 'blocked') return { ...base, mark: 'waiting', closed: false };
@@ -107,27 +110,17 @@ function kindRank(kind: string): number {
   return at === -1 ? 3 : at;
 }
 
-/** "1 agent, 9 containers, 3 bridges and 32 more": the first types by name, the rest as a number. */
-export function madeWords(kinds: readonly { kind: string; count: number }[], named = 3): string {
-  const first = kinds.slice(0, kinds.length === named + 1 ? named + 1 : named).map(({ kind, count }) => `${String(count)} ${kindWord(kind, count)}`);
-  const rest = kinds.slice(first.length).reduce((sum, { count }) => sum + count, 0);
-  const parts = rest > 0 ? [...first, `${String(rest)} more`] : first;
-  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]!}`;
-}
-
 export interface MadeSummary {
   running: number;
   waiting: number;
 }
 
-/** What goes on right now. One that broke asks whoever started it, under Needs you, and is over here. */
 export function summaryOf(statuses: Iterable<MadeStatus>): MadeSummary {
   let running = 0;
   let waiting = 0;
-  for (const { mark, closed } of statuses) {
-    if (closed) continue;
-    if (mark === 'running') running += 1;
-    else if (mark === 'waiting') waiting += 1;
+  for (const status of statuses) {
+    if (status.mark === 'running') running += 1;
+    else if (status.mark === 'waiting') waiting += 1;
   }
   return { running, waiting };
 }
@@ -136,20 +129,32 @@ export type MadeFilter = 'all' | 'running' | 'done';
 
 export function passesFilter(status: MadeStatus, filter: MadeFilter): boolean {
   if (filter === 'all') return true;
-  if (filter === 'running') return !status.closed && (status.mark === 'running' || status.mark === 'quiet' || status.mark === 'waiting');
+  if (filter === 'running') return status.mark === 'running' || status.mark === 'waiting';
   return status.mark === 'done' || status.closed;
 }
 
-/** "Forge on Opus 5.5" for an agent; nothing for any other type. */
+/** `18m`, `3h`, `2d` — the row's quiet age. Never negative. */
+export function ageOf(iso: string, now: number): string {
+  const ms = Math.max(0, now - Date.parse(iso));
+  const minutes = Math.floor(ms / 60_000);
+  if (!Number.isFinite(minutes)) return '';
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
+/** `Worker · Opus 5.5 1M` for a session; nothing for any other kind. */
 export function sessionByline(summary: EntitySummary, modelLabel: (model: string) => string): string | null {
   if (summary.kind !== 'work_session') return null;
   const state = summary.state as { model?: string | null; teammate?: { displayName?: string | null } | null };
   const who = state.teammate?.displayName ?? (summary.createdBy.isAgent ? summary.createdBy.displayName : null);
   const model = state.model ? modelLabel(state.model) : null;
-  return who && model ? `${who} on ${model}` : who ?? model;
+  return [who, model].filter(Boolean).join(' · ') || null;
 }
 
-/** What is kept per chat: open or not, and the type looked at (null is all of them). */
+/** Per-chat memory of the strip: open or not, and which kind. */
 export interface MadeMemory {
   expanded: boolean;
   kind: string | null;

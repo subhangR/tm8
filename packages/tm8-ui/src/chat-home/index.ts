@@ -10,4 +10,3 @@ export * from './explanation-tools';
 export * from './ExplanationToolCard';
 export * from './real-port';
 export * from './ChatHomeSurface';
-export { NewChatBox, type NewChatBoxProps } from './NewChatBox';

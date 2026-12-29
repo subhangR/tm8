@@ -100,7 +100,7 @@ describe('a turn authored from somewhere else', () => {
     expect(marked).toHaveLength(1);
 
     const source = within(marked[0]!).getByTestId('chat-turn-source');
-    expect(source.textContent).toMatch(/^from/);
+    expect(source.textContent).toContain('via');
     // The chip, not a bare id: the half of the fact that matters is WHERE it
     // came from, and a chip is what makes that reachable.
     expect(within(source).getByTestId('chat-entity-chip')).toBeTruthy();
