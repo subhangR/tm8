@@ -179,14 +179,10 @@ const ranTooLong = (error: unknown): boolean => (
   (error as { details?: { sqlstate?: unknown } } | null)?.details?.sqlstate === '57014'
 );
 
-/** The database stopped a statement at the limit: say what helps. */
-function sayTooLong(error: unknown): unknown {
-  if (!ranTooLong(error)) return error;
-  return new CollabError(
-    'upstream_unavailable', 'this search took too long and was stopped; try again, use a rarer word, or narrow it by kind',
-    { details: { reason: 'search_too_long', sqlstate: '57014' } },
-  );
-}
+const tooLong = (): CollabError => new CollabError(
+  'upstream_unavailable', 'this search took too long and was stopped; try again, use a rarer word, or narrow it by kind',
+  { details: { reason: 'search_too_long', sqlstate: '57014' } },
+);
 
 interface IndexState {
   /** Every entity written before search was switched on has been read once. */
@@ -376,7 +372,7 @@ export class SearchEngine {
       const want = Math.min(SEARCH_MAX_RANK, offset + limit);
       const fetch = Math.min(400, Math.max(this.tuning.candidates, want * 3));
       const lexical = parsed.empty
-        ? { passages: [] as Passage[], corrected: [] as string[] }
+        ? { passages: [] as Passage[], corrected: [] as string[], cut: false }
         : await this.keywordLeg(q, query.spaceId, parsed, filters, fetch, want, state, warnings, left);
       const titles = parsed.empty ? [] : await this.titleLeg(q, query.spaceId, parsed, filters);
 
@@ -411,8 +407,8 @@ export class SearchEngine {
           ?? firstChunk.get(candidate.entityId) ?? null;
         ranked.push({ ...candidate, entity, chunk });
       }
-      return { state, direct: null, ranked, hybrid, needles: needlesOf(parsed, lexical.corrected) };
-    }).catch((error: unknown) => { throw sayTooLong(error); });
+      return { state, direct: null, ranked, hybrid, needles: needlesOf(parsed, lexical.corrected), cut: lexical.cut };
+    }).catch((error: unknown) => { throw ranTooLong(error) ? tooLong() : error; });
 
     const index = {
       pending: gathered.state.pending,
@@ -427,6 +423,15 @@ export class SearchEngine {
         solid: true, title: null, duplicates: 0, entity: gathered.direct.entity, chunk: gathered.direct.chunk,
       }, 1, [], snippetChars);
       return this.shape({ items: [hit], more: false, offset: 0, print, requested, mode: 'lexical', reranked: false, index, warnings });
+    }
+
+    if (gathered.cut) {
+      // An empty list would say that there is nothing, and nobody has looked.
+      if (gathered.ranked.length === 0) throw tooLong();
+      warnings.push({
+        code: 'search_cut_short',
+        message: 'this search was stopped before every word was looked up, so results can be missing; use fewer or rarer words, or narrow it by kind',
+      });
     }
 
     let ranked = this.applyPriors(gathered.ranked);
@@ -496,7 +501,7 @@ export class SearchEngine {
   private async keywordLeg(
     q: Querier, spaceId: string, parsed: ParsedQuery, filters: string, fetch: number, want: number,
     state: IndexState, warnings: ResultWarning[], left: () => number,
-  ): Promise<{ passages: Passage[]; corrected: string[] }> {
+  ): Promise<{ passages: Passage[]; corrected: string[]; cut: boolean }> {
     // Which words does this Space know, and what are the near misses?
     const vocabRaw = parsed.terms.length > 0
       ? await q.rpc<VocabEntry[] | null>('public.search_vocab', [spaceId, [...parsed.terms]])
@@ -567,9 +572,10 @@ export class SearchEngine {
 
     const strictEntities = new Set(strict.map((row) => row.entity_id)).size;
     const units = this.relaxedUnits(parsed, strictTerms, corrections, vocab, state);
+    let cut = false;
     // With one word left of the query, its hits would hold too little of what was asked.
     if (strictEntities < want && units.length > 1) {
-      // The rarest word is always looked up. The common ones after it, which say
+      // The rarest word is looked up first. The common ones after it, which say
       // the least and cost the most, only while there is time.
       let total = 0;
       const coverage = new Map<string, { row: KeywordRow; weight: number; rank: number; viaId: boolean }>();
@@ -577,7 +583,8 @@ export class SearchEngine {
       // are looked up only where the query has nothing else.
       const telling = units.filter((unit) => !unit.stopWord);
       for (const unit of telling.length > 0 ? telling : units) {
-        if (total > 0 && left() <= 0) break;
+        cut = total > 0 && left() <= 0;
+        if (cut) break;
         // A look-up that is stopped takes back itself alone. Without the
         // savepoint it would end the search, and what was found with it: with
         // eight people searching at once, all eight got an error.
@@ -591,6 +598,7 @@ export class SearchEngine {
         } catch (error) {
           if (!ranTooLong(error)) throw error;
           await q.query('rollback to savepoint one_word');
+          cut = true;
           break;
         }
         total += unit.weight;
@@ -621,7 +629,7 @@ export class SearchEngine {
     }
 
     const ordered = [...passages.values()].sort((a, b) => b.score - a.score || (a.chunkId < b.chunkId ? -1 : 1));
-    return { passages: ordered, corrected: corrections.flatMap((c) => c.to) };
+    return { passages: ordered, corrected: corrections.flatMap((c) => c.to), cut };
   }
 
   /** The alternatives of the relaxed query, heaviest (rarest) first, at most eight. */

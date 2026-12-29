@@ -108,7 +108,8 @@ export interface SearchResult {
   index: { pending: number; vectorCoverage: number };
   /**
    * For example `corrected_terms`, `relaxed_to_any`, `vectors_warming`. `index_incomplete` says that older content
-   * is not in the index yet: with it, a missing hit is no sign that something does not exist.
+   * is not in the index yet, and `search_cut_short` that not every word was looked up in time: with either, a
+   * missing hit is no sign that something does not exist.
    */
   warnings?: ResultWarning[];
 }

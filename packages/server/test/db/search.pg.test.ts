@@ -35,6 +35,7 @@ async function search(q: string, extra: Partial<SearchQuery> = {}, claims: DbCla
 }
 
 const idsOf = (result: SearchResult): string[] => result.items.map((item) => item.id);
+const codesOf = (result: SearchResult): string[] => (result.warnings ?? []).map((warning) => warning.code);
 
 beforeAll(async () => {
   database = await createW1ScratchDatabase('search_engine');
@@ -294,20 +295,31 @@ describe('search.query', () => {
     expect((await search('matchmaking')).items.length).toBeGreaterThan(0);
   });
 
-  it('keeps what it has found when the look-up of one more word is stopped', async () => {
+  it('keeps what it has found when the look-up of one more word is stopped, and never calls that nothing', async () => {
     // Many searches at once made each of them slow. The word that ran into the limit ended the search, and the hits with it.
-    const slow = {
-      ...db,
-      tx: <T>(claims: DbClaims, work: (q: Querier) => Promise<T>): Promise<T> => db.tx(claims, (q) => work({
-        rpc: q.rpc,
-        query: <R>(sql: string, params: readonly unknown[] = []): Promise<R[]> => q.query<R>(
-          sql.includes('public.search_keyword(') && params[1] === 'gateway' ? sql.replace('from public', ', pg_sleep(30) from public') : sql, params,
-        ),
-      })),
-    } as Db;
-    const result = await new SearchEngine({ db: slow, capabilities: createSearchCapabilities({ budgetMs: 60_000 }) })
-      .search(world.a, { spaceId: world.spaceA, q: 'kangaroo gateway zebra' });
-    expect(result.items.map((item) => item.id)).toContain(ids['dupB']);
+    const slowAt = (word: string): SearchEngine => new SearchEngine({
+      db: {
+        ...db,
+        tx: <T>(claims: DbClaims, work: (q: Querier) => Promise<T>): Promise<T> => db.tx(claims, (q) => work({
+          rpc: q.rpc,
+          query: <R>(sql: string, params: readonly unknown[] = []): Promise<R[]> => q.query<R>(
+            sql.includes('public.search_keyword(') && params[1] === word ? sql.replace('from public', ', pg_sleep(30) from public') : sql, params,
+          ),
+        })),
+      } as Db,
+      capabilities: createSearchCapabilities({ budgetMs: 60_000 }),
+    });
+    const query = { spaceId: world.spaceA, q: 'kangaroo gateway zebra' };
+    const whole = await engine.search(world.a, query);
+    expect(idsOf(whole)).toContain(ids['dupB']);
+    expect(codesOf(whole)).not.toContain('search_cut_short');
+
+    const result = await slowAt('gateway').search(world.a, query);
+    expect(idsOf(result)).toContain(ids['dupB']);
+    expect(codesOf(result)).toContain('search_cut_short');
+
+    // The first word already took too long: nothing was found, because nobody looked.
+    await expect(slowAt('kangaroo').search(world.a, query)).rejects.toMatchObject({ code: 'upstream_unavailable', retryable: true });
   });
 
   it('does not say that a word is nowhere while anything is missing from the index', async () => {
@@ -335,8 +347,9 @@ describe('search.query', () => {
   it('looks up the rarest word first, and the common ones only while there is time', async () => {
     const late = new SearchEngine({ db, capabilities: createSearchCapabilities({ budgetMs: 0 }) });
     const query = { spaceId: world.spaceA, q: 'kangaroo gateway latency observation nosuchphrase' };
-    const hits = (await late.search(world.a, query)).items.map((item) => item.id);
-    expect(hits).toContain(ids['dupB']);
+    const result = await late.search(world.a, query);
+    expect(idsOf(result)).toContain(ids['dupB']);
+    expect(codesOf(result)).toContain('search_cut_short');
   });
 
   it('reorders the head with a reranker when the node has one, and can be told not to', async () => {
