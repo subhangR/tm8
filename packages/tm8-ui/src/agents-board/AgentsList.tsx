@@ -195,7 +195,8 @@ function Found({ words, agents, find, now }: { words: string; agents: readonly A
   const rows = [
     ...here.map((agent) => <AgentRow key={agent.id} agent={agent} now={now} />),
     ...old.map((a) => {
-      const word = sessionRowWord({ kind: 'work_session', ...a, exitedAt: a.endedAt }, undefined, { now })!;
+      // Nobody has asked the server whether one that is still recorded as running runs.
+      const word = sessionRowWord({ kind: 'work_session', ...a, exitedAt: a.endedAt }, 'unknown', { now })!;
       return (
         <Row key={a.id} testId="agent-row" lead={<Face who={null} />} title={<AgentLine name={a.title} word={word.word} tone={STATE_TONE[word.tone]} />} aside={a.endedAt ? <Who since={instant(a.endedAt)} now={now} /> : null}
           onOpen={() => openEntity(a.id, 'work_session')} />

@@ -21,7 +21,6 @@ const PLAIN: Partial<Readonly<Record<SessionCase, readonly [string, StateTone]>>
   unverified: said('checking'),
   finished_open: said('done'),
   completed: said('done'),
-  credential: ['Login disconnected', 'trouble'],
 };
 const TONE: Readonly<Record<SessionTone, StateTone>> = { run: 'run', wait: 'wait', block: 'trouble', done: 'quiet', idle: 'quiet' };
 

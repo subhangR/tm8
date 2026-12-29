@@ -458,6 +458,13 @@ describe('the search', () => {
     expect(doors.openEntity).toHaveBeenLastCalledWith(session(77).id, 'work_session');
   });
 
+  it('an old one that is still recorded as running is not said to work: nobody has confirmed it', async () => {
+    await show([session(1)], { answers: { find: async () => [{ ...session(78), title: 'The lost map' }, { ...session(79, { status: 'idle' }), title: 'The quiet map' }] } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search every agent' }), { target: { value: 'map' } });
+    await screen.findByText('2 agents');
+    expect(lines(part('Agents found'))).toEqual([['The lost map', 'Checking'], ['The quiet map', 'Checking']]);
+  });
+
   it('says when nothing is found, and when the old ones could not be asked for', async () => {
     await show([session(1)], { answers: { find: async () => [] } });
     const field = screen.getByRole('searchbox', { name: 'Search every agent' });

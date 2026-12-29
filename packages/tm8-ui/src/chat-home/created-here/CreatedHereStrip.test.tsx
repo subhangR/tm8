@@ -2,6 +2,9 @@
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { EntityId } from '@tm8/contract';
+import { ask, back, board, ME, session as onBoard, workPort } from '../../agents-board/work-board.testkit';
+import { AttentionProvider } from '../../attention';
+import { fakeSeam, req, SPACE as ATTENTION_SPACE } from '../../attention/fake-attention-seam.test-support';
 import { CreatedHereStrip } from './CreatedHereStrip';
 import { fakeCreatedHereReader, madeSummary } from './created-here.test-support';
 
@@ -59,6 +62,25 @@ describe('CreatedHereStrip', () => {
       .toEqual([['work_session', 2], ['task', 1]]);
     fireEvent.click(line);
     expect(view.queryByTestId('created-here-body')).toBeNull();
+  });
+
+  it('has the word the page of the agents has: who asks is counted in yellow, and one that is quiet is idle and in no count', async () => {
+    const idle = { status: 'idle', statusSince: back(11) } as const;
+    const question = ask(3);
+    const agents = [onBoard(1), onBoard(2, idle), onBoard(3, { ...idle, ask: question, asks: 1 })];
+    const fake = fakeSeam([req({ id: question.id, entityId: question.entityId })], { v2: true });
+    Object.assign(fake.seam.commands, { workBoard: workPort({ board: async () => board(agents) }) });
+    const reader = fakeCreatedHereReader({ roots: agents.map((agent) => madeSummary({ id: agent.id, kind: 'work_session', parentId: CHAT, title: agent.title!, state: { kind: 'work_session', status: agent.status } as never })) });
+    const view = render(
+      <AttentionProvider seam={fake.seam} spaceId={ATTENTION_SPACE} viewerId={ME.id} delayMs={0}>
+        <CreatedHereStrip chatId={CHAT} spaceId={SPACE} reader={reader} storage={memoryStorage()} livenessOf={() => 'live'} />
+      </AttentionProvider>,
+    );
+    const line = await view.findByTestId('created-here-toggle');
+    await waitFor(() => expect(line.textContent).toBe('Made here 3 agents1 needs you1 working'));
+    fireEvent.click(line);
+    const stands = view.getAllByTestId('created-here-row').map((row) => [row.querySelector('.tch-made__title')!.textContent, row.querySelector('.kit-state')!.textContent]);
+    expect(stands.sort()).toEqual([['Work 1', 'Working'], ['Work 2', 'Idle'], ['Work 3', 'Has a question']]);
   });
 
   it('shows five of a type and the rest on a press; finds by words, by type and by state', async () => {

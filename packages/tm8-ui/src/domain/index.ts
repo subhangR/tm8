@@ -165,6 +165,7 @@ export {
   sessionRowWord,
   sessionTabOf,
   sessionVerbsOf,
+  shortWordOf,
   withGrace,
 } from './session-outcome';
 export { LAUNCHERS_PER_READ, launchedByOf, launchedRowsFilter, treeParentOf } from './launched-by';

@@ -59,6 +59,17 @@ describe('phoneRowOf — one anatomy, filled per kind', () => {
     expect(row.tint).toBe('session');
   });
 
+  it.each([
+    ['Checking', { status: 'running' }, 'stale'],
+    ['Checking', { status: 'idle' }, 'unknown'],
+    ['Account used up', { status: 'idle', stoppedBy: 'provider_limit' }, 'live'],
+    ['Login does not work', { status: 'idle', stoppedBy: 'login_failed' }, 'live'],
+    ['Cut off by a restart', { status: 'idle', stoppedBy: 'restart' }, 'live'],
+    ['Idle', { status: 'idle' }, 'live'],
+  ] as const)('an agent says "%s", and "Idle" only when it rests', (label, state, verdict) => {
+    expect(phoneRowOf(summary({ state: { kind: 'work_session', ...state } as never }), NOW, () => verdict).pill?.label).toBe(label);
+  });
+
   it('tasks: assignee, status pill and P-rank', () => {
     const row = phoneRowOf(
       summary({

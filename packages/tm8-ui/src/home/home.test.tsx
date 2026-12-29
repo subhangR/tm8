@@ -323,6 +323,11 @@ describe('the agents of a server without their page', () => {
     expect(part('Working 1').getByText('Checking')).toBeTruthy();
   });
 
+  it('says of a login that was refused that it does not work, and not that somebody disconnected it', () => {
+    mount({ working: [{ ...sessionLive, state: { ...sessionLive.state, status: 'idle', stoppedBy: 'login_failed' } } as EntitySummary] });
+    expect(part('Working 1').getByText('Login does not work')).toBeTruthy();
+  });
+
   it('says when nothing works, and does not say it while the list is being read', () => {
     mount();
     expect(part('Working').getByText('No agent is working.')).toBeTruthy();

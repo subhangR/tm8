@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { sessionRowWord } from '../../domain/session-outcome';
+import { wordByRecord } from '../agent-word';
 import {
   kindsOf,
   madeStatusOf,
@@ -66,15 +68,27 @@ describe('madeStatusOf', () => {
   it('calls a session running only on a live verdict', () => {
     expect(madeStatusOf(session({ status: 'running' }), () => 'live')).toMatchObject({ mark: 'running', word: 'Working', tone: 'run' });
     // tm8 does not know: it says so, and claims neither.
-    expect(madeStatusOf(session({ status: 'running' }), () => 'stale')).toMatchObject({ mark: 'open', word: 'Checking', tone: 'quiet' });
-    expect(madeStatusOf(session({ status: 'running' })).mark).toBe('open');
+    expect(madeStatusOf(session({ status: 'running' }), () => 'stale')).toMatchObject({ mark: 'quiet', word: 'Checking', tone: 'quiet' });
+    expect(madeStatusOf(session({ status: 'running' }))).toMatchObject({ mark: 'quiet', word: 'Checking', tone: 'quiet' });
   });
 
-  it('reads a live idle session as waiting, a completed one as done, a crash as failed', () => {
-    expect(madeStatusOf(session({ status: 'idle' }), () => 'live')).toMatchObject({ mark: 'waiting', word: 'Needs you', tone: 'wait' });
-    expect(madeStatusOf(session({ status: 'idle', outcome: 'completed' }), () => 'live')).toMatchObject({ mark: 'done', closed: false });
-    expect(madeStatusOf(session({ status: 'exited', outcome: 'completed' }), () => 'not-running')).toMatchObject({ mark: 'done', closed: true });
-    expect(madeStatusOf(session({ status: 'failed' }), () => 'not-running')).toMatchObject({ mark: 'failed', word: 'Did not finish', tone: 'trouble', closed: true });
+  /* The list said "Needs you" of every agent that was quiet, and "Done" of one that ended with its work open. */
+  it.each([
+    ['one that is quiet', { status: 'idle' }, 'live', { mark: 'quiet', word: 'Idle', tone: 'quiet', closed: false }],
+    ['one whose account is used up', { status: 'idle', stoppedBy: 'provider_limit' }, 'live', { mark: 'waiting', word: 'Account used up', tone: 'trouble', closed: false }],
+    ['one that ended with its work open', { status: 'exited', endedKind: 'exited_clean' }, 'not-running', { mark: 'failed', word: 'Ended, work still open', tone: 'trouble', closed: true }],
+    ['one that is lost', { status: 'failed', endedKind: 'lost' }, 'not-running', { mark: 'failed', word: 'Lost', tone: 'trouble', closed: true }],
+    ['one that broke', { status: 'failed', endedKind: 'out_of_memory' }, 'not-running', { mark: 'failed', word: 'Crashed', tone: 'trouble', closed: true }],
+    ['one that broke after its work was done', { status: 'failed', endedKind: 'crashed', outcome: 'completed' }, 'not-running', { mark: 'done', word: 'Done', tone: 'quiet', closed: true }],
+    ['one that is done and has not closed', { status: 'idle', outcome: 'completed' }, 'live', { mark: 'done', word: 'Done', tone: 'quiet', closed: false }],
+    ['one that was stopped', { status: 'exited', outcome: 'stopped' }, 'not-running', { mark: 'failed', word: 'Stopped', tone: 'quiet', closed: true }],
+  ] as const)('says of %s what its own page says', (_, state, verdict, said) => {
+    expect(madeStatusOf(session(state), () => verdict)).toEqual(said);
+  });
+
+  const asks = sessionRowWord({ kind: 'work_session', status: 'idle' }, 'live', { waiting: true })!;
+  it('says of one that asks something that it asks, in yellow, as soon as the app knows it', () => {
+    expect(madeStatusOf(session({ status: 'idle' }), () => 'live', () => asks)).toEqual({ mark: 'waiting', word: 'Has a question', tone: 'wait', closed: false });
   });
 
   it('greys a closed task and marks a working one running', () => {
@@ -95,15 +109,19 @@ describe('madeStatusOf', () => {
     expect(tone('container', 'requested')).toBe('quiet');
   });
 
-  it('summarises running and waiting, and filters by them', () => {
+  it('counts who works and who asks, and nobody that is quiet or over; every agent is under way or finished', () => {
+    /* It broke an hour ago, and whoever reads started it: it stands under Needs you, and its row here is over. */
+    const broke = session({ status: 'failed', endedKind: 'crashed', exitedAt: new Date(Date.now() - 3_600_000).toISOString() });
     const statuses = [
       madeStatusOf(session({ status: 'running' }), () => 'live'),
       madeStatusOf(session({ status: 'idle' }), () => 'live'),
+      madeStatusOf(session({ status: 'idle' }), () => 'live', () => asks),
+      madeStatusOf(broke, () => 'not-running', wordByRecord(broke.createdBy.id)),
       madeStatusOf(session({ status: 'exited', outcome: 'completed' }), () => 'not-running'),
     ];
+    expect(statuses.map(({ mark, word }) => [mark, word])).toEqual([['running', 'Working'], ['quiet', 'Idle'], ['waiting', 'Has a question'], ['waiting', 'Crashed'], ['done', 'Done']]);
     expect(summaryOf(statuses)).toEqual({ running: 1, waiting: 1 });
-    expect(statuses.filter((s) => passesFilter(s, 'running'))).toHaveLength(2);
-    expect(statuses.filter((s) => passesFilter(s, 'done'))).toHaveLength(1);
+    expect(statuses.map((s) => (['running', 'done'] as const).filter((filter) => passesFilter(s, filter)))).toEqual([['running'], ['running'], ['running'], ['done'], ['done']]);
   });
 });
 

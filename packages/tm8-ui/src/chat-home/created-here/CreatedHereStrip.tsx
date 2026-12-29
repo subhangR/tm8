@@ -23,6 +23,7 @@ import { KindIcon, getKind } from '../../domain';
 import { AGENT_TYPE, typeWords } from '../../domain/words';
 import { age, Button, StateMark } from '../../kit';
 import { useMobileSurface } from '../../mobile';
+import { useAgentWord } from '../agent-word';
 import { ComposerIcon } from '../composer/ComposerIcons';
 import { ComposerSelect } from '../ComposerSelect';
 import { EntryPicker } from '../EntryPicker';
@@ -112,7 +113,8 @@ export function CreatedHereStrip({
     setMemory((current) => ({ ...current, expanded: true }));
   }, [request]);
 
-  const statusOf = useCallback((summary: EntitySummary): MadeStatus => madeStatusOf(summary, livenessOf), [livenessOf]);
+  const wordOf = useAgentWord();
+  const statusOf = useCallback((summary: EntitySummary): MadeStatus => madeStatusOf(summary, livenessOf, wordOf), [livenessOf, wordOf]);
   /* Of the agents only: "working" and "needs you" are what an agent does. */
   const live = useMemo(() => summaryOf(roots.filter((root) => root.kind === AGENT_TYPE).map(statusOf)), [roots, statusOf]);
   const kinds = useMemo(() => kindsOf(roots), [roots]);

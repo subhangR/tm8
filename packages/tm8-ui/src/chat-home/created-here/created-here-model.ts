@@ -8,27 +8,30 @@
  * what the reads returned. Everything here is a function of its inputs so the
  * rules are testable without a host.
  *
- * THE STATE IS SAID IN ITS WORD ALONE. The sentence the registry has for an agent
- * without a process is about its terminal, and nobody asks for one here.
+ * THE STATE IS SAID IN ITS WORD ALONE. The reason behind an agent's word is on its
+ * page.
  *
- * STATUS IS NOT RE-DERIVED. The word and tone come from `homeRowOf` — the one
- * summary→row projection Home, the rail and the fleet use — composed with the
- * seam's liveness verdict. This file only folds that into the strip's four
- * marks (running, done, waiting on a human, failed) and a `closed` flag for
- * greying. A pulse is reachable only through `homeRowOf`'s live treatment.
+ * STATUS IS NOT RE-DERIVED. An agent's word and tone come from the rule every
+ * list of agents asks (`agent-word.ts`); any other entry's from `homeRowOf`, the
+ * one summary→row projection. This file only folds them into the strip's marks,
+ * by which it counts and filters, and a `closed` flag for greying.
  */
 import type { EntitySummary, WorkSessionStatus } from '@tm8/contract';
 import type { SessionLiveness } from '../../data/seam';
+import { isProcessRecordedLive, shortWordOf, STATE_TONE, type AgentState } from '../../domain/session-outcome';
 import { homeRowOf } from '../../home/home-model';
-import { AGENT_STATE_WORDS, AGENT_TYPE, type StateTone } from '../../domain/words';
+import { AGENT_TYPE, type StateTone } from '../../domain/words';
+import { wordByRecord, type AgentWordOf } from '../agent-word';
 import { capital, kindWord } from '../ledger';
 
-/** The strip's one-glyph status. `null` = this kind has no status to show. */
-export type MadeMark = 'running' | 'done' | 'waiting' | 'failed' | 'open' | null;
+/** What the strip counts and filters by. `quiet` is an agent that rests with its work open; `null` = this kind has no status to show. */
+export type MadeMark = 'running' | 'quiet' | 'done' | 'waiting' | 'failed' | 'open' | null;
+
+const AGENT_MARK: Readonly<Record<AgentState, MadeMark>> = { working: 'running', 'needs-you': 'waiting', idle: 'quiet', done: 'done', unfinished: 'failed' };
 
 export interface MadeStatus {
   mark: MadeMark;
-  /** What stands on the row: an agent's state in the app's five words, any other entry's own status. */
+  /** What stands on the row: how an agent stands, in the word of its own page; any other entry's own status. */
   word: string | null;
   tone: StateTone;
   /** Ended session, closed task: drawn greyed. */
@@ -43,27 +46,17 @@ export function livenessFor(summary: EntitySummary, livenessOf: LivenessOf | und
   return livenessOf({ id: summary.id, status });
 }
 
-export function madeStatusOf(summary: EntitySummary, livenessOf?: LivenessOf | undefined): MadeStatus {
+export function madeStatusOf(summary: EntitySummary, livenessOf?: LivenessOf | undefined, wordOf: AgentWordOf = wordByRecord()): MadeStatus {
+  const state = summary.state as { kind: string; status?: string; outcome?: string };
   const liveness = livenessFor(summary, livenessOf);
-  const row = homeRowOf(summary, liveness ? { liveness } : {});
-  const state = summary.state as {
-    kind: string; status?: string; outcome?: string; endedKind?: string | null;
-  };
-  const category = summary.category;
-
-  if (summary.kind === AGENT_TYPE) {
-    const agent = (is: keyof typeof AGENT_STATE_WORDS, mark: MadeMark, closed: boolean): MadeStatus =>
-      ({ ...AGENT_STATE_WORDS[is], mark, closed });
-    const ended = state.status === 'exited' || state.status === 'failed';
-    if (state.status === 'failed' || state.endedKind === 'crashed') return { ...agent('unfinished', 'failed', true), tone: 'trouble' };
-    if (state.outcome === 'completed') return agent('done', 'done', ended || liveness !== 'live');
-    if (state.outcome === 'stopped') return agent('unfinished', 'done', true);
-    // It runs and is quiet with its work open: it waits for its person. The registry's own reading of that state.
-    if (liveness === 'live') return state.status === 'idle' ? agent('needs-you', 'waiting', false) : agent('working', 'running', false);
-    if (ended) return agent('done', 'done', true);
-    return liveness === 'not-running' ? agent('unfinished', 'open', true) : agent('checking', 'open', false);
+  const agent = summary.kind === AGENT_TYPE ? wordOf(summary, liveness) : null;
+  if (agent) {
+    const over = !isProcessRecordedLive(state.status) || state.outcome === 'stopped' || (state.outcome === 'completed' && liveness !== 'live');
+    return { mark: AGENT_MARK[agent.state], word: shortWordOf(agent), tone: STATE_TONE[agent.tone], closed: over };
   }
 
+  const row = homeRowOf(summary);
+  const category = summary.category;
   /* The registry says which statuses move, wait or are broken. Yellow is for a person who is asked, and
      no entry but an agent asks; a task in work is quiet, as on Home. */
   const tone: StateTone = row.tone === 'block' ? 'trouble' : row.tone === 'run' && state.kind !== 'task' ? 'run' : 'quiet';
@@ -127,12 +120,14 @@ export interface MadeSummary {
   waiting: number;
 }
 
+/** What goes on right now. One that broke asks whoever started it, under Needs you, and is over here. */
 export function summaryOf(statuses: Iterable<MadeStatus>): MadeSummary {
   let running = 0;
   let waiting = 0;
-  for (const status of statuses) {
-    if (status.mark === 'running') running += 1;
-    else if (status.mark === 'waiting') waiting += 1;
+  for (const { mark, closed } of statuses) {
+    if (closed) continue;
+    if (mark === 'running') running += 1;
+    else if (mark === 'waiting') waiting += 1;
   }
   return { running, waiting };
 }
@@ -141,7 +136,7 @@ export type MadeFilter = 'all' | 'running' | 'done';
 
 export function passesFilter(status: MadeStatus, filter: MadeFilter): boolean {
   if (filter === 'all') return true;
-  if (filter === 'running') return status.mark === 'running' || status.mark === 'waiting';
+  if (filter === 'running') return !status.closed && (status.mark === 'running' || status.mark === 'quiet' || status.mark === 'waiting');
   return status.mark === 'done' || status.closed;
 }
 

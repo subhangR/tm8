@@ -16,7 +16,11 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntityDetail, EntityId } from '@tm8/contract';
+import { ask, back, board, ME, session as onBoard, workPort } from '../agents-board/work-board.testkit';
+import { AttentionProvider } from '../attention';
+import { fakeSeam, req, SPACE } from '../attention/fake-attention-seam.test-support';
 import type { SessionLiveness } from '../data/seam';
+import type { StateTone } from '../domain/words';
 import { resetChatEntityResolutionCache } from './EntityChip';
 import { resetFleetEntityCache } from './fleet/use-fleet-entities';
 import { buildChatLedger } from './ledger';
@@ -410,31 +414,47 @@ describe('a spawned session shows its live verdict — and no word rather than a
     // Nobody read that task here, so its name is not known: nothing is said about it.
     expect(titleOf(row!)).toBe('Agent on Opus 5.5');
     await vi.waitFor(() => expect(tagOf(view)).toBe('Working'));
-    expect(view.getByTestId('chat-ledger-session-status').dataset.tone).toBe('live');
+    expect(view.getByTestId('chat-ledger-session-status').dataset.tone).toBe('run');
   });
 
-  it('SPEC D1: waiting when live but idle; ended / crashed while the work is open; done / stopped once settled', async () => {
-    const cases: Array<[string, SessionLiveness, string, string?]> = [
-      ['idle', 'live', 'Needs you'],
-      ['exited', 'not-running', 'Ended'],
-      ['failed', 'not-running', 'Did not finish'],
-      ['exited', 'not-running', 'Done', 'completed'],
-      ['running', 'live', 'Done', 'completed'],
-      ['exited', 'not-running', 'Did not finish', 'stopped'],
+  it('says how it stands as its own page does: one that is quiet is idle, and one that ended with its work open is not done', async () => {
+    const cases: Array<[string, SessionLiveness, string, StateTone, object?]> = [
+      ['idle', 'live', 'Idle', 'quiet'],
+      ['exited', 'not-running', 'Ended, work still open', 'trouble'],
+      ['failed', 'not-running', 'Lost', 'trouble', { endedKind: 'lost' }],
+      ['exited', 'not-running', 'Done', 'quiet', { outcome: 'completed' }],
+      ['running', 'live', 'Done', 'quiet', { outcome: 'completed' }],
+      ['exited', 'not-running', 'Stopped', 'quiet', { outcome: 'stopped' }],
+      ['running', 'stale', 'Checking', 'quiet'],
     ];
-    for (const [status, liveness, word, outcome] of cases) {
+    for (const [status, liveness, word, tone, more] of cases) {
       resetFleetEntityCache();
       const detail = async () => {
         const d = sessionDetail(status);
-        return outcome ? { ...d, state: { ...d.state, outcome } as typeof d.state } : d;
+        return { ...d, state: { ...d.state, ...more } as typeof d.state };
       };
       const view = render(<Transcript turns={spawnOnly()} host={hostWith(detail, () => liveness)} />);
       await vi.waitFor(() => expect(tagOf(view)).toBe(word));
+      expect(view.getByTestId('chat-ledger-session-status').dataset.tone).toBe(tone);
       view.unmount();
     }
   });
 
-  it('no word while the read is unresolved, none without a host, none for a stale record', async () => {
+  it('has the word the page of the agents has: one that asks this person something says so', async () => {
+    const question = ask(1);
+    const agent = onBoard(1, { id: SESSION, status: 'idle', statusSince: back(11), ask: question, asks: 1 });
+    const fake = fakeSeam([req({ id: question.id, entityId: question.entityId })], { v2: true });
+    Object.assign(fake.seam.commands, { workBoard: workPort({ board: async () => board([agent]) }) });
+    const view = render(
+      <AttentionProvider seam={fake.seam} spaceId={SPACE} viewerId={ME.id} delayMs={0}>
+        <Transcript turns={spawnOnly()} host={hostWith(async () => sessionDetail('idle'), () => 'live')} />
+      </AttentionProvider>,
+    );
+    await vi.waitFor(() => expect(tagOf(view)).toBe('Has a question'));
+    expect(view.getByTestId('chat-ledger-session-status').dataset.tone).toBe('wait');
+  });
+
+  it('no word while the read is unresolved, and none without a host', async () => {
     const pending = render(<Transcript turns={spawnOnly()} host={hostWith(() => new Promise(() => {}), () => 'live')} />);
     expect(tagOf(pending)).toBeNull();
     pending.unmount();
@@ -442,14 +462,6 @@ describe('a spawned session shows its live verdict — and no word rather than a
     const bare = render(<Transcript turns={spawnOnly()} />);
     expect(tagOf(bare)).toBeNull();
     expect(titleOf(rowsIn(bare.container)[0]!)).toMatch(/^Agent on /);
-    bare.unmount();
-
-    resetFleetEntityCache();
-    const stale = render(<Transcript turns={spawnOnly()} host={hostWith(async () => sessionDetail('running'), () => 'stale')} />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(tagOf(stale)).toBeNull();
   });
 
   it('a session that ENDS after the turn goes from live to ended on a quiet screen', async () => {
@@ -471,7 +483,7 @@ describe('a spawned session shows its live verdict — and no word rather than a
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SESSION_VERDICT_TICK_MS);
     });
-    expect(tagOf(view)).toBe('Ended');
+    expect(tagOf(view)).toBe('Ended, work still open');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SESSION_VERDICT_TICK_MS * 3);
     });

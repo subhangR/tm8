@@ -28,7 +28,7 @@ import { chatCredentialProviderForModel, type EntityState, type StatusCategory }
 import type { SessionLiveness } from '../data/seam';
 import { ageAgo, ageLabel, clockTime, dayLabel, weekdayDate } from '../kit/time';
 import type { QueryFilter, StatusCategoryTab } from './types';
-import { WORDS, type ShownState, type StateTone } from './words';
+import { AGENT_STATE_WORDS, WORDS, type ShownState, type StateTone } from './words';
 
 export type SessionOutcome = 'open' | 'completed' | 'stopped';
 
@@ -733,6 +733,16 @@ export function sessionHeadline(
   ctx: SessionWordContext = {},
 ): string | null {
   return sessionRowWord(state, liveness, ctx)?.word ?? null;
+}
+
+/**
+ * The word alone, for a line that has the reason and the time elsewhere:
+ * "Crashed" of "Crashed: out of memory", "Idle" of "Idle 4 min". It goes by the
+ * case and never by the state: an agent nobody has confirmed, and one whose
+ * account is used up, have the state of one that rests and a word of their own.
+ */
+export function shortWordOf({ case: one, word }: SessionWord): string {
+  return one === 'idle' || one === 'idle_no_tasks' ? AGENT_STATE_WORDS.idle.word : word.split(':')[0]!;
 }
 
 // ---------------------------------------------------------------------------

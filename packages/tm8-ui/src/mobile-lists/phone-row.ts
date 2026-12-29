@@ -14,8 +14,8 @@
 import type { EntitySummary } from '@tm8/contract';
 import type { SessionLiveness } from '../data/seam';
 import { plainName } from '../domain/plain-names';
-import { sessionRowWord, type SessionTone } from '../domain/session-outcome';
-import { AGENT_STATE_WORDS, TASK_GROUP_WORDS, taskStateWord } from '../domain/words';
+import { sessionRowWord, shortWordOf, type SessionTone } from '../domain/session-outcome';
+import { TASK_GROUP_WORDS, taskStateWord } from '../domain/words';
 import { listTime } from '../kit/time';
 import { loopRowStatus, loopRowWords } from '../loops/row-facts';
 
@@ -125,8 +125,8 @@ function prose(text: string | null | undefined): string {
 export function sessionPill(row: EntitySummary, now: number = Date.now(), livenessOf?: LivenessOf): PhonePill | undefined {
   const stands = sessionRowWord(row.state, livenessOf?.(row.id), { now, activityAt: row.activityAt });
   if (!stands) return undefined;
-  /* The line has the name and the time to hold too: "Crashed: out of memory" says "Crashed", and "Idle 4 min" says "Idle". */
-  return { label: stands.state === 'idle' ? AGENT_STATE_WORDS.idle.word : stands.word.split(':')[0]!, tone: SESSION_TONE[stands.tone] };
+  /* The line has the name and the time to hold too. */
+  return { label: shortWordOf(stands), tone: SESSION_TONE[stands.tone] };
 }
 
 /**

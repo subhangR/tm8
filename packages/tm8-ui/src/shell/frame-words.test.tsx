@@ -11,6 +11,7 @@ import { AuthActionsContext, type AuthActions } from '../auth/gate-context';
 import { retiredWordsIn } from '../domain';
 import { FIXTURE_SPACE_ID } from '../fixtures';
 import { SHELL_OVERRIDE_KEY } from '../mobile';
+import { resetDrawerOpenState } from '../mobile/MobileDrawer';
 import { createMemoryTarget } from '../routes';
 import { resetNav } from '../stores/navStore';
 import { resetOverlayHistory } from '../stores/overlayHistory';
@@ -22,7 +23,7 @@ import { GateApp } from '../views/GateApp';
 /** Drawn by another folder inside the frame: the two ways of Home's box, the list of a type, an entry, a chat. */
 const NOT_THE_FRAMES = '.hm-box > [role="tabpanel"], .tws-browser, .tws-content, .chv-root';
 /** Written by people: the names of entries on Home, in Search and in the phone's More. */
-const BY_PEOPLE = '[data-testid="home"] .kit-row__title, .pal__row:has(.pal__row-meta) .pal__row-label, .mdrawer__row-title';
+const BY_PEOPLE = '[data-testid="home"] .kit-row__title, .pal__row:has(.pal__row-meta) .pal__row-label, .mdrawer__title';
 
 function said(): string {
   const copy = document.body.cloneNode(true) as HTMLElement;
@@ -51,6 +52,7 @@ beforeEach(() => {
   resetPhoneHistory();
   resetOverlayHistory();
   resetRailStores();
+  resetDrawerOpenState();
 });
 afterEach(cleanup);
 
@@ -130,6 +132,7 @@ describe('on the phone', () => {
 
   it.each([
     ['More, with every type', ['mobile-place-more', 'mobile-drawer-all-kinds']],
+    ['More, with its agents', ['mobile-place-more', 'mobile-drawer-all-kinds', 'mobile-drawer-kind-work_session']],
     ['Change the bar', ['mobile-place-more', 'mobile-drawer-pin-kinds']],
     ['New', ['mobile-new']],
   ] as const)('%s', async (_, presses) => {

@@ -29,6 +29,7 @@ import {
   sessionRowWord,
   sessionTabOf,
   sessionVerbsOf,
+  shortWordOf,
   withGrace,
   type AgentState,
   type SessionCase,
@@ -138,6 +139,12 @@ describe('the twenty-two cases, each in one of five states', () => {
       expect(wordOf(one).reason).toBeTruthy();
     }
     expect(all.filter((one) => wordOf(one).state === 'working').map(([id]) => id)).toEqual(['starting', 'working']);
+  });
+
+  /* A list that shortened by the state said "Idle" of an agent nobody had confirmed, and of one whose account was used up. */
+  it('shortened, each keeps its own word: only a reason, and the time of one that rests, are left out', () => {
+    const shorter = all.map((one) => [one[0], wordOf(one).word, shortWordOf(wordOf(one))]).filter(([, word, short]) => word !== short);
+    expect(shorter).toEqual([['crashed', 'Crashed: out of memory', 'Crashed'], ['idle', 'Idle 5 min', 'Idle'], ['idle_no_tasks', 'Idle 3 h', 'Idle']]);
   });
 
   it('each one that needs somebody says why, and has one thing to press; no other asks for anything', () => {

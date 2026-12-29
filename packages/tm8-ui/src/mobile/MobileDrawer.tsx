@@ -105,6 +105,7 @@ import type { EntityId, EntitySummary, MenuViewRef } from '@tm8/contract';
 import type { SessionLiveness } from '../data/seam';
 import { homeRowOf } from '../home/home-model';
 import { relativeTime } from '../messages/messages-model';
+import { sessionPill } from '../mobile-lists/phone-row';
 import { useDragDismiss } from './layerMotion';
 import { useMobileSurface } from './surface';
 import { PinKindsSheet } from './PinKindsSheet';
@@ -280,7 +281,7 @@ export interface MobileDrawerProps {
   readonly rowsOf: (kind: string) => readonly EntitySummary[];
   /** Hydrate a kind when its section opens. Idempotent (`GateData.ensureKind`). */
   readonly ensureKind: (kind: string) => void;
-  /** The seam's liveness verdict, so a session row says running/waiting. */
+  /** Whether tm8 finds an agent. Without it, a row believes the agent's record. */
   readonly livenessOf?: ((id: string) => SessionLiveness) | undefined;
   /** Open one entity on the phone (`openEntityOnPhone`). */
   readonly onOpenEntity: (id: EntityId, kind: string) => void;
@@ -977,10 +978,9 @@ function ItemNode({
      be one page of them. Absent ⇒ never counted, fall back to what is loaded. */
   const childTotal = Math.max(row.childCount ?? 0, children.length);
   const expandable = children.length > 0 && depth < MAX_DEPTH;
-  const status = homeRowOf(row, {
-    ...(ctx.livenessOf ? { liveness: ctx.livenessOf(row.id) } : {}),
-    compact: true,
-  });
+  /* An agent stands here in the word of its own list, which asks whether tm8 finds it; any other entry in its type's. */
+  const agent = sessionPill(row, ctx.now.getTime(), ctx.livenessOf);
+  const { word, tone } = agent ? { word: agent.label, tone: agent.tone } : homeRowOf(row);
   const branchId = `mdrawer-item-${row.id}`;
 
   return (
@@ -1012,9 +1012,9 @@ function ItemNode({
             <span className="mdrawer__title">{row.title}</span>
             <span className="mdrawer__preview">{itemDetail(row, childTotal, ctx.now)}</span>
           </span>
-          {status.word ? (
-            <span className="mdrawer__status" data-tone={status.tone} title={status.detail}>
-              {status.word}
+          {word ? (
+            <span className="mdrawer__status" data-tone={tone}>
+              {word}
             </span>
           ) : null}
         </button>

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRAWER_RECENT_LIMIT, MobileDrawer, accountInitial, drawerForest, resetDrawerOpenState } from './MobileDrawer';
 import { DEFAULT_WORKSPACE_RAIL_PINS, getRailStore, resetRailStores } from '../tab-workspace/runtime/railStore';
 import { MobileSurfaceProvider } from './surface';
+import type { SessionLiveness } from '../data/seam';
 import { collectionKinds, DRAWER_TREE_KINDS, getKind } from '../domain';
 import type { EntityId, EntitySummary } from '@tm8/contract';
 
@@ -150,6 +151,20 @@ describe('MobileDrawer v3 — New chat, then collapsible trees', () => {
     expect(view.getByText('Lane A')).toBeTruthy();
     expect(view.getByText('Lane B')).toBeTruthy();
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('an agent stands in the word its own list has: Checking for as long as tm8 has not found it', () => {
+    const agent = (title: string, status: string) => row(SESSION, { title, state: { kind: SESSION, status } as never });
+    const found: Record<string, SessionLiveness> = { Works: 'live', Rests: 'live', Lost: 'stale' };
+    const agents = [agent('Works', 'running'), agent('Rests', 'idle'), agent('Lost', 'running'), agent('Unasked', 'running')];
+    const view = mountDrawer({
+      rowsOf: (kind) => (kind === SESSION ? agents : []),
+      livenessOf: (id) => found[agents.find((entry) => entry.id === id)!.title] ?? 'unknown',
+    });
+    fireEvent.click(header(view, SESSION));
+    const stands = view.getAllByTestId('mobile-drawer-item').map((item) =>
+      ['.mdrawer__title', '.mdrawer__status'].map((part) => item.querySelector(part)?.textContent));
+    expect(stands).toEqual([['Unasked', 'Checking'], ['Lost', 'Checking'], ['Rests', 'Idle'], ['Works', 'Working']]);
   });
 
   it('remembers what is open across a close and reopen, and starts collapsed', () => {

@@ -28,13 +28,14 @@ import {
   useEnterOnce,
   useLedgerLabel,
   useModelLabel,
-  useSessionVerdict,
+  useSessionStanding,
   useStatusNow,
   type SessionVerdict,
 } from './ledger-host';
 import { flattenReceipt, type ReceiptMark, type ReceiptRow, type TurnReceipt as Receipt } from './turn-receipt';
 import { ComposerIcon } from './composer/ComposerIcons';
-import { AGENT_STATE_WORDS, WORDS, type StateTone } from '../domain/words';
+import { shortWordOf, STATE_TONE, type SessionWord } from '../domain/session-outcome';
+import type { StateTone } from '../domain/words';
 import { StateMark } from '../kit';
 import './turn-receipt.css';
 
@@ -121,7 +122,7 @@ function ReceiptRowView({
       setVerdicts((prev) => (prev[id] === verdict ? prev : { ...prev, [id]: verdict })),
     [],
   );
-  const workerLive = Object.values(verdicts).some((v) => v === 'live' || v === 'waiting');
+  const workerLive = Object.values(verdicts).some((v) => v === 'live' || v === 'quiet');
   const nudge = row.sessions.length > 0 ? row.sessions.map((s) => verdicts[s.id] ?? '-').join(',') : null;
   const foldStatus = row.entityId ? (ledger.statusNow.get(row.entityId) ?? null) : null;
   const statusful = kind !== undefined && getKind(kind).panel.statusPill?.source === 'status';
@@ -289,25 +290,16 @@ function SessionRowTitle({ session, ledger }: { session: LedgerCreate; ledger: C
 
 const agentWords = (model: string | undefined): string => (model ? `Agent on ${model}` : 'Agent');
 
-/** The words and colours an agent's state has on every screen (`domain/words.ts`); what broke is red. */
-const VERDICTS: Record<SessionVerdict, { word: string; tone: StateTone }> = {
-  live: AGENT_STATE_WORDS.working,
-  waiting: AGENT_STATE_WORDS['needs-you'],
-  completed: AGENT_STATE_WORDS.done,
-  stopped: AGENT_STATE_WORDS.unfinished,
-  crashed: { ...AGENT_STATE_WORDS.unfinished, tone: 'trouble' },
-  ended: { word: WORDS.ended, tone: 'quiet' },
-};
-
-const AgentState = ({ verdict }: { verdict: SessionVerdict }) => (
-  <span data-testid="chat-ledger-session-status" data-tone={verdict}>
-    <StateMark tone={VERDICTS[verdict].tone}>{VERDICTS[verdict].word}</StateMark>
+/** The word and the colour the agent has on its own page. */
+const AgentState = ({ word }: { word: SessionWord }) => (
+  <span data-testid="chat-ledger-session-status" data-tone={STATE_TONE[word.tone]}>
+    <StateMark tone={STATE_TONE[word.tone]}>{shortWordOf(word)}</StateMark>
   </span>
 );
 
 function SessionState({ id }: { id: string }) {
-  const verdict = useSessionVerdict(id);
-  return verdict ? <AgentState verdict={verdict} /> : null;
+  const { word } = useSessionStanding(id);
+  return word ? <AgentState word={word} /> : null;
 }
 
 /**
@@ -324,7 +316,7 @@ function SessionPill({
   onOpenEntity?: ((id: EntityId) => void) | undefined;
   onVerdict: (id: string, verdict: SessionVerdict | null) => void;
 }) {
-  const verdict = useSessionVerdict(session.id);
+  const { verdict, word } = useSessionStanding(session.id);
   useEffect(() => onVerdict(session.id, verdict), [onVerdict, session.id, verdict]);
   const model = useModelLabel(session.model);
   const body = (
@@ -333,7 +325,7 @@ function SessionPill({
         <KindIcon kind="work_session" size={14} />
       </span>
       <span className="tch-rpill__name">{agentWords(model)}</span>
-      {verdict ? <AgentState verdict={verdict} /> : null}
+      {word ? <AgentState word={word} /> : null}
     </>
   );
   const label = session.title ?? agentWords(model);
