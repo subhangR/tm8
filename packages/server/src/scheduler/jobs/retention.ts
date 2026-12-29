@@ -1,14 +1,11 @@
 /**
- * Retention jobs (R26) — registered now, inert until the schema lands.
+ * Retention jobs (R26). Event pruning and snapshot prune are live: their sweeps are
+ * in `retention-sweeps.ts` (migration 499). The other two are still stubs.
  *
  * These four are the retention surface 09 §3.3 names: command-ledger TTL, event
- * pruning, soft-delete purge, snapshot prune. They are registered at W1 with
- * their real names, cadences and policies so the runner's shape is settled and
- * the job list is visible in `status()` — but their bodies are **stubs** until
- * the db workstream's tables exist.
- *
- * They are stubs in the honest sense: each reports `skipped` with a reason on
- * every run rather than pretending to have swept anything. Wiring one up is
+ * pruning, soft-delete purge, snapshot prune. A job without a sweep is a stub in
+ * the honest sense: it reports `skipped` with a reason on every run rather than
+ * pretending to have swept anything. Wiring one up is
  * replacing its `sweep` with a real implementation — the registration, cadence,
  * locking, logging and failure isolation do not change.
  */
@@ -22,13 +19,13 @@ const DAY = 24 * HOUR;
 export const COMMAND_LEDGER_TTL_MS = 24 * HOUR;
 
 /**
- * A retention sweep. Returns the number of rows removed.
+ * A retention sweep. Returns the number of rows removed, or a whole outcome.
  *
  * The seam the db workstream fills in at W2: `createRetentionJobs({ sweeps: {...} })`
  * with a real implementation per key turns the stub into a live job with no
  * other change.
  */
-export type RetentionSweep = (ctx: JobContext) => Promise<number>;
+export type RetentionSweep = (ctx: JobContext) => Promise<number | JobOutcome>;
 
 export type RetentionJobKey =
   | 'retention.command-ledger'
@@ -55,7 +52,9 @@ export const RETENTION_POLICIES: readonly RetentionPolicy[] = [
   },
   {
     key: 'retention.workspace-events',
-    intervalMs: 6 * HOUR,
+    // Every hour, as below: the first run comes one interval after a start, and a
+    // server that restarts every day must get there.
+    intervalMs: HOUR,
     retainMs: 30 * DAY,
     description: 'prune workspace_events beyond the catch-up window',
   },
@@ -67,7 +66,7 @@ export const RETENTION_POLICIES: readonly RetentionPolicy[] = [
   },
   {
     key: 'retention.snapshot-prune',
-    intervalMs: DAY,
+    intervalMs: HOUR,
     retainMs: null,
     description: 'prune superseded entity snapshots/versions beyond the keep count',
   },
@@ -99,6 +98,7 @@ export function createRetentionJobs(opts: RetentionJobOptions = {}): ScheduledJo
           return { skipped: true, reason: stubReason(policy) };
         }
         const affected = await sweep(ctx);
+        if (typeof affected !== 'number') return affected;
         return { affected, detail: { policy: policy.description } };
       },
     };

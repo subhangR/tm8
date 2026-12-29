@@ -42,6 +42,7 @@ import {
   CLIPBOARD_RETENTION_DAYS_DEFAULT,
 } from '../files/clipboard-store.js';
 import { MCP_AUDIT_RETENTION_DAYS_DEFAULT } from '../scheduler/jobs/mcp-audit-retention.js';
+import { EVENT_RETENTION_DAYS_DEFAULT, VERSION_RETENTION_DAYS_DEFAULT } from '../scheduler/jobs/retention-sweeps.js';
 import { DEFAULT_AUTH_RATE_LIMITS, RATE_LIMITED_AUTH_OPS } from '../http/auth-rate-limit.js';
 import { DEFAULT_STYLE_RATE_LIMITS } from '../http/style-rate-limit.js';
 import { DEFAULT_MOBILE_APP_ID } from '../http/well-known.js';
@@ -157,6 +158,8 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_CLIPBOARD_MAX_BYTES', group: 'Storage & database', summary: 'Per-image ceiling for a clipboard paste.', default: String(CLIPBOARD_MAX_BYTES_DEFAULT), definedIn: CONFIG },
   { name: 'TM8_CLIPBOARD_RETENTION_DAYS', group: 'Storage & database', summary: 'Days a clipboard bucket survives (0 = keep).', default: String(CLIPBOARD_RETENTION_DAYS_DEFAULT), definedIn: CONFIG },
   { name: 'TM8_MCP_AUDIT_RETENTION_DAYS', group: 'Storage & database', summary: 'Days an MCP call audit row survives (0 = keep).', default: String(MCP_AUDIT_RETENTION_DAYS_DEFAULT), definedIn: CONFIG },
+  { name: 'TM8_EVENT_RETENTION_DAYS', group: 'Storage & database', summary: 'Days an event of the change log survives (at least 7, 0 = keep). Merges and closings of pull requests are always kept.', default: String(EVENT_RETENTION_DAYS_DEFAULT), definedIn: CONFIG },
+  { name: 'TM8_VERSION_RETENTION_DAYS', group: 'Storage & database', summary: 'Days an old version of an item survives (at least 7, 0 = keep). The newest 50 of each item and every approved version are always kept.', default: String(VERSION_RETENTION_DAYS_DEFAULT), definedIn: CONFIG },
   { name: 'TM8_BACKUP_STATUS_FILE', group: 'Storage & database', summary: 'One line that begins with OK or FAILED: how the last nightly copy of the database went. tm8 warns whoever runs the server when it failed, or when the file is older than 26 hours. No such file: no warning.', default: '/data/backups/tm8-nightly/STATUS', definedIn: 'packages/server/src/telemetry/warnings.ts' },
   { name: 'TM8_PG_PORT', group: 'Storage & database', summary: 'Port of the bundled Postgres sidecar.', default: '5442', definedIn: SIDECAR },
   { name: 'TM8_PG_APP_ROLE', group: 'Storage & database', summary: 'Role the server connects as.', default: 'tm8_app', definedIn: SIDECAR },

@@ -185,8 +185,8 @@ Pattern-proven by `packages/ui/src/real/TmClient.ts`, minus the legacy error rem
    The client MAY loop `resume` from its advancing cursor to accelerate a large catch-up
    (server-owner-endorsed pattern); seq dedupe makes interleaved live frames harmless.
 5. `events.poll` returns `{items, nextCursor: string|null}`; `nextCursor` is a decimal-string seq
-   reusable verbatim as `?since=`, page cap 500. **Retention is 7 days by default**
-   (`internal.prune_workspace_events`, 003_read_model.sql:403) and nothing schedules pruning — so
+   reusable verbatim as `?since=`, page cap 500. **Retention is 30 days by default**
+   (`TM8_EVENT_RETENTION_DAYS`, `retention.workspace-events`, migration 499) — so
    resume/poll recovery is honest for any realistic gap; the snapshot-refetch fallback remains for
    beyond-retention gaps and refused resumes.
 6. Per-member notification rows ride the same per-space seq spine (RLS-filtered per connection), so
