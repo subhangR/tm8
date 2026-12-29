@@ -284,6 +284,71 @@ describe('provenance (§2.8, D22, D30, D31; §7.3 item 11)', () => {
     expect(await edgesOf(doc1)).toEqual(before);
   });
 
+  it('497: after a long conversation a session\'s work points at what started it, the newest message and what it has still to answer', async () => {
+    const asPerson = { identityId: ownerIdentity, authKind: 'browser' as const, requestId: randomUUID() };
+    const busy = randomUUID(), child = randomUUID(), before497 = randomUUID();
+    await inTx(null, async c => { await newSession(c, busy, 'Busy'); await newSession(c, before497, 'Started before 497'); });
+    const start = await inbound(infra, '/work look after this group', 'wamid.busy0');
+    await db.tx(asPerson, q => q.rpc('bridge_launch_origins', [busy, JSON.stringify([origin(infra, start, 'wamid.busy0', '/work')])]));
+    const sent: string[] = [];
+    for (let i = 1; i <= 60; i += 1) {
+      const m = await inbound(infra, `message ${i}`, `wamid.busy${i}`);
+      sent.push(m);
+      await db.tx(asPerson, async q => {
+        await q.rpc('add_bridge_origin', [busy, JSON.stringify(origin(infra, m, `wamid.busy${i}`))]);
+        await q.rpc('set_bridge_answerer', [m, busy]);
+        // Two are never answered: one long ago (10), one just now (58).
+        if (i !== 10 && i !== 58) await q.rpc('settle_bridge_answer', [m]);
+      });
+    }
+    const providers = async (id: string) => (await toBridge(id, infra))!.props.origins!.map(o => o['providerMessageId']);
+    const messages = async (id: string) => (await edgesOf(id)).map(e => e.dst_id).filter(d => d !== infra).sort();
+    const atHand = ['wamid.busy0', 'wamid.busy58', 'wamid.busy60'];
+    const atHandMessages = [start, sent[57]!, sent[59]!].sort();
+
+    const task = await inTx(busy, c => newEntity(c, 'task'));
+    expect(await providers(task)).toEqual(atHand);
+    expect(await messages(task)).toEqual(atHandMessages);
+
+    // A session it starts works on those, and so does what it makes.
+    await inTx(busy, c => newSession(c, child, 'Child of busy'));
+    const doc = await inTx(child, c => newEntity(c, 'doc'));
+    for (const id of [child, doc]) {
+      expect((await providers(id)).sort()).toEqual(atHand);
+      expect(await messages(id)).toEqual(atHandMessages);
+    }
+
+    // Both launch contexts still know every message (466 and 444 read them).
+    const kept = async (id: string) => Number((await scratch.query<{ n: string }>(
+      'select count(*) n from public.session_bridge_origins where holder_id = $1', [id]))[0]!.n);
+    expect(await kept(busy)).toBe(61);
+    expect(await kept(child)).toBe(61);
+
+    // A session started before 497 inherited all 61: what started its parent and the five newest are used.
+    await inTx(null, c => c.query(`insert into public.session_bridge_origins
+      select $2, bridge_id, origin_key, message_id, provider_message_id, sender, command, loop_id, true, $1, 1, added_at
+        from public.session_bridge_origins where holder_id = $1`, [busy, before497]));
+    const old = await inTx(before497, c => newEntity(c, 'task'));
+    expect(await providers(old)).toEqual(['wamid.busy0', ...[56, 57, 58, 59, 60].map(i => `wamid.busy${i}`)]);
+
+    // A chat's turn answers all it holds, so all of it is stamped.
+    const turn = sent.slice(0, 8);
+    await db.tx(asPerson, async q => {
+      for (const [i, m] of turn.entries()) await q.rpc('add_bridge_origin', [chatInfra, JSON.stringify(origin(infra, m, `wamid.busy${i + 1}`))]);
+    });
+    const report = await inTx(null, async c => {
+      const auth = randomUUID();
+      await c.query(`select set_config('tm8.auth_session_id', $1, true)`, [auth]);
+      await c.query(`insert into public.auth_sessions(id, account_id, kind, acting_as_team_member_id, runtime_member_id,
+          runtime_chat_id, token_hash, expires_at, space_id)
+        values ($1,$2,'agent_runtime',$3,$4,$5,$6,now()+interval '1 hour',$7)`,
+        [auth, ownerAccount, teammate, ownerMember, chatInfra, randomUUID().replaceAll('-', '').repeat(2), spaceId]);
+      return newEntity(c, 'task');
+    });
+    expect(await messages(report)).toEqual([...turn].sort());
+    await db.tx(asPerson, q => q.rpc('clear_bridge_origins', [chatInfra]));
+  });
+
   it('a chat\'s origins are turn-scoped: cleared when the turn settles', async () => {
     const m = await inbound(infra, 'what is the status?', 'wamid.chat1');
     await db.tx({ identityId: ownerIdentity, authKind: 'browser', requestId: randomUUID() }, async q => {

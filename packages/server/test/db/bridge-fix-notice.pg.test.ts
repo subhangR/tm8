@@ -556,7 +556,10 @@ describe('496: one reply per task and group', () => {
         bridgeId: infra, messageId: sent.at(-1), providerMessageId: `wamid.DESK${i}`, sender: {} })]));
     }
     const task = await inTx({ session }, c => newTask(c, 'Exports time out', { bug: true }));
-    // The task keeps all of its provenance; only the notice picks one.
+    expect((await bridgeEdges(task))[0]!.props.origins).toHaveLength(1);
+    // A task made before 497 carries all 55; the notice still picks one.
+    await db.tx(human(), q => q.rpc('record_bridge_provenance', [task, JSON.stringify(sent.map((messageId, i) => (
+      { bridgeId: infra, messageId, providerMessageId: `wamid.DESK${i + 1}`, sender: {} })))]));
     expect((await bridgeEdges(task))[0]!.props.origins).toHaveLength(55);
     const pr = await linkPr(task, 1001);
     await prFacts(pr, 'merged', null);
