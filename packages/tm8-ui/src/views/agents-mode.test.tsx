@@ -151,7 +151,15 @@ describe('the agents on a phone', () => {
     const { target } = mount('/agents');
     fireEvent.click(await lineOf('Draw the map', 'Working'));
     await waitFor(() => expect(target.getHash()).toContain(`/e/${WORK.id}`));
-    expect((await screen.findByTestId('agent-progress', {}, { timeout: 5_000 })).querySelector('h1')!.textContent).toBe('Draw the map');
+    /* Its name stands over each of its views, at one place, and nowhere a second time. Until 29 December 2026 Progress said
+       it in the page and the others in a small head of their own, so the row of views jumped when one went from view to view.
+       The header has the name of the entry. On a server that is the board's name for it too; here the two are made up apart. */
+    await screen.findByTestId('agent-progress', {}, { timeout: 5_000 });
+    const views = () => within(screen.getByRole('tablist', { name: 'Views of this agent' })).getAllByRole('tab');
+    for (const name of views().map((tab) => tab.textContent!)) {
+      fireEvent.click(views().find((tab) => tab.textContent === name)!);
+      await waitFor(() => expect([name, header(), document.querySelectorAll('h1').length, screen.getByTestId('work-session-content').firstElementChild!.getAttribute('role')]).toEqual([name, sessionLive.title, 1, 'tablist']));
+    }
     fireEvent.click(screen.getByTestId('mobile-header-back'));
     await waitFor(() => expect(target.getHash()).toBe(`${AT}/agents`));
     expect(header()).toBe('Agents');

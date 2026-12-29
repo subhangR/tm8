@@ -8,9 +8,9 @@
  * The button at the end of a line says what a press does. What is complete in one press, telling an agent to go on or
  * starting one again, is done right there. Everything else opens the item.
  */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { AttentionRequest, EntityId } from '@tm8/contract';
-import { AgentNeeds, eachOf, useAct } from '../agents-board/AgentNeeds';
+import { AgentNeeds, became, eachOf, useAct } from '../agents-board/AgentNeeds';
 import { AgentLine, Face, Who } from '../agents-board/row';
 import { getKind, plainSentence } from '../domain';
 import { typeWords } from '../domain/words';
@@ -40,24 +40,30 @@ export interface NeedsYouListProps {
 }
 
 export function NeedsYouList({ label, items, open, onOpen, doors, unsent = [], onAnswered }: NeedsYouListProps) {
+  /* A press on an agent takes its item away. What became of it is said here until the next press. An answer has its Undo, which says so itself. */
+  const [said, setSaid] = useState('');
   return (
-    <ul className="ny-items ag-list" aria-label={label}>
-      {items.map((item, i) => (
-        <Item key={item.id} item={item} open={item.id === open} above={items.slice(0, i).map(({ id }) => id).join()} doors={doors} unsent={item.id === open ? unsent : []}
-          onToggle={() => onOpen(item.id === open ? null : item.id)} onAnswered={(last) => onAnswered?.(item.id, last)} />
-      ))}
-    </ul>
+    <>
+      <p className="ny-said" role="status">{said}</p>
+      <ul className="ny-items ag-list" aria-label={label}>
+        {items.map((item, i) => (
+          <Item key={item.id} item={item} open={item.id === open} above={items.slice(0, i).map(({ id }) => id).join()} doors={doors} unsent={item.id === open ? unsent : []} onDone={setSaid}
+            onToggle={() => { setSaid(''); onOpen(item.id === open ? null : item.id); }} onAnswered={(last) => onAnswered?.(item.id, last)} />
+        ))}
+      </ul>
+    </>
   );
 }
 
-function Item({ item, open, above, doors, unsent, onToggle, onAnswered }: {
-  item: NeedsYouItem; open: boolean; above: string; doors: NeedsYouDoors; unsent: readonly AttentionRequest[]; onToggle(): void; onAnswered(last: boolean): void;
+function Item({ item, open, above, doors, unsent, onDone, onToggle, onAnswered }: {
+  item: NeedsYouItem; open: boolean; above: string; doors: NeedsYouDoors; unsent: readonly AttentionRequest[]; onDone(said: string): void; onToggle(): void; onAnswered(last: boolean): void;
 }) {
   const { now, acts } = useNeedsYou();
-  const { busy, problem, run } = useAct();
+  const { busy, problem, run } = useAct(onDone);
   const body = useId();
   const at = now || Date.now();
   const atOnce = acts && (item.kind === 'go-on' ? eachOf(item.agents, acts.goOn) : item.kind === 'broken' && item.agents[0]?.word.press === 'again' && item.agents.length === 1 ? () => acts.again(item.agents[0]!.id) : null);
+  const told = became(item.agents, item.kind === 'go-on' ? 'was told to go on' : 'was started again');
   return (
     <li className="ny-item" data-open={open || undefined} data-testid="needs-you-item" data-id={item.id} data-kind={item.kind}>
       <div className={open ? 'kit-row kit-plate ny-plate' : 'kit-row'} data-first={open || undefined}>
@@ -71,7 +77,7 @@ function Item({ item, open, above, doors, unsent, onToggle, onAnswered }: {
           )}
         </button>
         {open ? null : (
-          <Button look="quiet" className="ny-item__press" refused={busy ? 'It is on its way' : null} aria-label={`${item.press}: ${item.about ?? 'this'}`} onClick={() => (atOnce ? void run('it', atOnce) : onToggle())}>
+          <Button look="quiet" className="ny-item__press" refused={busy ? 'It is on its way' : null} aria-label={`${item.press}: ${item.about ?? 'this'}`} onClick={() => (atOnce ? void run('it', atOnce, told) : onToggle())}>
             {busy ? 'On its way…' : item.press}
           </Button>
         )}
@@ -80,7 +86,7 @@ function Item({ item, open, above, doors, unsent, onToggle, onAnswered }: {
       {open ? (
         <div className="ny-item__body" id={body} data-testid="needs-you-open">
           {item.row ? <Asked item={item} above={above} doors={doors} unsent={unsent} onAnswered={onAnswered} />
-            : <AgentNeeds agents={item.agents} now={at} doors={doors} onDone={() => onAnswered(true)} />}
+            : <AgentNeeds agents={item.agents} now={at} doors={doors} onDone={(said) => { onDone(said); onAnswered(true); }} />}
         </div>
       ) : null}
     </li>

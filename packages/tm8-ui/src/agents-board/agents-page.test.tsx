@@ -199,6 +199,29 @@ describe('what needs the reader is done where it stands', () => {
     expect(said.indexOf('go on where you stopped')).toBeGreaterThan(said.indexOf('First look'));
   });
 
+  /* The item leaves with the press, and without a word nobody knows whether it was heard. */
+  it('what became of it is said where the item stood, until the next press', async () => {
+    const some = [session(1, idle()), session(2, idle()), session(3, { ...cutOff, title: 'The import' }), session(4, { ...idle(), title: 'The map', task: { id: row(4).task!.id, title: 'Draw it', status: 'in_review' }, tasks: 1 })];
+    await show(some, { records: (s) => (s.id === session(1).id || s.id === session(2).id ? restarted(s) : record(s)) });
+    const said = () => part(NEEDS).querySelector('.ny-said')!.textContent;
+    expect([said(), part(NEEDS).querySelector('.ny-said')!.getAttribute('role')]).toEqual(['', 'status']);
+    await act(async () => { press(part(NEEDS), /^Tell them to go on/); });
+    expect(said()).toBe('2 agents were told to go on.');
+    await act(async () => { press(part(NEEDS), /^Start again: The import/); });
+    expect(said()).toBe('The import was started again.');
+    open(part(NEEDS), /The map/);
+    expect(said()).toBe('');
+    await act(async () => { press(part(NEEDS), 'Accept'); });
+    expect(said()).toBe('The map was accepted.');
+    open(part(NEEDS), /The import/);
+    await act(async () => { press(part(NEEDS), 'Let it go'); });
+    expect(said()).toBe('The import counts as stopped now.');
+    open(part(NEEDS), /2 agents/);
+    press(part(NEEDS), 'Stop all 2');
+    await act(async () => { press(within(part(NEEDS)).getByRole('group', { name: /^Stop 2/ }), 'Stop all 2'); });
+    expect(said()).toBe('2 agents were stopped.');
+  });
+
   it('one press starts a broken one again, and tells it the same', async () => {
     const { commands } = await show([session(1, cutOff)]);
     await act(async () => { press(part(NEEDS), /^Start again/); });

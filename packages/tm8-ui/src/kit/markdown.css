@@ -141,25 +141,27 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 6px 3px 10px;
+  padding: 0 4px 0 10px;
   border-bottom: 1px solid var(--pn-line);
   background: var(--pn-surface);
 }
 .cv2-root .md-fence__lang {
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
   color: var(--pn-ink-3);
 }
 .cv2-root .md-fence__copy {
-  padding: 2px 8px;
+  min-height: 32px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--pn-r-sm);
   background: none;
   color: var(--pn-ink-3);
   font: inherit;
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
   cursor: pointer;
 }
 .cv2-root .md-fence__copy:hover { background: var(--pn-line); color: var(--pn-ink); }
+.cv2-root[data-shell='mobile'] .md-fence__copy { min-height: var(--mobile-touch-min, 44px); }
 
 /* Syntax colours (`classHighlighter` classes), from the palette's own hues so
    both themes and every built-in style carry them. */

@@ -28,3 +28,9 @@ describe('the phone’s bar', () => {
     expect(2 * words.edge + 4 * GAP + 2 * THUMB + words.needsYou + 2 * words.most).toBeLessThanOrEqual(width);
   });
 });
+
+describe('the phone’s header', () => {
+  it('keeps More whole beside a name that needs two lines', () => {
+    expect(css).toMatch(/\.mobile-header__more \{[^}]*flex: none;[^}]*white-space: nowrap;/);
+  });
+});

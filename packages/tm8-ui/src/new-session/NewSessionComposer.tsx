@@ -689,6 +689,17 @@ export function NewSessionComposer({
   );
 }
 
+/** Between what a menu here can stand: the page's own scroller ends under the header, and what reaches past its top cannot be scrolled to. */
+function edgesAround(menu: Element): { top: number; bottom: number } {
+  for (let at = menu.parentElement; at; at = at.parentElement) {
+    if (!['', 'visible'].includes(getComputedStyle(at).overflowY)) {
+      const { top, bottom } = at.getBoundingClientRect();
+      return { top: Math.max(0, top), bottom: Math.min(window.innerHeight, bottom) };
+    }
+  }
+  return { top: 0, bottom: window.innerHeight };
+}
+
 /** The answers to one question, above or below its button: wherever there is more room. */
 function Menu({ choice, children }: { choice: Choice; children: ReactNode }) {
   const menu = useRef<HTMLDivElement>(null);
@@ -696,7 +707,8 @@ function Menu({ choice, children }: { choice: Choice; children: ReactNode }) {
   useLayoutEffect(() => {
     const anchor = menu.current?.parentElement?.getBoundingClientRect();
     if (!anchor) return;
-    const [above, below] = [anchor.top, window.innerHeight - anchor.bottom];
+    const edge = edgesAround(menu.current!);
+    const [above, below] = [anchor.top - edge.top, edge.bottom - anchor.bottom];
     const down = below >= Math.min(480, above);
     setAt({ side: down ? 'down' : 'up', room: (down ? below : above) - 24, end: anchor.left + 340 > window.innerWidth });
   }, []);

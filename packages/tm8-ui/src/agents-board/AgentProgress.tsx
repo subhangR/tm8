@@ -13,11 +13,10 @@ import { useNeedsYou, type AgentSource } from '../attention/needs-you-store';
 import { RequestCard, type NeedsYouDoors } from '../attention/RequestCard';
 import { STATE_TONE, atWords, sessionRecordOf, startedAgainAt } from '../domain/session-outcome';
 import { EmptyState, StateMark, useNow } from '../kit';
-import { useMobileSurface } from '../mobile';
 import { count, instant, modelName } from '../observability/words';
 import { navStore } from '../stores/navStore';
 import { AgentNeeds } from './AgentNeeds';
-import { agentsOf, isOver, nameOf, overAt, past, roughly, type Agent } from './agents';
+import { agentsOf, isOver, overAt, past, roughly, type Agent } from './agents';
 import { workReads, type WorkReads } from './reads';
 import { Changes, Criteria, OwnWords, PullRequests, Section, refusalOf, useAsked, useChanges, useOnce, useOwnWords } from './WorkDone';
 import './agent-progress.css';
@@ -64,7 +63,6 @@ function useAgent(source: AgentSource, id: string): { agent: Agent | null | unde
 export function AgentProgress({ source, id, figures, head }: { source: AgentSource; id: string; figures?: ReactNode; /** Above everything, where the page has no head of its own. */ head?(agent: Agent): ReactNode }) {
   const { agent, now } = useAgent(source, id);
   const page = useContext(AgentPageDoorsContext);
-  const { oneSurface } = useMobileSurface();
   const doors = useMemo<NeedsYouDoors>(() => ({
     openEntity: (entity, kind) => { if (page.openEntity) page.openEntity(entity, kind); else navStore.getState().navigate({ view: 'entity', id: entity } as never); },
     openView: (view) => navStore.getState().navigate(view),
@@ -75,8 +73,7 @@ export function AgentProgress({ source, id, figures, head }: { source: AgentSour
   return (
     <div className="ap" data-testid="agent-progress" data-case={agent.word.case}>
       <div className="ap__in">
-        {/* On a phone the views stand where a laptop has the name, so the page says it. */}
-        {head ? head(agent) : oneSurface ? <h1 className="ap-name">{nameOf(agent.session)}</h1> : null}
+        {head?.(agent)}
         <Standing agent={agent} now={now} doors={doors} />
         <Needs agent={agent} now={now} doors={doors} />
         <Now agent={agent} now={now} source={source} />

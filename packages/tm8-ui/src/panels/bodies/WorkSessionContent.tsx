@@ -475,8 +475,8 @@ export function WorkSessionContent({
   if (launching) {
     return (
       <div className="pn-work-session-content" data-testid="work-session-content" data-surface="launching">
-        {/* On a laptop the band over the page has its name. */}
-        <SessionLaunching model={launching} named={oneSurface || switchSlot === null} />
+        {/* The band over the page has its name on a laptop, and the header on a phone. */}
+        <SessionLaunching model={launching} named={!oneSurface && switchSlot === null} />
       </div>
     );
   }

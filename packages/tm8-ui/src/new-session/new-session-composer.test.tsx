@@ -264,6 +264,33 @@ describe('on a phone', () => {
   });
 });
 
+/* The menu behind "More" once grew up under the header, and its first line could not be scrolled to. */
+describe('a menu keeps to the page it is on', () => {
+  /** The button at 545 to 577 in a window of 900. The page around it, which scrolls, from `top` on. */
+  function menuIn(top: number, bottom = 900) {
+    const place = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return (this.id === 'page' ? { top, bottom, left: 0 } : { top: 545, bottom: 577, left: 300 }) as DOMRect;
+    });
+    vi.stubGlobal('innerHeight', 900);
+    try {
+      const { unmount } = render(<div id="page" style={{ overflowY: 'auto' }}><NewSessionComposer {...propsOf({})} /></div>);
+      press('nsx-dots');
+      const { dataset, style } = screen.getByTestId('nsx-dots-menu');
+      const got = [dataset.side, style.maxHeight];
+      unmount();
+      return got;
+    } finally { place.mockRestore(); vi.unstubAllGlobals(); }
+  }
+
+  it('upwards it ends under the header, and downwards at the edge of the page', () => {
+    expect(menuIn(56)).toEqual(['up', '465px']);
+    expect(menuIn(0)).toEqual(['up', '521px']);
+    // Where the header leaves less room above than there is below, it opens downwards.
+    expect(menuIn(300)).toEqual(['down', '299px']);
+    expect(menuIn(300, 860)).toEqual(['down', '259px']);
+  });
+});
+
 describe('in the place of the chat’s box, on Home', () => {
   const FEW = [{ model: 'claude-sonnet-5', why: 'in use' }, { model: 'claude-opus-5', why: 'default', defaultOf: 'scout' }] as const;
   function home(over: Partial<NewSessionComposerProps> = {}, phone = false) {

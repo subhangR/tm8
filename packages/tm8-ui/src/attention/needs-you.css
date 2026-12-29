@@ -10,6 +10,10 @@
 .cv2-root .ny-title[data-empty] { font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); letter-spacing: 0; color: var(--pn-ink-2); }
 .ny-gone { margin-bottom: var(--pn-space-4); }
 
+/* What became of the item that is gone. Empty it takes no room, and is there all the same for whoever hears the page. */
+.cv2-root .ny-said { margin: 0; color: var(--pn-ink-2); font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); }
+.cv2-root .ny-said:not(:empty) { margin-bottom: var(--pn-space-3); }
+
 /* ---- the list ---- */
 .cv2-root .ny-items { margin: 0; padding: 0; list-style: none; }
 /* Where the page moves to show one, it does not stand on the edge. */

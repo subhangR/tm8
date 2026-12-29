@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { Markdown } from './Markdown';
@@ -87,5 +89,13 @@ describe('Markdown tables', () => {
     const { container } = render(<Markdown source={table('Step', 'Who', 'Until')} />);
     expect(container.querySelector('[data-wide], [data-col]')).toBeNull();
     expect(container.querySelectorAll('td')).toHaveLength(3);
+  });
+});
+
+describe('Markdown code', () => {
+  it('the button over a block of code can be hit: 32 high, and 44 under a thumb', () => {
+    const css = readFileSync(join(process.cwd(), 'src/kit/markdown.css'), 'utf8');
+    expect(css).toMatch(/^\.cv2-root \.md-fence__copy \{\s*min-height: 32px;/m);
+    expect(css).toMatch(/^\.cv2-root\[data-shell='mobile'\] \.md-fence__copy \{ min-height: var\(--mobile-touch-min, 44px\); \}/m);
   });
 });

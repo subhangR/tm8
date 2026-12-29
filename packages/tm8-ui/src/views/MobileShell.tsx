@@ -48,8 +48,8 @@ import { Avatar, BootLoader, VectorIcon } from '../kit';
 import type { Theme } from '../theme/useTheme';
 import { isUnbuiltViewRef } from './view-ref-screens';
 import {
-  barTypes, CHANNEL_KIND, CHATS_ROOT_LIST_KIND, getKind, isAgentType, KindIcon, PHONE_BAR_TYPES, PHONE_INSTEAD, placeholderNameFor, placeName, slugOfKind,
-  typeWords, VIEW_ART, WORDS,
+  barTypes, CHANNEL_KIND, CHATS_ROOT_LIST_KIND, getKind, isAgentType, KindIcon, PHONE_BAR_TYPES, PHONE_INSTEAD, placeholderNameFor, placeName, plainName,
+  slugOfKind, typeWords, VIEW_ART, WORDS,
   type KindArt,
 } from '../domain';
 import { creatableKind, createdIdOf, newEntityInput, placeholderTitleFor } from '../authoring';
@@ -562,8 +562,9 @@ export function MobileShell(props: MobileShellProps) {
    * this row is about.
    */
   const nameOfEntity = (target: { ref: string; kind: string }) => {
-    const row = data.rowsFor(target.kind)(undefined).find((r) => r.id === target.ref);
-    return row?.title ?? data.detailOf(target.ref)?.title ?? null;
+    const row = data.rowsFor(target.kind)(undefined).find((r) => r.id === target.ref) ?? data.detailOf(target.ref);
+    /* The header never names an id: what nobody gave a name says so. */
+    return row ? plainName(row) : null;
   };
   /* A DOCUMENT OPEN ON ITS LIST IS NAMED BY ITSELF (owner ruling 2026-10-19):
      the reader page drops its own title row on the phone, so the header's one
@@ -572,14 +573,17 @@ export function MobileShell(props: MobileShellProps) {
     activeTarget?.type === 'kind' && screenStack.selected && getKind(activeTarget.ref).panel.archetype === 'reader'
       ? nameOfEntity({ ref: screenStack.selected, kind: activeTarget.ref })
       : null;
-  /* A conversation is named by itself, and its page draws no second title (mobile-tabbar.css). Every other page has its
-     own title, large, and keeps the name of its list up here. */
-  const openConversation = framed && activeTarget?.type === 'kind' && activeTarget.ref === CHATS_ROOT_LIST_KIND && screenStack.selected
+  /* A conversation and an agent are named by themselves, and their pages draw no second title (mobile-tabbar.css): an agent
+     has four views, and its name stands at one place over all of them. Every other page has its own title, large, and keeps
+     the name of its list up here. */
+  const openAgent = framed && (activeTarget?.type === 'entity' ? isAgentType(activeTarget.kind) : activeTarget?.type === 'kind' && isAgentType(activeTarget.ref) && screenStack.selected !== null);
+  const openConversation = framed && activeTarget?.type === 'kind' && activeTarget.ref === CHATS_ROOT_LIST_KIND && screenStack.selected !== null;
+  const openItself = (openAgent || openConversation) && activeTarget?.type === 'kind' && screenStack.selected
     ? nameOfEntity({ ref: screenStack.selected, kind: activeTarget.ref }) : null;
   const title = props.placed?.title
     ?? (atHome ? props.spaceLabel ?? 'tm8' : null)
     ?? (framed && chatting ? (addressed ? nameOfEntity({ ref: addressed, kind: CHATS_ROOT_LIST_KIND }) ?? getKind(CHATS_ROOT_LIST_KIND).label : 'New chat') : null)
-    ?? openConversation ?? openReader
+    ?? openItself ?? openReader
     ?? (!activeTarget && props.arriving === 'reading' ? props.spaceLabel ?? 'tm8' : titleOf(activeTarget, nameOfEntity));
   const [accountOpen, setAccountOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
@@ -931,7 +935,7 @@ export function MobileShell(props: MobileShellProps) {
     current: !places.some((place) => place.current), open: () => setDrawerOpen(true),
   });
   const header = onChatScreen ? null : (
-    <div className="mobile-header" data-names={openConversation ? 'conversation' : undefined} data-place={(framed && !inside) || undefined}>
+    <div className="mobile-header" data-names={openAgent ? 'agent' : openConversation && openItself ? 'conversation' : undefined} data-place={(framed && !inside) || undefined}>
       {framed ? null : menuButton}
       {/* Rendered ONLY when something is open. A chevron at a screen root would
           be dead chrome that either does nothing or leaves the app; the ☰

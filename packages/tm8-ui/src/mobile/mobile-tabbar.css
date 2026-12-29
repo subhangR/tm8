@@ -94,10 +94,13 @@
 .cv2-root[data-shell='mobile'] .mobile-header[data-place] { padding-inline: var(--pn-space-4) var(--pn-space-2); }
 .cv2-root[data-shell='mobile'] .mobile-header[data-place] .mobile-header__title { font-size: var(--pn-fs-h3); font-weight: 700; }
 .cv2-root[data-shell='mobile'] .mobile-header__new:active { background: var(--pn-active); }
+/* A long name beside it goes on two lines. This word stays whole. */
+.mobile-header__more { flex: none; white-space: nowrap; }
 .mobile-new-rows { padding: 0 var(--pn-space-4) var(--pn-space-4); }
 
-/* The header names the conversation, so its page does not. */
-.mobile-frame:has(.mobile-header[data-names='conversation']) .pn-panel:has(.tch-composer) .pn-head { display: none; }
-/* The first view of an agent begins with its name and how it stands, large. The small head says both again, over it. The
-   agent's other views have only the small one. */
-.cv2-root[data-shell='mobile'] .pn-panel:has(.pn-work-session-content:is([data-surface='progress'], [data-surface='launching']), .slaunch) .pn-head { display: none; }
+/* The header names a conversation and an agent, so their pages do not. In each of its four views an agent's row of views
+   stands right under the header. */
+.mobile-frame:has(.mobile-header[data-names='conversation']) .pn-panel:has(.tch-composer) .pn-head,
+.cv2-root[data-shell='mobile'] .pn-panel:has(.pn-work-session-content, .slaunch) .pn-head { display: none; }
+/* What an agent was asked for is its name, and that can be a sentence. */
+.cv2-root[data-shell='mobile'] .mobile-header[data-names='agent'] .mobile-header__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }

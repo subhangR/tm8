@@ -10,6 +10,7 @@ import type { NeedsYouDoors } from '../attention/RequestCard';
 import { accountNameOf, limitEndWords, sessionRecordOf } from '../domain/session-outcome';
 import { WORDS } from '../domain/words';
 import { Button } from '../kit';
+import { count } from '../observability/words';
 import { askToStart } from '../new-session/start-request';
 import { recordedWords, type AgentActs } from './acts';
 import { past, whoOf, type Agent } from './agents';
@@ -24,24 +25,24 @@ export interface AgentNeedsProps {
   doors: NeedsYouDoors;
   /** It stands on the page of the agent, which has its words and its changes below. */
   onItsPage?: boolean;
-  /** It was given, and the item is about to go. */
-  onDone?(): void;
+  /** It was given, and the item is about to go. `said`: what became of it, in a sentence, for where the item stood. */
+  onDone?(said: string): void;
 }
 
-/** One press after the other. What the server says against it stays beside the button. */
-export function useAct(onDone?: () => void) {
+/** One press after the other. What the server says against it stays beside the button. `said`: what is done when it is done. */
+export function useAct(onDone?: (said: string) => void) {
   const { refresh } = useNeedsYou();
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const working = useRef(false);
-  const run = async (what: string, act: () => Promise<unknown>): Promise<void> => {
+  const run = async (what: string, act: () => Promise<unknown>, said = ''): Promise<void> => {
     if (working.current) return;
     working.current = true;
     setBusy(what);
     setProblem(null);
     try {
       await act();
-      onDone?.();
+      onDone?.(said);
     } catch (error) {
       setProblem(error instanceof Error && error.message ? error.message : String(error));
     }
@@ -51,6 +52,11 @@ export function useAct(onDone?: () => void) {
   };
   return { busy, problem, run };
 }
+/** "3 agents were told to go on.", and one of them by its name. Those of one name are one piece of work. */
+export const became = (agents: readonly Agent[], one: string, several = one.replace(/^was /, 'were ')): string =>
+  (new Set(agents.map(({ name }) => name)).size > 1 ? `${count(agents.length, 'agent')} ${several}.` : `${agents[0]?.name ?? 'It'} ${one}.`);
+export const ended = (agents: readonly Agent[]): string => (agents.some(({ session }) => session.endedAt === null) ? became(agents, 'was stopped') : became(agents, 'counts as stopped now', 'count as stopped now'));
+
 /** The same for each of several. One that fails does not keep the others from it: it is said which it was, and how many. */
 export const eachOf = (agents: readonly Agent[], act: (agent: Agent) => Promise<unknown>) => async (): Promise<void> => {
   const failed: string[] = [];
@@ -139,11 +145,11 @@ function LookAtWork({ agents, now, doors, onItsPage, onDone, acts }: With) {
     setEmpty(false);
     if (words) unsent.set(agent.id, words); else unsent.delete(agent.id);
   };
-  const answer = (what: string, act: () => Promise<void>) => void run(what, async () => { await act(); unsent.delete(agent.id); });
+  const answer = (what: string, act: () => Promise<void>, said: string) => void run(what, async () => { await act(); unsent.delete(agent.id); }, became([agent], said));
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (!missing.trim()) { setEmpty(true); field.current?.focus(); return; }
-    answer('back', () => acts.sendBack(agent, missing.trim()));
+    answer('back', () => acts.sendBack(agent, missing.trim()), 'was sent back');
   };
   const show = (form: boolean) => {
     setWriting(form);
@@ -159,7 +165,7 @@ function LookAtWork({ agents, now, doors, onItsPage, onDone, acts }: With) {
           <Ask plate={onItsPage}>
             {onItsPage ? <p className="an-words">{agent.word.reason}</p> : null}
             <div className="an-keys" ref={keys}>
-              <Button look="primary" refused={busy ? 'It is on its way' : null} onClick={() => answer('accept', () => acts.accept(agent))}>{busy === 'accept' ? 'Accepting…' : 'Accept'}</Button>
+              <Button look="primary" refused={busy ? 'It is on its way' : null} onClick={() => answer('accept', () => acts.accept(agent), 'was accepted')}>{busy === 'accept' ? 'Accepting…' : 'Accept'}</Button>
               <Button data-back="" refused={busy ? 'It is on its way' : null} onClick={() => show(true)}>Send back</Button>
               <ToPage agent={agent} doors={doors} onItsPage={onItsPage} />
             </div>
@@ -221,7 +227,7 @@ function UsedUp({ agents, now, doors, onItsPage, onDone, acts }: With) {
     <div className="an" data-testid="account-used-up">
       <p className="an-words">{agent.word.reason} {several ? 'They cannot' : 'It cannot'} go on before that.</p>
       <Those agents={agents} doors={doors} />
-      <Ending agents={agents} busy={busy} onEnd={(all) => void run('end', eachOf(all, ({ id }) => acts.letGo(id)))} after={<ToPage agent={agent} doors={doors} onItsPage={onItsPage || several} />}>
+      <Ending agents={agents} busy={busy} onEnd={(all) => void run('end', eachOf(all, ({ id }) => acts.letGo(id)), ended(all))} after={<ToPage agent={agent} doors={doors} onItsPage={onItsPage || several} />}>
         <Button look="primary" onClick={() => goOnWith(agents, 'model', doors)}>Go on with another model</Button>
         <Button onClick={() => goOnWith(agents, 'login', doors)}>Use another login</Button>
       </Ending>
@@ -247,8 +253,8 @@ function GoOn({ agents, doors, onItsPage, onDone, acts }: With) {
       <Ask plate={onItsPage}>
         <p className="an-words">{was} {several ? ofSeveral(agent.word.reason!) : agent.word.reason}</p>
         <Those agents={agents} doors={doors} />
-        <Ending agents={agents} busy={busy} onEnd={(all) => void run('end', eachOf(all, ({ id }) => acts.letGo(id)))} after={<ToPage agent={agent} doors={doors} onItsPage={onItsPage || several} />}>
-          <Button look="primary" refused={busy ? 'It is on its way' : null} onClick={() => void run('go', eachOf(agents, acts.goOn))}>{busy === 'go' ? 'Telling…' : several ? `Tell all ${agents.length} to go on` : 'Tell it to go on'}</Button>
+        <Ending agents={agents} busy={busy} onEnd={(all) => void run('end', eachOf(all, ({ id }) => acts.letGo(id)), ended(all))} after={<ToPage agent={agent} doors={doors} onItsPage={onItsPage || several} />}>
+          <Button look="primary" refused={busy ? 'It is on its way' : null} onClick={() => void run('go', eachOf(agents, acts.goOn), became(agents, 'was told to go on'))}>{busy === 'go' ? 'Telling…' : several ? `Tell all ${agents.length} to go on` : 'Tell it to go on'}</Button>
         </Ending>
       </Ask>
       <p className="wd-quiet">{several ? 'Each is' : 'It is'} told to look first at what its last step left behind.</p>
@@ -275,9 +281,9 @@ function Broke({ agents, now, doors, onItsPage, onDone, acts }: With) {
       <p className="an-words">{several ? null : `${agents.length > 1 ? `${agents.length} times, the last ${past(agent.since, now)}. ` : ''}`}{word.reason}{several || session.endedAt === null || word.case === 'ended' ? null : ' Its work is still open.'}</p>
       {several ? <Those agents={agents} doors={doors} /> : null}
       {!onItsPage && !several && source ? <LastWord agent={agent} now={now} /> : null}
-      <Ending agents={agents} busy={busy} onEnd={(all) => void run('end', eachOf(all, ({ id }) => acts.letGo(id)))} after={<ToPage agent={agent} doors={doors} onItsPage={onItsPage || several} />}>
+      <Ending agents={agents} busy={busy} onEnd={(all) => void run('end', eachOf(all, ({ id }) => acts.letGo(id)), ended(all))} after={<ToPage agent={agent} doors={doors} onItsPage={onItsPage || several} />}>
         {login ? <Button look="primary" onClick={() => doors.openView({ view: 'settings', section: 'credentials' })}>Connect a login</Button> : null}
-        <Button look={login ? 'plain' : 'primary'} refused={busy ? 'It is on its way' : null} onClick={() => void run('again', again)}>{busy === 'again' ? 'Starting…' : several ? `Start all ${agents.length} again` : WORDS.agentVerbs.again}</Button>
+        <Button look={login ? 'plain' : 'primary'} refused={busy ? 'It is on its way' : null} onClick={() => void run('again', again, became(agents, 'was started again'))}>{busy === 'again' ? 'Starting…' : several ? `Start all ${agents.length} again` : WORDS.agentVerbs.again}</Button>
       </Ending>
       <Problem>{problem}</Problem>
       {said ? <Behind name="What tm8 wrote down"><p className="wd-quiet">{said}</p></Behind> : null}

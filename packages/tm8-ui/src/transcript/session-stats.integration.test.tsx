@@ -84,13 +84,13 @@ describe('the exited session’s post-mortem, end to end over the fixture seam',
     expect(sessionStatsSurfaceFor(createFixtureSeam(), null)).toBeUndefined();
   });
 
-  it('says on a phone which agent it is: the views stand there where a laptop has its name', async () => {
+  it('does not say which agent it is: over it the band does on a laptop, and the header on a phone', async () => {
     const surface = () => <>{sessionStatsSurfaceFor(createFixtureSeam(), sessionExited.id)}</>;
-    const phone = render(<MobileSurfaceProvider sheetHost={document.body}>{surface()}</MobileSurfaceProvider>);
-    await waitFor(() => expect(phone.container.querySelector('h1')?.textContent).toBe(sessionExited.title));
-    phone.unmount();
-    const laptop = render(surface());
-    await waitFor(() => expect(laptop.getByTestId('agent-progress')).toBeTruthy());
-    expect(laptop.container.querySelector('h1')).toBeNull();
+    for (const page of [<MobileSurfaceProvider sheetHost={document.body}>{surface()}</MobileSurfaceProvider>, surface()]) {
+      const view = render(page);
+      await waitFor(() => expect(view.getByTestId('agent-progress')).toBeTruthy());
+      expect(view.container.querySelector('h1')).toBeNull();
+      view.unmount();
+    }
   });
 });

@@ -472,6 +472,11 @@
 .fr-root .tws-astrip-phone:not([data-live], [aria-expanded='true']),
 .fr-root .tws-astrip-web:not([aria-expanded='true']) { display: none; }
 
+/* ---------------------------------------------------- done, and the way back */
+/* It stands over the box of an open chat with the line about what was made there, and over the line to an agent. */
+.cv2-root:has(.fr-root .tws-astrip[data-chat]) .att-toast { bottom: calc(140px + var(--pn-space-3)); }
+.cv2-root:has(.fr-root .tr-surface__foot) .att-toast { bottom: calc(104px + var(--pn-space-3)); }
+
 /* ------------------------------------------------------------------- focus */
 .fr-root :is(.fr-place, .fr-tool, .fr-icon):focus-visible {
   outline: 2px solid var(--pn-brand);
