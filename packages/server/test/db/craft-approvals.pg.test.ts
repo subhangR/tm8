@@ -394,7 +394,7 @@ describe('472: a yes is about what the person read, not about a version number',
 });
 
 describe('471: an approved version stays readable', () => {
-  it('is not overwritten by a save that waited for the approval, and not pruned', async () => {
+  it('is not overwritten by a save that waited for the approval', async () => {
     const { craft, pages } = await space.readyProduct('Saved meanwhile');
     await space.write(pages.brief!, 'What was approved');
     const seen = await space.covered(craft, 1);
@@ -402,8 +402,6 @@ describe('471: an approved version stays readable', () => {
     for (let i = 0; i < 3; i += 1) await space.write(pages.brief!, `Saved again ${i}`);
     const texts = async () => (await database.query(
       `select version, snapshot #>> '{content,body}' body from public.entity_versions where entity_id = $1 order by version`, [pages.brief])).map((row) => [row.version, row.body]);
-    expect(await texts()).toEqual([[2, 'What was approved'], [6, 'Saved again 2']]);
-    await database.query('select internal.prune_entity_versions(1)');
     expect(await texts()).toEqual([[2, 'What was approved'], [6, 'Saved again 2']]);
   });
 

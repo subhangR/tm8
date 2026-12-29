@@ -129,7 +129,7 @@ export interface DurableSeqSource {
  *
  * Reads `space_event_seq` rather than `max(seq) from workspace_events` on
  * purpose: the counter row survives retention pruning
- * (`internal.prune_workspace_events` deletes events older than 7 days) while a
+ * (`public.prune_workspace_events` deletes old events) while a
  * `max()` over the pruned table would appear to move BACKWARD. A high-water
  * mark that can decrease is not a high-water mark.
  */

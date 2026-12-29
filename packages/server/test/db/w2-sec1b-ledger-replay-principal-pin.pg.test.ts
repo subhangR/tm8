@@ -208,6 +208,9 @@ const APPLIED_MIGRATIONS: readonly string[] = migrationFiles();
  * name pattern.
  */
 const DROPPED_BY_LATER_MIGRATION: ReadonlyMap<string, string> = new Map([
+  // 499: the prunes nothing called gave way to batched doors in `public`.
+  ['internal.prune_workspace_events', '499_event_and_version_retention.sql'],
+  ['internal.prune_entity_versions', '499_event_and_version_retention.sql'],
   ['public.record_mcp_call', '346_mcp_call_audit.sql'],
   ['internal.bridge_summary_log_anchor', '415_bridge_summary_log_anchor.sql'],
   ['internal.bridge_note_joined_member', '418_bridge_link_followups.sql'],

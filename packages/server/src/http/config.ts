@@ -17,6 +17,7 @@ import {
   CLIPBOARD_RETENTION_DAYS_DEFAULT,
 } from '../files/clipboard-store.js';
 import { MCP_AUDIT_RETENTION_DAYS_DEFAULT } from '../scheduler/jobs/mcp-audit-retention.js';
+import { EVENT_RETENTION_DAYS_DEFAULT, VERSION_RETENTION_DAYS_DEFAULT } from '../scheduler/jobs/retention-sweeps.js';
 import { DEFAULT_AUTH_RATE_LIMITS, type AuthRateLimits } from './auth-rate-limit.js';
 import { DEFAULT_STYLE_RATE_LIMITS, type StyleRateLimits } from './style-rate-limit.js';
 import type { SpaceSessionsMode } from './types.js';
@@ -69,6 +70,10 @@ export interface ServerConfig {
   readonly clipboardRetentionDays?: number;
   /** Days an MCP call audit row survives (`TM8_MCP_AUDIT_RETENTION_DAYS`, 0 = keep). §5.6. */
   readonly mcpAuditRetentionDays?: number;
+  /** Days an event survives (`TM8_EVENT_RETENTION_DAYS`, at least 7, 0 = keep). */
+  readonly eventRetentionDays?: number;
+  /** Days a version beyond an entity's newest 50 survives (`TM8_VERSION_RETENTION_DAYS`, at least 7, 0 = keep). */
+  readonly versionRetentionDays?: number;
   /** Seed/repair launchable personas and the current project at boot. */
   readonly launchBootstrap?: boolean;
   /** Absolute current project registered by launch bootstrap. */
@@ -485,6 +490,13 @@ function envNonNegativeInt(raw: string | undefined, name: string, fallback: numb
   return value;
 }
 
+/** Days for a trim that cannot be undone: 0 keeps everything, and the database refuses less than a week (499). */
+function envRetentionDays(raw: string | undefined, name: string, fallback: number): number {
+  const days = envNonNegativeInt(raw, name, fallback);
+  if (days > 0 && days < 7) throw new ConfigError(`${name} must be 0 (keep) or at least 7, got ${String(days)}`);
+  return days;
+}
+
 /**
  * One bare-origin parser for every env var that names a browser origin.
  *
@@ -736,6 +748,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     'TM8_MCP_AUDIT_RETENTION_DAYS',
     MCP_AUDIT_RETENTION_DAYS_DEFAULT,
   );
+  const eventRetentionDays = envRetentionDays(env.TM8_EVENT_RETENTION_DAYS, 'TM8_EVENT_RETENTION_DAYS', EVENT_RETENTION_DAYS_DEFAULT);
+  const versionRetentionDays = envRetentionDays(env.TM8_VERSION_RETENTION_DAYS, 'TM8_VERSION_RETENTION_DAYS', VERSION_RETENTION_DAYS_DEFAULT);
 
   return {
     host,
@@ -752,6 +766,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     clipboardMaxBytes,
     clipboardRetentionDays,
     mcpAuditRetentionDays,
+    eventRetentionDays,
+    versionRetentionDays,
     launchBootstrap: env.TM8_LAUNCH_BOOTSTRAP?.trim() !== '0',
     launchProjectDir: resolve(expandHome(env.TM8_PROJECT_DIR?.trim() || process.cwd())),
     idempotencyEnabled: envBoolean(env.TM8_IDEMPOTENCY_ENABLED, 'TM8_IDEMPOTENCY_ENABLED', true),

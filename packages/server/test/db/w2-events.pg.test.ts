@@ -397,10 +397,7 @@ describe.sequential('W2.G10 durable per-Space event sequence (real Postgres)', (
     const before = await storedSeq(spaceId);
     expect(before).toBeGreaterThan(0);
 
-    const removed = await node.db.asOwner((q) =>
-      q.rpc<string>('internal.prune_workspace_events', ["0 seconds"]),
-    );
-    expect(Number(removed)).toBeGreaterThan(0);
+    await node.db.asOwner((q) => q.query('delete from public.workspace_events where space_id = $1', [spaceId]));
 
     // The log really is empty for this space now...
     const maxAfterPrune = await node.db.asOwner((q) =>
