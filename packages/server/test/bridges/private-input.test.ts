@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { InboundFrame, ServerFrame } from '@tm8/contract';
-import { guardPrivateInbound, guardPrivateOutbound, hidePrivateValues, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '../../src/bridges/private-input.js';
+import type { ServerFrame } from '@tm8/contract';
+import { guardPrivateOutbound, hidePrivateValues, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE } from '../../src/bridges/private-input.js';
 import { createBridgeAsks, validateOpenAsk } from '../../src/bridges/asks/service.js';
 import type { Db, Querier } from '../../src/db/types.js';
 /** Verbatim agent reply from prod message 01a25292-8c97-7ad0-a5ce-118372189301 (2026-12-07T22:14Z). */
@@ -61,14 +61,8 @@ describe('private details never use chat capture', () => {
     expect(requestsPrivateChatInput('Open your private browser: https://private.invalid/capture')).toBe(false);
     expect(guardPrivateOutbound({ type: 'typing', connectionId: 'c', conversationId: 'g', state: 'composing' })).toMatchObject({ type: 'typing' });
   });
-  for (const value of ['OTP: 654321','passport: Z7654321','1234 5678 9012 3456','Z7654321','ABCDE1234F','cvv: private-fixture-sentinel','password: correcthorse','card number is 4111 1111 1111 1111']) it(`masks synthetic private paste: ${value}`, () => {
+  for (const value of ['OTP: 654321','passport: Z7654321','1234 5678 9012 3456','Z7654321','ABCDE1234F','cvv: private-fixture-sentinel','password: correcthorse','card number is 4111 1111 1111 1111']) it(`recognises a synthetic private value: ${value}`, () => {
     expect(privateChatValue(value)).toBe(true);
-    const f = { sender: { externalId: 'member-1', bot: false }, body: value, kind: 'text', media: [] } as unknown as InboundFrame;
-    expect(guardPrivateInbound(f).frame.body).toBe(PRIVATE_INPUT_HIDDEN);
-  });
-  it('drops private media handle and caption before storage/fetch', () => {
-    const f = { sender: { externalId: 'member-1', bot: false }, body: 'attached', kind: 'document', media: [{ fileName: 'passport-synthetic.png', caption: '', handle: 'synthetic-private-handle' }] } as unknown as InboundFrame;
-    const guarded=guardPrivateInbound(f); expect(guarded.hidden).toBe(true); expect(guarded.frame.media).toEqual([]); expect(JSON.stringify(guarded.frame)).not.toContain('synthetic-private-handle');
   });
   it('leaves booking refs and seat choices intact', () => {
     for (const text of ['Get a window seat on booking ZYX123', '12A', '1', 'Finch']) expect(privateChatValue(text)).toBe(false);

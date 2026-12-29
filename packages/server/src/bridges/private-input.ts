@@ -1,17 +1,11 @@
-/** Chat is never a private capture channel. Detection of unsolicited pastes is best effort. */
-import type { InboundFrame, ServerFrame } from '@tm8/contract';
-import { hidePrivateValues, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '@tm8/contract';
+/**
+ * Chat is never a private capture channel: an agent's outbound ask for a private value becomes the
+ * notice, and a private value in a reply is hidden. Inbound messages are not refused here (only the
+ * vault paste guard redacts them): the old blanket check dropped ordinary reports.
+ */
+import type { ServerFrame } from '@tm8/contract';
+import { hidePrivateValues, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE } from '@tm8/contract';
 export { hidePrivateValues, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '@tm8/contract';
-const FIELD = /\b(?:passport|national\s+id|id\s*(?:number|details)|aadhaar|aadhar|pan\s*(?:number|card)|card\s*(?:number|details)|cvv|cvc|otp|verification\s*code|password)\b/i;
-export function guardPrivateInbound(frame: InboundFrame): { frame: InboundFrame; hidden: boolean } {
-  if (!frame.sender || frame.sender.bot === true) return { frame, hidden: false };
-  const media = frame.media ?? [];
-  const hidden = privateChatValue(typeof frame.body === 'string' ? frame.body : '')
-    || media.some(m => privateChatValue(m.caption ?? '') || FIELD.test(m.fileName ?? '') || FIELD.test(m.caption ?? ''));
-  if (!hidden) return { frame, hidden: false };
-  // No original body, media handle, filename or caption reaches storage, OCR, transcript or tools.
-  return { frame: { ...frame, body: PRIVATE_INPUT_HIDDEN, media: [], kind: 'text' }, hidden: true };
-}
 export function guardPrivateOutbound(frame: ServerFrame): ServerFrame {
   if (frame.type !== 'send') return frame;
   const outgoing = [frame.text ?? '', frame.media?.caption ?? '', frame.poll?.name ?? '', ...(frame.poll?.values ?? [])].join('\n');
