@@ -1201,6 +1201,7 @@
 .mcp-logo[data-logo="google-calendar"] img { transform: scale(1.2); }
 .mcp-logo[data-logo="google-drive"] img,
 .mcp-logo[data-logo="google-gmail"] img { transform: scale(1.04); }
+.mcp-chip .mcp-logo[data-brand="official"] { width: 20px; height: 20px; padding: 0; }
 .mcp-drawer[data-view] [data-pane] { display: none; }
 .mcp-drawer[data-view='Accounts'] [data-pane='Accounts'],
 .mcp-drawer[data-view='Tools'] [data-pane='Tools'],

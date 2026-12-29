@@ -270,7 +270,7 @@ describe('the craft’s own page', () => {
     await at(target, `/e/${w.product}?origin=crafts`);
     expect(await screen.findByTestId('phone-entity-page')).toBeTruthy();
     expect(screen.getByTestId('phone-linked')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'More' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Craft actions' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /new craft/i })).toBeNull();
     back();
     await at(target, `/craft/${w.product}`);
@@ -353,11 +353,8 @@ describe('a page of a craft', () => {
   it.each(['mobile', 'desktop'] as const)('is there to be read (%s): no connectors stand over it', async (shell) => {
     expect(await connectorsOver(shell, ({ product, brief }) => `/craft/${product}/${brief}`)).toBeNull();
   });
-  it('has its connectors two presses away on its own page: More, then Connectors. They do not stand over it there either', async () => {
-    expect(await connectorsOver('mobile', ({ brief }) => `/e/${brief}`)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Connectors' }));
-    expect(await screen.findByRole('region', { name: 'Entity connectors' })).toBeTruthy();
+  it('has its connectors on its own page', async () => {
+    expect(await connectorsOver('mobile', ({ brief }) => `/e/${brief}`)).toBeTruthy();
   });
 
   it('that is older than the craft says says so, and its approval asks for a look before a yes', async () => {

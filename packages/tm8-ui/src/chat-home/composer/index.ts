@@ -1,11 +1,13 @@
 export * from './composer-model';
 export { ComposerPopover } from './ComposerPopover';
 export { ModelEffortPicker } from './ModelEffortPicker';
-export { knownMaker } from './model-groups';
+export { ModeOptionsSlot } from './ModeOptionsSlot';
 export { AddToTurnMenu, type AttachedItem } from './AddToTurnMenu';
+export { ThreadRail } from './ThreadRail';
 export { CrewPanel } from './CrewPanel';
 export { ComposerSettings } from './ComposerSettings';
-export { HelperPicker, helperWords } from './HelperPicker';
+export { TeamChip, TeamPicker } from './TeamChip';
+export { ModeOptionsForm, ModeOptionRows } from './ModeOptionsSlot';
 export { ComposerIcon } from './ComposerIcons';
 export { ThreadSettingsFields } from './ThreadSettingsFields';
 export { ProjectChip } from './ProjectChip';

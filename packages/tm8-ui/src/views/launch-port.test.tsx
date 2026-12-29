@@ -29,7 +29,6 @@ import { EntityView } from './EntityView';
 import { useGateData } from './useGateData';
 import type { GateData } from './useGateData';
 import { createFixtureSeam } from '../data/fixtures/seam-fixture';
-import { taskGuideLines } from '../fixtures';
 import type { DetailReasons } from '../panels';
 import { LAUNCH_CAPACITY, LAUNCH_DEFAULTS, LAUNCH_PROFILES, LAUNCH_PROJECTS, LAUNCH_TEAMMATES } from './launch-fixtures';
 
@@ -223,13 +222,13 @@ describe('useLaunchSheet — the orphan rule knows a row-opened sheet has no pan
 });
 
 /**
- * THE CARD EXISTS ON THE KIND SCREEN (user report 2026-08-09): agents are
- * started on a task FROM the standalone Tasks screen, and a card that lived only
- * in the workspace centre was missing exactly where a start happens. Same vantage
- * as the header comment: only mounting the REAL view can see a missing mount. It
- * is the one card of every page since 28 December 2026.
+ * THE SHEET EXISTS ON THE KIND SCREEN (user report 2026-08-09): tasks are
+ * launched FROM the standalone Tasks screen, and the sheet living only in the
+ * workspace centre made "full options" permanently disabled exactly where
+ * launching happens. Same vantage as the header comment: only mounting the
+ * REAL view can see a missing mount.
  */
-describe('the kind screen mounts the start card', () => {
+describe('the kind screen mounts the FULL launch sheet', () => {
   const REASONS: DetailReasons = {
     presenceHollow: 'Presence isn’t measured yet.',
     versionHistory: 'Version history isn’t available yet.',
@@ -253,25 +252,27 @@ describe('the kind screen mounts the start card', () => {
     );
   }
 
-  it('draws the card over the tasks screen while the shell holds a subject', async () => {
+  it('renders the sheet over the tasks screen while the shell holds a subject', async () => {
     const onLaunchCancel = vi.fn();
     const view = render(
-      <TasksHost launchSubjectId={taskGuideLines.id} onLaunchCancel={onLaunchCancel} />,
+      <TasksHost launchSubjectId={'ent-task-row' as EntityId} onLaunchCancel={onLaunchCancel} />,
     );
 
-    const card = await waitFor(() => view.getByTestId('run-card'));
-    // The real one, with the box to write in and the button that starts it.
-    expect(within(card).getByRole('textbox')).toBeTruthy();
-    expect(within(card).getByTestId('nsx-send')).toBeTruthy();
+    const sheet = await waitFor(() => view.getByTestId('launch-sheet'));
+    // The reorganized anatomy, on THIS screen: teammate and configuration
+    // are present, so the mount is the real five-section sheet, not a stub.
+    const eyebrows = [...sheet.querySelectorAll('.ls__eyebrow')].map((n) => n.textContent);
+    expect(eyebrows).toContain('TEAMMATE');
+    expect(eyebrows).toContain('CONFIGURATION');
 
-    // And its verbs reach the shell: Close is the shell's close, not a no-op.
-    fireEvent.click(within(card).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(onLaunchCancel).toHaveBeenCalledTimes(1));
+    // And its verbs reach the shell — Cancel is the shell's close, not a no-op.
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close launch sheet' }));
+    expect(onLaunchCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('mounts NO card when the shell holds none — the fallback state is clean', () => {
+  it('mounts NO sheet when the shell holds none — the fallback state is clean', () => {
     const view = render(<TasksHost launchSubjectId={null} />);
-    expect(view.queryByTestId('run-card')).toBeNull();
+    expect(view.queryByTestId('launch-sheet')).toBeNull();
   });
 });
 

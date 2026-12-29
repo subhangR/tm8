@@ -10,7 +10,7 @@
  */
 import type { StatusCategory } from '@tm8/contract';
 
-import { KindIcon, TASK_GROUP_WORDS } from '../../domain';
+import { KindIcon } from '../../domain';
 import { Avatar } from '../../kit';
 import {
   liveOn,
@@ -37,9 +37,9 @@ import { CardHead, Empty, flashOf, MenuDot, Meter, PressTitle, pressOf, rowPress
  * its category.
  */
 const STATUS_STEPS: ReadonlyArray<{ category: StatusCategory; status: string; label: string }> = [
-  { category: 'to_do', status: 'open', label: TASK_GROUP_WORDS.to_do },
-  { category: 'in_progress', status: 'working', label: TASK_GROUP_WORDS.in_progress },
-  { category: 'done', status: 'done', label: TASK_GROUP_WORDS.done },
+  { category: 'to_do', status: 'open', label: 'To do' },
+  { category: 'in_progress', status: 'working', label: 'In progress' },
+  { category: 'done', status: 'done', label: 'Done' },
 ];
 const DONE_STATUS = 'done';
 

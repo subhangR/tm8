@@ -132,7 +132,7 @@ describe('EntityDetailPanel — the fixed anatomy', () => {
       // ORDER IS THE ASSERTION, not just membership: Connections BEFORE
       // Discussion (user ruling 2026-08-19), and no fourth tab — Activity was
       // removed in the same ruling and a `toEqual` is what keeps it removed.
-      expect(labels).toEqual([getKind(kind).label, 'Links', 'Messages']);
+      expect(labels).toEqual([getKind(kind).label, 'Connections', 'Messages']);
     },
   );
 
@@ -255,7 +255,7 @@ describe('EntityDetailPanel — the fixed anatomy', () => {
       'Graph',
       // A session's launch context (task 01a122b9): it left the Links page
       // when Links moved to the side column.
-      'What it started with',
+      'Launch context',
     ]);
     // And they really are marks — otherwise this test would keep passing on the
     // labelled arrangement that caused the crowding.
@@ -446,7 +446,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       const { getByRole } = render(
         <EntityListPanel kind="work_session" rowsFor={bandedRowsFor([running])} ctx={ctx} />,
       );
-      expect(getByRole('tab', { selected: true }).textContent).toContain('Working');
+      expect(getByRole('tab', { selected: true }).textContent).toContain('Running');
     });
 
     it('leaves every AUTHORED kind on To Do — the shared tab array is untouched', () => {
@@ -459,7 +459,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       const { getByRole } = render(
         <EntityListPanel kind="task" rowsFor={bandedRowsFor([taskGuideLines])} ctx={ctx} />,
       );
-      expect(getByRole('tab', { selected: true }).textContent).toContain('To do');
+      expect(getByRole('tab', { selected: true }).textContent).toContain('To Do');
     });
   });
 
@@ -691,7 +691,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       expect(
         panel.getAllByRole('tab').map((t) => (t.textContent ?? '').replace(/\s*\d+\+?$/, '')),
         `${kind} tabs`,
-      ).toEqual(['To do', 'In progress', 'Done', 'Cancelled']);
+      ).toEqual(['To Do', 'In Progress', 'Done', 'Cancelled']);
       panel.unmount();
     }
     // Spec D1 §5.3 (owner decision, 6 Oct): sessions have their OWN row,
@@ -699,7 +699,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     const sessions = render(<EntityListPanel kind="work_session" rowsFor={rowsFor([])} ctx={ctx} />);
     expect(
       sessions.getAllByRole('tab').map((t) => (t.textContent ?? '').replace(/\s*\d+\+?$/, '')),
-    ).toEqual(['Working', 'Did not finish', 'Done', 'Stopped']);
+    ).toEqual(['Running', 'Interrupted', 'Completed', 'Stopped']);
     sessions.unmount();
     // The sections that used to fight the tabs on the same axis are GONE.
     expect(getKind('task').list.sections).toBeUndefined();
@@ -801,8 +801,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     // — an attention flag must not re-root a child, whether or not it is drawn.
     expandTree(view.container);
     const nested = view.getByTestId('list-tile-children');
-    /* Its title is an id, and no list shows one. */
-    expect(nested.textContent).toContain('A task without a name');
+    expect(nested.textContent).toContain(child.title);
   });
 
   it('#16: child stories nest under their parent — only roots sit at the top level', () => {
@@ -856,7 +855,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(tile.getAttribute('data-streaming')).toBe('false');
     expect(tile.querySelector('.pn-agent--live')).toBeNull();
     expect(tile.querySelector('.pn-agent--streaming')).toBeNull();
-    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('the server was started again');
+    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('node restarted');
   });
 
   it('merges liveness and streaming into the subtle agent character', () => {
@@ -928,13 +927,13 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
      * to end. (The ghost the ruling was about — record running, process gone
      * — still offers Terminate: see 'but a GHOST session offers it'.)
      */
-    expect(queryByRole('button', { name: 'Stop' })).toBeNull();
-    const resume = getByRole('button', { name: 'Start again' });
+    expect(queryByRole('button', { name: 'Terminate' })).toBeNull();
+    const resume = getByRole('button', { name: 'Resume' });
     fireEvent.click(resume);
     expect(onResume).toHaveBeenCalledWith(exited.id);
     /* The word is the mark's accessible name now (01a1469f): same derivation,
        same string, drawn as a glyph rather than a pill. */
-    expect(tile.querySelector('[data-testid="session-row-signal"]')?.textContent).toContain('Ended, work still open');
+    expect(tile.querySelector('[data-testid="session-row-signal"]')?.textContent).toContain('Ended, not completed');
     expect(getByRole('button', { name: 'Copy session ID' })).toBeTruthy();
   });
 
@@ -949,7 +948,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
         onTerminate={onTerminate}
       />,
     );
-    fireEvent.click(getByRole('button', { name: 'Stop' }));
+    fireEvent.click(getByRole('button', { name: 'Terminate' }));
     expect(onTerminate).toHaveBeenCalledWith(sessionLive.id);
   });
 
@@ -966,10 +965,10 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     const tile = getAllByTestId('list-tile')[0]!;
     expect(tile.getAttribute('data-streaming')).toBe('false');
     expect(tile.querySelector('.pn-agent--live')).toBeNull();
-    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('has not confirmed');
+    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('unverified');
   });
 
-  it('SPEC D1 §5.3: the header "N working" IS the Running tab count, stale rows included', () => {
+  it('SPEC D1 §5.3: the header "● N running" IS the Running tab count, stale rows included', () => {
     /*
      * This used to be rows ∩ the seam live set of the OPEN tab (user report
      * 2026-08-19). Spec D1 rules the header to equal the Running tab's own
@@ -992,16 +991,16 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
         livenessOf={(id) => (id === sessionLive.id ? 'live' : 'stale')}
       />,
     );
-    expect(getByTestId('list-live-count').textContent).toBe('2 working');
+    expect(getByTestId('list-live-count').textContent).toBe('● 2 running');
   });
 
-  it('a broken agent raises no alarm in the header: its tab has the number', () => {
+  it('SPEC D1 §5.3: "⚠ M interrupted" shows above zero and opens the Interrupted tab', () => {
     const crashed = {
       ...sessionLive,
       id: 'sess-crashed',
       state: { ...sessionLive.state, status: 'failed', endedKind: 'crashed' },
     } as EntitySummary;
-    const { queryByTestId, getByRole } = render(
+    const { getByTestId, getByRole } = render(
       <EntityListPanel
         kind="work_session"
         rowsFor={(filter) => {
@@ -1016,12 +1015,13 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
         livenessOf={() => 'live'}
       />,
     );
-    // Since 28 December 2026 what asks somebody stands in Needs you.
-    expect(queryByTestId('list-alert-count')).toBeNull();
-    const tab = getByRole('tab', { name: /Did not finish/ });
-    expect(tab.textContent).toContain('1');
-    fireEvent.click(tab);
-    expect(getByRole('tab', { selected: true }).textContent).toContain('Did not finish');
+    const alert = getByTestId('list-alert-count');
+    expect(alert.textContent).toBe('⚠ 1 interrupted');
+    // The Interrupted tab's count is the red badge.
+    const tab = getByRole('tab', { name: /Interrupted/ });
+    expect(tab.querySelector('[data-alert="true"]')?.textContent).toBe('1');
+    fireEvent.click(alert);
+    expect(getByRole('tab', { selected: true }).textContent).toContain('Interrupted');
   });
 
   it('row actions render disabled-with-reason when capabilities are UNKNOWN', () => {
@@ -1188,7 +1188,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     );
     fireEvent.click(getByTestId('filter-trigger'));
     fireEvent.click(getByRole('menuitemcheckbox', { name: /Blocked/ }));
-    fireEvent.click(getByRole('menuitemcheckbox', { name: /^To do$/ }));
+    fireEvent.click(getByRole('menuitemcheckbox', { name: /^Open$/ }));
 
     // Assert SOME query carried the union — not "the last one". The last call
     // is now a tier-count query (D41 counts each tier by querying it), so a
@@ -1444,7 +1444,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     /* Both are running: on Running the worker nests in line. (An earlier test
        leaves another tab chosen, where it would fold behind `▸ 1 on other
        tabs` — task 01a1821d.) */
-    fireEvent.click(getByRole('tab', { name: /^Working/ }));
+    fireEvent.click(getByRole('tab', { name: /^Running/ }));
 
     expect(getAllByTestId('list-tile')).toHaveLength(1);
     expect(getAllByTestId('list-tile')[0]?.querySelector('.lp__statusmark--run')).not.toBeNull();
@@ -1486,7 +1486,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     );
     const tile = getAllByTestId('list-tile')[0]!;
     expect(tile.querySelector('.pn-agent--live')).toBeNull();
-    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('the server was started again');
+    expect(tile.querySelector('.pn-st__statusglyph')?.getAttribute('title')).toContain('node restarted');
   });
 
   it('R5 #2: in-panel search narrows rows client-side, and says WHY when nothing matches', () => {
@@ -1586,7 +1586,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     );
     const header = getByTestId('panel-header');
     // Spec D1 §5.6: the pill is the session word, "Stale" (§5.1 row 9a).
-    expect(header.textContent).toContain('Checking');
+    expect(header.textContent).toContain('Stale');
     expect(header.querySelector('.kit-pill--run')).toBeNull();
   });
 
@@ -1617,7 +1617,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     // open the card (owner, launch card v3), and with nothing wired its
     // Launch refuses inside it with the reason — not enabled-inert.
     const live = [...tile.querySelectorAll<HTMLElement>('.lp__rowaction')];
-    expect(live.map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '').every((w) => /^(Start an agent|Coordinate)$/.test(w))).toBe(true);
+    expect(live.map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '').every((w) => /\b(Run|Coordinate)\b/.test(w))).toBe(true);
     expect(tile.querySelectorAll('[data-testid="disabled-with-reason"]').length).toBeGreaterThan(0);
   });
 
@@ -1647,7 +1647,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
    * whole of its life; neither had a handler at any of the five mount sites,
    * so R5 #9 correctly rendered them dead. These assert the LIVE side.
    */
-  it('DEFECT: Stop on a live session panel commits, and names the session', () => {
+  it('DEFECT: Terminate on a live session panel commits, and names the session', () => {
     // The VERDICT decides, not the record (R5 #4B) — this fixture's recorded
     // status is stale, and a `live` seam verdict is what makes the verb legal.
     const detail = fixtureDetails[sessionStale.id]!;
@@ -1670,13 +1670,13 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     );
     const bar = getByTestId('panel-action-bar');
     // Not a DisabledIconControl any more — a real button carrying the word.
-    const button = within(bar).getByRole('button', { name: 'Stop' });
+    const button = within(bar).getByRole('button', { name: /terminate/i });
     expect(bar.querySelectorAll('[data-testid="disabled-with-reason"]')).toHaveLength(0);
     fireEvent.click(button);
     expect(fired).toEqual(['terminate']);
   });
 
-  it('a session under DONE swaps Stop for START AGAIN — one slot, two verbs', () => {
+  it('a session under DONE swaps Terminate for RESUME — one slot, two verbs', () => {
     /**
      * WHAT CHANGED, TWICE, ON 2026-08-19.
      *
@@ -1729,9 +1729,9 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     // TERMINATE IS ABSENT, not greyed — the slot holds ONE control, and a
     // second one carrying "this session has already ended" would be the
     // "a refused control is not a control" shape this replaced.
-    expect(within(bar).queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(within(bar).queryByRole('button', { name: /terminate/i })).toBeNull();
     expect(bar.querySelectorAll('[data-testid="disabled-with-reason"]').length).toBe(0);
-    const resume = within(bar).getByRole('button', { name: 'Start again' });
+    const resume = within(bar).getByRole('button', { name: /resume/i });
     fireEvent.click(resume);
     expect(dispatched).toEqual(['resume']);
   });
@@ -1757,13 +1757,13 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     );
     const bar = getByTestId('panel-action-bar');
     // Named rather than read as text — the session bar's primaries are marks.
-    expect(within(bar).getByRole('button', { name: 'Stop' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: /terminate/i })).toBeTruthy();
     expect(bar.querySelectorAll('[data-testid="disabled-with-reason"]').length).toBe(0);
     // THE OTHER DIRECTION, IN THE SAME TEST. The slot is total: a ghost has
     // not ended, so Resume must not appear beside the Terminate it would
     // otherwise replace. Pinned here rather than in a test of its own so the
     // two cannot be traded off against each other later.
-    expect(within(bar).queryByRole('button', { name: 'Start again' })).toBeNull();
+    expect(within(bar).queryByRole('button', { name: /resume/i })).toBeNull();
   });
 
   it('DEFECT: Run on a task panel expands the SAME quick config the list rows open', () => {
@@ -1777,7 +1777,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       />,
     );
     const bar = getByTestId('panel-action-bar');
-    const run = within(bar).getByRole('button', { name: 'Start an agent' });
+    const run = within(bar).getByRole('button', { name: /run/i });
     // A flow verb is live WITHOUT `onAction`: it configures, it does not
     // dispatch. Wiring it to the dispatcher would have been the wrong fix.
     expect(run.getAttribute('aria-expanded')).toBe('false');
@@ -1807,7 +1807,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
         launch={LAUNCH_SOURCES}
       />,
     );
-    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }));
+    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: /run/i }));
     const slot = getByTestId('panel-action-flow');
     expect(slot.className).toContain('pn-actions__flow');
     // And the slot lives inside the bar, so the bar is still the only row.
@@ -1864,10 +1864,10 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       />,
     );
     fireEvent.click(
-      within(view.getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }),
+      within(view.getByTestId('panel-action-bar')).getByRole('button', { name: /^Run$/i }),
     );
     // The card names its subject in the pinned title-row chip.
-    expect(view.getByTestId('lcd3-subject').textContent).toContain('a task without a name');
+    expect(view.getByTestId('lcd3-subject').textContent).toContain(task.title);
 
     // The SAME instance, a different entity — exactly what a Back press does.
     view.rerender(
@@ -1897,7 +1897,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       />,
     );
     fireEvent.click(
-      within(view.getByTestId('panel-action-bar')).getByRole('button', { name: 'Start an agent' }),
+      within(view.getByTestId('panel-action-bar')).getByRole('button', { name: /^Run$/i }),
     );
     view.rerender(
       <EntityDetailPanel
@@ -1938,11 +1938,11 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     );
     const bar = view.getByTestId('panel-action-bar');
     fireEvent.click(within(bar).getByRole('button', { name: /^Coordinate$/i }));
-    expect(view.getByTestId('launch-quick-config').getAttribute('aria-label')).toBe('Split the work');
+    expect(view.getByTestId('launch-quick-config').getAttribute('aria-label')).toBe('Coordinate configuration');
 
     // Switch verbs WITHOUT closing the card — two clicks, no navigation.
-    fireEvent.click(within(bar).getByRole('button', { name: 'Start an agent' }));
-    expect(view.getByTestId('launch-quick-config').getAttribute('aria-label')).toBe('Start an agent');
+    fireEvent.click(within(bar).getByRole('button', { name: /^Run$/i }));
+    expect(view.getByTestId('launch-quick-config').getAttribute('aria-label')).toBe('Run configuration');
 
     fireEvent.click(view.getByTestId('nsx-send')); // one press commits
     await waitFor(() => expect(onSpawn).toHaveBeenCalled());
@@ -1962,7 +1962,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
       />,
     );
     const bar = view.getByTestId('panel-action-bar');
-    fireEvent.click(within(bar).getByRole('button', { name: 'Start an agent' }));
+    fireEvent.click(within(bar).getByRole('button', { name: /^Run$/i }));
     fireEvent.click(within(bar).getByRole('button', { name: /^Coordinate$/i }));
     fireEvent.click(view.getByTestId('nsx-send')); // one press commits
     await waitFor(() => expect(onSpawn).toHaveBeenCalled());
@@ -2009,7 +2009,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
 
     expect(header.contains(actions)).toBe(false);
     expect(toolbar.contains(tabs)).toBe(true);
-    for (const label of ['Task', 'Links', 'Messages']) {
+    for (const label of ['Task', 'Connections', 'Messages']) {
       expect(tabs.textContent).toContain(label);
     }
     expect(toolbar.contains(actions)).toBe(true);
@@ -2017,7 +2017,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(toolbar.contains(getByRole('button', { name: 'Close panel' }))).toBe(true);
     expect(toolbar.querySelector('[aria-label="More actions"]')).toBeNull();
     expect(toolbar.querySelector('[aria-label="Pin panel"]')).toBeNull();
-    expect(actions.textContent).toContain('Start an agent');
+    expect(actions.textContent).toContain('Run');
     for (const removed of ['Coordinate', 'Complete', 'Points', 'Link', 'Add child']) {
       expect(actions.textContent).not.toContain(removed);
     }
@@ -2056,7 +2056,7 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(header.textContent).toContain(detail.title);
     expect(header.contains(actions)).toBe(false);
     expect(toolbar.contains(tabs)).toBe(true);
-    for (const label of ['Agent', 'Links', 'Messages']) {
+    for (const label of ['Session', 'Connections', 'Messages']) {
       expect(tabs.textContent).toContain(label);
     }
     expect(toolbar.contains(actions)).toBe(true);
@@ -2078,8 +2078,8 @@ describe('EntityListPanel — behaviour is registry DATA', () => {
     expect(toolbar.textContent).not.toContain('Save');
     expect(toolbar.querySelector('.hon-caption')).toBeNull();
     // Named, not read as text: a session's primaries are drawn as marks.
-    expect(actions.contains(getByRole('button', { name: 'Stop' }))).toBe(true);
-    expect(actions.textContent).not.toContain('Mark done');
+    expect(actions.contains(getByRole('button', { name: /terminate/i }))).toBe(true);
+    expect(actions.textContent).not.toContain('Complete');
     expect(getByTestId('terminal-body')).toBeTruthy();
   });
 

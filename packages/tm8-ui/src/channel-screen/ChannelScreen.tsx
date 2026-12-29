@@ -716,7 +716,7 @@ function EmptyFeed({ onSwitchToTerminal }: { onSwitchToTerminal?: () => void }) 
       <span aria-hidden className="chs-empty__glyph">
         ◌
       </span>
-      <p className="chs-empty__headline">No messages yet.</p>
+      <p className="chs-empty__headline">No explicit tm8 messages or activity yet.</p>
       {onSwitchToTerminal ? (
         <>
           <p className="chs-empty__note">

@@ -148,7 +148,7 @@ describe('T2-1b — the right-hand cluster', () => {
     renderMembers();
     const when = screen.getAllByTestId('member-when')[0]!;
     // The visible cell keeps the oracle's coarse ladder…
-    expect(when.textContent).toMatch(/^(just now|\d+ (min|h|days))$/);
+    expect(when.textContent).toMatch(/^(now|\d+[mhdw])$/);
     // …and is never the only thing on offer: the accessible name says what it
     // measures and reveals the exact instant behind it.
     expect(when.getAttribute('aria-label')).toMatch(/^last active .+ — .+/);
@@ -161,7 +161,7 @@ describe('T2-1b — the right-hand cluster', () => {
     // reason this reads the way it does survives the next edit.
     const iso = new Date(NOW - 4 * 60_000).toISOString();
     expect(longAge(iso, NOW)).toBe(`last active ${relTime(iso, NOW)} — ${absTime(iso)}`);
-    expect(longAge(iso, NOW)).toContain('4 min ago');
+    expect(longAge(iso, NOW)).toContain('4m ago');
   });
 
   it('longAge never dresses an unparseable stamp as a measurement', () => {

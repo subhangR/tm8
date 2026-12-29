@@ -68,7 +68,7 @@ describe('safeUploadReason', () => {
     expect(safeUploadReason(Object.assign(new Error('x'), { code: 'not_found' })))
       .toBe('What this file was being attached to no longer exists.');
     expect(safeUploadReason(Object.assign(new Error('x'), { code: 'not_implemented' })))
-      .toBe('This server takes no files.');
+      .toBe('This node does not support file uploads.');
   });
 
   it('promises a retry only when the error says one is possible', () => {
@@ -76,7 +76,7 @@ describe('safeUploadReason', () => {
       .toBe('You do not have permission to upload this file.');
     expect(safeUploadReason(
       Object.assign(new Error('x'), { code: 'upstream_unavailable', retryable: true }),
-    )).toBe('This server could not be reached. Try again.');
+    )).toBe('The node could not be reached. Try again.');
     expect(safeUploadReason(Object.assign(new Error('x'), { retryable: false })))
       .toBe('Upload failed.');
   });

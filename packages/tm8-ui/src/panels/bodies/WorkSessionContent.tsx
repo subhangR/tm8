@@ -4,11 +4,11 @@ import type { WorkSessionInteractionProfileProjection } from '@tm8/contract';
 import { CONTENT_SURFACES, type ContentSurface } from '../../routes';
 import { SURFACE_ART, SURFACE_LABEL } from '../../domain';
 import { VectorIcon } from '../../kit';
-import { useMobileSurface } from '../../mobile';
+import { useMessagesDoor, useMobileSurface } from '../../mobile';
+import { DisabledIconControl } from '../honesty/DisabledWithReason';
 import { useDismissable } from '../useDismissable';
 import { isDarkSurface, reportShownSurface, useShownSurface } from './sessionSurfaceShown';
 import { SessionLaunching, useSessionLaunching } from './SessionLaunching';
-import { AgentPageDoorsContext, type AgentPageDoors } from '../../agents-board/AgentProgress';
 import type { BootingSession } from '../../launch-handoff';
 import './work-session-content.css';
 import './work-session-content-phone.css';
@@ -16,58 +16,79 @@ import './work-session-content-phone.css';
 const PREFERENCE_PREFIX = 'tm8:work-session-surface:v1';
 
 /**
- * THE VIEWS OF AN AGENT: the surfaces an address can name, and before them how
- * far it is in plain words (28 December 2026). That one has no name in
- * an address: it is what an agent's page is when nobody asked for anything else.
- */
-type AgentView = ContentSurface | 'progress';
-/**
- * WHAT AN AGENT'S PAGE OPENS ON for somebody who has not chosen yet. After that
- * it is their own last choice. The owner ruled "the default is always terminal"
- * on 1 August and is asked whether that still holds: `'terminal'` here is all it
- * takes to go back.
- */
-export const FIRST_VIEW: AgentView = 'progress';
-const PROGRESS_LABEL = 'Progress';
-const PROGRESS_ART = ['M3 4.5h1.2', 'M7 4.5h6', 'M3 8h1.2', 'M7 8h6', 'M3 11.5h1.2', 'M7 11.5h4'] as const;
-const labelOf = (view: AgentView): string => (view === 'progress' ? PROGRESS_LABEL : SURFACE_LABEL[view]);
-const artOf = (view: AgentView): readonly string[] => (view === 'progress' ? PROGRESS_ART : SURFACE_ART[view]);
-
-/**
- * WHAT A PHONE OFFERS: four views, as words in one row. The others have no arrangement for a screen this narrow. The row
- * does not name them (until 28 December 2026 a grey line there did, and nobody could press it), but whoever comes by a link
- * to one, or left it open on a computer, is told by name why it is not here.
+ * WHAT A PHONE OFFERS, AND — SEPARATELY — WHAT IT REFUSES.
  *
- * Changes was among them and is not any more: a phone shows its list, or the lines of one file with a way back, and never
- * the two beside each other (`SessionChangesBody`).
+ * Six surfaces at 390px is the "do not ship them squashed" case: five chips in
+ * a 30px bar already measured 22px tall and helped push the panel's own control
+ * cluster off the right edge (DEF-001, DEF-029), and Changes makes six.
+ * Narrowing them all until they fit would produce six surfaces that are each
+ * unusable rather than two that work.
  *
- *   git      Status, lines and the verbs of a worktree stand beside each other. What the agent changed is under Changes.
- *   debug    A log as wide as a terminal, which wraps into something nobody can read.
- *   graph    The page `graph` is refused on a phone for good, and a view here would be the same page by a side door.
- *   context  A long list in three columns.
+ * CHANGES WAS ONE OF THE REFUSALS AND IS NOT ANY MORE. Its reason was that
+ * reviewing means reading a diff and holding a selection across several files,
+ * and a 390px column can only do one of those at a time. That reason was right
+ * about the SPLIT and wrong about the SELECTION: a selection is state, and it
+ * survives a screen it is not currently drawn on. So the surface stopped
+ * trying to show both panes at once — on the phone it is the file list, or one
+ * full-width diff with a control back to the list, and never a 390px column cut
+ * in two. `SessionChangesBody` forks on `oneSurface` for it, the same way
+ * `ReaderSurface` forks for the editor. Three chips fit the bar the five that
+ * were measured did not.
+ *
+ * THE REFUSAL WAS RETIRED BY BUILDING THE ARRANGEMENT, not by deciding the
+ * reason had stopped mattering. The other three still have no arrangement, so
+ * they are still refused, by name.
+ *
+ * SO THE PHONE OFFERS THREE AND SAYS SO ABOUT THE OTHER THREE. Dropping them
+ * silently is not the cheaper honest option — it is the DEF-003 pathology, the
+ * one this program has already paid for: the phone had no account menu and
+ * every tap census scored those screens as PASSING, because absence measures as
+ * health and no instrument can see a thing that is not there. A surface removed
+ * without a word is a surface nobody can report missing.
+ *
+ * THE THREE REFUSALS, each with its own reason rather than one blanket
+ * sentence — a refusal that does not say WHY is a shrug:
+ *
+ *   git      Already ruled DEFER for the phone at the route level, and the note
+ *            with that ruling is the useful half: the git facts a phone reader
+ *            needs already live in entity detail. The surface itself is a
+ *            worktree rail — status, diff, and the checkpoint / rollback /
+ *            commit / merge verbs — which is a desktop arrangement, and a diff
+ *            read at 390px is a diff misread.
+ *   debug    The CLI journal: a wide monospace log for diagnosing an agent. It
+ *            wraps into unreadability at this width, and nothing about it is a
+ *            phone task.
+ *   graph    The `graph` route is REFUSED FOREVER by owner ruling. A graph
+ *            canvas reached through a tab instead of an address is the same
+ *            refused arrangement arriving by a side door, and shipping it here
+ *            would make the route's refusal card the thing that is lying.
+ *
+ * Each one is `wontfix-on-phone` and is STATED on screen, never merely absent.
  */
-const PHONE_SURFACES: readonly AgentView[] = ['progress', 'transcript', 'terminal', 'changes'];
+const PHONE_SURFACES: readonly ContentSurface[] = ['transcript', 'terminal', 'changes'];
 
 const PHONE_REFUSED: Readonly<Partial<Record<ContentSurface, string>>> = {
-  git: 'Saving, merging and going back need both sides of a change beside each other. What it changed is under Changes.',
-  debug: 'The list of its commands is as wide as a terminal, and broken into short lines nobody can read it.',
-  context: 'What it was started with is a long list in three columns.',
-  graph: 'The map of everything it is connected to is larger than this screen.',
+  git: 'The worktree rail — status, diff, and the checkpoint, rollback, commit and merge verbs — has no phone arrangement. A diff read at this width is a diff misread. This session’s git facts are in the entity’s own detail.',
+  debug: 'The session’s CLI journal is a wide monospace log for diagnosing an agent. It has no phone arrangement, and wrapping it to fit would not make it readable.',
+  context: 'The launch context is a long record of every selection that went into this session. It has no phone arrangement yet; open the session on a desktop to read it.',
+  graph: 'The graph is refused on phones outright, at the route as well as here — so this is the same refusal you would meet by following a graph link, not a second opinion about it.',
 };
 
 /**
- * IN THE WORKSPACE ACTION STRIP FOUR VIEWS STAND (task 01a181e2, option B).
- * Progress, Terminal, Transcript and Changes are the everyday moves; Git, Debug,
- * Graph and Context open from one tab named "Technical", which wears the open
- * view's mark and name while one of them is shown. It says what is behind it:
- * the bar has a More of its own, and three doors of one name lead nowhere. Only the strip: the panel bar and the
+ * IN THE WORKSPACE ACTION STRIP THREE VIEWS STAND (task 01a181e2, option B).
+ * Terminal, Transcript and Changes are the everyday moves; Git, Debug, Graph
+ * and Context open from one "More views" tab, which wears the open view's
+ * mark while one of them is shown. Only the strip: the panel bar and the
  * phone row keep their own arrangements.
  */
-const STRIP_PINNED: readonly AgentView[] = ['progress', 'terminal', 'transcript', 'changes'];
+const STRIP_PINNED: readonly ContentSurface[] = ['terminal', 'transcript', 'changes'];
 
-/** The door to them, and four panes for its mark. */
-const TECHNICAL = 'Technical';
+/** Four panes: the views kept behind the tab. */
 const MORE_VIEWS_ART = ['M3 3h4v4H3z', 'M9 3h4v4H9z', 'M3 9h4v4H3z', 'M9 9h4v4H9z'] as const;
+
+const PHONE_REFUSED_LIST = (Object.keys(PHONE_REFUSED) as ContentSurface[])
+  .map((s) => SURFACE_LABEL[s])
+  .join(' · ');
 
 /**
  * A viewer whose last click on this session was the retired Chat chip has
@@ -86,14 +107,6 @@ export interface WorkSessionContentProps {
   profile?: WorkSessionInteractionProfileProjection | null;
   /** Explicit route selection. It outranks the viewer-local preference. */
   requestedSurface?: ContentSurface | null;
-  /**
-   * HOW FAR IT IS, in plain words (`agents-board/AgentProgress`). First in the
-   * row, and what the page opens on. A host without the data source has none,
-   * and its page opens on the terminal, as before.
-   */
-  progress?: ReactNode;
-  /** Opens what the progress names: a task, a pull request, another agent. */
-  onOpenEntity?: ((id: string) => void) | undefined;
   terminal: ReactNode;
   /**
    * The TRANSCRIPT surface — `execution.transcript` rendered as a conversation.
@@ -160,8 +173,9 @@ export interface WorkSessionContentProps {
    */
   switchSlot?: HTMLElement | null;
   /**
-   * The phone's pending-forms banner, drawn directly under the surface row,
-   * so that the row stands under the page's header like on every view. Off
+   * The phone's pending-forms banner, drawn directly under the surface row.
+   * The row is the page's top bar there (immersive hides the frame header),
+   * so a banner the panel drew above it read as sitting under the bar. Off
    * the phone the panel keeps drawing it itself and this is ignored.
    */
   belowSwitch?: ReactNode;
@@ -174,6 +188,10 @@ export interface WorkSessionContentProps {
    */
   boot?: BootingSession | null;
 }
+
+/** The header's chevron and a speech bubble, on `VectorIcon`'s 16x16 grid. */
+const UP_ART = ['M10.4 3.6 5.6 8l4.8 4.4'];
+const MESSAGES_ART = ['M2.5 4.2c0-.9.7-1.7 1.7-1.7h7.6c.9 0 1.7.8 1.7 1.7v5.1c0 .9-.8 1.7-1.7 1.7H7l-3 2.5V11h.2c-1 0-1.7-.8-1.7-1.7Z'];
 
 /**
  * The work-session Content switch owns presentation only: which chip is
@@ -195,8 +213,6 @@ export function WorkSessionContent({
   viewerMemberId,
   profile,
   requestedSurface = null,
-  progress,
-  onOpenEntity,
   terminal,
   transcript,
   changes,
@@ -217,24 +233,24 @@ export function WorkSessionContent({
    * chose the shell this body is rendering inside. Off the phone this is
    * `false` and every branch it guards is unreachable by construction.
    */
-  const { oneSurface } = useMobileSurface();
+  const { oneSurface, up } = useMobileSurface();
+  const messagesDoor = useMessagesDoor();
+  const [immersive, setImmersive] = useState(true);
 
   // The offered surfaces, in fixed order. On a desktop Terminal is first and is
   // the default; every other surface is always offered, and nothing is gated —
   // the last gate was Chat's immutable pin, and it went with Chat.
   //
-  // The phone offers four: PHONE_SURFACES above says why, and PHONE_REFUSED
-  // has the reason for each of the others.
-  const hasProgress = progress !== undefined && progress !== null;
-  const surfaces = useMemo<AgentView[]>(
-    () => (oneSurface ? [...PHONE_SURFACES] : ['progress', 'terminal', 'transcript', 'changes', 'git', 'debug', 'graph', 'context'] as AgentView[])
-      .filter((view) => view !== 'progress' || hasProgress),
-    [oneSurface, hasProgress],
+  // THE PHONE OFFERS THREE, TRANSCRIPT FIRST. See PHONE_SURFACES above for why
+  // three are refused rather than narrowed, and PHONE_REFUSED for each reason.
+  const surfaces = useMemo<ContentSurface[]>(
+    () => (oneSurface ? [...PHONE_SURFACES] : ['terminal', 'transcript', 'changes', 'git', 'debug', 'graph', 'context']),
+    [oneSurface],
   );
   const preferenceKey = preferenceKeyFor(viewerMemberId, sessionId);
-  const initialSurface = useRef<AgentView | null>(null);
+  const initialSurface = useRef<ContentSurface | null>(null);
   if (initialSurface.current === null) {
-    initialSurface.current = resolveInitialSurface({ requestedSurface, viewerMemberId, sessionId, oneSurface, hasProgress });
+    initialSurface.current = resolveInitialSurface({ requestedSurface, preferenceKey, oneSurface });
   }
   /*
    * WHAT WAS ASKED FOR AND CANNOT BE GIVEN — held, and answered by name.
@@ -268,11 +284,11 @@ export function WorkSessionContent({
   const arrivalRefusal = useRef<ContentSurface | null>(null);
   if (initialSurface.current !== null && arrivalRefusal.current === null) {
     const asked = requestedSurface ?? readPreference(preferenceKey);
-    arrivalRefusal.current = oneSurface && asked && asked !== 'progress' && PHONE_REFUSED[asked] ? asked : null;
+    arrivalRefusal.current = oneSurface && asked && PHONE_REFUSED[asked] ? asked : null;
   }
   const [refusalDismissed, setRefusalDismissed] = useState(false);
   const refusedSurface = refusalDismissed ? null : arrivalRefusal.current;
-  const [surface, setSurface] = useState<AgentView>(initialSurface.current);
+  const [surface, setSurface] = useState<ContentSurface>(initialSurface.current);
   /* Told to the chrome outside this body (panel frame, title bar, action
      strip): only the terminal surface stands in the always-dark scope. */
   /* While the launching page stands in, no surface is shown: reporting the
@@ -287,7 +303,7 @@ export function WorkSessionContent({
     () => initialSurface.current === 'transcript',
   );
   const previousRequest = useRef(requestedSurface);
-  const tabRefs = useRef<Partial<Record<AgentView, HTMLButtonElement | null>>>({});
+  const tabRefs = useRef<Partial<Record<ContentSurface, HTMLButtonElement | null>>>({});
   const id = useId();
 
   // External route hydration remains authoritative. A missing route value is
@@ -313,7 +329,7 @@ export function WorkSessionContent({
   // revoke a surface any more, so there is no unavailable pane to fall off.
 
   const select = useCallback(
-    (next: AgentView, focus = false) => {
+    (next: ContentSurface, focus = false) => {
       if (next === 'transcript') setTranscriptMounted(true);
       if (next === 'terminal') setTerminalMounted(true);
       /* The arrival refusal answers "why am I not where I asked to be". Once
@@ -323,18 +339,15 @@ export function WorkSessionContent({
       setRefusalDismissed(true);
       setSurface(next);
       writePreference(preferenceKey, next);
-      writePreference(lastChoiceKeyFor(viewerMemberId), next);
-      /* An address names the other views only. */
-      if (next !== 'progress') onSurfaceChange?.(next);
+      onSurfaceChange?.(next);
       if (focus) {
         queueMicrotask(() => tabRefs.current[next]?.focus());
       }
     },
-    [onSurfaceChange, preferenceKey, viewerMemberId],
+    [onSurfaceChange, preferenceKey],
   );
-  const pageDoors = useMemo<AgentPageDoors>(() => ({ openEntity: onOpenEntity, show: (view) => select(view) }), [onOpenEntity, select]);
 
-  // In the action strip the rest of the views sit behind "Technical".
+  // In the action strip the rest of the views sit behind "More views".
   const inStrip = switchSlot !== null && !oneSurface && switchSlot.closest('.tws-astrip') !== null;
   const tabSurfaces = inStrip ? surfaces.filter((s) => STRIP_PINNED.includes(s)) : surfaces;
   const moreSurfaces = inStrip ? surfaces.filter((s) => !STRIP_PINNED.includes(s)) : [];
@@ -358,13 +371,13 @@ export function WorkSessionContent({
     }
     if (!target) return;
     event.preventDefault();
-    const next = target.dataset.surface as AgentView | undefined;
+    const next = target.dataset.surface as ContentSurface | undefined;
     if (next) select(next, true);
     else target.focus();
   };
 
-  const tabId = (s: AgentView) => `${id}-${s}-tab`;
-  const panelId = (s: AgentView) => `${id}-${s}-panel`;
+  const tabId = (s: ContentSurface) => `${id}-${s}-tab`;
+  const panelId = (s: ContentSurface) => `${id}-${s}-panel`;
 
   // The switch shows whenever more than one surface is offered. With Debug
   // always present that is always true, but the condition is kept honest so a
@@ -432,12 +445,17 @@ export function WorkSessionContent({
       /* The name goes on the BUTTON, not on the svg: the mark is decorative
          shorthand, so `getByRole('tab', { name: 'Git' })` keeps working and a
          screen reader hears the word exactly as it did before. */
-      aria-label={labelOf(s)}
-      title={ridesPanelBar ? labelOf(s) : undefined}
+      aria-label={SURFACE_LABEL[s]}
+      title={ridesPanelBar || oneSurface ? SURFACE_LABEL[s] : undefined}
       onClick={() => select(s)}
       onKeyDown={onTabKeyDown}
     >
-      {ridesPanelBar ? <VectorIcon paths={artOf(s)} size={14} /> : labelOf(s)}
+      {ridesPanelBar ? <VectorIcon paths={SURFACE_ART[s]} size={14} /> : (
+        <>
+          {oneSurface && <VectorIcon paths={SURFACE_ART[s]} size={16} />}
+          <span>{SURFACE_LABEL[s]}</span>
+        </>
+      )}
     </button>
   ));
   if (moreSurfaces.length > 0) {
@@ -454,19 +472,144 @@ export function WorkSessionContent({
     );
   }
 
-  /* The way back and everything that can be done with the agent are in the page's header on a phone, as on every other
-     entry. So its row has the views and nothing else, and all three arrangements are one list of tabs. */
+  /*
+   * THE PHONE'S ROW IS A ROW CONTAINING A TABLIST, not a tablist doing duty as
+   * a row — and that is a semantics decision, not a markup preference.
+   *
+   * The refusal marker has to sit in this row: it is the answer to "where did
+   * Git, Debug and Graph go", and the row is where the reader is looking when
+   * they ask. But `role="tablist"` promises that its children are TABS, and the
+   * marker is a `DisabledIconControl` carrying `role="button"`. Put inside, it
+   * would be a non-tab child of a tablist — a screen reader is told there is a
+   * fourth thing in the tab set, walks to it, and finds something it cannot
+   * select. That is the same "control that cannot perform" the shell contract
+   * bans in pixels, arriving through the accessibility tree instead.
+   *
+   * So the ROW takes `.pn-surface-switch` (the styling, the height, the
+   * hairline) and an inner element takes the tablist role. The desktop keeps
+   * exactly the markup it had — one element that is both — because it has no
+   * marker to place and no reason to grow a wrapper.
+   */
   const switchEl = showSwitch ? (
-    <div
-      className={ridesPanelBar ? 'pn-surface-switch pn-surface-switch--bar' : 'pn-surface-switch'}
-      role="tablist"
-      aria-orientation={inStrip ? 'vertical' : 'horizontal'}
-      aria-label="Views of this agent"
-      data-testid="work-session-surface-switch"
-      data-arrangement={oneSurface ? 'phone-row' : ridesPanelBar ? 'panel-bar' : 'own-row'}
-    >
-      {tabs}
-    </div>
+    oneSurface ? (
+      <div className="pn-surface-switch" data-arrangement="phone-row">
+        <button
+          type="button"
+          className="pn-session-details-toggle"
+          aria-label={immersive ? 'Show session details and navigation' : 'Fill screen with session'}
+          aria-expanded={!immersive}
+          onClick={() => setImmersive((value) => !value)}
+        >
+          <VectorIcon paths={immersive ? ['M2 4h12M2 8h12M2 12h12'] : ['M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4']} size={18} />
+        </button>
+        {/* THE HEADER'S ‹, REDRAWN HERE. Immersive hides the frame header so
+            the terminal keeps its height, and a pushed page without ‹ is a
+            page the reader can only leave by a gesture they may not know
+            (CONTRACT §5). Same action and label as the header's, beside the
+            ☰ exactly as it sits there. With details shown, the header is
+            back and carries its own. */}
+        {immersive && up ? (
+          <button
+            type="button"
+            className="pn-session-up"
+            aria-label={up.label}
+            data-testid="session-up"
+            onClick={up.run}
+          >
+            <VectorIcon paths={UP_ART} size={20} strokeWidth={1.6} />
+          </button>
+        ) : null}
+        <div
+          className="pn-surface-switch__tabs"
+          role="tablist"
+          aria-label="Work session surface"
+          data-testid="work-session-surface-switch"
+        >
+          {tabs}
+        </div>
+        {/* THE MESSAGES SECTION AS A DOOR (CONTRACT §5 ruling 8). Below the
+            body is under the composer dock on this page; a section above the
+            dock would take ~140px of a 520px screen from the terminal for
+            good. One 44px button with the count opens the Discussion sheet,
+            the same one "View all" opens, from either mode. */}
+        {messagesDoor ? (
+          <button
+            type="button"
+            className="pn-session-messages"
+            aria-label={messagesDoor.count > 0 ? `Messages, ${messagesDoor.count}` : 'Messages'}
+            data-testid="session-messages-open"
+            onClick={messagesDoor.open}
+          >
+            <VectorIcon paths={MESSAGES_ART} size={18} strokeWidth={1.5} />
+            {messagesDoor.count > 0 ? (
+              <span className="pn-session-messages__n" aria-hidden>
+                {messagesDoor.count > 99 ? '99+' : messagesDoor.count}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+        {/*
+          THE FOUR THAT ARE NOT HERE, SAID OUT LOUD.
+
+          ONE control rather than four: four separate refusals would be four
+          things a thumb can find and none of them can perform, which is the
+          furniture this program keeps removing. `DisabledIconControl` is the
+          app-wide honesty form, so it carries its reason.
+
+          ── AND IT IS A REAL TAP TARGET. THIS COMMENT USED TO SAY IT IS NOT. ──
+          The removed clause read: "per RULE R2 a disabled element is correctly
+          excluded from the 44px tap bar, because there is nothing to tap and a
+          size assertion on it would be meaningless." The second half is false
+          BECAUSE the first half is true:
+
+            DisabledWithReason.tsx:67-79   role="button" · tabIndex={0}
+                                           {...tip.triggerProps}
+            useReasonDisclosure.ts:65      triggerProps = { onClick: toggle, … }
+
+          THE TAP IS HOW THE REASON OPENS. It is not hover-driven, so it works on
+          a coarse pointer — which is why this component was chosen — and it is
+          the ONLY route to learning why Git, Debug and Graph are gone.
+
+          MEASURED, Case A `c7c09a38`: 116 x 22. Under the floor, and invisible
+          to every census by construction: `aria-disabled` puts it in
+          `tapTargetsInert`, which no headline reads. The better-behaved the
+          refusal, the more invisible its geometry.
+
+          R2 IS NOT WRONG AND IS NOT BEING ARGUED WITH. A disabled control has
+          nothing to PERFORM. What this one has is a DISCLOSURE, and that is a
+          different question the rule was never asked.
+
+          NOT SIZED HERE: `hon-disabled--tooltip` paints nothing at rest
+          (`kit.css` — `border: 0`, `background: transparent`), so a 44px floor
+          would produce an invisible 44px target over a 22px visible one. It is
+          a member of the affordance class escalated against the dated ruling in
+          `panels.css:54-60`, and one lane must not restyle a shared honesty
+          primitive while that is open.
+        */}
+        <span className="pn-surface-switch__refused" data-testid="work-session-surface-refused-marker">
+          <DisabledIconControl
+            label={`${PHONE_REFUSED_LIST} — not on a phone`}
+            reason={{
+              cause: `${PHONE_REFUSED_LIST} have no phone arrangement`,
+              remedy: 'each is refused for its own reason — open this session on a desktop to reach them',
+            }}
+          >
+            {PHONE_REFUSED_LIST}
+          </DisabledIconControl>
+        </span>
+      </div>
+    ) : (
+      <div
+        className={ridesPanelBar ? 'pn-surface-switch pn-surface-switch--bar' : 'pn-surface-switch'}
+        role="tablist"
+        aria-orientation={inStrip ? 'vertical' : 'horizontal'}
+        aria-label="Work session surface"
+        data-testid="work-session-surface-switch"
+        data-arrangement={ridesPanelBar ? 'panel-bar' : 'own-row'}
+      >
+        {tabs}
+      </div>
+    )
   ) : null;
 
   /* Below every hook, so the surfaces keep their state across the boot: none
@@ -475,8 +618,7 @@ export function WorkSessionContent({
   if (launching) {
     return (
       <div className="pn-work-session-content" data-testid="work-session-content" data-surface="launching">
-        {/* The band over the page has its name on a laptop, and the header on a phone. */}
-        <SessionLaunching model={launching} named={!oneSurface && switchSlot === null} />
+        <SessionLaunching model={launching} />
       </div>
     );
   }
@@ -486,6 +628,7 @@ export function WorkSessionContent({
       className="pn-work-session-content"
       data-testid="work-session-content"
       data-surface={surface}
+      data-immersive={oneSurface && immersive}
       /* The instrument's witness for WHICH arrangement it photographed. Two
          fields rather than one boolean: `data-surface` says what is showing,
          this says which set of surfaces was on offer to show it. */
@@ -495,7 +638,7 @@ export function WorkSessionContent({
       {oneSurface ? belowSwitch : null}
       {neverStarted ? (
         <p className="pn-surface-compat" role="status" data-testid="work-session-never-started">
-          It never finished starting. It has been starting for longer than this server waits before it gives one up.
+          This session never finished starting: it has been starting for longer than the node waits before calling a session lost.
         </p>
       ) : null}
 
@@ -521,40 +664,33 @@ export function WorkSessionContent({
           data-surface-refused={refusedSurface}
         >
           <p className="pn-surface-refusal__head">
-            {SURFACE_LABEL[refusedSurface]} needs a wide screen
+            “{SURFACE_LABEL[refusedSurface]}” doesn’t have a phone arrangement.
           </p>
           <p className="pn-surface-refusal__body">{PHONE_REFUSED[refusedSurface]}</p>
           <p className="pn-surface-refusal__body">
-            The same link opens it on a computer. Here you see {labelOf(surface)}.
+            The link is a real address and it still opens this surface on a desktop.
+            {' '}
+            {SURFACE_LABEL[surface]} is showing below.
           </p>
         </div>
       ) : null}
 
       {profile?.compatibility === 'unknown_template' ? (
         <p className="pn-surface-compat" role="status">
-          This agent was started with a newer version of tm8 than this page. It works the same.{' '}
+          This session uses a newer interaction template. Terminal opens first; the other surfaces
+          read this session directly and are unaffected by the template.{' '}
           {/* §14.3.1 — preserve and display the failed pinned key/version as safe diagnostics
               rather than hiding the mismatch. The immutable pin is never rewritten to clear this. */}
           <span className="pn-surface-compat__diag">
-            What this page does not know: <code>{profile.templateKey}@{profile.templateVersion}</code>.
+            Pinned template{' '}
+            <code>
+              {profile.templateKey}@{profile.templateVersion}
+            </code>{' '}
+            is not registered in this build.
           </span>
         </p>
       ) : null}
 
-      {hasProgress ? (
-        <div
-          id={panelId('progress')}
-          role="tabpanel"
-          aria-labelledby={tabId('progress')}
-          aria-hidden={surface !== 'progress'}
-          className="pn-work-session-content__surface"
-          data-active={surface === 'progress' ? 'true' : 'false'}
-          data-testid="work-session-progress-surface"
-        >
-          {/* Mounted only while selected: its reads stop when the viewer leaves it. */}
-          {surface === 'progress' ? <AgentPageDoorsContext.Provider value={pageDoors}>{progress}</AgentPageDoorsContext.Provider> : null}
-        </div>
-      ) : null}
       <div
         id={panelId('terminal')}
         role="tabpanel"
@@ -590,20 +726,6 @@ export function WorkSessionContent({
         )}
         {transcriptMounted ? transcript : null}
       </div>
-      {/* On the phone too: it has a tab there. Until 28 December 2026 it stood
-          among those below, and that tab opened an empty page. */}
-      <div
-        id={panelId('changes')}
-        role="tabpanel"
-        aria-labelledby={tabId('changes')}
-        aria-hidden={surface !== 'changes'}
-        className="pn-work-session-content__surface"
-        data-active={surface === 'changes' ? 'true' : 'false'}
-        data-testid="work-session-changes-surface"
-      >
-        {/* Mounted only while selected — the status poll stops on unmount. */}
-        {surface === 'changes' ? changes : null}
-      </div>
       {/*
         THE REFUSED FOUR ARE NOT RENDERED AT ALL ON A PHONE — not even as the
         empty shells they would be.
@@ -630,6 +752,18 @@ export function WorkSessionContent({
             {/* Mounted only while selected: unmounting is how the journal poll
                 stops the instant the viewer switches away. */}
             {surface === 'debug' ? debug : null}
+          </div>
+          <div
+            id={panelId('changes')}
+            role="tabpanel"
+            aria-labelledby={tabId('changes')}
+            aria-hidden={surface !== 'changes'}
+            className="pn-work-session-content__surface"
+            data-active={surface === 'changes' ? 'true' : 'false'}
+            data-testid="work-session-changes-surface"
+          >
+            {/* Mounted only while selected — the status poll stops on unmount. */}
+            {surface === 'changes' ? changes : null}
           </div>
           <div
             id={panelId('git')}
@@ -676,10 +810,6 @@ export function WorkSessionContent({
 function preferenceKeyFor(viewerMemberId: string | null | undefined, sessionId: string): string {
   return `${PREFERENCE_PREFIX}:${viewerMemberId ?? 'anonymous'}:${sessionId}`;
 }
-/** What this person chose last, on whichever agent: their next one opens on it. */
-function lastChoiceKeyFor(viewerMemberId: string | null | undefined): string {
-  return `${PREFERENCE_PREFIX}:last:${viewerMemberId ?? 'anonymous'}`;
-}
 
 /**
  * IS THIS SESSION ON ITS TERMINAL — the surface a mounted body reports, else
@@ -695,23 +825,19 @@ export function useSessionShowsTerminal(
   const shown = useShownSurface(sessionId);
   if (!sessionId) return false;
   return isDarkSurface(
-    shown ?? resolveInitialSurface({ requestedSurface, viewerMemberId, sessionId, oneSurface, hasProgress: true }),
+    shown ?? resolveInitialSurface({ requestedSurface, preferenceKey: preferenceKeyFor(viewerMemberId, sessionId), oneSurface }),
   );
 }
 
 function resolveInitialSurface({
   requestedSurface,
-  viewerMemberId,
-  sessionId,
+  preferenceKey,
   oneSurface,
-  hasProgress,
 }: {
   requestedSurface: ContentSurface | null;
-  viewerMemberId: string | null | undefined;
-  sessionId: string;
+  preferenceKey: string;
   oneSurface: boolean;
-  hasProgress: boolean;
-}): AgentView {
+}): ContentSurface {
   // The route wins first. Every surface is offered now, so there is no longer a
   // request that has to fall through to the terminal for want of a pane.
   //
@@ -719,19 +845,8 @@ function resolveInitialSurface({
   // can be (the refusal names it), but it cannot become the SELECTED surface,
   // because the phone has no tab for it. Same clamp as the hydration effect.
   if (requestedSurface && !(oneSurface && PHONE_REFUSED[requestedSurface])) return requestedSurface;
-  const offered = (view: AgentView | null): view is AgentView =>
-    view !== null && (view === 'progress' ? hasProgress : !(oneSurface && PHONE_REFUSED[view]));
-  const saved = readPreference(preferenceKeyFor(viewerMemberId, sessionId));
-  if (offered(saved)) return saved;
-  if (hasProgress) {
-    // USER RULING 2026-12-28 — "yes do it as we have": an agent's page opens on
-    // how far the agent is, in plain words, and its terminal is one press away.
-    // It takes the place of the ruling of 2026-08-01 below, which holds for a
-    // host that has no such view. Whoever has chosen a view for another agent
-    // finds that one here too.
-    const last = readPreference(lastChoiceKeyFor(viewerMemberId));
-    return offered(last) ? last : FIRST_VIEW;
-  }
+  const saved = readPreference(preferenceKey);
+  if (saved && !(oneSurface && PHONE_REFUSED[saved])) return saved;
   // USER RULING 2026-08-01 — "I want all the default to be only terminal. I
   // should still be able to switch, but the default is always terminal."
   //
@@ -763,21 +878,20 @@ function resolveInitialSurface({
   return oneSurface ? 'transcript' : 'terminal';
 }
 
-function readPreference(key: string): AgentView | null {
+function readPreference(key: string): ContentSurface | null {
   if (typeof window === 'undefined') return null;
   try {
     const saved = window.localStorage.getItem(key);
     if (saved === null) return null;
     const canonical = LEGACY_SURFACE_PREFERENCE[saved];
     if (canonical) return canonical;
-    if (saved === 'progress') return saved;
     return CONTENT_SURFACES.includes(saved as ContentSurface) ? (saved as ContentSurface) : null;
   } catch {
     return null;
   }
 }
 
-function writePreference(key: string, surface: AgentView): void {
+function writePreference(key: string, surface: ContentSurface): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(key, surface);
@@ -787,7 +901,7 @@ function writePreference(key: string, surface: AgentView): void {
 }
 
 /**
- * The strip's tab "Technical": a tab in the switch that opens a menu of the
+ * The strip's "More views" tab: a tab in the switch that opens a menu of the
  * views that do not stand in the strip. While one of them is shown it is the
  * selected tab, wearing that view's mark and name, so the strip always says
  * which view is open.
@@ -800,12 +914,12 @@ function MoreViews({
   panelId,
   onSelect,
 }: {
-  surfaces: readonly AgentView[];
-  current: AgentView;
+  surfaces: readonly ContentSurface[];
+  current: ContentSurface;
   onTabKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
-  tabId: (s: AgentView) => string;
-  panelId: (s: AgentView) => string;
-  onSelect: (s: AgentView) => void;
+  tabId: (s: ContentSurface) => string;
+  panelId: (s: ContentSurface) => string;
+  onSelect: (s: ContentSurface) => void;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -827,7 +941,7 @@ function MoreViews({
     event.preventDefault();
     items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
   };
-  const label = shown ? labelOf(shown) : TECHNICAL;
+  const label = shown ? `${SURFACE_LABEL[shown]} (more views)` : 'More views';
   return (
     <div className="pn-surface-more" ref={root} role="none">
       <button
@@ -847,13 +961,13 @@ function MoreViews({
         onKeyDown={onTabKeyDown}
         onClick={() => setOpen((was) => !was)}
       >
-        <VectorIcon paths={shown ? artOf(shown) : MORE_VIEWS_ART} size={14} />
+        <VectorIcon paths={shown ? SURFACE_ART[shown] : MORE_VIEWS_ART} size={14} />
       </button>
       {open ? (
         <div
           className="tws-astrip-menu pn-overflow__menu pn-surface-more__menu"
           role="menu"
-          aria-label={TECHNICAL}
+          aria-label="More views"
           data-testid="work-session-more-views-menu"
           onKeyDown={onMenuKey}
         >
@@ -871,8 +985,8 @@ function MoreViews({
                 trigger.current?.focus();
               }}
             >
-              <VectorIcon paths={artOf(s)} size={14} />
-              {labelOf(s)}
+              <VectorIcon paths={SURFACE_ART[s]} size={14} />
+              {SURFACE_LABEL[s]}
             </button>
           ))}
         </div>

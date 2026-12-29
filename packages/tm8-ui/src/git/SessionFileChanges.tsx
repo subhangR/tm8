@@ -4,7 +4,6 @@ import type { Seam } from '../data/seam';
 import { DiffView } from '../kit';
 import { keepRepoChanges } from './change-paths';
 import './session-git.css';
-import './session-changes.css';
 
 /**
  * FILES THIS SESSION CHANGED — the worktree-less answer to "what did this
@@ -33,24 +32,17 @@ type State =
   | { phase: 'silent' }
   | { phase: 'ready'; changes: Changes; kept: ReturnType<typeof keepRepoChanges> };
 
-/**
- * The hunks that still carry text, as the renderer reads a diff: under the name of the file, each with a head it understands.
- * Until 28 December 2026 the head said `@@ Edit −1 +2 @@`, which no diff has, so every file read "No changes".
- *
- * WHERE in the file each of them stands is not in a transcript. The heads need a number and have 1, so whoever draws this
- * leaves the numbers out (`UNNUMBERED`).
- */
+/** A renderable unified diff from the hunks that still carry text. */
 export function diffTextOf(change: SessionFileChange): string | null {
   const parts: string[] = [];
-  for (const { oldText, newText } of change.hunks) {
-    if (oldText === null && newText === null) continue;
-    const [old, now] = [oldText, newText].map((text) => (text ? text.split('\n') : [])) as [string[], string[]];
-    parts.push(`@@ -1,${old.length} +1,${now.length} @@`, ...old.map((line) => `-${line}`), ...now.map((line) => `+${line}`));
+  for (const hunk of change.hunks) {
+    if (hunk.oldText === null && hunk.newText === null) continue;
+    parts.push(`@@ ${hunk.tool} −${String(hunk.linesRemoved)} +${String(hunk.linesAdded)} @@`);
+    if (hunk.oldText) for (const line of hunk.oldText.split('\n')) parts.push(`-${line}`);
+    if (hunk.newText) for (const line of hunk.newText.split('\n')) parts.push(`+${line}`);
   }
-  return parts.length > 0 ? [`--- a/${change.path}`, `+++ b/${change.path}`, ...parts].join('\n') : null;
+  return parts.length > 0 ? parts.join('\n') : null;
 }
-/** For lines whose place in the file is not known: neither their numbers nor the heads of the parts are drawn. */
-export const UNNUMBERED = 'ch-unnumbered';
 
 export function elidedCount(change: SessionFileChange): number {
   return change.hunks.filter((h) => h.oldText === null && h.newText === null).length;
@@ -116,7 +108,7 @@ export function SessionFileChanges({ seam, sessionId }: SessionFileChangesProps)
                     <span className="pn-git__note">{file.edits} edit{file.edits === 1 ? '' : 's'}</span>
                   </span>
                 </summary>
-                {diff !== null ? <DiffView single diff={diff} className={UNNUMBERED} /> : null}
+                {diff !== null ? <DiffView diff={diff} /> : null}
                 {elided > 0 || file.hunksTruncated ? (
                   <p className="pn-git__note" data-testid="session-file-change-elided">
                     {elided > 0 ? `${String(elided)} hunk(s) too large to carry text — the ± counts above are exact. ` : ''}

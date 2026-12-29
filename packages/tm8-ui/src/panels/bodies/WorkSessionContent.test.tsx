@@ -94,7 +94,7 @@ describe('WorkSessionContent', () => {
     slot.remove();
   });
 
-  it('walks the vertical strip through the door Technical and reopens on the selected view', async () => {
+  it('walks the vertical strip through More views and reopens on the selected view', async () => {
     const slot = document.body.appendChild(document.createElement('div'));
     slot.className = 'tws-astrip';
     render(
@@ -107,7 +107,7 @@ describe('WorkSessionContent', () => {
       />,
     );
     expect(screen.getByRole('tablist').getAttribute('aria-orientation')).toBe('vertical');
-    const more = screen.getByRole('tab', { name: 'Technical' });
+    const more = screen.getByRole('tab', { name: 'More views' });
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Changes' }), { key: 'ArrowDown' });
     expect(document.activeElement).toBe(more);
     expect(screen.getByTestId('work-session-content').dataset.surface).toBe('terminal');
@@ -144,7 +144,7 @@ describe('WorkSessionContent', () => {
     expect(screen.getByText('native terminal')).toBeTruthy();
     expect(
       screen.getAllByRole('tab').map((tab) => tab.textContent),
-    ).toEqual(['Terminal', 'Transcript', 'Changes', 'Git', 'Debug', 'Graph', 'What it started with']);
+    ).toEqual(['Terminal', 'Transcript', 'Changes', 'Git', 'Debug', 'Graph', 'Launch context']);
     // The retired name is gone from the strip entirely.
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
     expect(screen.getByTestId('work-session-transcript-surface')).toBeTruthy();
@@ -174,9 +174,8 @@ describe('WorkSessionContent', () => {
     expect(onMount).toHaveBeenCalledTimes(1);
   });
 
-  // USER RULING 2026-08-01 — the default is always Terminal, for every session. Since the USER RULING of
-  // 2026-12-28 that holds for a host that cannot say how far the agent is; the others open on that, below.
-  it('without how far it is, opens on Terminal even when the pin projects another initial surface', () => {
+  // USER RULING 2026-08-01 — the default is always Terminal, for every session.
+  it('opens on Terminal even when the pin projects another initial surface', () => {
     render(
       <WorkSessionContent
         sessionId="01900000-0000-7000-8000-00000000000a"
@@ -276,7 +275,7 @@ describe('WorkSessionContent', () => {
     expect(screen.getByRole('tab', { name: 'Terminal' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tab', { name: 'Transcript' })).toBeTruthy();
     const notice = screen.getByRole('status');
-    expect(notice.textContent).toMatch(/newer version of tm8 than this page/i);
+    expect(notice.textContent).toMatch(/newer interaction template/i);
     // §14.3.1 — the failed pinned key/version must be preserved and displayed as safe
     // diagnostics, not swallowed behind a generic sentence.
     expect(notice.textContent).toMatch(/chat\.future\.unknown/);
@@ -317,14 +316,14 @@ describe('WorkSessionContent', () => {
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Terminal' }), { key: 'ArrowRight' });
     expect(screen.getByText('transcript-preserved')).toBeTruthy();
     expect(transcriptScroll.scrollTop).toBe(123);
-    // End jumps to the LAST surface, What it started with. The transcript pane stays
+    // End jumps to the LAST surface — Launch context. The transcript pane stays
     // mounted (its scroll survives), the terminal too.
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Transcript' }), { key: 'End' });
     expect(onSurfaceChange).toHaveBeenLastCalledWith('context');
-    expect(screen.getByRole('tab', { name: 'What it started with' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Launch context' }).getAttribute('aria-selected')).toBe('true');
     // ArrowLeft twice walks back over Graph onto Debug, so the walk still
     // covers the chips that used to be last.
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'What it started with' }), { key: 'ArrowLeft' });
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Launch context' }), { key: 'ArrowLeft' });
     expect(onSurfaceChange).toHaveBeenLastCalledWith('graph');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Graph' }), { key: 'ArrowLeft' });
     expect(onSurfaceChange).toHaveBeenLastCalledWith('debug');
@@ -333,47 +332,6 @@ describe('WorkSessionContent', () => {
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(onTranscriptMount).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(`tm8:work-session-surface:v1:member-b:${sessionId}`)).toBe('debug');
-  });
-
-  describe('an agent’s page', () => {
-    const page = (sessionId: string, over: Partial<Parameters<typeof WorkSessionContent>[0]> = {}) => render(
-      <WorkSessionContent sessionId={sessionId} viewerMemberId="member-a" profile={null} progress={<div>how far it is</div>} terminal={<div>native terminal</div>} transcript={<div>explicit transcript</div>} {...over} />,
-    );
-    const shown = () => screen.getByTestId('work-session-content').dataset.surface;
-
-    it('opens on how far it is, and its terminal is one press away', () => {
-      page('agent-1');
-      expect([shown(), screen.getAllByRole('tab')[0]!.textContent]).toEqual(['progress', 'Progress']);
-      expect(screen.getByText('how far it is')).toBeTruthy();
-      // The terminal is not even attached before somebody wants it.
-      expect(screen.queryByText('native terminal')).toBeNull();
-      fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
-      expect([shown(), screen.getByText('native terminal') !== null, screen.queryByText('how far it is')]).toEqual(['terminal', true, null]);
-    });
-
-    it('after that on what this person chose last, whichever agent it is, and on the same agent on its own last view', () => {
-      const first = page('agent-1');
-      fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
-      first.unmount();
-      const second = page('agent-2');
-      expect(shown()).toBe('terminal');
-      fireEvent.click(screen.getByRole('tab', { name: 'Progress' }));
-      second.unmount();
-      const again = page('agent-1');
-      expect(shown()).toBe('terminal');
-      again.unmount();
-      page('agent-3');
-      expect(shown()).toBe('progress');
-    });
-
-    it('an address that names a view opens that view, and Progress has no address', () => {
-      const onSurfaceChange = vi.fn();
-      page('agent-1', { requestedSurface: 'transcript', onSurfaceChange });
-      expect(shown()).toBe('transcript');
-      fireEvent.click(screen.getByRole('tab', { name: 'Progress' }));
-      expect(shown()).toBe('progress');
-      expect(onSurfaceChange).not.toHaveBeenCalled();
-    });
   });
 
   it('isolates two pinned panels and gives Claude/Codex context no authority over surface selection', () => {

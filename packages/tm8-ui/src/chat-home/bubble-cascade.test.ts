@@ -4,14 +4,13 @@
  *
  * jsdom applies NO cascade, so a bubble losing a specificity war renders
  * identically to a winning one in every component test — the only honest
- * guard is arithmetic over the selectors themselves. Four rules interact:
+ * guard is arithmetic over the selectors themselves. Three rules interact:
  *
  *   kit/markdown.css   `.cv2-root .md-root`                          (0,2,0)
- *   conversation.css   `.cv2-root .tch-turn .md-root`                (0,3,0)
- *   conversation.css   `.cv2-root .tch-turn .md-root.tch-user-body`  (0,4,0)
- *   conversation.css   `.cv2-root .tch-turn[data-self='true'] …`     (0,5,0)
+ *   chat-home.css      `.cv2-root .md-root.tch-user-body`            (0,3,0)
+ *   chat-home.css      `.cv2-root .tch-turn[data-self='true'] …`     (0,4,0)
  *
- * The conversation's face must OUTRANK markdown's serif default (or messages
+ * The bubble base must OUTRANK markdown's serif default (or typed messages
  * render in the doc face), and the sidedness rule must OUTRANK the bubble
  * base (equal specificity falls to source order, where the base declares
  * `margin-left` later and own-right silently dies — the transcript lane
@@ -21,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const HERE = new URL('.', import.meta.url).pathname;
-const conversation = readFileSync(`${HERE}conversation.css`, 'utf8');
+const chatHome = readFileSync(`${HERE}chat-home.css`, 'utf8');
 const markdown = readFileSync(`${HERE}../kit/markdown.css`, 'utf8');
 
 /** (ids, classes+attributes+pseudo-classes, elements) — enough for these
@@ -59,21 +58,19 @@ describe('user-bubble cascade arithmetic', () => {
   const markdownBase = selectorsDeclaring(markdown, '.md-root', 'font-family').find(
     (s) => !s.includes('.tch-') && !s.includes(','),
   );
-  const face = selectorsDeclaring(conversation, '.tch-turn .md-root', 'font-family')[0];
-  const bubbleBase = selectorsDeclaring(conversation, '.tch-user-body', 'margin-left: var(--tch-indent)')[0];
-  const sidedness = selectorsDeclaring(conversation, '.tch-user-body', 'margin-left: auto')[0];
+  const bubbleBase = selectorsDeclaring(chatHome, '.tch-user-body', 'font-size')[0];
+  const sidedness = selectorsDeclaring(chatHome, '.tch-user-body', 'margin-left: auto')[0];
 
-  it('all four rules exist where this test thinks they do', () => {
+  it('all three rules exist where this test thinks they do', () => {
     expect(markdownBase, 'markdown.css base rule went missing').toBeTruthy();
-    expect(face, 'the rule for the face of a message went missing').toBeTruthy();
     expect(bubbleBase, 'the bubble base rule went missing').toBeTruthy();
     expect(sidedness, 'the own-right sidedness rule went missing').toBeTruthy();
   });
 
-  it("the face of a message outranks markdown's serif default", () => {
+  it("the bubble base outranks markdown's serif default", () => {
     expect(
-      outranks(specificity(face!), specificity(markdownBase!)),
-      `${face} must beat ${markdownBase} or messages render serif (D-VIS-1)`,
+      outranks(specificity(bubbleBase!), specificity(markdownBase!)),
+      `${bubbleBase} must beat ${markdownBase} or typed messages render serif (D-VIS-1)`,
     ).toBe(true);
   });
 

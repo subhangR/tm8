@@ -20,14 +20,14 @@
 .frame-nav__input {
   box-sizing: border-box;
   width: 100%;
-  height: 32px;
+  height: 28px;
   padding: 0 var(--pn-space-2, 8px);
   border: 1px solid var(--pn-line);
   border-radius: var(--pn-r-sm);
   background: var(--pn-card, var(--pn-paper));
   color: var(--pn-ink);
   font: inherit;
-  font-size: var(--pn-fs-sm);
+  font-size: 12px;
 }
 .frame-nav__input:focus-visible {
   outline: none;
@@ -47,10 +47,12 @@
 }
 .frame-nav__heading {
   padding: 8px 14px 4px;
-  font-family: var(--pn-ui);
-  font-size: var(--pn-fs-sm);
+  font-family: var(--pn-mono);
+  font-size: 9.5px;
   font-weight: 600;
-  color: var(--pn-ink-3);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pn-ink-4);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -62,14 +64,14 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 32px;
+  min-height: 28px;
   padding: 4px 14px 4px 11px;
   border: 0;
   border-left: 3px solid transparent;
   background: none;
   color: var(--pn-ink-2);
   font: inherit;
-  font-size: var(--pn-fs-sm);
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
@@ -97,14 +99,14 @@
 }
 .frame-nav__detail {
   flex: none;
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-4);
+  font-size: 11px;
 }
 
 .frame-nav__empty {
   padding: 12px 14px;
   color: var(--pn-ink-3);
-  font-size: var(--pn-fs-sm);
+  font-size: 12px;
 }
 
 /* A group's one-line description and its rows' subheadings (Settings'
@@ -112,14 +114,14 @@
    "People & access" above Members). */
 .frame-nav__description {
   padding: 0 14px 6px;
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-4);
+  font-size: 11px;
   line-height: 1.35;
 }
 .frame-nav__subheading {
   padding: 8px 14px 2px;
   color: var(--pn-ink-3);
-  font-size: var(--pn-fs-sm);
+  font-size: 11px;
   font-weight: 600;
 }
 /* Described groups are scope groups: a hairline says where one scope ends. */
@@ -138,8 +140,8 @@
   gap: 4px;
 }
 .frame-nav__count {
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-4);
+  font-size: 10.5px;
   padding: 0 2px;
 }
 
@@ -153,7 +155,7 @@
 .frame-nav[data-variant='settings'] .frame-nav__list { padding: 0 10px 20px; }
 .frame-nav[data-variant='settings'] :is(.frame-nav__heading, .frame-nav__subheading) {
   padding: 14px 10px 5px;
-  font: 600 var(--pn-fs-sm)/1.4 var(--pn-ui);
+  font: 600 12px/1.4 var(--pn-ui);
   color: var(--pn-ink-2);
   text-transform: none;
   letter-spacing: normal;
@@ -193,7 +195,7 @@
   border-radius: 8px;
   color: var(--pn-ink-2);
   background: transparent;
-  font: 500 var(--pn-fs-sm)/1.3 var(--pn-ui);
+  font: 500 12px/1.3 var(--pn-ui);
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -213,7 +215,7 @@
 .frame-nav[data-variant='pages'] .frame-nav__heading {
   padding: var(--pn-space-2) var(--pn-space-2) var(--pn-space-1);
   font-family: var(--pn-ui);
-  font-size: var(--pn-fs-sm);
+  font-size: var(--pn-fs-label);
   color: var(--pn-ink-2);
   text-transform: none;
   letter-spacing: normal;

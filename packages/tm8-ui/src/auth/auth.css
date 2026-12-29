@@ -1702,27 +1702,21 @@
 .cv2-root .auth-menu__grouphead {
   padding: 6px 12px;
   font-family: var(--pn-ui);
-  font-size: var(--pn-fs-sm);
+  font-size: var(--pn-fs-micro);
   font-weight: 600;
   color: var(--pn-ink-3);
 }
 .cv2-root :is(.auth-menu--anchored, .auth-menu--inline) .auth-menu__signout-note {
-  font-size: var(--pn-fs-sm);
+  font-size: var(--pn-fs-micro);
   color: var(--pn-ink-3);
 }
 .cv2-root :is(.auth-menu--anchored, .auth-menu--inline) .auth-menu__handle {
   font-family: var(--pn-ui);
-  font-size: var(--pn-fs-sm);
+  font-size: var(--pn-fs-micro);
 }
-/* In the sizes of the bar it opens from: a row is 32 high and read at the size of its words, and what stands under one is
-   no smaller. */
-.cv2-root :is(.auth-menu--anchored, .auth-menu--inline) :is(.auth-menu__row, .auth-menu__signout) { font-size: var(--pn-fs-sm); }
-.cv2-root :is(.auth-menu--anchored, .auth-menu--inline) .auth-menu__row { min-height: 32px; }
-.cv2-root :is(.auth-menu--anchored, .auth-menu--inline) .auth-menu__name { font-size: var(--pn-fs-body); }
 .cv2-root :is(.auth-menu--anchored, .auth-menu--inline) .auth-toggle__opt {
-  min-height: 32px;
-  padding: 0 12px;
-  font-size: var(--pn-fs-sm);
+  padding: 3px 12px;
+  font-size: var(--pn-fs-label);
 }
 /* Keyboard focus: one ring, inside the row so the card's clip cannot hide it. */
 .cv2-root .auth-menu__row:focus-visible,

@@ -3,7 +3,7 @@
  * A form opened on a phone (26 Dec 2026): the phone page of a form is its
  * questions and Submit, not only its title and links.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EntityDetail } from '@tm8/contract';
 import { phoneBodyFor } from '../bridges/phone';
@@ -100,5 +100,44 @@ describe('after Submit on the phone (F1, 26 Dec 2026)', () => {
     );
     await screen.findByTestId('fill-submitted');
     expect(scrolled).toEqual([]);
+  });
+});
+
+describe('the round action button stays off the questions (F2, 26 Dec 2026)', () => {
+  type Report = (top: number) => void;
+  function stubObserver(): { report: Report } {
+    let cb: IntersectionObserverCallback = () => {};
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(c: IntersectionObserverCallback) { cb = c; }
+      observe() {}
+      disconnect() {}
+    });
+    return {
+      report: (top) => act(() => cb([{
+        boundingClientRect: { top } as DOMRectReadOnly,
+        rootBounds: { bottom: 844 - 88 } as DOMRectReadOnly,
+      } as IntersectionObserverEntry], {} as IntersectionObserver)),
+    };
+  }
+
+  it('marks the page while the end of the form is still under the button', async () => {
+    const io = stubObserver();
+    renderPhoneForm();
+    await screen.findByTestId('fill-form');
+    const page = screen.getByTestId('phone-form');
+    expect(page.dataset.fab).toBe('away');
+    io.report(1400); // the end of the form is below the button's strip
+    expect(page.dataset.fab).toBe('away');
+    io.report(500); // the reader is past Submit
+    expect(page.dataset.fab).toBeUndefined();
+    io.report(-300); // and far past it, over Linked and Messages
+    expect(page.dataset.fab).toBeUndefined();
+  });
+
+  it('hides nothing without IntersectionObserver', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    renderPhoneForm();
+    await screen.findByTestId('fill-form');
+    expect(screen.getByTestId('phone-form').dataset.fab).toBeUndefined();
   });
 });

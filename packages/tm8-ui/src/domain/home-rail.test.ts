@@ -74,11 +74,11 @@ describe('the Home icon rail', () => {
   it('cuts five groups, in the ruled order, each under its own heading', () => {
     // Task 01a0fb09 (2026-10-02) consolidated the eight-group spine to five
     // collapsible ones: Content + Structure → Library, Agents + People →
-    // Agents and people, Setup + Beta → Admin.
+    // Agents & People, Setup + Beta → Admin.
     expect(homeRailGroups().map((group) => [group.id, group.label])).toEqual([
       ['work', 'Work'],
       ['library', 'Library'],
-      ['people', 'Agents and people'],
+      ['people', 'Agents & People'],
       ['code', 'Code'],
       ['admin', 'Admin'],
     ]);
@@ -130,11 +130,11 @@ describe('the Home icon rail', () => {
     }
   });
 
-  it('pins Chats, Tasks and Agents on first visit (task 01a0fb09)', () => {
+  it('pins Chats, Tasks and Sessions on first visit (task 01a0fb09)', () => {
     expect(homeRailPinnedKinds(DEFAULT_HOME_RAIL_PINS).map((config) => config.labelPlural)).toEqual([
       'Chats',
       'Tasks',
-      'Agents',
+      'Sessions',
     ]);
   });
 

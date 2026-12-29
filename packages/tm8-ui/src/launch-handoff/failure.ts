@@ -26,19 +26,18 @@ export function launchFailureOf(error: unknown): LaunchFailure {
   const e = error as { code?: unknown; message?: unknown } | null | undefined;
   const message = String(e?.message ?? error ?? '').trim();
   return {
-    message: message || 'The server gave no reason.',
+    message: message || 'The node refused this launch and gave no reason.',
     code: typeof e?.code === 'string' ? e.code : null,
     uncertain: false,
   };
 }
 
-/** Nobody answered in time. What is said says what may be the case, and what to look at before a second one is started. */
 export const LAUNCH_TIMEOUT_WORDS = {
-  checking: 'The server did not answer in time, and the agent may have started. tm8 is looking whether it did.',
-  cannotCheck: 'The server did not answer in time, and the agent may have started. Look among the agents of this task before you start it again.',
-  started: (title: string) => `It has started: “${title}” works on this task.`,
-  /** Agents that started on the subject since the press, this one or a teammate's: the person picks. */
-  foundSince: 'The server did not answer in time. These agents started on this task since then. Open the one that is yours, or try again.',
-  none: 'No agent started on this task. You can start it again.',
-  checkFailed: 'The server did not answer in time, and tm8 could not see whether the agent started. Look among the agents of this task before you start it again.',
+  checking: 'The node didn’t answer in time — the launch may have started. Checking…',
+  cannotCheck: 'The node didn’t answer in time — the launch may have started. This surface can’t check, so look at the task’s sessions before launching again.',
+  started: (title: string) => `It started: “${title}” is working on this task. Nothing more to launch.`,
+  /** Sessions started on the subject since the press — this launch's, or a teammate's: the person picks. */
+  foundSince: 'The node didn’t answer in time. These sessions started on this task since — open the one this launch started, or retry.',
+  none: 'No session started on this task. Launch again to retry.',
+  checkFailed: 'The node didn’t answer in time, and checking for the session failed too — look at the task’s sessions before launching again.',
 } as const;

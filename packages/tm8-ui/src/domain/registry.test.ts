@@ -35,7 +35,6 @@ import {
   profileRefusal,
   profileSelectable,
   resolveProfileChain,
-  retiredWordsIn,
 } from './index';
 import type { ListConfig } from './types';
 import { CRAFT_KIND } from './craft';
@@ -499,8 +498,8 @@ describe('the WLT §3 survival list ↔ ListConfig field matrix (LLD §15.1)', (
       if (OWN_TAB_KINDS.includes(row.kind)) continue;
       expect(row.list.categories?.map((t) => t.id), `${row.kind}`).toEqual(FOUR);
       expect(row.list.categories?.map((t) => t.label)).toEqual([
-        'To do',
-        'In progress',
+        'To Do',
+        'In Progress',
         'Done',
         'Cancelled',
       ]);
@@ -583,12 +582,13 @@ describe('the WLT §3 survival list ↔ ListConfig field matrix (LLD §15.1)', (
   });
 
   it('6. live count → list.liveCount', () => {
-    // The first tab's own count. What broke raises no alarm in the header:
-    // what asks somebody stands in Needs you (28 December 2026).
+    // Spec D1 §5.3: "● N running" is the Running tab's count, and
+    // "⚠ M interrupted" links to the Interrupted tab.
     const liveCount = getKind('work_session').list.liveCount;
-    expect(liveCount?.label(3)).toBe('3 working');
+    expect(liveCount?.label(3)).toBe('● 3 running');
     expect(liveCount?.tab).toBe('running');
-    expect(liveCount?.alertTab).toBeUndefined();
+    expect(liveCount?.alertTab?.tab).toBe('interrupted');
+    expect(liveCount?.alertTab?.label(2)).toBe('⚠ 2 interrupted');
   });
 
   it('7. quick launch → list.quickLaunch', () => {
@@ -1397,6 +1397,7 @@ describe('the ActionRef registry (§2.5)', () => {
       'saved-views',
       'search-results',
       'activity-screen',
+      'add-server',
       'share-into-session',
       'withdraw-handoff',
     ] as const) {
@@ -1429,25 +1430,6 @@ describe('the ActionRef registry (§2.5)', () => {
     // vocabulary may still call Graph unavailable.
     for (const reason of Object.values(REASONS)) {
       expect(reason.toLowerCase()).not.toContain('graph');
-    }
-  });
-
-  /** The same for adding a server: the menu of the space does it, and Search opens the same window (GateApp). */
-  it('does not say that a server cannot be added, now that one can', () => {
-    expect(allActions().map((a) => a.id)).not.toContain('add-server');
-    expect(Object.keys(REASONS)).not.toContain('addServerDeferred');
-    for (const reason of Object.values(REASONS)) expect(reason.toLowerCase()).not.toContain('server');
-  });
-
-  /** Search shows both to whoever looks for a thing that is not there yet: the name, and behind "Why" the reason. */
-  it('says what cannot be done now in words a person uses, and names no part of the code', () => {
-    const said = [...Object.values(REASONS), ...deferredActions().flatMap((action) => {
-      const verdict = action.availability({ spaceId: 's' });
-      return [action.label, verdict.kind === 'disabled' ? verdict.reason : ''];
-    })];
-    for (const text of said) {
-      expect([text, retiredWordsIn(text)]).toEqual([text, []]);
-      expect(text).not.toMatch(/\b\w+\.\w+|[a-z][A-Z]|\b(?:wired|seam|facade|executor|affordance|surface|Phase \d)\b/);
     }
   });
 
@@ -1656,7 +1638,7 @@ describe('the ActionRef registry (§2.5)', () => {
     // would put a teammate/model card in front of a session whose persona,
     // project, model and workdir are re-read from the graph.
     expect(resolveAction('resume').flow).toBeUndefined();
-    expect(resolveAction('resume').label).toBe('Start again');
+    expect(resolveAction('resume').label).toBe('Resume');
   });
 
   it('never runs a disabled action', async () => {

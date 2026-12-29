@@ -48,13 +48,9 @@ function news(stayed: number, missed: number): string {
   ].filter(Boolean).join(' ');
 }
 
-/**
- * What the store needs from the seam: the reads, the events and five writes. The rest is what Needs you reads of the
- * agents and does about them (`needs-you-store.tsx`), where the shell has it.
- */
-export interface AttentionSeam extends Pick<Seam, 'attentionRequests' | 'onEvent' | 'onResync' | 'entity'>, Partial<Pick<Seam, 'transcript' | 'gitDiff' | 'connections'>> {
-  commands: Pick<Seam['commands'], 'resolveAttention' | 'updateAttentionRequest' | 'postMessage' | 'attentionV2'>
-    & Partial<Pick<Seam['commands'], 'workBoard' | 'resume' | 'terminate' | 'complete' | 'work' | 'completeSession' | 'spawn'>>;
+/** What the store needs from the seam: the reads, the events and five writes. */
+export interface AttentionSeam extends Pick<Seam, 'attentionRequests' | 'onEvent' | 'onResync' | 'entity'> {
+  commands: Pick<Seam['commands'], 'resolveAttention' | 'updateAttentionRequest' | 'postMessage' | 'attentionV2'>;
 }
 
 /** The live Undo offer after a Resolve. */
@@ -118,11 +114,6 @@ export interface AttentionCommands {
    * person has gone on, and the toast says it.
    */
   answer(request: AttentionRequest, note?: string, isThere?: () => boolean): Promise<string | null>;
-  /**
-   * Closes several questions without an answer, wherever each of them stands. They are one batch, so one Undo brings all of
-   * them back. True when at least one was closed. Never throws: what stays open is shown again, and the toast says it.
-   */
-  closeAll(read: readonly AttentionRequest[]): Promise<boolean>;
   unresolve(batchId: string): Promise<void>;
   withdraw(requestId: string): Promise<void>;
   /** True when the message was posted. Never throws. */
@@ -293,41 +284,6 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
           ? 'tm8 did not reply, so your answer may have been sent. If this still waits in a moment, send it again.'
           : 'Your answer was not recorded. Try again.');
       }
-    },
-
-    async closeAll(read) {
-      const rows = read.filter((row) => !answeredThere(row));
-      if (rows.length === 0) return false;
-      const batchId = ctx.newId();
-      ctx.setError(null);
-      ctx.hideRows(rows.map((row) => row.id));
-      const undo: AttentionUndo = { rootId: rootOf(rows[0]!), batchId, expiresAt: ctx.now() + UNDO_WINDOW_MS, rows };
-      ctx.setUndo(undo);
-      const run = (async () => {
-        const open: AttentionRequest[] = [];
-        for (const entityId of [...new Set(rows.map((row) => row.entityId))]) {
-          const here = rows.filter((row) => row.entityId === entityId);
-          try {
-            const result = await send(entityId, `attention-close:${batchId}:${entityId}`, answerOf(batchId, undefined, here), forAll(entityId, here.map((row) => row.id)));
-            ctx.applyResult(result);
-            open.push(...(result.affectedCount === 0 ? here : here.filter((row) => result.leftOpen?.includes(row.id))));
-          } catch {
-            open.push(...here);
-          }
-        }
-        if (open.length === 0) return true;
-        ctx.showRows(open.map((row) => row.id));
-        const closed = rows.filter((row) => !open.includes(row));
-        if (ctx.currentUndo()?.batchId === batchId) ctx.setUndo(closed.length > 0 ? { ...undo, rows: closed, news: `${open.length} still ${open.length === 1 ? 'waits' : 'wait'}.` } : null);
-        if (closed.length === 0) ctx.setError('They could not be closed. Try again.');
-        return closed.length > 0;
-      })();
-      inflight.set(batchId, run);
-      const landed = await run;
-      inflight.delete(batchId);
-      ctx.settleRows(rows.map((row) => row.id));
-      ctx.refresh();
-      return landed;
     },
 
     async unresolve(batchId) {

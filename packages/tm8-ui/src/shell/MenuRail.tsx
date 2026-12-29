@@ -19,6 +19,7 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import type { MenuConfig, MenuItem, MenuLeaf, MenuViewRef } from '@tm8/contract';
+import { REASONS } from '../domain';
 import { VectorIcon, ancestorPath, useTreeDisclosure, type TreeDisclosure } from '../kit';
 import type { CollectionMode, GroupByKey, SortKey } from '../domain';
 import type { ListPick } from '../routes/types';
@@ -142,6 +143,20 @@ export interface MenuRailProps {
    */
   identitySlot?: ReactNode;
 }
+
+/**
+ * The add-server reason is the REGISTRY's, not the rail's.
+ *
+ * This was a near-duplicate — the rail authored 'remote servers arrive in
+ * Phase 2' beside `REASONS.addServerDeferred`, which additionally names what IS
+ * wired. Two authored versions of one honesty sentence diverge silently: reword
+ * one and the other quietly keeps saying something narrower. Importing the
+ * canonical string makes the rail's control and the palette's disabled row for
+ * the same feature identical BY CONSTRUCTION rather than by care (A1a's
+ * finding; the same class as D34's copy-drift). `domain` is DAG-legal from
+ * shell, and REASONS names no kind.
+ */
+export const ADD_SERVER_DISABLED_REASON = REASONS.addServerDeferred;
 
 const sameTarget = (a: MenuTarget | null | undefined, b: MenuTarget): boolean =>
   !!a && a.type === b.type && a.ref === b.ref;

@@ -178,7 +178,7 @@ describe('the feed region', () => {
     // is a real zero and says where the agent's output actually lives (S07).
     const { unmount } = render(<ChannelScreen {...base} page={page([])} />);
     expect(screen.getByTestId('chs-empty')).toBeTruthy();
-    expect(screen.getByText(/No messages yet/i)).toBeTruthy();
+    expect(screen.getByText(/No explicit tm8 messages or activity yet/i)).toBeTruthy();
     unmount();
 
     render(<ChannelScreen {...base} />);
@@ -957,7 +957,7 @@ describe('paging and the honest absences', () => {
       messageItem({ itemId: 'feed-c' }, c),
     ])} />);
     expect(region.scrollTop).toBe(100);
-    const jump = screen.getByRole('button', { name: '1 new below' });
+    const jump = screen.getByRole('button', { name: /jump to latest · 1 new/i });
     fireEvent.click(jump);
     expect(region.scrollTop).toBe(900);
   });

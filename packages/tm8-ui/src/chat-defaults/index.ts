@@ -22,5 +22,4 @@ export {
   type ComposerPick,
   type LastChatPicks,
   type LastComposerPicks,
-  type RecentModelPick,
 } from './lastUsed';

@@ -31,7 +31,7 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: var(--pn-space-2);
+  gap: 10px;
   min-width: 0;
   margin-top: var(--pn-space-2);
   /* The narrow layout keys on the CARD's width, not the viewport's: beside the
@@ -44,22 +44,21 @@
 }
 .tch-dock > * { pointer-events: auto; }
 
-/* While an answer runs: one line on the page's own ground, so that what scrolls under
-   it does not show through. No frame, no shadow. */
+/* With a turn in flight the dock IS the card. */
 .tch-dock[data-live] {
-  padding: var(--pn-space-2) 0 var(--pn-space-3) var(--tch-indent);
-  background: var(--pn-paper);
+  padding: 9px 14px;
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-md);
+  box-shadow: var(--pn-sh-md);
   animation: tch-live-rise 0.35s var(--pn-ease-out) both;
 }
+.tch-dock[data-phase='failed'] { border-left: 3px solid var(--pn-block); }
 
-/* It belongs to the answer above it, not to the next message. */
-.tch-turn:has(+ .tch-dock[data-live]) { margin-bottom: 0; }
-
-/* Without one it is only the way back to the end, at the right, where lines of text are
-   already over. */
+/* Without one, it is only the pill, centred and floated a little higher. */
 .tch-dock:not([data-live]) {
   bottom: calc(12px - var(--pn-space-6));
-  justify-content: flex-end;
+  justify-content: center;
 }
 @media (max-width: 760px) {
   .tch-dock { bottom: calc(4px - var(--pn-space-4)); }
@@ -79,7 +78,7 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--pn-space-2);
+  gap: 10px;
   min-width: 0;
   padding: 0;
   color: var(--pn-ink);
@@ -103,6 +102,16 @@
   height: 14px;
 }
 
+.tch-live__glyph {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-size: var(--pn-fs-label);
+  line-height: 1;
+}
+.tch-live__glyph--stopped { color: var(--pn-ink-3); }
+.tch-live__glyph--failed { color: var(--pn-block); }
+
 .tch-live__now,
 .tch-live__aside {
   min-width: 0;
@@ -112,7 +121,7 @@
 }
 /* Last to give way, and only by ellipsis: a shrink factor a thousand times
    smaller than the meta's, so the meta is spent before the headline moves. */
-.tch-live__now { flex: 0 0.001 auto; max-width: 100%; }
+.tch-live__now { flex: 0 0.001 auto; max-width: 100%; font-weight: 600; }
 /* FIRST to give way: a zero basis means it only ever holds the space left
    over — it can never push the headline or the meta, and never force a wrap. */
 .tch-live__aside { flex: 1 1 0%; color: var(--pn-ink-3); }
@@ -127,15 +136,13 @@
   min-width: 0;
   overflow: hidden;
   color: var(--pn-ink-3);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
+  font: var(--pn-fs-fine) var(--pn-mono);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* Silence past 90s changes TONE, never to a state's colour — 74s was measured
-   as normal, silence is not a fault (advisor ruling 3), and yellow is for what
-   waits for the person. */
-.tch-live[data-quiet='long'] .tch-live__meta { color: var(--pn-ink); }
+/* Silence past 90s changes TONE, never to an error colour — 74s was measured
+   as normal, and silence is not a fault (advisor ruling 3). */
+.tch-live[data-quiet='long'] .tch-live__meta { color: var(--pn-wait); }
 
 /* Visually hidden, still spoken: the status region's one sentence. */
 .tch-live__sr {
@@ -151,33 +158,27 @@
 }
 
 .tch-jump {
-  appearance: none;
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: var(--pn-space-1);
-  min-height: 32px;
-  padding: 0 var(--pn-space-3);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  box-shadow: var(--pn-sh-sm);
-  font: 400 var(--pn-fs-sm) / 1.35 var(--pn-ui);
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-ink);
+  color: var(--pn-surface);
+  box-shadow: var(--pn-sh-md);
+  font: 600 var(--pn-fs-fine) var(--pn-ui);
   white-space: nowrap;
   cursor: pointer;
 }
-@media (hover: hover) { .tch-jump:hover { background: var(--pn-hover); } }
+.tch-jump:hover { background: var(--pn-ink-2); }
 .tch-jump:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
-.cv2-root[data-shell='mobile'] .tch-jump { min-height: var(--mobile-touch-min, 44px); }
 
 /* A narrow CARD (≤700px, D27): the meta takes its own line for the WHOLE turn
    (see the note at the top — a line that appears only once the clock grows
    would move the end of the transcript without the screen knowing). The
    headline and its aside keep the first line to themselves. */
 @container (max-width: 700px) {
-  .tch-dock .tch-live { flex-wrap: wrap; row-gap: 0; }
-  .tch-live__meta { flex-basis: 100%; margin-left: 0; padding-left: calc(14px + var(--pn-space-2)); }
+  .tch-dock .tch-live { flex-wrap: wrap; row-gap: 2px; }
+  .tch-live__meta { flex-basis: 100%; margin-left: 0; padding-left: 24px; }
 }
 
 /* Reduced motion: the ribbon already holds its rest pose (RibbonMark never

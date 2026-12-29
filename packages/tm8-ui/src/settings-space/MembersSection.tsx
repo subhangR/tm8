@@ -59,7 +59,7 @@
 import { useState } from 'react';
 import type { EntitySummary, SpaceMemberRole } from '@tm8/contract';
 import type { IdentityView } from '../data/seam';
-import { Avatar, absTime, age, parseInstant, relTime } from '../kit';
+import { Avatar, absTime, parseInstant, relTime } from '../kit';
 import { DisabledIconControl, HollowInline } from '../panels';
 import { MembershipConfirm } from './MembershipConfirm';
 import { SectionAbsent, SectionFrame } from './SectionFrame';
@@ -169,10 +169,18 @@ export const ROLE_RULES_NOTE =
 export const SOLO_SPACE_NOTE =
   'One member, so nothing in this table can move yet: a space always keeps at least one owner, and you can’t remove yourself. Invite someone and both controls come alive.';
 
-/** Coarse and honest: "just now", "2 h", "4 days", not a precise stamp. */
+/** Coarse and honest: the oracle prints "now / 2h / 4d", not a precise stamp. */
 export function shortAge(iso: string, now = Date.now()): string {
   const then = Date.parse(iso);
-  return Number.isNaN(then) ? '—' : age(now - then);
+  if (Number.isNaN(then)) return '—';
+  const mins = Math.max(0, Math.round((now - then) / 60000));
+  if (mins < 2) return 'now';
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days}d`;
+  return `${Math.round(days / 7)}w`;
 }
 
 /**

@@ -7,21 +7,15 @@
  *    registry verbs (Edit, Terminate…, Transfer), Connectors and Attach;
  *  - between them, a session's or chat's token reading, stacked;
  *  - bottom, the actions every kind shares: Links · Messages · Chat (each
- *    opens the side column beside the body — task 01a122b9), Start an agent,
- *    Expand · Actions. A split strip (Craft) keeps Entity · Links · Messages
- *    instead.
+ *    opens the side column beside the body — task 01a122b9), Run, Expand ·
+ *    More. A split strip (Craft) keeps Entity · Links · Messages instead.
  * The panel's verbs and controls are its own components, portalled into the
  * slots here, so permissions, confirmations and flows are unchanged. One
  * component for every kind. Workstream E.
- *
- * IN THE FRAME (28 December 2026) every control has its word under
- * its icon, and fewer stand there at rest: full screen and the two testers are
- * rows of Actions. The phone's button is there while a test runs on it. The words
- * of the panel's own controls are the names a screen reader reads (frame.css).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { EntityId, SpaceId } from '@tm8/contract';
-import { getKind, KindIcon, VIEW_ART, WORDS } from '../../domain';
+import { getKind, KindIcon, VIEW_ART } from '../../domain';
 import { VectorIcon } from '../../kit';
 import { ChatContextNumber } from '../../chat-home/ChatContextNumber';
 import { useChatContextFeed } from '../../chat-home/chatContextFeed';
@@ -40,7 +34,6 @@ import { liveTerminalOf, PhoneLiveButton, PhoneLiveDialog } from './PhoneLive';
 import { WebTestButton, WebTestDialog } from './WebTest';
 import { useSessionShowsTerminal } from '../../panels/bodies/WorkSessionContent';
 import { useWorkspace, useWorkspaceState } from './context';
-import { isPinnedRailEnabled } from './navigatorFlag';
 import './content.css';
 
 export interface ActionStripProps {
@@ -185,7 +178,6 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
   /* A session keeps Run and the phone and website testers in ⋯ (task
      01a181e2): its strip is for its views, its process and its reading. */
   const toolsInMenu = kindConfig.panel.archetype === 'terminal';
-  const framed = useMemo(() => isPinnedRailEnabled(), []);
   const [tool, setTool] = useState<'phone' | 'web' | null>(null);
   const darkTheme = useAlwaysDarkTheme();
   const attachable = kindConfig.panel.archetype !== 'terminal' && kindConfig.panel.composition == null;
@@ -296,7 +288,6 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
         onClick={() => toggleSide('chat')}
       >
         <KindIcon kind="chat" size={14} />
-        <Word>Chat</Word>
       </button>
     ) : null;
 
@@ -334,11 +325,9 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
             {messages > 99 ? '99+' : messages}
           </span>
         ) : null}
-        <Word>{label}</Word>
       </button>
     );
   };
-  const fullScreen = () => dispatch({ command: 'workspace.layout.set', args: { expanded: !expanded }, source: 'click' });
 
   return (
     <>
@@ -347,7 +336,6 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
       className={`${darkBody ? 'cv2-root ' : ''}tws-astrip`}
       data-theme={darkBody ? darkTheme : undefined}
       data-surface={darkBody ? 'dark' : 'light'}
-      data-chat={kindConfig.panel.conversation === 'chat-thread' || undefined}
       role="toolbar"
       aria-orientation="vertical"
       aria-label={`${adapter.noun} actions`}
@@ -381,7 +369,6 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
               <circle cx="2.75" cy="8" r="0.9" fill="currentColor" />
               <circle cx="2.75" cy="12" r="0.9" fill="currentColor" />
             </svg>
-            <Word>Outline</Word>
           </button>
           <div
             ref={chrome?.setOutlineSlot}
@@ -438,30 +425,28 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
         )}
 
         <div className="tws-astrip-cluster" ref={menuRef}>
-          {framed ? null : (
-            <button
-              type="button"
-              className="tws-astrip-btn"
-              aria-label={expanded ? 'Restore navigation' : 'Expand'}
-              aria-pressed={expanded}
-              data-testid="tws-expand"
-              onClick={fullScreen}
-            >
-              {expanded ? (
-                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M6.5 2.5v4h-4M9.5 13.5v-4h4M6.5 6.5l-4-4M9.5 9.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : (
-                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            className="tws-astrip-btn"
+            aria-label={expanded ? 'Restore navigation' : 'Expand'}
+            aria-pressed={expanded}
+            data-testid="tws-expand"
+            onClick={() => dispatch({ command: 'workspace.layout.set', args: { expanded: !expanded }, source: 'click' })}
+          >
+            {expanded ? (
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M6.5 2.5v4h-4M9.5 13.5v-4h4M6.5 6.5l-4-4M9.5 9.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
           <button
             type="button"
             className="tws-astrip-btn tws-astrip-more"
-            aria-label={WORDS.actions}
+            aria-label="More actions"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             data-testid="tws-more"
@@ -472,7 +457,6 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
               <circle cx="8" cy="8" r="1.25" fill="currentColor" />
               <circle cx="12.5" cy="8" r="1.25" fill="currentColor" />
             </svg>
-            <Word>{WORDS.actions}</Word>
           </button>
           {menuOpen ? (
             <div className="tws-astrip-menu pn-overflow__menu" role="menu" data-testid="tws-more-menu">
@@ -481,21 +465,14 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
                   {stats}
                 </div>
               ) : null}
-              {framed ? (
-                <button type="button" className="pn-overflow__item" role="menuitem" aria-keyshortcuts="t f" data-testid="tws-menu-full-screen" onClick={() => { fullScreen(); setMenuOpen?.(false); }}>
-                  {expanded ? 'Leave full screen' : 'Full screen'}
-                </button>
-              ) : null}
               {/* A session's Run (the panel's own bar, flows unchanged) and testers. */}
-              {toolsInMenu || (framed && testers) ? (
+              {toolsInMenu ? (
                 <>
-                  {toolsInMenu ? (
-                    <div
-                      ref={chrome?.setCommonVerbsSlot}
-                      className="tws-astrip-verbs tws-astrip-common tws-astrip-menu-verbs"
-                      data-testid="tws-astrip-common"
-                    />
-                  ) : null}
+                  <div
+                    ref={chrome?.setCommonVerbsSlot}
+                    className="tws-astrip-verbs tws-astrip-common tws-astrip-menu-verbs"
+                    data-testid="tws-astrip-common"
+                  />
                   {testers ? (
                     <>
                       <button type="button" className="pn-overflow__item" role="menuitem" data-testid="tws-menu-phone" onClick={() => { setTool('phone'); setMenuOpen?.(false); }}>
@@ -533,12 +510,6 @@ export function ActionStrip({ tab, linkUrl }: ActionStripProps) {
     {tool === 'web' && detail ? <WebTestDialog detail={detail} onClose={() => setTool(null)} /> : null}
     </>
   );
-}
-
-/** What a control of the strip does, under its icon, in the frame. Its name for a screen reader is the button's own. */
-function Word({ children }: { children: string }) {
-  const framed = useMemo(() => isPinnedRailEnabled(), []);
-  return framed ? <span className="tws-astrip-word" aria-hidden="true">{children}</span> : null;
 }
 
 /** A chat tab's context reading, as its open screen holds it (`chatContextFeed`). */
@@ -599,7 +570,6 @@ function ConnectorsButton({ entityId }: { entityId: string }) {
             {attached}
           </span>
         ) : null}
-        <Word>Connectors</Word>
       </button>
       {open ? (
         <div className="tws-astrip-popover pn-overflow__menu" role="dialog" aria-label="Connectors" data-testid="tws-connectors-popover">
@@ -664,7 +634,6 @@ function AttachButton({ entityId }: { entityId: string }) {
             strokeLinejoin="round"
           />
         </svg>
-        <Word>Attach</Word>
       </button>
       <input
         ref={inputRef}

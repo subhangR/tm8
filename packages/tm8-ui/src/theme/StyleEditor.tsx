@@ -52,7 +52,7 @@ import {
 
 import type { Seam, StyleVersionsPage } from '../data/seam';
 import { relTime } from '../kit/time';
-import { applyDraft, derivedTheme, getStyleState, subscribeStyle } from './style-store';
+import { applyDraft, getStyleState, subscribeStyle } from './style-store';
 import { chooseStyle, knownStylePrefs, setStyleCssTrust, setStyleFollowOs, stylePrefsWritable } from './style-sync';
 import { ANSI_KEY, AnsiGrid, ContrastStrip, VarWidget, XtermSample, type SetVar } from './style-widgets';
 import { downloadStyle } from './style-io';
@@ -251,7 +251,6 @@ function memberName(members: readonly ActorSummary[], id: string | null | undefi
 
 export function StyleEditor(props: StyleEditorProps) {
   const { onClose } = props;
-  const dark = useSyncExternalStore(subscribeStyle, derivedTheme) === 'dark';
   /* Leaving the editor, by any path, drops the preview. */
   useEffect(() => () => applyDraft(null), []);
   useEffect(() => {
@@ -269,8 +268,7 @@ export function StyleEditor(props: StyleEditorProps) {
       <SpaceStyleView {...props} id={props.target.id} />
     );
   const overlay = (
-    /* It hangs on the page's body, outside the app that says which look is on, so it says it itself. */
-    <div className="cv2-root styleed__scrim" data-theme={dark ? 'dark' : undefined} data-testid="style-editor">
+    <div className="cv2-root styleed__scrim" data-testid="style-editor">
       <div className="styleed" role="dialog" aria-modal="true" aria-label="Style editor">
         {body}
       </div>

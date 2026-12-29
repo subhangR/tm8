@@ -3,7 +3,7 @@
  * (`ChatHomeSurface`). The screen never sees the seam; a host without one
  * passes nothing and the strip renders nothing.
  */
-import type { DurableWorkspaceEvent, EntityId, EntityKind, EntitySummary, SpaceId } from '@tm8/contract';
+import type { DurableWorkspaceEvent, EntityId, EntitySummary, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
 
 export interface CreatedHereReader {
@@ -27,7 +27,7 @@ export interface CreatedHereReader {
   tag?(chatId: EntityId, entityId: EntityId): Promise<ChatTag | null>;
   untag?(edgeId: string): Promise<void>;
   /** The attach picker's search: every word in the title. */
-  search?(input: { spaceId: SpaceId | string; text: string; kinds?: readonly EntityKind[] }): Promise<readonly EntitySummary[]>;
+  search?(input: { spaceId: SpaceId | string; text: string }): Promise<readonly EntitySummary[]>;
 }
 
 /** One manual tag on a chat. */
@@ -104,8 +104,8 @@ export function createdHereReaderFromSeam(seam: Seam): CreatedHereReader {
     async untag(edgeId) {
       await seam.commands.deleteEdge(edgeId, { clientMutationId: mutationId('untag', edgeId) });
     },
-    async search({ spaceId, text, kinds }) {
-      const result = await seam.query({ spaceId: spaceId as SpaceId, filters: { words: text }, ...(kinds ? { kinds: [...kinds] } : {}), limit: SEARCH_LIMIT });
+    async search({ spaceId, text }) {
+      const result = await seam.query({ spaceId: spaceId as SpaceId, filters: { words: text }, limit: SEARCH_LIMIT });
       return result.page.items;
     },
     async peek(sessionId) {

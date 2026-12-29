@@ -24,7 +24,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { landingOfRoute, routeViewOf } from '../domain/nav-targets';
 import { slugOfKind } from '../domain/registry';
-import { noScreenWords } from '../shell/NoScreen';
 
 const strip = (text: string) =>
   text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
@@ -56,14 +55,13 @@ describe('DEF-012 — the refusal card cannot render a sentence that is false', 
   it('says "does not exist anywhere" and "no phone layout" as DIFFERENT statements', () => {
     // The card's own comment has always said these are different claims. It
     // just made the wrong one. Both sentences must exist for the branch to be
-    // meaningful — one of each. They live with the page that says them.
-    const unbuilt = noScreenWords('not-built', 'Feed');
-    const wide = noScreenWords('too-wide', 'Graph');
-    expect(`${unbuilt.title}. ${unbuilt.text}`).toBe('Feed isn’t built yet. The address is kept for it. No other device shows it either.');
-    expect(`${wide.title}. ${wide.text}`).toBe('Graph opens on a laptop. It has no layout for a phone yet. The address is the same there.');
+    // meaningful — one of each.
+    expect(shell).toMatch(/doesn’t have a phone layout yet/);
+    expect(shell).toMatch(/isn’t built in this app yet/);
     // And the false sentence must NOT be reachable from the unbuilt branch:
-    // the classification picks between the two, once.
-    expect(shell.match(/isUnbuiltViewRef\(activeTarget\.ref\) \? 'not-built' : 'too-wide'/g)).toHaveLength(1);
+    // it appears exactly once, in the arm that is about screen SIZE.
+    const stillWorks = shell.match(/This link still works on a desktop/g) ?? [];
+    expect(stillWorks).toHaveLength(1);
   });
 });
 
@@ -242,10 +240,8 @@ describe('the drawer replaced the tab bar, and the bar cannot come back by halve
     // Ruling 3 as mockup v3 redraws it (task 01a14ccc): the one verb first,
     // the collapsible kind trees under it, and the fixed foot (Pin kinds,
     // Settings, Craft mode, avatar) rather than lost at the bottom of a long scroll.
-    // The phone without a bar: over one, the drawer is More and has a drawing of its own (`Rest`, mobile-drawer.test.tsx).
-    const older = drawer.slice(drawer.indexOf('aria-label="Navigation"'));
     const order = ['mobile-drawer-new-chat', 'mobile-drawer-trees', 'mdrawer__foot'].map((mark) =>
-      older.indexOf(mark),
+      drawer.indexOf(mark),
     );
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order[0]).toBeLessThan(order[1]!);

@@ -74,7 +74,7 @@
 
 /* A guest's avatar is initials in the idle tone (§4.5): no member colour for
    someone who is not a member. A linked member keeps theirs, with the mark. */
-.cv2-root .kit-avatar.bridge-avatar--guest { --kit-avatar-tone: var(--pn-x-tile-slate); }
+.cv2-root .kit-avatar.bridge-avatar--guest { --kit-avatar-tone: var(--pn-idle); }
 .cv2-root .bridge-avatar {
   position: relative;
   display: inline-flex;

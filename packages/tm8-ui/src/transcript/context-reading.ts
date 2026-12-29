@@ -113,7 +113,7 @@ function delayedDetail(snap: TailSnapshot): ContextDetail | null {
 
 function pageReason(page: SessionTranscriptPage): string {
   if (!page.available) return `transcript unavailable (${page.unavailableReason ?? 'unknown reason'})`;
-  return 'this server does not say how much of it is in use';
+  return 'this node does not report context usage';
 }
 
 /**
@@ -204,7 +204,7 @@ export function formatContext(
       value:
         capacity === null
           ? 'unknown — no percentage shown'
-          : `${exact(capacity)} tokens (${sample.capacitySource === 'provider' ? 'reported by provider' : 'from the model it was started with'})`,
+          : `${exact(capacity)} tokens (${sample.capacitySource === 'provider' ? 'reported by provider' : 'from the 1M launch model'})`,
     },
   ];
   if (capacity !== null) {

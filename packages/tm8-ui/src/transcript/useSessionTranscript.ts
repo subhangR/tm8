@@ -332,7 +332,7 @@ export function useSessionTranscript(
           setOlderRead({
             phase: 'stalled',
             message:
-              'one entry here is longer than the server reads at once',
+              'a single record here is larger than the node reads in one window, so the walk cannot step past it',
           });
           return;
         }

@@ -50,7 +50,6 @@ import { CONTAINER_CAPABILITY_REASONS } from './actions';
 import type { SessionLiveness } from '../data/seam';
 import { SESSION_TABS, sessionNeedsAttentionOf } from './session-outcome';
 import { storyTileProgress, taskTileProgress } from './progress';
-import { TASK_GROUP_WORDS, TASK_STATE_WORDS, taskStateWord } from './words';
 
 /** WLT §2.1 reserved words — never a kind slug. */
 export const RESERVED_SLUGS: readonly string[] = [
@@ -108,12 +107,12 @@ const statusFilter: FilterSpec = {
   label: 'Status',
   multi: true,
   options: [
-    { id: 'open', label: taskStateWord('open').word, filter: { status: ['open'], category: ['to_do'] } },
-    { id: 'pulled', label: taskStateWord('pulled').word, filter: { status: ['pulled'], category: ['to_do'] } },
-    { id: 'working', label: taskStateWord('working').word, filter: { status: ['working'], category: ['in_progress'] } },
+    { id: 'open', label: 'Open', filter: { status: ['open'], category: ['to_do'] } },
+    { id: 'pulled', label: 'Pulled', filter: { status: ['pulled'], category: ['to_do'] } },
+    { id: 'working', label: 'Working', filter: { status: ['working'], category: ['in_progress'] } },
     {
       id: 'in_review',
-      label: taskStateWord('in_review').word,
+      label: 'In review',
       filter: { status: ['in_review'], category: ['in_progress'] },
     },
     { id: 'blocked', label: 'Blocked', filter: { status: ['blocked'], category: ['in_progress'] } },
@@ -541,10 +540,10 @@ function baseList(
  * cannot be a tab.
  */
 const CATEGORY_TABS: readonly StatusCategoryTab[] = [
-  { id: 'to_do', label: TASK_GROUP_WORDS.to_do, filter: { category: ['to_do'], deleted: 'exclude' } },
+  { id: 'to_do', label: 'To Do', filter: { category: ['to_do'], deleted: 'exclude' } },
   {
     id: 'in_progress',
-    label: TASK_GROUP_WORDS.in_progress,
+    label: 'In Progress',
     filter: { category: ['in_progress'], deleted: 'exclude' },
   },
   { id: 'done', label: 'Done', filter: { category: ['done'], deleted: 'exclude' } },
@@ -612,7 +611,8 @@ const sessionLiveTreatment = (live: SessionLiveness): LiveTreatment => {
         tone: 'wait',
         dot: null,
         attachable: false,
-        reason: 'Its record says that it runs, and tm8 does not find it: the server was started again since. Its terminal cannot be opened any more.',
+        reason:
+          'The record says this session is running, but the node has no live PTY for it — the node restarted since it started. Its terminal cannot be reattached.',
       };
     case 'not-running':
       return {
@@ -625,7 +625,7 @@ const sessionLiveTreatment = (live: SessionLiveness): LiveTreatment => {
         tone: 'idle',
         dot: null,
         attachable: false,
-        reason: 'This agent is not running, so it has no terminal to open.',
+        reason: 'This session is not running — there is no terminal to attach to.',
       };
     case 'unknown':
     default:
@@ -637,7 +637,8 @@ const sessionLiveTreatment = (live: SessionLiveness): LiveTreatment => {
         tone: 'idle',
         dot: null,
         attachable: false,
-        reason: 'Its record says that it runs. tm8 has not confirmed that yet, so it does not say so.',
+        reason:
+          'No fresh liveness snapshot from this node: the record claims running, and that claim is unverified. Unverified is never shown as live.',
       };
   }
 };
@@ -782,7 +783,7 @@ const ROWS: readonly KindConfig[] = [
         // Links, never assigns: an assignee is a task field, not an edge.
         { kind: 'team_member', label: 'Teammates', edgeType: 'relates_to', direction: 'outgoing' },
         // Context for a spawned session, by id only (never a transcript).
-        { kind: 'work_session', label: 'Agents', edgeType: 'relates_to', direction: 'outgoing' },
+        { kind: 'work_session', label: 'Sessions', edgeType: 'relates_to', direction: 'outgoing' },
       ],
       /* The task's memory working set (085 widened `remembers.src_kinds` to
          the wildcard; P2 auto-injects a spawn task's remembered memories).
@@ -851,7 +852,7 @@ const ROWS: readonly KindConfig[] = [
           done: 'idle',
           cancelled: 'idle',
         },
-        labels: Object.fromEntries(Object.entries(TASK_STATE_WORDS).map(([state, { word }]) => [state, word])),
+        labels: { in_review: 'in review' },
       },
     },
     palette: { createLabel: 'New task', primaryAction: 'run' },
@@ -860,9 +861,8 @@ const ROWS: readonly KindConfig[] = [
   // -- work_session ---------------------------------------------------------
   {
     kind: 'work_session',
-    /* The names a person reads are the word list's (`words.ts`): people start agents, not sessions. */
-    label: 'Agent',
-    labelPlural: 'Agents',
+    label: 'Session',
+    labelPlural: 'Sessions',
     icon: '▸',
     iconArt: KIND_ART.work_session,
     slug: 'sessions',
@@ -922,13 +922,13 @@ const ROWS: readonly KindConfig[] = [
         /* The node's verdict, never `state.status` (R-UI-5). */
         signal: { from: 'liveness' },
       },
-      /* §5.3 header: the number IS the first tab's count. What broke raises no
-         alarm here (28 December 2026): what asks somebody stands in
-         Needs you, and the rest of it is history. */
+      /* §5.3 header: "● N running" IS the Running tab's count, and
+         "⚠ M interrupted" links to the Interrupted tab. */
       liveCount: {
         filter: NOT_DELETED,
-        label: (n) => `${n} working`,
+        label: (n) => `● ${n} running`,
         tab: 'running',
+        alertTab: { tab: 'interrupted', label: (n) => `⚠ ${n} interrupted` },
       },
       // Sessions are LAUNCHED, not created: `quickLaunch` below is the real
       // affordance, so the inherited quickCreate:true only mounted a Create
@@ -1039,7 +1039,7 @@ const ROWS: readonly KindConfig[] = [
       composition: 'chat',
       z4: { immersive: true },
     },
-    palette: { createLabel: 'Start an agent', primaryAction: 'launch-session' },
+    palette: { createLabel: 'Launch session', primaryAction: 'launch-session' },
   },
 
   // -- doc ------------------------------------------------------------------
@@ -2097,8 +2097,8 @@ const ROWS: readonly KindConfig[] = [
    */
   {
     kind: 'credential',
-    label: 'Login',
-    labelPlural: 'Logins',
+    label: 'Credential',
+    labelPlural: 'Credentials',
     icon: '⚿',
     iconArt: KIND_ART.credential,
     slug: 'credentials',
@@ -2552,8 +2552,8 @@ const ROWS: readonly KindConfig[] = [
   // -- worktree (server-provisioned Git checkout; lifecycle rides patch) ----
   {
     kind: 'worktree',
-    label: 'Project copy',
-    labelPlural: 'Project copies',
+    label: 'Worktree',
+    labelPlural: 'Worktrees',
     icon: '⎇',
     iconArt: KIND_ART.worktree,
     slug: 'worktrees',

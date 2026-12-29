@@ -834,10 +834,7 @@ describe('the pinned rail', () => {
     const text = () => (view.queryByLabelText('Message the chat agent', { selector: 'textarea' }) as HTMLTextAreaElement | null)?.value;
     for (const hide of [
       () => act(() => getRailStore(SPACE).getState().setCollapsed(true)),
-      () => {
-        fireEvent.click(view.getByTestId('tws-more'));
-        fireEvent.click(view.getByTestId('tws-menu-full-screen'));
-      },
+      () => fireEvent.click(view.getByTestId('tws-expand')),
     ]) {
       hide();
       await waitFor(() => expect(view.queryByTestId('crf-side')).toBeNull());

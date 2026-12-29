@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * NEEDS YOU IN THE APP: its place on the bar, its number, its page, and where an item leads.
- * Driven through the real GateApp and router, as a press or a link would. The bell of the layout before stands at the end,
- * for whoever still has that layout.
+ * NEEDS YOU IN THE SHELL (2026-12-23): the page behind the bell, with the bell's list beside the item on a desktop and
+ * under it on a phone. Driven through the real GateApp and router, as a press or a link would.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -15,21 +14,14 @@ import { createMemoryTarget } from '../routes';
 import { resetNav } from '../stores/navStore';
 import { resetPhoneHistory } from '../stores/phoneHistory';
 import { screenStackStore } from '../stores/screenStackStore';
-import { resetRailStores } from '../tab-workspace/runtime/railStore';
-import { NAVIGATOR_STORAGE_KEY } from '../tab-workspace/view/navigatorFlag';
 import { GateApp } from './GateApp';
 
 /** Two tasks that the made-up Space really has. */
 const A = 'task-4f8c2a9e' as EntityId;
 const B = 'task-blocked' as EntityId;
-const SPACE = `#/s/${FIXTURE_SPACE_ID}`;
-const PAGE = `${SPACE}/needs-you`;
+const PAGE = `#/s/${FIXTURE_SPACE_ID}/needs-you`;
 
-beforeEach(() => {
-  window.localStorage.clear();
-  window.localStorage.setItem(NAVIGATOR_STORAGE_KEY, 'rail');
-  resetNav(); resetPhoneHistory(); resetRailStores(); screenStackStore.getState().clearAll();
-});
+beforeEach(() => { window.localStorage.clear(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll(); });
 afterEach(cleanup);
 
 function mount(path: string, over: Partial<AttentionRequest> = {}) {
@@ -42,89 +34,57 @@ function mount(path: string, over: Partial<AttentionRequest> = {}) {
     ] as AttentionRequest[];
     return { items: status === 'open' ? rows : [], nextCursor: null };
   };
-  const target = createMemoryTarget(`${SPACE}${path}`);
+  const target = createMemoryTarget(`#/s/${FIXTURE_SPACE_ID}${path}`);
   render(<GateApp seam={seam} routerTarget={target} />);
   return target;
 }
+const listed = (within_: HTMLElement) => within(within_).getAllByTestId('needs-you-row').map((row) => row.dataset.root);
 const page = () => within(screen.getByTestId('needs-you'));
-const items = () => page().getAllByTestId('needs-you-item');
-const opened = () => items().filter((item) => item.dataset.open).map((item) => item.dataset.id);
-const heading = () => page().getByRole('heading', { level: 1 }).textContent;
-/** The line of one of the two, which opens and closes it. */
-const line = (id: string) => items().find((item) => item.dataset.id === id)!.querySelector<HTMLElement>('.kit-row__in')!;
 
-describe('Needs you on a laptop', () => {
-  it('one press on the bar opens it, its number is the number of the page, and Back leads to the item before', async () => {
-    const target = mount('/home');
-    const place = await screen.findByTestId('place-needs-you');
-    await waitFor(() => expect(place.textContent).toBe('Needs you2'));
-    fireEvent.click(place);
+describe('Needs you on a desktop', () => {
+  it('stands beside its list, which is the bell\'s, with the bell current; what is open is in the address', async () => {
+    const target = mount('/needs-you');
     await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${A}`));
-    expect(heading()).toBe('2 things wait for you');
-    expect(screen.getByTestId('place-needs-you').getAttribute('aria-current')).toBe('page');
-    expect([items().map((item) => item.dataset.id), opened()]).toEqual([[A, B], [A]]);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2 things wait for you');
     expect(page().getByRole('heading', { name: 'Which colour?' })).toBeTruthy();
-    // One column: no list of a type beside it.
-    expect(screen.queryByTestId('app-frame-panel')).toBeNull();
-    fireEvent.click(line(B));
+    expect(listed(screen.getByTestId('app-frame-panel'))).toEqual([A, B]);
+    expect(page().queryByTestId('needs-you-row')).toBeNull();
+    expect(screen.getByTestId('app-frame-top').textContent).toBe('Needs you');
+    const bell = screen.getByTestId('tws-rail-attention');
+    expect(bell.getAttribute('aria-current')).toBe('page');
+    expect(within(bell).getByTestId('tws-rail-attention-count').textContent).toBe('2');
+    fireEvent.click(bell);
+    const pop = within(screen.getByTestId('tws-rail-attention-popover'));
+    expect(pop.getAllByTestId('attention-list-row').map((row) => row.dataset.root)).toEqual([A, B]);
+    expect(pop.queryByRole('link', { name: 'Open Needs you' })).toBeNull();
+    // Another item is another place: Back leads to the one before.
+    fireEvent.click(within(screen.getByTestId('app-frame-panel')).getAllByTestId('needs-you-row')[1]!.querySelector('button')!);
     await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${B}`));
-    expect(opened()).toEqual([B]);
     target.back!();
-    await waitFor(() => expect(opened()).toEqual([A]));
+    await waitFor(() => expect(page().getByRole('heading', { name: 'Which colour?' })).toBeTruthy());
   });
 
-  it('a link leads to one item, and that opens as a tab', async () => {
-    const target = mount(`/needs-you/${B}`);
-    await waitFor(() => expect(opened()).toEqual([B]));
-    fireEvent.click(page().getByRole('button', { name: 'Open the task' }));
-    await waitFor(() => expect(target.getHash()).toContain(`tab=${B}`));
-  });
-
-  it('a question that an agent asked is answered here, wherever it was asked', async () => {
-    mount(`/needs-you/${B}`, { sourceWorkSessionId: 'ws-asks' as EntityId });
-    await waitFor(() => expect(opened()).toEqual([B]));
-    expect(page().getByRole('heading', { level: 3 }).textContent).toBe('Which font?');
-    expect(page().getByRole('textbox', { name: 'Your answer' })).toBeTruthy();
-  });
-
-  it('what waits for others is on the page, and in no number', async () => {
-    mount('/needs-you', { assigneeId: null });
-    await waitFor(() => expect(heading()).toBe('Nothing is waiting for you.'));
-    expect(page().getByRole('button', { name: '2 wait for others, or for anyone here' })).toBeTruthy();
-    expect(screen.getByTestId('place-needs-you').textContent).toBe('Needs you');
+  it('is where the bell\'s list leads, and an item opens as a tab of Work', async () => {
+    const target = mount('/work');
+    fireEvent.click(await screen.findByTestId('tws-rail-attention'));
+    expect((await screen.findByRole('link', { name: 'Open Needs you' })).getAttribute('href')).toBe(PAGE);
+    expect(screen.getByTestId('tws-rail-attention').getAttribute('aria-current')).toBeNull();
+    cleanup();
+    resetNav();
+    const again = mount(`/needs-you/${B}`);
+    const name = await screen.findByRole('heading', { level: 2 });
+    fireEvent.click(within(name).getByRole('button'));
+    await waitFor(() => expect(again.getHash()).toContain(`tab=${B}`));
+    expect(target).not.toBe(again);
   });
 });
 
-describe('Needs you on a phone', () => {
-  beforeEach(() => window.localStorage.setItem(SHELL_OVERRIDE_KEY, 'mobile'));
-  const title = () => document.querySelector('.mobile-header__title')?.textContent;
-
-  it('is a place at the bottom with the same number, and Back leads to where it was pressed', async () => {
-    const target = mount('/k/tasks');
-    const place = await screen.findByTestId('mobile-place-needs-you');
-    await waitFor(() => expect(place.textContent).toBe('2Needs you'));
-    fireEvent.click(place);
-    await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${A}`));
-    expect([title(), heading(), opened()]).toEqual(['Needs you', '2 things wait for you', [A]]);
-    target.back!();
-    await waitFor(() => expect(target.getHash()).toBe(`${SPACE}/k/tasks`));
-  });
-
-  it('a login of the space that has run out leads to where one signs in', async () => {
-    const target = mount(`/needs-you/${A}`, { origin: 'system', signal: 'space_link' });
-    await waitFor(() => expect(opened()).toEqual([A]));
-    fireEvent.click(page().getByRole('button', { name: 'Open Space links' }));
-    await waitFor(() => expect(target.getHash()).toBe(`${SPACE}/settings/space-links`));
-  });
-});
-
-/** The layout before this one has a bell. An agent asks in its page, about the task; the answer is given on Needs you. */
-describe('the bell of the layout before', () => {
-  beforeEach(() => window.localStorage.removeItem(NAVIGATOR_STORAGE_KEY));
+/** An agent asks in its session, about the task. The answer is given on Needs you, and not in the session. */
+describe('a question in the bell\'s list opens at its item here, wherever it was asked from', () => {
   const asked = { sourceWorkSessionId: 'ws-asks' as EntityId };
   const openSecond = (list: HTMLElement) => fireEvent.click(within(list).getAllByTestId('attention-open')[1]!);
 
-  it('a question in its list opens at its item here', async () => {
+  it('from the rail', async () => {
     const target = mount('/work', asked);
     fireEvent.click(await screen.findByTestId('tws-rail-attention'));
     await waitFor(() => expect(screen.getAllByTestId('attention-open')).toHaveLength(2));
@@ -133,16 +93,57 @@ describe('the bell of the layout before', () => {
     await waitFor(() => expect(page().getByRole('heading', { level: 3 }).textContent).toBe('Which font?'));
   });
 
-  it('on a phone from its sheet, which closes, and Back leads to where the bell was pressed', async () => {
+  it('from the sheet of a phone, which closes', async () => {
     window.localStorage.setItem(SHELL_OVERRIDE_KEY, 'mobile');
     const target = mount('/k/tasks', asked);
-    const bell = await screen.findByTestId('attention-phone-button');
-    await waitFor(() => expect(bell.getAttribute('aria-label')).toBe('2 things wait for you'));
-    fireEvent.click(bell);
+    fireEvent.click(await screen.findByTestId('attention-phone-button'));
     openSecond(await screen.findByTestId('attention-phone-sheet'));
     await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${B}`));
     await waitFor(() => expect(screen.queryByTestId('attention-phone-sheet')).toBeNull());
+  });
+});
+
+describe('Needs you on a phone', () => {
+  beforeEach(() => window.localStorage.setItem(SHELL_OVERRIDE_KEY, 'mobile'));
+  const title = () => document.querySelector('.mobile-header__title')?.textContent;
+
+  it('opens from the drawer, with the other items under the one that is open', async () => {
+    const target = mount('/home');
+    fireEvent.click(await screen.findByTestId('mobile-drawer-menu'));
+    fireEvent.click(await screen.findByTestId('mobile-drawer-needs-you'));
+    await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${A}`));
+    expect(title()).toBe('Needs you');
+    expect(listed(screen.getByTestId('needs-you'))).toEqual([B]);
+  });
+
+  it('is counted alike in the drawer and on the page: what waits for others is in neither', async () => {
+    const target = mount('/k/tasks', { assigneeId: null });
+    expect((await screen.findByTestId('attention-phone-button')).getAttribute('aria-label')).toBe('Needs you: 0 mine, 2 all');
+    fireEvent.click(screen.getByTestId('mobile-drawer-menu'));
+    await screen.findByTestId('mobile-drawer-trees');
+    expect(screen.queryByTestId('mobile-drawer-needs-you')).toBeNull();
+    cleanup();
+    resetNav();
+    mount('/needs-you', { assigneeId: null });
+    expect((await screen.findByRole('heading', { level: 1, name: /waiting for you/ })).textContent).toBe('Nothing is waiting for you');
+    expect(target.getHash()).toBe(`#/s/${FIXTURE_SPACE_ID}/k/tasks`);
+  });
+
+  it('an expired space link leads from the bell\'s sheet to where one signs in, which closes it', async () => {
+    const target = mount('/k/tasks', { origin: 'system', signal: 'space_link' });
+    fireEvent.click(await screen.findByTestId('attention-phone-button'));
+    fireEvent.click(within(await screen.findByTestId('attention-phone-sheet')).getAllByTestId('attention-open')[0]!);
+    await waitFor(() => expect(target.getHash()).toBe(`#/s/${FIXTURE_SPACE_ID}/settings/space-links`));
+    await waitFor(() => expect(screen.queryByTestId('attention-phone-sheet')).toBeNull());
+  });
+
+  it('opens from the bell\'s sheet, which closes, and Back leads to where the bell was pressed', async () => {
+    const target = mount('/k/tasks');
+    fireEvent.click(await screen.findByTestId('attention-phone-button'));
+    fireEvent.click(within(await screen.findByTestId('attention-phone-sheet')).getByRole('button', { name: 'Open Needs you' }));
+    await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${A}`));
+    await waitFor(() => expect(screen.queryByTestId('attention-phone-sheet')).toBeNull());
     fireEvent.click(screen.getByTestId('mobile-header-back'));
-    await waitFor(() => expect(target.getHash()).toBe(`${SPACE}/k/tasks`));
+    await waitFor(() => expect(target.getHash()).toBe(`#/s/${FIXTURE_SPACE_ID}/k/tasks`));
   });
 });

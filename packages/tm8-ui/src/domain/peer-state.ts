@@ -1,5 +1,4 @@
 import type { EntitySummary } from '@tm8/contract';
-import { taskStateWord } from './words';
 
 export type StatusTone = 'run' | 'done' | 'todo' | 'block' | 'info' | 'merged' | 'idle';
 
@@ -9,13 +8,13 @@ export interface PeerStatus {
 }
 
 const TASK_STATUS: Record<string, PeerStatus> = {
-  open: { label: taskStateWord('open').word, tone: 'todo' },
-  pulled: { label: taskStateWord('pulled').word, tone: 'todo' },
-  working: { label: taskStateWord('working').word, tone: 'run' },
-  in_review: { label: taskStateWord('in_review').word, tone: 'info' },
-  done: { label: taskStateWord('done').word, tone: 'done' },
-  blocked: { label: taskStateWord('blocked').word, tone: 'block' },
-  cancelled: { label: taskStateWord('cancelled').word, tone: 'idle' },
+  open: { label: 'open', tone: 'todo' },
+  pulled: { label: 'pulled', tone: 'todo' },
+  working: { label: 'working', tone: 'run' },
+  in_review: { label: 'in review', tone: 'info' },
+  done: { label: 'done', tone: 'done' },
+  blocked: { label: 'blocked', tone: 'block' },
+  cancelled: { label: 'cancelled', tone: 'idle' },
 };
 
 const SESSION_STATUS: Record<string, PeerStatus> = {

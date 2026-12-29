@@ -4,16 +4,16 @@
 .tch-stage-exit {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--pn-space-2);
+  gap: 6px;
   margin-left: auto;
-  font-size: var(--pn-fs-sm);
+  font-size: var(--pn-fs-fine);
   white-space: nowrap;
 }
 
 .tch-stage-exit__status {
   display: inline-flex;
   align-items: center;
-  gap: var(--pn-space-1);
+  gap: 5px;
   color: var(--pn-ink-3);
 }
 
@@ -49,7 +49,7 @@
 .tch-stage-exit__back:focus-visible {
   outline: 2px solid var(--pn-brand);
   outline-offset: 2px;
-  border-radius: var(--pn-r-xs);
+  border-radius: 2px;
 }
 
 /* The stage is focused as a REGION when it opens (so Escape reaches the

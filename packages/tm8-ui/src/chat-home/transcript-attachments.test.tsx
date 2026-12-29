@@ -63,9 +63,7 @@ describe('Chat transcript attachments', () => {
     // The PDF stays the chip it always was — one `<img>` on the row, not two.
     expect(row.querySelectorAll('img')).toHaveLength(1);
     expect(row.textContent).toContain('launch-plan.pdf');
-    expect(row.textContent).toContain('PDF');
-    // The type in a word, never in the web's spelling of it.
-    expect(row.textContent).not.toContain('application/');
+    expect(row.textContent).toContain('application/pdf');
   });
 
   it('opens the file entity when an attachment is clicked', async () => {
@@ -94,7 +92,7 @@ describe('Chat transcript attachments', () => {
     const row = await waitFor(() => view.getByTestId('chat-turn-attachments'));
     expect(row.querySelector('img')).toBeNull();
     expect(row.textContent).toContain('launch-board.png');
-    expect(row.textContent).toContain('Picture');
+    expect(row.textContent).toContain('image/png');
   });
 
   it('degrades to the chip when the resolver answers null for that one file', async () => {

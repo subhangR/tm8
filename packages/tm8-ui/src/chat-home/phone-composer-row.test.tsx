@@ -1,11 +1,34 @@
 // @vitest-environment jsdom
 /**
- * THE PHONE'S ROW UNDER THE FIELD, AND THE ENTITY TRAY.
+ * THE PHONE'S COMPOSER ROW AND THE ENTITY TRAY — the four things reported on
+ * task 01a01c91, one guard each.
  *
- * WHY MOST OF THIS READS A STYLESHEET. jsdom lays nothing out: no test here can see a
- * 44px control become 36, or a row that started to overflow. That is measured in a browser
- * (`e2e/capture-chat-composer.mjs`); this is the part that runs everywhere, and it fails
- * the moment a declaration goes.
+ * WHY HALF OF THIS READS A STYLESHEET. Three of the four are pure layout, and
+ * jsdom loads no stylesheets and lays nothing out — every rect in this
+ * environment is 0, and `getComputedStyle` returns the initial value for
+ * anything a `<style>` tag did not set inline. There is no DOM assertion that
+ * can see a 44px pill become 36, a hidden `.tch-pick__value`, or a row that
+ * stopped overflowing. Asserting the SOURCE is not a substitute for the browser
+ * measurement — that lives in `e2e/capture-chat-composer.mjs`, which put the
+ * numbers at:
+ *
+ *     foot height       58 -> 50      pick trigger     44 -> 36
+ *     strip overflow   152 -> 0       teammate name   101px -> gone
+ *     tray             24px row -> absent
+ *
+ * across 320/360/390/430 with the desktop reading unchanged. This is the part
+ * that runs in CI, and it fails the moment a declaration comes back.
+ *
+ * The FOURTH — the tray — is a component decision rather than a stylesheet one,
+ * precisely so that it can be tested here and so that the chips are ABSENT
+ * rather than hidden. That distinction is the whole reason it was done in TSX:
+ * a `display: none` tray still mounts every chip, still runs every entity
+ * resolution behind them, and still has to be remembered by the next person who
+ * measures this row.
+ *
+ * Each `it` was seen to fail against the tree before the change; the note on
+ * each says which line it hinges on, so the next person can break it again in
+ * one edit rather than trusting a green run.
  */
 import { readFileSync } from 'node:fs';
 import { render } from '@testing-library/react';
@@ -150,56 +173,128 @@ describe('the entity tray is absent on the phone', () => {
   });
 });
 
-describe('the row under the field, on the phone', () => {
-  const ROW = readFileSync(`${SRC}/chat-home/composer/box-row.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const rowRules = (selector: string): string[] => [...ROW.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter((rule) => rule[1]!.split(',').some((one) => one.trim() === selector)).map((rule) => rule[2]!);
-  const PHONE = ".cv2-root[data-shell='mobile']";
-
+describe('the teammate trigger is an icon and a caret on the phone', () => {
   /**
-   * "ask / plan widget is good, but its too height, decrease its height a bit"
-   * (01a01c91). The pills are gone altogether: a control is a word with an icon on
-   * the box's own ground, so it looks as high as its text, and is 44 to a thumb.
+   * HINGES ON: the `.cv2-root[data-shell='mobile'] .tch-pick--faced
+   * .tch-pick__value` rule. Delete it and this reds.
+   *
+   * The reporter's words: "the teammate name should not be shown only the icon
+   * and drop down". Measured at 101px of a 366px row before.
    */
-  it('gives every control of the row the 44px floor, with no pill drawn around it', () => {
-    expect(rowRules(`${PHONE} .tch-composer .tch-pop__trigger`).join()).toMatch(/min-height:\s*var\(--mobile-touch-min, 44px\)/);
-    expect(rowRules(`${PHONE} .tch-composer .tch-attach .tch-pop__trigger`).join()).toMatch(/width:\s*var\(--mobile-touch-min, 44px\)/);
-    const base = rowRules('.tch-pop__trigger').join();
-    expect(base).toMatch(/border:\s*0/);
-    expect(base).toMatch(/background:\s*none/);
+  it('hides the faced trigger value on the phone', () => {
+    const bodies = rulesFor(".cv2-root[data-shell='mobile'] .tch-pick--faced .tch-pick__value");
+    expect(bodies.length, 'the phone rule that hides the faced value').toBe(1);
+    expect(bodies[0]).toMatch(/display:\s*none/);
   });
 
-  /** The box at rest is 366 by 120 on a phone of 390 by 844. */
-  it('keeps the row as high as it was, so the box keeps its size', () => {
-    expect(rowRules(`${PHONE} .tch-composer .ri-card__foot`).join()).toMatch(/min-height:\s*46px/);
-    expect(rowRules('.tch-pop__trigger').join()).toMatch(/min-height:\s*32px/);
+  /** THE AVATAR IS WHY THIS IS SAFE, so the trigger that loses its word must be
+   *  the one that draws a face. Keyed on `--faced` and not on the teammate's
+   *  test id, so a mode or model picker can never lose its subject. */
+  it('keys on the faced marker rather than the teammate picker', () => {
+    const composer = readFileSync(`${SRC}/chat-home/ComposerSelect.tsx`, 'utf8');
+    expect(composer).toMatch(/tch-pick--faced/);
+    expect(composer).toMatch(/const faced = Boolean\(selected\?\.actor\)/);
+    /* Not `[^{]*`: that crosses rule boundaries and matches a `[data-shell]`
+       selector against a `tch-teammate` one twenty rules later. */
+    expect(CSS).not.toMatch(/\[data-testid='tch-teammate'\]/);
   });
 
-  it('is one row that never scrolls sideways; in a narrow box words go before controls', () => {
-    expect(ruleBody(`${PHONE} .ri-card__foot {`)).toMatch(/flex-wrap:\s*nowrap/);
-    expect(rowRules(`${PHONE} .tch-picks`).join()).not.toMatch(/overflow-x/);
-    // First the project and the effort, which stand one press away, then the sentence becomes one word.
-    const wide = ROW.indexOf('@container (max-width: 620px)');
-    const narrow = ROW.indexOf('@container (max-width: 460px)');
-    expect(wide).toBeGreaterThan(-1);
-    expect(narrow).toBeGreaterThan(wide);
-    expect(ROW.slice(wide, narrow)).toMatch(/\.tch-project[\s\S]*\.tch-pop__sub:not\(\[data-saving\]\)[\s\S]*display:\s*none/);
-    expect(ROW.slice(narrow)).toMatch(/\.tch-settings__does[\s\S]*display:\s*none[\s\S]*\.tch-settings__one\s*\{\s*display:\s*inline/);
+  /** The value never carried the accessible name — `aria-label` does, and
+   *  `title` carries the selection — so hiding it costs assistive tech nothing.
+   *  If either ever moves onto the value, this rule starts hiding a name. */
+  it('leaves the name and the selection on the trigger itself', () => {
+    const composer = readFileSync(`${SRC}/chat-home/ComposerSelect.tsx`, 'utf8');
+    expect(composer).toMatch(/aria-label=\{label\}/);
+    expect(composer).toMatch(/title=\{selected\?\.label\}/);
   });
 
-  /** Send and the attach control are the row's actions; a misfire on Send costs a message. */
-  it('keeps Send on the 44px floor', () => {
-    const send = ruleBody(`${PHONE} .tch-send`);
+  /** The desktop's own narrow-width version of this rule must stay guarded off
+   *  the phone — #442's ruling is that the phone answers the squeeze by
+   *  scrolling, and an unguarded container query would now fight this one. */
+  it('leaves the desktop container query guarded off the phone', () => {
+    expect(CSS).toMatch(
+      /\.cv2-root:not\(\[data-shell='mobile'\]\) \.tch-pick--faced \.tch-pick__value/,
+    );
+  });
+});
+
+describe('the composer row is shorter and cannot overflow', () => {
+  /**
+   * HINGES ON: `min-block-size: 36px` in the phone's `.tch-pick__trigger` rule.
+   * Put `var(--mobile-touch-min)` back and this reds.
+   *
+   * The reporter's words: "ask / plan widget is good, but its too height,
+   * decrease its height a bit".
+   */
+  it('draws the thread-setting pills at 36px, not the 44px floor', () => {
+    const bodies = rulesFor(".cv2-root[data-shell='mobile'] .tch-pick__trigger");
+    expect(bodies.length, 'one rule per selector — see the note on rulesFor').toBe(1);
+    expect(bodies[0]).toMatch(/min-block-size:\s*36px/);
+  });
+
+  /** THE FLOOR IS KEPT WHERE THE REPORT DID NOT ASK FOR IT TO MOVE. Send and
+   *  Attach are the row's actions and a misfire on Send costs a message. If
+   *  either ever drops below the token this says so. */
+  it('keeps Send and the attach control on the 44px floor', () => {
+    const send = ruleBody(".cv2-root[data-shell='mobile'] .tch-send,");
     expect(send).toMatch(/min-block-size:\s*var\(--mobile-touch-min\)/);
     expect(send).toMatch(/min-inline-size:\s*var\(--mobile-touch-min\)/);
+    const attach = ruleBody(".cv2-root[data-shell='mobile'] .ri-card__foot .hon-disabled");
+    expect(attach).toMatch(/block-size:\s*var\(--mobile-touch-min\)/);
+    expect(attach).toMatch(/inline-size:\s*var\(--mobile-touch-min\)/);
   });
 
-  /** Send keeps the 44px target and draws a disc of 36 inside it. */
-  it('draws Send as a disc of 36 inside the 44px target', () => {
+  /** The refused-attach control was the tallest thing in the row at 50px, and
+   *  it was 50 because this package has no border-box reset. Drop the
+   *  `box-sizing` and the pin becomes a CONTENT height and the 6px returns. */
+  it('sizes the refused-attach control border-box, or the pin does nothing', () => {
+    const attach = ruleBody(".cv2-root[data-shell='mobile'] .ri-card__foot .hon-disabled");
+    expect(attach).toMatch(/box-sizing:\s*border-box/);
+  });
+
+  /**
+   * SUPERSEDED RULING, STATED SO IT IS NOT RE-LITIGATED: the strip used to
+   * scroll sideways. Composer-states mockup §6 (t-composer) rules the foot is
+   * one row that never scrolls, with pills that ellipsize — and proves the
+   * worst case fits 322px at 360. Put `overflow-x: auto` back and this reds.
+   */
+  it('keeps the foot one row with no sideways scroller', () => {
+    const picks = rulesFor(".cv2-root[data-shell='mobile'] .tch-picks");
+    expect(picks.length, 'one rule per selector — see the note on rulesFor').toBe(1);
+    expect(picks[0]).toMatch(/flex-wrap:\s*nowrap/);
+    expect(picks[0]).toMatch(/min-width:\s*0/);
+    expect(picks[0]).not.toMatch(/overflow-x:\s*auto/);
+    expect(picks[0]).not.toMatch(/scroll-snap-type/);
+    const foot = ruleBody(".cv2-root[data-shell='mobile'] .ri-card__foot {");
+    expect(foot).toMatch(/flex-wrap:\s*nowrap/);
+  });
+
+  /** The mockup's caps: mode 96, model 120, both 34px tall. These two numbers
+   *  are what make 328 the worst case, so they are the ones guarded. */
+  it('caps the mode pill at 96px and the model pill at 120px', () => {
+    expect(rulesFor(".cv2-root[data-shell='mobile'] .tch-picks .tch-pop__trigger")
+      .some((body) => /max-width:\s*96px/.test(body))).toBe(true);
+    expect(rulesFor(".cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model")
+      .some((body) => /max-width:\s*120px/.test(body))).toBe(true);
+    expect(CSS).toMatch(/\.tch-pick--model \.tch-pop__trigger \{[^}]*min-height:\s*34px/);
+  });
+
+  /** Send keeps the 44px target and draws a 34px disc inside it (5px padding,
+   *  content-box background). */
+  it('draws Send as a 34px disc inside the 44px target', () => {
     const disc = rulesFor(".cv2-root[data-shell='mobile'] .tch-composer .ri-card__foot .tch-send");
     expect(disc.length).toBe(1);
     expect(disc[0]).toMatch(/width:\s*var\(--mobile-touch-min\)/);
-    expect(disc[0]).toMatch(/padding:\s*var\(--pn-space-1\)/);
+    expect(disc[0]).toMatch(/padding:\s*5px/);
     expect(disc[0]).toMatch(/background-clip:\s*content-box/);
+  });
+
+  /** A trigger that can take 150px of a 366px card is how three of them stop
+   *  fitting however hard the strip scrolls. */
+  it('caps a trigger below half the phone card', () => {
+    const bodies = rulesFor(".cv2-root[data-shell='mobile'] .tch-pick__trigger");
+    const max = /max-width:\s*(\d+)px/.exec(bodies[0] ?? '');
+    expect(max, 'the phone cap on a thread-setting trigger').toBeTruthy();
+    expect(Number(max?.[1])).toBeLessThanOrEqual(120);
   });
 });

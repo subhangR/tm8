@@ -57,7 +57,7 @@ import './session-debug.css';
  */
 
 const POLL_MS = 5_000;
-const BOUNDARY_NOTE = 'Only what went through the tm8 command line, not what the model used';
+const BOUNDARY_NOTE = 'CLI boundary only — not model usage';
 
 export interface SessionDebugBodyProps {
   seam: Seam;
@@ -99,7 +99,7 @@ export function SessionDebugBody({ seam, sessionId, live }: SessionDebugBodyProp
       // Only surface an error if we have nothing to show; a transient poll
       // failure must not blank an already-rendered table.
       if (!hasLoaded.current) {
-        setState({ phase: 'error', message: err instanceof Error ? err.message : 'The journal could not be read' });
+        setState({ phase: 'error', message: err instanceof Error ? err.message : 'Journal read failed' });
       }
     }
   }, [seam, sessionId]);
@@ -118,7 +118,7 @@ export function SessionDebugBody({ seam, sessionId, live }: SessionDebugBodyProp
         if (cancelled) return;
         setLaunch({
           phase: 'error',
-          message: err instanceof Error ? err.message : 'The record of its start could not be read',
+          message: err instanceof Error ? err.message : 'Launch record read failed',
         });
       },
     );
@@ -158,7 +158,7 @@ export function SessionDebugBody({ seam, sessionId, live }: SessionDebugBodyProp
   if (state.phase === 'loading') {
     return (
       <div className="pn-debug" data-testid="session-debug-body">
-        <p className="pn-debug__loading" role="status">Reading its journal…</p>
+        <p className="pn-debug__loading" role="status">Reading the session journal…</p>
       </div>
     );
   }
@@ -171,7 +171,7 @@ export function SessionDebugBody({ seam, sessionId, live }: SessionDebugBodyProp
         <TranscriptSection state={transcript} />
         <div className="pn-debug__empty" data-testid="session-debug-error">
           <DisabledAction
-            label="Journal"
+            label="Session journal"
             reason={{ cause: 'The journal could not be read', remedy: state.message }}
           >
             Journal unavailable
@@ -195,8 +195,8 @@ export function SessionDebugBody({ seam, sessionId, live }: SessionDebugBodyProp
         <DebugTable records={page.records} hasMore={page.hasMore} />
       ) : (
         <div className="pn-debug__empty" data-testid="session-debug-empty">
-          <DisabledAction label="Journal" reason={unavailableReason(page.unavailableReason)}>
-            It has no journal
+          <DisabledAction label="Session journal" reason={unavailableReason(page.unavailableReason)}>
+            No journal for this session
           </DisabledAction>
         </div>
       )}
@@ -228,7 +228,7 @@ function LaunchSection({ state, credentialLabels }: {
   if (state.phase === 'loading') {
     return (
       <section className="pn-debug__launch" data-testid="session-debug-launch">
-        <p className="pn-debug__loading" role="status">Reading how it was started…</p>
+        <p className="pn-debug__loading" role="status">Reading the launch record…</p>
       </section>
     );
   }
@@ -238,10 +238,10 @@ function LaunchSection({ state, credentialLabels }: {
       <section className="pn-debug__launch" data-testid="session-debug-launch">
         <div className="pn-debug__empty" data-testid="session-debug-launch-error">
           <DisabledAction
-            label="How it was started"
-            reason={{ cause: 'The record of its start could not be read', remedy: state.message }}
+            label="Spawn configuration"
+            reason={{ cause: 'The launch record could not be read', remedy: state.message }}
           >
-            How it was started is not known
+            Spawn configuration unavailable
           </DisabledAction>
         </div>
       </section>
@@ -253,8 +253,8 @@ function LaunchSection({ state, credentialLabels }: {
     return (
       <section className="pn-debug__launch" data-testid="session-debug-launch">
         <div className="pn-debug__empty" data-testid="session-debug-launch-empty">
-          <DisabledAction label="How it was started" reason={launchUnavailableReason(record)}>
-            There is no record of its start
+          <DisabledAction label="Spawn configuration" reason={launchUnavailableReason(record)}>
+            No launch record for this session
           </DisabledAction>
         </div>
       </section>
@@ -271,7 +271,7 @@ function LaunchSection({ state, credentialLabels }: {
     <section className="pn-debug__launch" data-testid="session-debug-launch">
       <details className="pn-debug__launch-root" open>
         <summary className="pn-debug__launch-summary">
-          How it was started
+          Spawn configuration
           <span className="pn-debug__launch-when">
             {record.recordedAt === null
               ? ' · recorded, time unknown'
@@ -281,8 +281,8 @@ function LaunchSection({ state, credentialLabels }: {
 
         {m === null ? (
           <p className="pn-debug__note">
-            There is a record of its start, but not one that tm8 can take apart. It stands below as
-            it is.
+            A launch record exists, but its manifest is not a JSON object — nothing can be read
+            out of it field by field. It is shown verbatim below.
           </p>
         ) : (
           <div className="pn-debug__fields" data-testid="session-debug-launch-fields">
@@ -296,7 +296,7 @@ function LaunchSection({ state, credentialLabels }: {
           <>
             <LaunchBlock label="Command line">
               {command === null ? (
-                <p className="pn-debug__note">The record has no command line.</p>
+                <p className="pn-debug__note">The manifest records no command line.</p>
               ) : (
                 <pre className="pn-debug__pre">{command}</pre>
               )}
@@ -305,7 +305,8 @@ function LaunchSection({ state, credentialLabels }: {
             <LaunchBlock label={`Assigned tasks · ${String(tasks.length)}`}>
               {tasks.length === 0 ? (
                 <p className="pn-debug__note">
-                  It was started without a task, with the persona of its teammate alone.
+                  This session was spawned with no task attached — the agent was launched on its
+                  persona alone.
                 </p>
               ) : (
                 <ul className="pn-debug__tasks">
@@ -329,7 +330,7 @@ function LaunchSection({ state, credentialLabels }: {
             Variable names only. Values are never recorded and cannot be recovered from here.
           </p>
           {record.envVarNames.length === 0 ? (
-            <p className="pn-debug__note">No names were written down.</p>
+            <p className="pn-debug__note">No variable names were recorded for this session.</p>
           ) : (
             <ul className="pn-debug__envs">
               {record.envVarNames.map((name) => (
@@ -344,8 +345,8 @@ function LaunchSection({ state, credentialLabels }: {
             <DisabledAction
               label="Prompts"
               reason={{
-                cause: 'What was sent to this agent was not kept',
-                remedy: 'it was started before tm8 kept that, and what stands above is all there is',
+                cause: 'The prompts sent to this agent were not recorded',
+                remedy: 'it was spawned before launch prompts were captured — the manifest above is all that was kept',
               }}
             >
               Prompts not recorded
@@ -415,13 +416,13 @@ function Field({ label, value, mono }: { label: string; value: string | null; mo
 function launchUnavailableReason(record: SessionLaunchRecord) {
   if (record.unavailableReason === 'no_manifest_row') {
     return {
-      cause: 'Nothing was written down about its start',
-      remedy: 'it was started before tm8 kept that, or it is not for you to read',
+      cause: 'No manifest was recorded for this session',
+      remedy: 'it was spawned before manifests were stored, or it is not readable by this account',
     };
   }
   return {
-    cause: 'How it was started is not known',
-    remedy: 'this server gave no reason',
+    cause: 'No spawn configuration is available for this session',
+    remedy: 'the node reported no reason',
   };
 }
 
@@ -482,7 +483,7 @@ function TranscriptSection({ state }: { state: TranscriptState }) {
       <section className="pn-debug__launch" data-testid="session-debug-transcript">
         <div className="pn-debug__empty" data-testid="session-debug-transcript-empty">
           <DisabledAction label="Agent transcript" reason={transcriptUnavailableReason(page)}>
-            It has no transcript
+            No transcript for this session
           </DisabledAction>
         </div>
       </section>
@@ -521,18 +522,18 @@ function TranscriptSection({ state }: { state: TranscriptState }) {
             </div>
             <p className="pn-debug__boundary" data-testid="session-debug-transcript-boundary">
               {s.partial
-                ? 'These numbers are of the newest part of the transcript, not of all of it.'
-                : 'These numbers are of the whole transcript.'}
-              {' '}Of a tool only its name stands here, never what it was given or what it answered.
+                ? 'These counts describe only the newest part of the transcript that was read, not the whole session — the transcript is read as a tail.'
+                : 'The whole transcript fit in one read, so these counts cover the entire session.'}
+              {' '}Tool arguments and tool output are never returned — only that a tool ran, and its name.
             </p>
           </>
         )}
 
         {page.stuck === null ? null : (
           <p className="pn-debug__boundary" data-tone="bad" data-testid="session-debug-transcript-stuck">
-            It may be stuck: {page.stuck.toolCallsSinceText} tool calls and not a word for{' '}
-            {Math.round(page.stuck.silentMs / 1000)}s. That is a guess from its transcript. Whether it
-            runs stands at the top of its page.
+            Possibly stuck: {page.stuck.toolCallsSinceText} tool calls and no prose for{' '}
+            {Math.round(page.stuck.silentMs / 1000)}s. This is a heuristic over the transcript, not a
+            liveness signal — the session’s own liveness is the authority on whether anything is running.
           </p>
         )}
 
@@ -554,7 +555,7 @@ function TranscriptSection({ state }: { state: TranscriptState }) {
 
         {page.entries.length === 0 ? (
           <p className="pn-debug__note">
-            It has said nothing yet, and only run tools.
+            The transcript exists but carries no prose turns yet — the agent has only run tools.
           </p>
         ) : (
           // THE SHARED RENDERER. The Transcript surface draws the same turns
@@ -598,8 +599,9 @@ function DebugHeader({ page }: { page: SessionJournalPage }) {
         ) : null}
       </div>
       <p className="pn-debug__boundary" data-testid="session-debug-boundary">
-        {BOUNDARY_NOTE}. Its other commands are not here, so this is not a shell history. The tokens
-        are estimates from the number of characters ({totals.estimator}), never what the model reported.
+        {BOUNDARY_NOTE}. Only <code>tm8</code> commands are recorded — a teammate’s other
+        shell commands are absent, so this is not a shell history. Token counts are
+        byte-derived estimates ({totals.estimator}), never the model’s reported usage.
       </p>
     </header>
   );
@@ -618,7 +620,7 @@ function DebugTable({ records, hasMore }: { records: SessionJournalRecord[]; has
   if (records.length === 0) {
     return (
       <p className="pn-debug__no-rows" role="status">
-        It has used no <code>tm8</code> command yet.
+        The journal exists but has recorded no <code>tm8</code> commands yet.
       </p>
     );
   }
@@ -653,7 +655,7 @@ function DebugTable({ records, hasMore }: { records: SessionJournalRecord[]; has
       </table>
       {hasMore ? (
         <p className="pn-debug__more" role="status">
-          There are older ones. The numbers above count all of them.
+          Older records exist beyond this window — totals above still count the whole journal.
         </p>
       ) : null}
     </div>
@@ -811,18 +813,18 @@ function unavailableReason(reason: SessionJournalPage['unavailableReason']) {
   switch (reason) {
     case 'no_journal_file':
       return {
-        cause: 'It has no journal',
-        remedy: 'it was started before tm8 kept one, or with the journal off',
+        cause: 'This session has no journal file',
+        remedy: 'it was spawned before command journaling, or launched with it off',
       };
     case 'unreadable':
       return {
         cause: 'The journal file could not be read',
-        remedy: 'the file is there, and this server could not open it',
+        remedy: 'the file exists but the node could not open it',
       };
     default:
       return {
-        cause: 'There is no journal',
-        remedy: 'this server gave no reason',
+        cause: 'No journal is available for this session',
+        remedy: 'the node reported no reason',
       };
   }
 }

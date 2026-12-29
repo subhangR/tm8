@@ -1,51 +1,57 @@
-/* ADD A SERVER: a small window over the page, drawn like Search (palette.css). Its buttons and its refusals are the kit's. */
 .cv2-root .server-dialog__backdrop {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 120;
   display: grid;
   place-items: center;
-  padding: var(--pn-space-4);
-  background: var(--pn-scrim);
+  padding: 20px;
+  background: color-mix(in srgb, var(--pn-ink) 35%, transparent);
 }
 .cv2-root .server-dialog {
-  box-sizing: border-box;
+  width: min(340px, calc(100vw - 40px));
   display: flex;
   flex-direction: column;
-  gap: var(--pn-space-4);
-  width: min(440px, 100%);
-  max-height: 100%;
-  overflow-y: auto;
-  padding: var(--pn-space-6);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-md);
-  background: var(--pn-card);
+  gap: 12px;
+  padding: 18px;
   color: var(--pn-ink);
+  background: var(--pn-surface);
+  border: 1px solid var(--pn-line-2);
+  border-radius: 14px;
   box-shadow: var(--pn-sh-pop);
 }
-.cv2-root .server-dialog h2 {
-  margin: 0 0 var(--pn-space-1);
-  font: 700 var(--pn-fs-h3) / var(--pn-lh-tight) var(--pn-ui);
-  letter-spacing: var(--pn-track-tight);
+.cv2-root .server-dialog h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.cv2-root .server-dialog p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pn-ink-3); }
+.cv2-root .server-dialog__field { display: flex; flex-direction: column; gap: 4px; }
+.cv2-root .server-dialog__field > span {
+  font-family: var(--pn-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: var(--pn-ink-3);
 }
-.cv2-root .server-dialog__says { margin: 0; color: var(--pn-ink-2); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); }
-.cv2-root .server-dialog__field { display: flex; flex-direction: column; gap: var(--pn-space-1); }
-.cv2-root .server-dialog__field > span { font: 600 var(--pn-fs-sm) / 1.4 var(--pn-ui); }
 .cv2-root .server-dialog__field input {
+  height: 30px;
   box-sizing: border-box;
-  width: 100%;
-  min-height: max(36px, var(--kit-ctl));
-  padding: 0 var(--pn-space-3);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-paper);
+  padding: 0 10px;
+  font: 12px var(--pn-mono);
   color: var(--pn-ink);
-  font: 400 var(--pn-fs-body) / 1.4 var(--pn-ui);
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line);
+  border-radius: 7px;
+  outline: none;
 }
-.cv2-root .server-dialog__field input::placeholder { color: var(--pn-ink-4); }
-.cv2-root .server-dialog__field input:focus-visible { outline: var(--kit-ring); outline-offset: -1px; }
-/* An iPhone zooms the page into a field whose letters are smaller. */
-.cv2-root[data-shell='mobile'] .server-dialog__field input { font-size: 16px; }
-/* What it says of the field over it stands close to it. */
-.cv2-root .server-dialog__field + .server-dialog__says { margin-top: calc(var(--pn-space-2) * -1); color: var(--pn-ink-3); }
-.cv2-root .server-dialog__actions { display: flex; justify-content: flex-end; gap: var(--pn-space-2); }
+.cv2-root .server-dialog__field input:focus { border-color: var(--pn-brand); box-shadow: 0 0 0 2px var(--pn-brand-soft); }
+.cv2-root .server-dialog__auth-note { font-size: 10.5px; line-height: 1.45; color: var(--pn-ink-4); }
+.cv2-root .server-dialog__error { padding: 7px 9px; font-size: 11px; color: var(--pn-block); background: var(--pn-block-soft); border-radius: 6px; }
+.cv2-root .server-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 2px; }
+.cv2-root .server-dialog__actions button {
+  padding: 5px 12px;
+  font: 600 12px var(--pn-ui);
+  color: var(--pn-ink-2);
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line-2);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.cv2-root .server-dialog__actions button:disabled { opacity: .55; cursor: wait; }
+.cv2-root .server-dialog__actions .server-dialog__primary { color: var(--pn-paper); background: var(--pn-ink); border-color: var(--pn-ink); }

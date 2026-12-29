@@ -491,9 +491,9 @@ describe('footer helpers', () => {
   it('relTime grades now/minutes/hours/days against an explicit clock', () => {
     const now = Date.parse('2026-07-29T12:00:00.000Z');
     expect(relTime('2026-07-29T11:59:40.000Z', now)).toBe('just now');
-    expect(relTime('2026-07-29T11:45:00.000Z', now)).toBe('15 min ago');
-    expect(relTime('2026-07-29T09:00:00.000Z', now)).toBe('3 h ago');
-    expect(relTime('2026-07-25T12:00:00.000Z', now)).toBe('4 days ago');
+    expect(relTime('2026-07-29T11:45:00.000Z', now)).toBe('15m ago');
+    expect(relTime('2026-07-29T09:00:00.000Z', now)).toBe('3h ago');
+    expect(relTime('2026-07-25T12:00:00.000Z', now)).toBe('4d ago');
   });
 
   it('participantNames caps at two names plus a count', () => {

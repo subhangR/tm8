@@ -305,15 +305,12 @@ export function screenOf(row: Pick<AttentionRequest, 'signal' | 'entityId'>): Na
   return door === 'space-links' ? { view: 'settings', section: 'space-links' } : null;
 }
 
-/** What a press on something that waits leads by. `primary` is null when nothing is asked: the agent itself waits. */
-export interface WaitingRow { rootId: EntityId; kind: string | null; primary: AttentionRequest | null }
-
 /**
- * Where a row of the bell leads: to where it is answered. A question of a person or an agent, and an agent that waits, to
- * Needs you, at its item. What tm8 asks to its own screen, or null: to the thing it is pinned on (`openTargetOf`).
+ * Where a row of the bell leads: to where it is answered. A question of a person or an agent to Needs you, at its item, as
+ * from the board. What tm8 asks to its own screen, or null: to the thing it is pinned on (`openTargetOf`).
  */
-export function viewOf(row: Pick<WaitingRow, 'rootId' | 'primary'>): NavView | null {
-  return row.primary?.origin === 'system' ? screenOf(row.primary) : { view: 'needsYou', rootId: row.rootId };
+export function viewOf(row: Pick<AttentionQueueRow, 'rootId' | 'primary'>): NavView | null {
+  return row.primary.origin === 'system' ? screenOf(row.primary) : { view: 'needsYou', rootId: row.rootId };
 }
 
 /**
@@ -357,13 +354,31 @@ export function isCraftApproval(row: Pick<AttentionRequest, 'signal'>): boolean 
 /**
  * What tm8 asks and one place alone answers: an approval in its craft, an
  * offered bridge and a proposed memory on the bridge's page. Resolve looks like
- * an answer and is none, so it leaves such a request where it is, and it is not
- * offered there. The node says which stay for this person (475): who may not decide a proposed
+ * an answer and is none, so it leaves such a request where it is: it is not
+ * offered for one alone, and beside others it says so (`leftByResolve`). The
+ * node says which stay for this person (475): who may not decide a proposed
  * memory puts their own request away.
  */
 export function answeredThere(row: Pick<AttentionRequest, 'signal' | 'staysOpen'>): boolean {
   return row.staysOpen ?? tm8Asks(row.signal)?.only !== undefined;
 }
 
-/** Until its name is read, or when the reader may not see it. An id is no name. */
-export const NO_NAME = 'without a name';
+export function leftByResolve(rows: readonly Pick<AttentionRequest, 'signal' | 'staysOpen'>[]): string {
+  return [...new Set(rows.filter(answeredThere).map((row) => tm8Asks(row.signal)?.only ?? 'What is answered in its own place stays.'))].join(' ');
+}
+
+/** `#a41f`: the short handle chapter 4 uses for a session. */
+export function shortHandle(id: string): string {
+  return `#${id.replace(/-/g, '').slice(-4)}`;
+}
+
+/** Compact age: `45s`, `12m`, `3h`, `2d`. */
+export function formatAge(fromIso: string, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(fromIso)) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}

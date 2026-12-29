@@ -36,8 +36,8 @@ import { useState } from 'react';
 import type { EntityId, FileAttachment } from '@tm8/contract';
 import { canThumbnail } from './AttachmentStrip';
 import type { DownloadHref } from './FilesScreen';
-import { OpenChatFile, fileTypeLabel } from './OpenChatFile';
-import { extensionOf } from './model';
+import { OpenChatFile } from './OpenChatFile';
+import { glyphFor } from './model';
 import './message-attachments.css';
 
 export interface MessageAttachmentsProps {
@@ -53,15 +53,6 @@ export interface MessageAttachmentsProps {
   /** The surface's own hook for spacing. The list styling is this lane's. */
   className?: string | undefined;
   testId?: string | undefined;
-}
-
-const MEDIA_WORDS: Readonly<Record<string, string>> = { image: 'Picture', video: 'Film', audio: 'Sound' };
-
-/** What a file is, in a word a person uses: never the media type a browser calls it by. */
-export function fileWord(name: string, mime: string): string {
-  const known = fileTypeLabel(mime);
-  if (known !== mime) return known;
-  return MEDIA_WORDS[mime.split('/')[0]!] ?? extensionOf(name)?.slice(1).toUpperCase() ?? 'File';
 }
 
 export function MessageAttachments({
@@ -139,8 +130,9 @@ function AttachmentItem({
 
   const chip = (
     <>
+      <span aria-hidden>{glyphFor(attachment.mime)}</span>
       <span className="fa-attachment__name">{attachment.name}</span>
-      <span className="fa-attachment__mime">{fileWord(attachment.name, mime)}</span>
+      <span className="fa-attachment__mime">{attachment.mime}</span>
     </>
   );
   const player = media && (mime.startsWith('video/') || mime.startsWith('audio/'));

@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, render, renderHook } from '@testing-library/react';
-import { BUILTIN_STYLES, SIGNAL_DARK, SIGNAL_LIGHT } from '@tm8/contract';
+import { CHATGPT_DARK, CHATGPT_LIGHT } from '@tm8/contract';
 
 import {
   ACTIVE_STYLE_ELEMENT_ID,
@@ -67,7 +67,7 @@ describe('style store — first paint', () => {
   it('installs one sheet carrying the light built-in when nothing is stored and the OS is light', () => {
     installActiveStyle();
     expect(document.querySelectorAll(`#${ACTIVE_STYLE_ELEMENT_ID}`)).toHaveLength(1);
-    expect(sheet()).toContain(`--pn-paper: ${SIGNAL_LIGHT.tokens['--pn-paper']};`);
+    expect(sheet()).toContain(`--pn-paper: ${CHATGPT_LIGHT.tokens['--pn-paper']};`);
     expect(derivedTheme()).toBe('light');
     expect(getStyleState().followOs).toBe(true);
   });
@@ -77,7 +77,7 @@ describe('style store — first paint', () => {
     __resetStyleStoreForTests();
     installActiveStyle();
     expect(derivedTheme()).toBe('dark');
-    expect(sheet()).toContain(`--pn-paper: ${SIGNAL_DARK.tokens['--pn-paper']};`);
+    expect(sheet()).toContain(`--pn-paper: ${CHATGPT_DARK.tokens['--pn-paper']};`);
   });
 
   it('honours the legacy tm8ui.theme key over the OS, and stops following it', () => {
@@ -104,7 +104,7 @@ describe('style store — first paint', () => {
     installActiveStyle();
     const text = sheet();
     const darkRule = text.slice(text.indexOf('[data-always-dark="true"]'));
-    expect(darkRule).toContain(`--pn-paper: ${SIGNAL_DARK.tokens['--pn-paper']};`);
+    expect(darkRule).toContain(`--pn-paper: ${CHATGPT_DARK.tokens['--pn-paper']};`);
   });
 });
 
@@ -124,20 +124,20 @@ describe('theme-color follows the painted style (audit E2)', () => {
     installActiveStyle();
     expect(metas()).toHaveLength(1);
     expect(metas()[0]!.hasAttribute('media')).toBe(false);
-    expect(metas()[0]!.content).toBe(SIGNAL_LIGHT.tokens['--pn-surface']);
+    expect(metas()[0]!.content).toBe(CHATGPT_LIGHT.tokens['--pn-surface']);
   });
 
   it('turns dark when the viewer chooses dark on a light OS, and back', () => {
     installActiveStyle();
     act(() => {
-      selectStyle('builtin:signal-dark');
+      selectStyle('builtin:chatgpt-dark');
     });
     expect(metas()).toHaveLength(1);
-    expect(metas()[0]!.content).toBe(SIGNAL_DARK.tokens['--pn-surface']);
+    expect(metas()[0]!.content).toBe(CHATGPT_DARK.tokens['--pn-surface']);
     act(() => {
-      selectStyle('builtin:signal-light');
+      selectStyle('builtin:chatgpt-light');
     });
-    expect(metas()[0]!.content).toBe(SIGNAL_LIGHT.tokens['--pn-surface']);
+    expect(metas()[0]!.content).toBe(CHATGPT_LIGHT.tokens['--pn-surface']);
   });
 });
 
@@ -192,7 +192,7 @@ describe('selectStyle — the "use" operation (spec §1.4)', () => {
   const extra = () => document.getElementById(EXTRA_STYLE_ELEMENT_ID)?.textContent ?? null;
   const personal = {
     schemaVersion: 1 as const,
-    foundation: 'builtin:signal-dark' as const,
+    foundation: 'builtin:chatgpt-dark' as const,
     vars: { '--pn-paper': '#101820' },
     css: '.pn-chip { color: red; position: fixed }',
   };
@@ -201,33 +201,26 @@ describe('selectStyle — the "use" operation (spec §1.4)', () => {
     installActiveStyle();
     const seen: string[] = [];
     subscribeStyle((st) => seen.push(st.ref));
-    expect(selectStyle('builtin:signal-dark')).toBe(true);
-    expect(getStyleState().ref).toBe('builtin:signal-dark');
+    expect(selectStyle('builtin:chatgpt-dark')).toBe(true);
+    expect(getStyleState().ref).toBe('builtin:chatgpt-dark');
     expect(getStyleState().followOs).toBe(false);
     expect(derivedTheme()).toBe('dark');
-    expect(seen).toEqual(['builtin:signal-dark']);
+    expect(seen).toEqual(['builtin:chatgpt-dark']);
   });
 
-  it.each(['atelier', 'chatgpt'])('reads a retired ref as the default built-in of the same mode: %s', (retired) => {
-    expect(selectStyle(`builtin:${retired}-dark`)).toBe(true);
-    expect(getStyleState().ref).toBe('builtin:signal-dark');
-    expect(selectStyle(`builtin:${retired}-light`)).toBe(true);
-    expect(getStyleState().ref).toBe('builtin:signal-light');
+  it('reads a retired Atelier ref as the ChatGPT built-in of the same mode', () => {
+    expect(selectStyle('builtin:atelier-dark')).toBe(true);
+    expect(getStyleState().ref).toBe('builtin:chatgpt-dark');
+    expect(selectStyle('builtin:atelier-light')).toBe(true);
+    expect(getStyleState().ref).toBe('builtin:chatgpt-light');
   });
 
-  it('a style of somebody’s own that was built on a retired one keeps its values', () => {
-    installActiveStyle();
-    expect(selectStyle(`personal:${uuid}`, { ...personal, foundation: 'builtin:chatgpt-light', css: null })).toBe(true);
-    expect(sheet()).toContain('--pn-paper: #101820;');
-    expect(sheet()).toContain(`--pn-surface: ${BUILTIN_STYLES['builtin:chatgpt-light']!.tokens['--pn-surface']};`);
-  });
-
-  it.each(['atelier', 'chatgpt'])('paints an old cache holding a retired one as the default on the first frame: %s', (retired) => {
+  it('paints an old cache holding Atelier as ChatGPT on the first frame', () => {
     localStorage.setItem(
       STYLE_CACHE_KEY,
       JSON.stringify({
         docs: {
-          current: { ref: `builtin:${retired}-dark`, doc: { schemaVersion: 1, foundation: `builtin:${retired}-dark`, vars: {}, css: null } },
+          current: { ref: 'builtin:atelier-dark', doc: { schemaVersion: 1, foundation: 'builtin:atelier-dark', vars: {}, css: null } },
           dark: null,
         },
         hash: 'stale',
@@ -238,8 +231,8 @@ describe('selectStyle — the "use" operation (spec §1.4)', () => {
     );
     __resetStyleStoreForTests();
     installActiveStyle();
-    expect(getStyleState().ref).toBe('builtin:signal-dark');
-    expect(sheet()).toContain(`--pn-paper: ${SIGNAL_DARK.tokens['--pn-paper']};`);
+    expect(getStyleState().ref).toBe('builtin:chatgpt-dark');
+    expect(sheet()).toContain(`--pn-paper: ${CHATGPT_DARK.tokens['--pn-paper']};`);
   });
 
   it('uses a personal style from its document and runs its sanitized css', () => {
@@ -265,7 +258,7 @@ describe('selectStyle — the "use" operation (spec §1.4)', () => {
   it('removes the css sheet when the next style has none', () => {
     installActiveStyle();
     selectStyle(`personal:${uuid}`, personal);
-    selectStyle('builtin:signal-light');
+    selectStyle('builtin:chatgpt-light');
     expect(extra()).toBeNull();
   });
 
@@ -281,7 +274,7 @@ describe('selectStyle — the "use" operation (spec §1.4)', () => {
 
 describe('always-dark scopes follow --pn-term-chrome', () => {
   const uuid = '01a0fc78-3974-73cc-9425-c8741062c673';
-  const followDoc = (foundation: 'builtin:signal-light' | 'builtin:signal-dark') => ({
+  const followDoc = (foundation: 'builtin:chatgpt-light' | 'builtin:chatgpt-dark') => ({
     schemaVersion: 1 as const,
     foundation,
     vars: { '--pn-term-chrome': 'follow' },
@@ -304,7 +297,7 @@ describe('always-dark scopes follow --pn-term-chrome', () => {
   it('chrome follow under a light style: no dark stamp, the light rule reaches the scope, no always-dark rule', () => {
     installActiveStyle();
     act(() => {
-      selectStyle(`personal:${uuid}`, followDoc('builtin:signal-light'));
+      selectStyle(`personal:${uuid}`, followDoc('builtin:chatgpt-light'));
     });
     const el = scope();
     expect(el.hasAttribute('data-theme')).toBe(false);
@@ -315,7 +308,7 @@ describe('always-dark scopes follow --pn-term-chrome', () => {
   it('chrome follow under a dark style: stamped dark by the style, painted by the dark rule', () => {
     installActiveStyle();
     act(() => {
-      selectStyle(`personal:${uuid}`, followDoc('builtin:signal-dark'));
+      selectStyle(`personal:${uuid}`, followDoc('builtin:chatgpt-dark'));
     });
     const el = scope();
     expect(el.getAttribute('data-theme')).toBe('dark');
@@ -327,11 +320,11 @@ describe('always-dark scopes follow --pn-term-chrome', () => {
     const el = scope();
     expect(el.getAttribute('data-theme')).toBe('dark');
     act(() => {
-      selectStyle(`personal:${uuid}`, followDoc('builtin:signal-light'));
+      selectStyle(`personal:${uuid}`, followDoc('builtin:chatgpt-light'));
     });
     expect(el.hasAttribute('data-theme')).toBe(false);
     act(() => {
-      selectStyle('builtin:signal-light');
+      selectStyle('builtin:chatgpt-light');
     });
     expect(el.getAttribute('data-theme')).toBe('dark');
   });
@@ -351,7 +344,7 @@ describe('useTheme shim — same API, same behaviour', () => {
     expect(result.current.theme).toBe('dark');
     expect(result.current.isSystemDefault).toBe(false);
     expect(localStorage.getItem('tm8ui.theme')).toBe('dark');
-    expect(sheet()).toContain(`--pn-paper: ${SIGNAL_DARK.tokens['--pn-paper']};`);
+    expect(sheet()).toContain(`--pn-paper: ${CHATGPT_DARK.tokens['--pn-paper']};`);
   });
 
   it('toggle flips both ways', () => {

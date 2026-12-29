@@ -229,8 +229,8 @@ describe('THE GATE — composed T0-1 master screen', () => {
     // and the fixture's EXITED session with no outcome is unfinished work —
     // "ended, not completed", in the attention group, not Recently completed.
     expect(words).toContain('working');
-    expect(words).toContain('checking');
-    expect(words).toContain('ended, work still open');
+    expect(words).toContain('stale');
+    expect(words).toContain('ended, not completed');
     // Attention v2 (G1, tab 8): session health is status, not "needs you" —
     // with the attention module mounted the group is relabelled, and "Needs
     // attention" is the attention queue (empty in this fixture).

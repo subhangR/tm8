@@ -13,7 +13,6 @@ import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
 import { AttentionApiProvider, type AttentionApi } from '../attention';
-import { NeedsYouProvider } from '../attention/needs-you-store';
 import type { MenuTarget } from '../shell';
 import type { DetailReasons } from '../panels';
 
@@ -34,13 +33,9 @@ const REASONS: DetailReasons = {
 const CHAT: MenuTarget = { type: 'view', ref: 'dashboard' };
 const TASKS: MenuTarget = { type: 'kind', ref: 'task' };
 
-/** So many questions with this person's name on them. */
+/** Only what the shell reads off the api on the chat screen. */
 function attentionWith(mine: number): AttentionApi {
-  const queue = Array.from({ length: mine }, (_, i) => {
-    const primary = { id: `ask-${i}`, entityId: `task-${i}`, reason: 'Which one?', createdAt: '2026-12-28T10:00:00.000Z', requestedBy: { id: 'forge', displayName: 'forge', isAgent: true } };
-    return { rootId: `task-${i}`, title: `Task ${i}`, kind: 'task', primary, requests: [primary] };
-  });
-  return { status: 'ready', viewerId: 'me', counts: () => ({ mine, all: mine }), queue: () => queue } as unknown as AttentionApi;
+  return { counts: () => ({ mine, all: mine }), queue: () => [] } as unknown as AttentionApi;
 }
 
 function PhoneHost({ target }: { target: MenuTarget }) {
@@ -82,9 +77,7 @@ describe('phone chat screen: no top bar (t-topbar)', () => {
   it.each([[1, '1', '1 needs you'], [12, '12', '12 need you'], [140, '99+', '140 need you']])('the ☰ says how many requests wait on you, as the bell does: %i', async (mine, shown, said) => {
     const view = render(
       <AttentionApiProvider api={attentionWith(mine)}>
-        <NeedsYouProvider seam={{ commands: {} } as never} spaceId="sp-atelier">
-          <PhoneHost target={CHAT} />
-        </NeedsYouProvider>
+        <PhoneHost target={CHAT} />
       </AttentionApiProvider>,
     );
     await view.findByTestId('stub-chat-surface', undefined, { timeout: SLOW_GATE_MS });

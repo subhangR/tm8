@@ -175,7 +175,7 @@ describe('JevEntryPoint', () => {
   it('the first press asks Jev and opens; a later press only toggles', () => {
     const jev = source({ groups: IDLE, entity: idleEntity(), state: 'idle', run: null, teammatePick: null });
     const view = render(<JevEntryPoint jev={jev} modelLabel="m" />);
-    expect(view.getByTestId('jev-entry-badge').textContent).toBe('Ask Jev');
+    expect(view.getByTestId('jev-entry-badge').textContent).toBe('✦ Ask Jev');
     fireEvent.click(view.getByTestId('jev-entry-button'));
     expect(jev.ask).toHaveBeenCalledTimes(1);
     expect(view.getByTestId('jev-panel')).toBeTruthy();
@@ -205,22 +205,22 @@ describe('JevEntryPoint', () => {
     };
     const view = render(<JevEntryPoint jev={source({ applied })} modelLabel="m" />);
     // model 1 + teammate 1 + memories 2 + skills 1 + references 1
-    expect(view.getByTestId('jev-entry-badge').textContent).toBe('Jev: 6 suggestions, 3 applied');
+    expect(view.getByTestId('jev-entry-badge').textContent).toBe('✦ 6 suggested · 3 changes applied');
     expect(view.getByTestId('jev-entry-cost').textContent).toBe('$0.00021');
-    expect(view.getByTestId('jev-entry-button').getAttribute('title')).toMatch(/Nothing changes until you apply it/);
+    expect(view.getByTestId('jev-entry-button').getAttribute('title')).toMatch(/A change is the model, the teammate/);
   });
 
   it('says asking, failed, partly failed, stale and unavailable', () => {
-    expect(entryBadge(source({ state: 'asking' }))).toBe('Asking Jev');
-    expect(entryBadge(source({ state: 'unavailable' }))).toBe('Jev has no key');
+    expect(entryBadge(source({ state: 'asking' }))).toBe('✦ Asking Jev…');
+    expect(entryBadge(source({ state: 'unavailable' }))).toBe('✦ Jev unavailable');
     const allFailed = Object.fromEntries(Object.keys(ANSWERED).map((g) => [g, failedGroup('timeout')])) as unknown as JevGroups;
-    expect(entryBadge(source({ groups: allFailed }))).toBe('Jev did not answer');
+    expect(entryBadge(source({ groups: allFailed }))).toBe('✦ Jev failed');
     const skillsFailed = source({
       groups: { ...ANSWERED, skills: failedGroup('timeout') } as JevGroups,
       entity: { memories: viewOf('memories'), skills: failedView('skills'), references: viewOf('references') },
     });
-    expect(entryBadge(skillsFailed)).toBe('Jev: 5 suggestions, 1 without an answer');
-    expect(entryBadge(source({ state: 'stale' }))).toBe('Jev: 6 suggestions, out of date');
+    expect(entryBadge(skillsFailed)).toBe('✦ 5 suggested · 0 changes applied · 1 failed');
+    expect(entryBadge(source({ state: 'stale' }))).toBe('✦ 6 suggested · 0 changes applied · stale');
   });
 
   it('unavailable offers the key settings link', () => {
@@ -248,7 +248,7 @@ describe('JevPanel', () => {
     expect(jev.applyModel).toHaveBeenCalledTimes(1);
     fireEvent.click(view.getByTestId('jev-apply-teammate'));
     expect(jev.applyTeammate).toHaveBeenCalledTimes(1);
-    expect(view.getByTestId('jev-apply-teammate').textContent).toBe('Apply');
+    expect(view.getByTestId('jev-apply-teammate').textContent).toBe('Apply scout');
     for (const g of JEV_ENTITY_GROUPS) {
       fireEvent.click(view.getByTestId(`jev-apply-${g}`));
       expect(jev.applyGroup).toHaveBeenLastCalledWith(g);
@@ -264,7 +264,7 @@ describe('JevPanel', () => {
     const view = panel(jev);
     fireEvent.click(view.getByTestId('jev-apply-all'));
     expect(view.getByTestId('jev-panel-notice').textContent)
-      .toBe('Applied 2. Not applied: Memories, Skills: ranked for the old teammate · References: not answered');
+      .toBe('Applied 2. Not applied — Memories, Skills: ranked for the old teammate · References: not answered');
   });
 
   it('a refused action says its reason instead of swallowing it', () => {
@@ -287,7 +287,7 @@ describe('JevPanel', () => {
     for (const region of regions) {
       const title = region.ownerDocument.getElementById(region.getAttribute('aria-labelledby')!);
       expect(region.contains(title)).toBe(true);
-      expect(title?.textContent).toBe('What Jev suggests');
+      expect(title?.textContent).toBe('✦ Jev’s recommendations');
       for (const section of region.querySelectorAll('section[aria-labelledby]')) {
         expect(region.contains(region.ownerDocument.getElementById(section.getAttribute('aria-labelledby')!))).toBe(true);
       }
@@ -306,7 +306,7 @@ describe('JevPanel', () => {
     });
     const view = panel(jev);
     expect(view.queryByTestId('jev-apply-model')).toBeNull();
-    expect(view.getByTestId('jev-applied-skills').textContent).toBe('Applied');
+    expect(view.getByTestId('jev-applied-skills').textContent).toBe('Applied ✓');
     fireEvent.click(view.getByTestId('jev-undo-model'));
     expect(jev.undo).toHaveBeenLastCalledWith('model');
     fireEvent.click(view.getByTestId('jev-undo-teammate'));
@@ -342,15 +342,15 @@ describe('JevPanel', () => {
     expect(view.queryByTestId('jev-ledger-empty')).toBeNull();
     const lines = within(view.getByTestId('jev-ledger')).getAllByRole('listitem').map((li) => li.dataset.testid);
     expect(lines).toEqual(['jev-ledger-model', 'jev-ledger-teammate', 'jev-ledger-memories']);
-    expect(view.getByTestId('jev-ledger-model').textContent).toContain('Claude Sonnet 5, effort high');
+    expect(view.getByTestId('jev-ledger-model').textContent).toContain('Claude Sonnet 5 · high · claude-code');
     expect(view.getByTestId('jev-ledger-teammate').textContent).toContain('scout');
     const mem = view.getByTestId('jev-ledger-memories').textContent!;
     expect(mem).toContain('added Invite links are single-use');
-    expect(mem).toContain('took out memory mem-c');
+    expect(mem).toContain('removed default memory mem-c');
   });
 
   it('with nothing applied the record says so', () => {
-    expect(panel(source()).getByTestId('jev-ledger-empty').textContent).toMatch(/Nothing is applied yet/);
+    expect(panel(source()).getByTestId('jev-ledger-empty').textContent).toMatch(/Nothing yet/);
   });
 
   it('a refused model Apply says why and does nothing; a matching model is not re-offered', () => {
@@ -377,11 +377,11 @@ describe('JevPanel', () => {
   it('a row shows level and score, default, sources and its header source and text', () => {
     const view = panel(source());
     const row = view.getByTestId('jev-prow-mem-a');
-    expect(view.getByTestId('jev-level-mem-a').textContent).toBe('Needed, 2.8 of 3');
+    expect(view.getByTestId('jev-level-mem-a').textContent).toBe('critical · 2.8');
     expect(row.textContent).toContain('default');
     expect(row.textContent).toContain('teammate');
     expect(row.textContent).toContain('space');
-    expect(view.getByTestId('jev-header-source-mem-a').textContent).toBe('described by tm8');
+    expect(view.getByTestId('jev-header-source-mem-a').textContent).toBe('derived header');
     // The fixture's derived summary IS the title, so it is not said twice.
     expect(view.queryByTestId('jev-header-text-mem-a')).toBeNull();
   });
@@ -395,16 +395,16 @@ describe('JevPanel', () => {
     expect(row.querySelector('img')).toBeNull();
     expect(row.querySelector('b')).toBeNull();
     expect(view.getByTestId('jev-header-text-mem-x').textContent).toBe('<b>bold</b>');
-    expect(view.getByTestId('jev-header-source-mem-x').textContent).toBe('described by hand');
+    expect(view.getByTestId('jev-header-source-mem-x').textContent).toBe('authored header');
   });
 
   it('every unticked row says why: below the floor, over budget (a default, loudly), or your untick', () => {
     const jev = source({ entity: { memories: viewOf('memories', ['mem-b']), skills: viewOf('skills'), references: viewOf('references') } });
     const view = panel(jev);
-    expect(view.getByTestId('jev-why-mem-c').textContent).toBe('It has too little to do with this work: 0.3, and 1.5 is needed.');
-    expect(view.getByTestId('jev-why-ref-b').textContent).toBe('There by default, left out now. No room was left: the 4.0 KB for this part were full.');
+    expect(view.getByTestId('jev-why-mem-c').textContent).toBe('below the floor — scored 0.3, the group needs 1.5.');
+    expect(view.getByTestId('jev-why-ref-b').textContent).toBe('A default, left out: over budget — the group’s 4.0 KB was full when its turn came.');
     expect(view.getByTestId('jev-why-ref-b').className).toContain('jev-prow__why--default');
-    expect(view.getByTestId('jev-why-mem-a').textContent).toBe('There by default, left out now. You took it out.');
+    expect(view.getByTestId('jev-why-mem-a').textContent).toBe('A default, left out: you unticked it.');
     expect(view.queryByTestId('jev-why-mem-b')).toBeNull();
     const box = within(view.getByTestId('jev-prow-mem-c')).getByRole('checkbox');
     expect(box.getAttribute('aria-describedby')).toBe(view.getByTestId('jev-why-mem-c').id);
@@ -502,13 +502,13 @@ describe('JevPanel over useJevSuggestions', () => {
     expect(host.setEdit.mock.calls[0]![0]).toBe('skills');
     // Jev ticks sk-a (a default) and leaves out sk-b, a default under the floor: the edit removes it.
     expect(host.setEdit.mock.calls[0]![1]).toEqual({ removed: ['sk-b'], added: [] });
-    expect(view.getByTestId('jev-ledger-skills').textContent).toContain('took out skill sk-b');
+    expect(view.getByTestId('jev-ledger-skills').textContent).toContain('removed default skill sk-b');
 
     fireEvent.click(view.getByTestId('jev-apply-model'));
     expect(host.setModel).toHaveBeenCalledWith({ model: 'claude-sonnet-5', agentToolId: 'claude-code', reasoningEffort: 'high' });
     fireEvent.click(view.getByTestId('jev-apply-teammate'));
     expect(host.setTeammate).toHaveBeenCalledWith('ent-tm-scout');
-    await waitFor(() => expect(view.getByTestId('jev-entry-badge').textContent).toBe('Jev: 6 suggestions, 3 applied'));
+    await waitFor(() => expect(view.getByTestId('jev-entry-badge').textContent).toBe('✦ 6 suggested · 3 changes applied'));
   });
 });
 

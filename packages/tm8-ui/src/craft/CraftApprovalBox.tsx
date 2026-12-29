@@ -13,7 +13,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { useStore } from 'zustand';
 import { craftPageRoleName, type CraftApproval, type CraftApprovalNumber, type CraftPageVersion, type CraftRolePage, type EntityId } from '@tm8/contract';
-import { WORDS } from '../domain';
 import { Timestamp } from '../kit';
 import { olderPages, pageStoodHere } from '../views/PageAge';
 import { changeDraft, createCraftDrafts, draftOf, showBox, type ApprovalDraft, type CraftDrafts } from './approval-drafts';
@@ -53,7 +52,7 @@ const SAYS: Record<CraftApprovalNumber, { yes: string; no: string; next: string 
   3: {
     yes: 'approved the start of the build',
     no: 'asked for changes before the build starts',
-    next: `Nothing starts by itself: the build begins when you press ${WORDS.startAgent}.`,
+    next: 'Nothing starts by itself: the build begins when you press Run.',
   },
 };
 

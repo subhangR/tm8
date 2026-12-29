@@ -321,7 +321,7 @@ describe('C2 — an ARCHIVED row is dimmed, and dimming is the only mark left', 
       <EntityListPanel kind="task" rowsFor={rowsForOf(ROWS)} ctx={ctx} />,
     );
     archiveFilter(view, 'Archived only');
-    tab(view, 'To do');
+    tab(view, 'To Do');
 
     const tile = tileOf(view.container, 'Archived but never started');
     expect(isStruck(tile), 'archived is not completed').toBe(false);
@@ -386,7 +386,7 @@ describe('C3 — ONE definition of completed, for every kind', () => {
       <EntityListPanel kind="work_session" rowsFor={rowsForOf(rows)} ctx={ctx} />,
     );
 
-    tab(view, 'Did not finish');
+    tab(view, 'Interrupted');
     const failed = tileOf(view.container, 'The run that crashed');
     /* "In words" is now "in the mark's accessible name" (task 01a1469f,
        ruling 2026-10-17): §6 allows a session one signal and keeps the word
@@ -395,9 +395,9 @@ describe('C3 — ONE definition of completed, for every kind', () => {
     expect(failed.querySelector('[data-testid="session-row-signal"]')?.textContent).toContain('Crashed');
     expect(failed.querySelector('.pn-st__tag--done'), 'a crash is not completion').toBeNull();
 
-    tab(view, 'Done');
+    tab(view, 'Completed');
     const done = tileOf(view.container, 'The run that finished');
-    expect(done.querySelector('[data-testid="session-row-signal"]')?.textContent).toContain('Done');
+    expect(done.querySelector('[data-testid="session-row-signal"]')?.textContent).toContain('Completed');
     expect(isStruck(done)).toBe(false);
   });
 

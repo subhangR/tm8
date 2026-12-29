@@ -38,6 +38,18 @@
   overflow: hidden;
   position: relative;
 }
+/* THE PINNED-ONLY RAIL'S GRID (Subhang 2026-10-17): the rail runs the full
+   height and the list panel too — its own top row holds the tm8 mark — so
+   only the content column has the strip over it. Collapsed, the panel's track
+   is zero and the rail sits against the content. */
+.tws-root[data-pinned-rail]:not([data-expanded]) {
+  grid-template-areas:
+    'rail browser strip'
+    'rail browser content';
+}
+.tws-root[data-pinned-rail][data-panel-collapsed]:not([data-expanded]) {
+  grid-template-columns: var(--tws-rail-w) 0 minmax(0, 1fr);
+}
 .tws-root[data-rail-animating] {
   transition: grid-template-columns var(--pn-dur-base) var(--pn-ease-standard);
 }
@@ -80,6 +92,17 @@
    right-aligned the mode selector. */
 .tws-left-header .tws-view-select {
   padding-left: var(--pn-space-2);
+}
+/* The pinned-only rail's mode, at the far end of the left header (over the
+   list column), right before the column edge. No middle dot: nothing sits
+   beside it. */
+.tws-left-mode {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+.tws-left-header .tws-left-mode .tws-view-select::before {
+  content: none;
 }
 .tws-left-header .tws-view-select::before,
 .tws-mode-switcher-slot::before {
@@ -289,6 +312,56 @@
 .tws-rail-top::-webkit-scrollbar {
   display: none;
 }
+/* The space menu hangs out of the rail over the panel: the rail must not
+   clip it (its scrolling top group keeps its own clip). */
+.tws-rail[data-pinned-only] {
+  overflow: visible;
+}
+/* The pinned-only rail's head: the tm8 mark, then the four modes. The
+   rail runs the full height, so the head starts in the strip's band. */
+.tws-rail-logo {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  width: var(--tws-rail-w-collapsed);
+  /* The panel's title row is 44px under the same 8px top inset, so the mark
+     shares its centre line (Subhang 2026-10-17: heights misaligned). */
+  height: 44px;
+}
+.tws-rail-logo__btn {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tws-rail-logo__btn:hover {
+  background: var(--pn-hover);
+}
+.tws-rail-modes {
+  flex: none;
+}
+.tws-rail-modes .tws-rail-icon svg {
+  width: 18px;
+  height: 18px;
+}
+/* A little tighter in the pinned-only rail (Subhang, 2026-10-17): 8px
+   between icons instead of 12. A hairline keeps 12px either side (8px gap +
+   4px margin), so the groups still read apart. */
+.tws-rail[data-pinned-only] .tws-rail-top,
+.tws-rail[data-pinned-only] .tws-rail-group {
+  gap: var(--pn-space-2);
+}
+.tws-rail[data-pinned-only] .tws-rail-top > .tws-rail-rule {
+  margin-block: var(--pn-space-1);
+}
 .tws-rail-group,
 .tws-rail-bottom {
   display: flex;
@@ -460,6 +533,13 @@
   line-height: 14px;
   text-align: center;
   pointer-events: none;
+}
+/* Pinned-only rail (Subhang, 2026-10-17): new stays top-left, the in-progress
+   / running count drops to the BOTTOM-right corner, so the two never share
+   the top edge. */
+.tws-rail[data-pinned-only] .tws-rail-count-badge {
+  top: auto;
+  bottom: -2px;
 }
 .tws-rail-count {
   flex: none;
@@ -873,6 +953,58 @@
   box-shadow: var(--pn-sh-pop);
   animation: tws-pop-in var(--pn-dur-fast) var(--pn-ease-out);
 }
+/* THE MORE KINDS CARD (pinned-only rail): one menu row per unpinned kind,
+   its pin button at the right edge, then the sources under a hairline. */
+.tws-rail-pop[data-pop='more'] {
+  width: 260px;
+  padding: var(--pn-space-1);
+}
+.tws-rail-more-list {
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+.tws-rail-more-row {
+  display: flex;
+  align-items: center;
+}
+.tws-rail-more-open {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tws-rail-more-open[aria-current='true'] {
+  background: var(--pn-active);
+}
+.tws-rail-more-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tws-rail-more-pin {
+  flex: none;
+  color: var(--pn-ink-4);
+}
+.tws-rail-more-row:hover .tws-rail-more-pin,
+.tws-rail-more-pin:focus-visible {
+  color: var(--pn-ink-2);
+}
+.tws-rail-more-rule {
+  width: 100%;
+  height: 0;
+  margin: var(--pn-space-1) 0;
+  border: 0;
+  border-top: 1px solid var(--pn-line);
+}
+.tws-rail-more-heading {
+  padding: var(--pn-space-2) var(--pn-space-2) var(--pn-space-1);
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-label);
+  font-weight: 600;
+}
+.tws-rail-more-empty {
+  padding: var(--pn-space-2);
+  color: var(--pn-ink-3);
+}
 /* THE ACCOUNT CARD (RailUser): status on top, then the account menu inline,
    which brings its own rows and padding. */
 .tws-rail-pop[data-pop='user'] {
@@ -893,12 +1025,6 @@
   padding: var(--pn-space-2);
   color: var(--pn-ink);
   font-weight: 500;
-}
-/* The line goes from edge to edge; the controls keep the edge of the words over it. */
-.tws-rail-user-looks {
-  margin: var(--pn-space-2) calc(var(--pn-space-2) * -1) 0;
-  padding: var(--pn-space-3) var(--pn-space-1) 0;
-  border-top: 1px solid var(--pn-line);
 }
 /* Focused by a tab switch so ↑/↓ scroll the tab (contentScroll.ts); the tab
    itself is the indication, not a ring around the whole content. */
@@ -999,15 +1125,22 @@
 
 /* Persistent workspace controls. The panel and its footer stay usable at
    the minimum width with a pointer, keyboard or touch. */
-.cv2-root .tws-rail:not(.tws-nav, .fr-bar) {
+.cv2-root .tws-rail:not(.tws-nav) {
   background: color-mix(in srgb, var(--pn-ink) 3%, var(--pn-card));
   border-color: var(--pn-line);
 }
-.cv2-root .tws-rail:not(.fr-bar) .tws-rail-btn {
+.cv2-root .tws-rail .tws-rail-btn {
   border-radius: 11px;
   transition: background-color 140ms ease, color 140ms ease;
 }
 .cv2-root .tws-rail .tws-rail-settings { flex: none; }
+.cv2-root .tws-browser .tws-paneltop__label { font-family: var(--pn-ui); }
+.cv2-root .tws-browser .tws-quicknew {
+  border: 1px solid var(--pn-line);
+  box-shadow: none;
+  border-radius: 10px;
+}
+.cv2-root .tws-browser .tws-quicknew__btn { border-color: var(--pn-line); }
 .cv2-root .tws-ts { background: color-mix(in srgb, var(--pn-ink) 5%, var(--pn-card)); }
 .cv2-root .tws-ts-tab { border-radius: 9px 9px 0 0; }
 .cv2-root .tws-ts-tab[data-active] .tws-ts-title { font-weight: 600; }

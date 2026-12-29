@@ -1,29 +1,22 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ChatHomeScreen } from './ChatHomeScreen';
 import { ChatCredentialPicker } from './ChatCredentialPicker';
-import { pickModel } from './composer/pick-model.test-support';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
 import type { ChatCredentialSelection } from '@tm8/contract';
 import { modelCatalog } from '../domain/model-catalog';
 
 afterEach(cleanup);
 
-type View = ReturnType<typeof render>;
-/** The login is a row of "This chat", picked from its own list. */
-function openSettings(view: View) {
-  if (!view.queryByTestId('tch-credentials')) fireEvent.click(view.getByTestId('tch-settings'));
-}
-function chooseCredential(view: View, value: string) {
-  openSettings(view);
+/** Credentials are a row in the composer's ⚙ panel, picked from its submenu. */
+function chooseCredential(view: ReturnType<typeof render>, value: string) {
+  fireEvent.click(view.getByTestId('tch-settings'));
   fireEvent.click(view.getByTestId('tch-credentials'));
   fireEvent.click(view.getByTestId(`tch-credentials-${value}`));
 }
-function credentialOf(view: View) {
-  openSettings(view);
-  return view.getByTestId('tch-credentials-value').textContent;
-}
+const credentialOf = (view: ReturnType<typeof render>) =>
+  view.getByTestId('tch-credentials-value').textContent;
 const SPACE = '019f0000-0000-7000-8000-000000000090';
 const models = [{ model: 'claude-sonnet-4-5', label: 'Sonnet 4.5', provider: 'Anthropic', agentTool: 'claude-code' }];
 
@@ -50,7 +43,7 @@ it('saves a credential change on an existing chat, including during a turn', asy
   await waitFor(() => expect(setCredentials).toHaveBeenCalledWith({
     chatId: CHAT_HOME_FIXTURE_THREAD.summary.rootId, credentialSelection: { source: 'node' },
   }));
-  await waitFor(() => expect(credentialOf(view)).toBe('This server’s'));
+  await waitFor(() => expect(credentialOf(view)).toBe('Server'));
 });
 
 it('keeps the prior selection and shows a policy refusal', async () => {
@@ -59,26 +52,21 @@ it('keeps the prior selection and shows a policy refusal', async () => {
     spaceId={SPACE} models={models} routeThreadId={CHAT_HOME_FIXTURE_THREAD.summary.rootId} />);
   await waitFor(() => expect(view.getByTestId('tch-model').textContent).toContain('Sonnet'));
   chooseCredential(view, 'node');
-  const notice = await view.findByRole('alert');
-  expect(notice.textContent).toContain('The login did not change.');
-  // The server's sentence is one press away.
-  expect(notice.textContent).not.toContain('Server credential forbidden');
-  fireEvent.click(within(notice).getByRole('button', { name: 'Details' }));
-  expect(notice.textContent).toContain('Server credential forbidden');
-  expect(credentialOf(view)).toBe('Automatic');
+  await waitFor(() => expect(view.getByText('Server credential forbidden')).toBeTruthy());
+  expect(credentialOf(view)).toBe('Auto');
 });
 
 it('lists named space credentials and prevents backend models from choosing a server account', async () => {
   const { port } = createChatHomeFixturePort();
   const changed = vi.fn();
   const view = render(<ChatCredentialPicker port={{ ...port, credentialOptions: async () => [{ id: SPACE, label: 'Shared account' }] }}
-    spaceId={SPACE} value={{ source: 'auto' }} onChange={changed} backendKeyOnly={false} />);
-  fireEvent.click(view.getByTestId('tch-credentials'));
+    spaceId={SPACE} value={{ source: 'auto' }} onChange={changed} disabled={false} backendKeyOnly={false} />);
+  fireEvent.click(view.getByLabelText('Chat credentials'));
   await waitFor(() => expect(view.getByText('Shared account')).toBeTruthy());
   fireEvent.click(view.getByTestId(`tch-credentials-space:${SPACE}`));
   expect(changed).toHaveBeenCalledWith({ source: 'space', credentialId: SPACE });
-  view.rerender(<ChatCredentialPicker port={port} spaceId={SPACE} value={{ source: 'auto' }} onChange={changed} backendKeyOnly />);
-  fireEvent.click(view.getByTestId('tch-credentials'));
+  view.rerender(<ChatCredentialPicker port={port} spaceId={SPACE} value={{ source: 'auto' }} onChange={changed} disabled={false} backendKeyOnly />);
+  fireEvent.click(view.getByLabelText('Chat credentials'));
   expect(view.queryByTestId('tch-credentials-node')).toBeNull();
   expect(view.queryByTestId('tch-credentials-space')).toBeNull();
   expect(view.queryByText('Shared account')).toBeNull();
@@ -114,10 +102,11 @@ it.each([
     spaceId={SPACE} models={modelCatalog('local')} newChatSeed={{ model: 'gpt-6-astra' }} />);
   await view.findByTestId('tch-model');
   chooseCredential(view, 'node');
-  expect(credentialOf(view)).toBe('This server’s');
+  expect(credentialOf(view)).toBe('Server');
 
-  pickModel(view, model);
-  expect(credentialOf(view)).toBe('Automatic');
+  fireEvent.click(view.getByLabelText('Chat model'));
+  fireEvent.click(view.getByTestId(`tch-model-${model}`));
+  expect(credentialOf(view)).toBe('Auto');
   const composer = view.getByLabelText('Message the chat agent');
   fireEvent.change(composer, { target: { value: 'Use this model for a new chat.' } });
   fireEvent.keyDown(composer, { key: 'Enter' });

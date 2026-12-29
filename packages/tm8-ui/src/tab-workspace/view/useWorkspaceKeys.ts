@@ -11,11 +11,9 @@ import { canCreateKind, getKindAdapter } from '../adapters/registry';
 import { installWorkKeys, type WorkKey } from '../keys';
 import type { WorkspaceRuntime } from '../runtime/dispatch';
 import { getBrowserSourceStore } from '../runtime/browserSourceStore';
-import { getPlaceStore } from '../runtime/placeStore';
 import { getRailStore, workspacePinnedKinds } from '../runtime/railStore';
 import { activeTab, activeTabId, visibleTabs } from '../runtime/selectors';
 import { isWorkspaceKind, TAB_SUBVIEWS, type KindId, type TabSubview } from '../runtime/types';
-import { isTabShown } from './context';
 import { openSideSection, sidePatch, sideSectionOfSubview } from './sideSection';
 
 /** The launch verbs a panel draws as its primary (`panel-primary-{ref}`), in preference order. */
@@ -50,7 +48,7 @@ export function focusLinksList(): boolean {
  * the verb. `false` ⇒ no navigator on screen (the flag is off).
  */
 export function clickAllKinds(): boolean {
-  const button = document.querySelector<HTMLButtonElement>('[data-testid="place-more"], [data-testid="tws-nav-allkinds"]');
+  const button = document.querySelector<HTMLButtonElement>('[data-testid="tws-nav-allkinds"]');
   if (!button) return false;
   button.click();
   return true;
@@ -80,10 +78,8 @@ export function handleWorkKey(
   // A blocking prompt (discard, reveal) owns the moment; keys wait.
   if (state.pending) return true;
   const ids = visibleTabs(state).map((t) => t.id);
-  /* On Home no tab is on the screen, so none is closed, launched on or scrolled by a key there. */
-  const shown = isTabShown(runtime.spaceId);
-  const current = shown ? activeTabId(state) : null;
-  const tab = shown ? activeTab(state) : null;
+  const current = activeTabId(state);
+  const tab = activeTab(state);
   const entityTab = tab?.type === 'entity' ? tab : null;
   const activate = (tabId: string | undefined) => {
     if (tabId) dispatch({ command: 'workspace.tabs.activate', args: { tabId }, source: 'keyboard' });
@@ -131,7 +127,7 @@ export function handleWorkKey(
         const pinned = workspacePinnedKinds(getRailStore(runtime.spaceId).getState().pins);
         kind = pinned[n - 1]?.kind;
         if (!kind) {
-          notify(pinned.length === 0 ? 'No type stands on the bar.' : `Only ${pinned.length} of your types have a number.`);
+          notify(pinned.length === 0 ? 'Nothing is pinned on the rail.' : `Only ${pinned.length} pinned on the rail.`);
           return true;
         }
       }
@@ -142,9 +138,6 @@ export function handleWorkKey(
           dispatch({ command: 'workspace.browser.set', args: { browserId: 'main', kind }, source: 'keyboard' });
         }
       }
-      // `l l` goes to the list as it stands. A key for a type asks for no filters.
-      const place = getPlaceStore(runtime.spaceId).getState();
-      place.openList(!kind && place.filters);
       // Full screen hides the browser; asking for the list brings it back.
       if (state.layout.expanded) dispatch({ command: 'workspace.layout.set', args: { expanded: false }, source: 'keyboard' });
       afterPaint(() => void focusWorkBrowser());
@@ -193,7 +186,7 @@ export function handleWorkKey(
     case 'work.nav.kinds': {
       /* The merged navigator's own door (§5). With the flag off there is no
          such control, and the key says so rather than doing nothing. */
-      if (!clickAllKinds()) notify('This layout has no list of all types.');
+      if (!clickAllKinds()) notify('All kinds is part of the new left navigator.');
       return true;
     }
     case 'work.tab.fullscreen':
@@ -201,7 +194,7 @@ export function handleWorkKey(
       return true;
     case 'work.launch': {
       const content = document.querySelector('[data-testid="tws-content"]');
-      if (!content || !clickLaunch(content)) notify('No agent can be started on this tab.');
+      if (!content || !clickLaunch(content)) notify('Nothing to launch on this tab.');
       return true;
     }
     default:

@@ -117,7 +117,7 @@ const PR_STATE_TONE: Record<string, PillTone> = {
  * filtered before the lookup (see the case), so a tone for it would be dead.
  */
 const CHAT_TURN_TONE: Record<string, PillTone> = {
-  queued: 'idle',
+  queued: 'wait',
   running: 'run',
 };
 

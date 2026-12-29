@@ -15,9 +15,9 @@ describe('admin account menu destinations', () => {
     render(<AccountMenu actor={actor} />);
     fireEvent.click(screen.getByTestId('account-menu-trigger'));
     expect(screen.queryByRole('button', { name: 'Space admin' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'This server' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Node admin' })).toBeNull();
   });
-  it.each(['Space admin', 'This server'])('opens %s and closes the menu', (label) => {
+  it.each(['Space admin', 'Node admin'])('opens %s and closes the menu', (label) => {
     const onOpen = vi.fn();
     render(<AccountMenu actor={actor} {...(label === 'Space admin'
       ? { onOpenSpaceAdmin: onOpen } : { onOpenNodeAdmin: onOpen })} />);

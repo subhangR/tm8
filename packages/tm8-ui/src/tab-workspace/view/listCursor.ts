@@ -8,13 +8,12 @@
  * row identity for the flight layer — `data-flight-anchor` /
  * `data-session-node` on the tile directly under a `.lp__branch`. Reading
  * that identity keeps the cursor out of the panel's 5,000 lines and works for
- * every kind, tree or flat, in drawn order. The agents beside an agent
- * (`AgentsColumn`) publish the same on their lines.
+ * every kind, tree or flat, in drawn order.
  */
 import { useCallback, useRef, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import { clickLaunch } from './useWorkspaceKeys';
 
-const ROW_SELECTOR = '.lp__branch > [data-flight-anchor], .lp__branch > [data-session-node], .ac-item[data-session-node]';
+const ROW_SELECTOR = '.lp__branch > [data-flight-anchor], .lp__branch > [data-session-node]';
 const CURSOR_ATTR = 'data-kbd-cursor';
 
 /** The panel's lifecycle tabs (`CategoryTabs`): Running · Interrupted · …, To Do · In Progress · …. */

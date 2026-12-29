@@ -162,7 +162,7 @@ describe('opening a conversation does not blank the page', () => {
     const opening = view.getByTestId('chat-detail-loading');
     /* The wait is still announced — same testid, same role, same words. What
        changed is that it is no longer ALONE. */
-    expect(opening.textContent).toContain('Opening this chat');
+    expect(opening.textContent).toContain('Reading this conversation');
     /* The shape: placeholder turns standing where the real ones will stand, so
        the surface does not collapse and then refill from the top. */
     expect(opening.querySelectorAll('.tch-opening__row').length).toBeGreaterThanOrEqual(2);

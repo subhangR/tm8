@@ -97,19 +97,6 @@ describe('the sheet clears the keyboard the way the tab bar already does', () =>
   });
 });
 
-describe('the sheet as high as its content', () => {
-  it('drops the floor and keeps the cap, so a long menu still leaves the strip and scrolls', () => {
-    const content = block(".msheet__panel[data-size='content']");
-    expect(content).toMatch(/height:\s*auto/);
-    expect(content).not.toMatch(/max-height/);
-    expect(block('.msheet__panel {')).toMatch(/max-height:\s*88%/);
-  });
-
-  it('its body asks for no more height than it has', () => {
-    expect(block(".msheet__panel[data-size='content'] .msheet__body")).toMatch(/flex:\s*0 1 auto/);
-  });
-});
-
 describe('the controls the sheet inherited from a desktop column', () => {
   /*
    * THE FLOOR, PER NAMED CLASS, ROOTED AT `.msheet`. `.ev-aux` is a ~380px

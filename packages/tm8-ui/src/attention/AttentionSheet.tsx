@@ -1,20 +1,23 @@
 /**
- * NEEDS YOU ON A PHONE THAT HAS NO BAR AT THIS MOMENT: a button in the head with the number, and the sheet it opens, with the
- * same list as everywhere (`AttentionList`).
+ * PHONE (chapter 4 "Phone", mock tab 7): the header button and the bottom
+ * sheet it opens.
  *
- * Without anything of one's own the button counts what waits for others, quietly. With nothing open at all it is not there:
- * the head of a phone is narrow. When the last answer is old, it stays and says so.
+ * The button is the top-bar segment folded to one number: `! 2`, the MINE
+ * count, coloured by the loudest mine chip. With nothing mine but something
+ * waiting on anyone it shows the all count, muted, so the phone never reads
+ * "nothing" while the desktop reads `0 mine · 7 all`. Tapping opens the sheet
+ * with the SAME list component the popover uses; the list's own Mine/All
+ * filter is the "filter for all".
+ *
+ * FYI-only inventory keeps a muted affordance so its explicit list view stays reachable.
+ * Renders nothing outside an `AttentionProvider`, and nothing when no request
+ * is open anywhere — the phone header is 53px shared by five things.
  */
 import type { EntityId } from '@tm8/contract';
-import { WORDS } from '../domain/words';
 import { MobileSheet } from '../mobile/MobileSheet';
 import type { NavView } from '../routes';
-import { AttentionList } from './AttentionList';
-import { viewOf } from './attention-selectors';
-import { useAttentionOptional } from './attention-store';
-import { waitingWords } from './AttentionTopSegment';
-import { useNeedsYou } from './needs-you-store';
-import './needs-you.css';
+import { AttentionList, useAttentionOptional, viewOf } from './index';
+import './attention-surfaces.css';
 
 /**
  * The header button. The SHEET is rendered by the shell, inside its
@@ -23,15 +26,27 @@ import './needs-you.css';
  */
 export function AttentionHeaderButton(props: { expanded: boolean; onOpen(): void }) {
   const api = useAttentionOptional();
-  const { count, ready } = useNeedsYou();
   if (!api) return null;
-  const others = api.counts().all;
-  const old = Boolean(api.refreshError);
-  if (count === 0 && others === 0 && !old) return null;
+  const { mine, all } = api.counts();
+  const total = api.counts('all').all;
+  const stale = Boolean(api.refreshError);
+  if (total === 0 && !stale) return null;
+  const fyiOnly = all === 0;
+  const showMine = mine > 0;
+  const lead = api.queue(showMine ? 'mine' : 'all', fyiOnly ? 'fyi' : 'actionable')[0];
+  const tone = showMine ? (lead?.chip.tone ?? 'wait') : 'muted';
   return (
-    <button type="button" className="ny-seat__btn ny-seat__btn--phone" data-testid="attention-phone-button" data-own={count > 0 || undefined} aria-haspopup="dialog" aria-expanded={props.expanded}
-      aria-label={old ? `${WORDS.needsYou}: this is old, the server did not answer` : count > 0 ? waitingWords(count, ready, false) : `${others === 1 ? '1 thing waits' : `${others} things wait`} for others, or for anyone here`} onClick={props.onOpen}>
-      {count > 0 ? count : others > 0 ? others : '?'}
+    <button
+      type="button"
+      className={`att-phone-btn att-phone-btn--${tone}`}
+      data-testid="attention-phone-button"
+      aria-haspopup="dialog"
+      aria-expanded={props.expanded}
+      aria-label={stale ? `Attention refresh failed: last loaded ${mine} personal, ${all} team` : fyiOnly ? `FYI: ${total} informational work ${total === 1 ? 'item' : 'items'}` : `Needs you: ${mine} mine, ${all} all`}
+      onClick={props.onOpen}
+    >
+      <span aria-hidden="true">{lead?.chip.icon ?? (fyiOnly ? 'i' : '!')}</span>
+      <span>{stale ? '?' : fyiOnly ? total : showMine ? mine : all}</span>
     </button>
   );
 }
@@ -46,17 +61,24 @@ export function AttentionSheet(props: {
 }) {
   const api = useAttentionOptional();
   if (!api) return null;
+  const { mine, all } = api.counts();
   return (
-    <MobileSheet title={WORDS.needsYou} onDismiss={props.onDismiss} testId="attention-phone-sheet">
-      <AttentionList
-        title={null}
-        onOpen={(id, row) => {
-          const view = props.onOpenView ? viewOf(row) : null;
-          if (view) props.onOpenView?.(view);
-          else props.onOpenEntity(id, id === row.rootId ? row.kind : null);
-        }}
-        foot={props.onOpenPage ? <button type="button" className="ny-short__all" onClick={props.onOpenPage}>Open Needs you</button> : null}
-      />
+    <MobileSheet
+      title={all > 0 ? `Needs you · ${mine > 0 ? mine : all}` : 'Attention'}
+      onDismiss={props.onDismiss}
+      testId="attention-phone-sheet"
+    >
+      <div className="att-phone-sheet">
+        <AttentionList
+          title={`${all} need action`}
+          onOpen={(id, row) => {
+            const view = props.onOpenView ? viewOf(row) : null;
+            if (view) props.onOpenView?.(view);
+            else props.onOpenEntity(id, id === row.rootId ? row.kind : null);
+          }}
+          foot={props.onOpenPage ? <button type="button" className="att-list__more" onClick={props.onOpenPage}>Open Needs you</button> : null}
+        />
+      </div>
     </MobileSheet>
   );
 }

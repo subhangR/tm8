@@ -1,4 +1,4 @@
-import { CHECKING_CONNECTORS, usePickerGate } from '../mcp/McpPicker';
+import { CHECKING_CONNECTORS, McpPicker, usePickerGate } from '../mcp/McpPicker';
 import type { McpSelection } from '../mcp/port';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,9 +13,11 @@ import type {
 } from '@tm8/contract';
 
 import {
+  accessModeLabel,
   buildSpawnInput,
   canLaunch,
   continuesSubject,
+  describeProfile,
   effortLabel,
   launchTitleFor,
   newLaunchMutationId,
@@ -31,9 +33,10 @@ import { modelCatalog } from '../domain/model-catalog';
 import { currentNodeKey } from '../domain/launch';
 import { CRAFT_KIND } from '../domain/craft';
 import {
-  formatUsd,
+  formatRunCost,
   JEV_ENTITY_GROUPS,
   jevKeyUsable,
+  JEV_UNWIRED_REASON,
   modelApplyRefusal,
   modelLabel,
   openJevKeySettings,
@@ -49,48 +52,56 @@ import {
   type LaunchSelectionSources,
 } from '../launch-selection';
 import type { FileUploadTask } from '../files/upload';
-import { LOGINS, Option, Part, type SubName } from './NewSessionComposer';
-import { HEAD, RunCard } from './RunCard';
-import type { JevChoice } from './Reads';
-import { StartAnswer, useStartProblem, type StartFailure } from './StartAnswer';
-import { loginFor, useMakerLogins, useStartModels } from './start-models';
+import { LaunchCardV3, VERBS, aKind, type JevButton, type LaunchCandidate, type LaunchVerb } from './LaunchCardV3';
+import { addToEdits, buildStrip, STRIP_KINDS, stripKindOf, type StripJev, type StripRow } from './launch-strip';
 import { clearDraft, readDraft, writeDraft } from './launch-draft';
-import type { LaunchStarted, LaunchVerb } from './launch-started';
+import type { LaunchStarted } from './launch-started';
 import { isLaunchTimeout, LAUNCH_TIMEOUT_WORDS } from '../launch-handoff/failure';
-import { readPicks, readRemember, writePicks, writeRemember } from './launch-picks';
+import { describePicks, readPicks, readRemember, writePicks, writeRemember, type RememberedPicks } from './launch-picks';
 import { useLaunchComposerState } from './useLaunchComposerState';
-import { addToEdits, byType, readsOf, typeOf, type ReadRow } from './what-it-reads';
-import { AGENT_TYPE, WORDS } from '../domain/words';
-import { Button } from '../kit';
 import { useOverlayHost } from '../kit/useOverlayHost';
-import { navStore } from '../stores/navStore';
 import { rosterForLaunchScope, useCraftLaunchScope } from './launch-scope';
 /* The popup mounts WITHOUT the screen, so it carries the stylesheets itself —
    the same mounting-styles-it rule the screen's import states. */
 import './new-session.css';
 
 /**
- * STARTING AN AGENT ON A TASK, over its page: the state behind `RunCard`, and what is done when something is pressed.
+ * THE LAUNCH COMPOSER POPUP — the Run button's configuration, as the launch
+ * card v3 (mock 01a0df08, owner's decisions on task 01a0dee8) in a modal
+ * layer. It replaced the v2 card outright (owner, form 01a0df25).
  *
- * ONE PRESS starts it. There is no second one to confirm (task 01a182d2).
+ * The verb OPENS this; Launch (or ⌘↵) and Dispatch commit it on their FIRST
+ * press (owner, task 01a182d2: "remove second launch, and show it as loading
+ * page"). The card itself is the statement of what goes, so it draws only
+ * what this launch carries — no preview step repeating it with "None." rows.
  *
- * THE HANDOFF (`onLaunchStarted`): a host that shows the progress itself takes the start the moment it is pressed, and the
- * card closes at once. For any other host the card stays, as one line, until the server answers.
+ * THE HANDOFF (`onLaunchStarted`): a host that draws its own progress takes
+ * the launch the moment it is pressed and the card dismisses at once; any
+ * other host keeps the card up, collapsed to one "Launching …" line, until
+ * the node answers.
  *
- * THE TASK STAYS AS IT IS. What is written here rides this one start as `promptExtra` (and with "Pass it on" as its `note`).
- * A DRAFT of it is kept for each task until a start succeeds, so closing it loses nothing.
+ * THE CARD IS A LAYER OVER THE TASK. The task's title and description are
+ * read here (the subject chip's peek) and edited on the task — nothing is
+ * written back from the card. The notes box rides the spawn as `promptExtra`
+ * (and the dispatch as its `note`); a DRAFT of it is kept per subject until
+ * a launch succeeds (owner: close keeps a draft).
  *
- * WHAT IT GETS TO READ is the selection. Its rows are a view over the three selection groups (`what-it-reads.ts`); ticks,
- * what is added and uploads are ordinary edits of it and ride `selection.*Ids`.
+ * THE STRIP IS THE SELECTION. Its type groups are a view over the three
+ * selection groups (`launch-strip.ts`); ticks, Attach picks and uploads are
+ * ordinary selection edits and ride `selection.*Ids` exactly as before.
  *
- * JEV asks for those groups, and what it chooses is ticked at once. "Take it back" undoes only that. Another teammate
- * takes it back too, because it was chosen for the first.
+ * ✦ JEV asks for the strip's groups and its picks land TICKED (owner); Undo
+ * reverts only Jev's own adds and removals. A teammate change clears them.
  *
- * TRYING AGAIN IS THE SAME START: one client mutation id for each distinct start (and each distinct hand-over), so a retry
- * after a timeout replays the server's ledger and starts no second agent.
+ * IDEMPOTENT RETRIES: one client mutation id per distinct launch (and per
+ * distinct dispatch), so a retry after a timeout replays the node's ledger
+ * rather than starting a second session.
  *
- * CLOSING: Escape closes a menu, then the card; so does a press beside it. A start closes it only when it succeeded, or at
- * once when the host took it over. A refusal keeps it, with the reason and a shake.
+ * DISMISSAL: Escape closes a menu, then the drawer, then the popup (the
+ * shell owns that order); the scrim closes an open menu first, then the
+ * popup; ✕ closes it; a commit closes it ONLY ON SUCCESS (or at once when
+ * the host took the launch over) — a refusal keeps it up with the reason and a
+ * shake (owner's ruling 2026-09-07).
  */
 
 /** Where a press is: see `phase` in the popup. */
@@ -135,9 +146,9 @@ export interface LaunchComposerPopupProps {
    * list.
    */
   onDetachedRefusal?(reason: string): void;
-  /** Starts it. Absent: Start is refused, and says that this server cannot (R5 #9). */
+  /** Commits the spawn. ABSENT ⇒ Launch refuses with the unwired reason (R5 #9). */
   onSpawn?: (input: ExecutionSpawnInput) => void | Promise<void>;
-  /** Called at the press, before the server answers. True: the host shows what follows (progress, success, failure), and the card closes at once. Else the card stays, as one line, until `onSpawn` settles. */
+  /** Called synchronously when Launch is pressed, before the node answers. Return true to take over the progress display: the popup dismisses at once and the host owns everything after (progress, success, failure). Return false/undefined to keep the in-card "Launching…" state until onSpawn settles (today's behaviour, kept for hosts that do not implement it). */
   onLaunchStarted?(launch: LaunchStarted): boolean | void;
   /** The subject's current description, for the read-only peek. */
   loadDescription?: () => Promise<string | null>;
@@ -152,17 +163,17 @@ export interface LaunchComposerPopupProps {
   newClientMutationId?: () => string;
   /** Compatibility injection for deterministic component tests. */
   clientMutationId?: string;
-  /** Jev (design 01a0cb80). Absent: it says that it cannot be asked from here. */
+  /** ✦ Jev (design 01a0cb80). Absent ⇒ ✦ is greyed with the reason. */
   jev?: JevPort;
-  /** The plugins behind More. Absent: it says that this server cannot list them. */
+  /** The drawer's Plugins list. Absent ⇒ it says the node cannot list them. */
   loadInstalledPlugins?: LoadInstalledPlugins;
   /**
-   * What it gets to read: what is brought along, ticked, what was taken away or
-   * added, and what the field can find. Absent: it says that this is not known
-   * here, nothing can be changed, and no selection is sent.
+   * The launch's per-group context (I9): defaults pre-ticked, removals and
+   * additions — and the pool Attach offers. Absent ⇒ the strip says the
+   * defaults are unknown, nothing can be attached, and no selection is sent.
    */
   selection?: LaunchSelectionSources;
-  /** Kept for the hosts that pass it. The card no longer names the profile: its budgets are changed behind More. */
+  /** The resolved Interaction Profile for a teammate, for the drawer's line. */
   profileFor?: (teamMemberId: string | null) => ProfileResolution | undefined;
   /** Uploads one file into the space library (no anchor). Absent ⇒ Attach says this surface cannot upload. */
   upload?: (file: File) => FileUploadTask;
@@ -174,9 +185,9 @@ export interface LaunchComposerPopupProps {
    */
   onDispatch?: (note?: string, clientMutationId?: string) => void | Promise<unknown>;
   /**
-   * `credentials.serviceKeys.status`: whether Jev has a TypeSafe key to use
-   * (the member's own, else the server's) before the first press. Absent: it
-   * can be asked until an answer says that there is none.
+   * `credentials.serviceKeys.status` — whether ✦ has a TypeSafe key to use
+   * (the member's own, else the node's) BEFORE the first click. Absent ⇒ ✦
+   * shows in colour until an ask comes back no_key.
    */
   jevKeyStatus?: () => Promise<CredentialsServiceKeysStatusView>;
   /**
@@ -188,7 +199,7 @@ export interface LaunchComposerPopupProps {
   sessionsSince?: (subjectId: string, since: string) => Promise<readonly { id: string; title: string }[]>;
 }
 
-/** A file on its way, or one that did not arrive. One that arrived is a row of what it gets to read. */
+/** An upload in flight or failed — a finished one is a strip row by then. */
 interface PendingUpload {
   key: string;
   name: string;
@@ -213,19 +224,29 @@ function keyLedger(mint: () => string) {
   };
 }
 
-const NO_KEY_WORDS = 'Jev can choose what helps, once it has a TypeSafe key.';
-const JEV_NOT_HERE = 'Jev cannot be asked from here.';
-const VERBS: readonly LaunchVerb[] = ['worker', 'coordinator', 'dispatcher'];
+const IN_FULL_REFUSAL =
+  'Sending more in full needs a node change that isn’t built yet (an in-full channel separate from the task). Add it to the strip instead — it goes in as a context index entry.';
+
+const TEAMMATES_UNSENT = 'Not sent yet — the node can’t take teammates in a launch’s selection (coming with selection.teammateIds).';
+
+const NO_KEY_WORDS = 'Jev is off — no key. Add your TypeSafe key in Settings → Agent logins.';
 
 const groupOf = (row: { kind: string }): SpawnSelectionGroup => (
   row.kind === 'memory' ? 'memories' : row.kind === 'skill' ? 'skills' : 'references'
 );
 
 
-/** What the field is for. Of a craft the agent makes what its pages describe (Craft → Designs, D4). */
+/**
+ * The notes box's placeholder. Continuing reads the old transcript first; a
+ * DESIGN says what Run does with it (Craft → Designs, D4: the agent creates
+ * what its graph pages describe); anything else keeps its own text.
+ */
 export function notesPlaceholderFor(subjectKind: string | undefined, continuing: boolean): string {
-  if (continuing) return 'What should it do now?';
-  return subjectKind === CRAFT_KIND ? 'Anything to add? It makes what the pages of this craft describe.' : 'Anything to add? The task stays as it is.';
+  if (continuing) return 'Notes for the new session (optional) — it reads this session’s transcript first…';
+  if (subjectKind === CRAFT_KIND) {
+    return 'Run this craft: the agent creates what its graph pages describe. Notes or extra context (optional)…';
+  }
+  return 'Notes or extra context for this launch — the task stays as written.';
 }
 
 export function LaunchComposerPopup({
@@ -238,23 +259,22 @@ export function LaunchComposerPopup({
   onLaunchStarted,
   onDetachedRefusal,
   loadDescription,
+  canEditSubject = false,
   onDismiss,
   mode,
+  verbLabel,
   newClientMutationId,
   clientMutationId,
   jev: jevPort,
   loadInstalledPlugins,
   selection: selectionSources,
+  profileFor,
   upload,
   onDispatch,
   jevKeyStatus,
   sessionsSince,
 }: LaunchComposerPopupProps) {
   const overlay = useOverlayHost();
-  /* The keyboard goes back to the button that opened the card. The field takes it as soon as it is there, so whose it was is
-     looked up before that. */
-  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
-  useEffect(() => () => { if (opener?.isConnected) opener.focus(); }, [opener]);
   /* The panels' option shapes, adapted ONCE into the composer's vocabulary.
      Absent facts stay absent — no invented owner, no invented path. */
   /* In a craft, Auto is the Crafter (launch-scope.tsx). */
@@ -304,6 +324,7 @@ export function LaunchComposerPopup({
      checkout are put back. A teammate switch re-seeds the persona's own
      defaults first (`pickTeammate`); this runs after and wins. */
   const [remember, setRemember] = useState(readRemember);
+  const [restored, setRestored] = useState<RememberedPicks | null>(null);
   const resolvedTeammate = config.teamMemberId;
   const restoreRef = useRef(bind);
   restoreRef.current = bind;
@@ -323,6 +344,7 @@ export function LaunchComposerPopup({
   }, [onPickTeammate]);
   useEffect(() => {
     const picks = readPicks(resolvedTeammate);
+    setRestored(picks);
     if (!picks) return;
     const b = restoreRef.current;
     if (picks.model) b.onPickModel(picks.model);
@@ -416,7 +438,7 @@ export function LaunchComposerPopup({
   });
   const contextIndex = jev.contextIndex ?? selection.contextIndex;
 
-  /* ---- FILES on their way, or that did not arrive ---- */
+  /* ---- UPLOADS: in flight or failed; a finished one is a strip row ---- */
   const [uploads, setUploads] = useState<readonly PendingUpload[]>([]);
   const startUploads = useCallback((files: readonly File[]) => {
     if (!upload) return;
@@ -428,7 +450,8 @@ export function LaunchComposerPopup({
       task.result.then(
         (done) => {
           /* A file is a reference the node takes (`SPAWN_SELECTION_REFERENCE_KINDS`),
-             so the uploaded entity joins the references selection as an addition. */
+             so the uploaded entity joins the references selection as an addition
+             — the strip's Files group. */
           const row: LaunchContextRow = {
             id: done.fileEntityId, kind: 'file', title: done.name || file.name, text: null, derived: false, via: null,
           };
@@ -486,7 +509,6 @@ export function LaunchComposerPopup({
        at 'checking' refused every launch of the new subject. */
     setTimedOut(null);
     setNodeRefusal(null);
-    setFailure(null);
   }, [subject.id]);
   /** `act`, run only while the press made in generation `gen` is still this card's. */
   const ifCurrent = <A extends unknown[]>(gen: number, act: (...args: A) => void) => (...args: A) => {
@@ -512,31 +534,15 @@ export function LaunchComposerPopup({
     moveTo('detached');
     onDismiss?.();
   };
-  /* A press beside an open menu closes that menu, and not the card as well. By the time of the click it is gone, so it is
-     looked for when the press begins, before the menu hears of it. */
-  const root = useRef<HTMLDivElement>(null);
-  const menuAtPress = useRef(false);
-  useEffect(() => {
-    const look = () => { menuAtPress.current = root.current?.querySelector('[aria-haspopup][aria-expanded="true"]') != null; };
-    window.addEventListener('pointerdown', look, true);
-    return () => window.removeEventListener('pointerdown', look, true);
-  }, []);
-  const pressBeside = () => {
-    if (menuAtPress.current) menuAtPress.current = false;
-    else dismiss();
-  };
   /** A refusal for the person: on the card, or — detached — to the host. */
-  const refuse = (reason: string, error?: unknown) => {
+  const refuse = (reason: string) => {
     if (phaseNow.current === 'detached') { onDetachedRefusal?.(reason); moveTo('idle'); return; }
     moveTo('idle');
-    if (error === undefined) setNodeRefusal(reason);
-    else setFailure({ error, kept: false, begun: 0, of: 0 });
+    setNodeRefusal(reason);
     setShaking(true);
   };
-  /** What a start came to that is no refusal: it timed out, or could not be handed over. */
+  /** The node's own words when it refuses. Null until it does. */
   const [nodeRefusal, setNodeRefusal] = useState<string | null>(null);
-  /** What the server refused, for `StartAnswer` to say why and what helps. */
-  const [failure, setFailure] = useState<StartFailure | null>(null);
   /** One shake per refusal — cleared by its own animationend. */
   const [shaking, setShaking] = useState(false);
   /* A spawn that timed out: checking for its session, found one, found none, or can't tell. */
@@ -546,28 +552,28 @@ export function LaunchComposerPopup({
   /* A pick is part of the draft: closing the card keeps it, like the notes. */
   const [mcpSelections, setMcpSelections] = useState<McpSelection[] | undefined>(draft?.mcpSelections);
   const [mcpGate, onMcpGate] = usePickerGate();
+  /* How many connectors the picker offers (its `onCount`): the slot hides at 0. */
+  const [mcpCount, setMcpCount] = useState(0);
   const spawnKey = useRef(keyLedger(() => newClientMutationId?.() ?? clientMutationId ?? newLaunchMutationId()));
   const dispatchKey = useRef(keyLedger(newLaunchMutationId));
 
   const uploading = uploads.filter((u) => u.status === 'uploading').length;
   const verdict = canLaunch(config, { projects: projectOptions, capacity });
-  /* A pick that is still being looked up, one from a draft for example, holds
-     Start for a few hundred ms. It is no refusal, so the button alone says it. */
+  /* A restored or first-frame pick WAITING on the picker's own read holds
+     Launch, but it is a wait the chip row already says, not a refusal: the
+     card does not draw it a second time (and a block for a few hundred ms). */
   const mcpWait = mcpGate.problem === CHECKING_CONNECTORS ? mcpGate.problem : null;
-  const logins = useMakerLogins(spaceId);
-  const forModels = useStartModels({ models: bind.models, model: bind.model, mate: teammateRows.find((t) => t.id === config.teamMemberId) ?? null, ownLogin: bind.credential === null, logins });
-  const problem = useStartProblem({
-    login: loginFor(logins, bind.model),
-    canCreate: Boolean(onSpawn), verdict, config, capacity, hasProjects: projectOptions.length > 0, failure,
-    /* The connectors' sentence: a pick `bind` would refuse. */
-    gate: (mcpWait ? null : mcpGate.problem) ?? null,
-  });
-  /* The rule is the shared one (`launchBlock`); its words are of the machine, so these are ours. */
-  const readsHeld = !selection.launchBlock ? null : selection.defaultsLine?.retry ? 'What it gets to read could not be confirmed' : 'What it gets to read is still being loaded';
-  const refusal = timedOut === 'checking' ? 'It is being checked whether the agent started'
-    : timedOut === 'found' ? 'The agent has started'
-      : problem?.stops ? problem.title
-        : more.pluginsBlock ?? readsHeld ?? (uploading > 0 ? `${uploading === 1 ? 'A file is' : `${uploading} files are`} still on the way` : null);
+  const refusal = timedOut === 'checking'
+    ? 'Checking whether the launch that timed out started…'
+    : timedOut === 'found'
+      ? 'A session from this launch is already working on the task.'
+      : !onSpawn
+    ? 'Launching isn’t connected on this surface yet — the configuration is real; this screen does not dispatch it.'
+    : !verdict.ok ? verdict.reason
+      /* The connector picker's sentence: a pick `bind` would refuse, or an
+         explicit pick still waiting on this mount's own catalog read. */
+      : (mcpWait ? null : mcpGate.problem) ?? more.pluginsBlock ?? selection.launchBlock
+        ?? (uploading > 0 ? `Waiting for ${String(uploading)} upload${uploading === 1 ? '' : 's'} to finish before launching.` : null);
 
   /* DRAFT: kept while the card is open, cleared by a successful commit. */
   const committed = useRef(false);
@@ -585,7 +591,7 @@ export function LaunchComposerPopup({
   /** The press's hold on Jev: released by the hook when the launch rejects; by `succeed` when the card stays up. */
   const jevHold = useRef<{ unseal(): void } | null>(null);
   const fail = (error: unknown) => {
-    refuse(String((error as { message?: string })?.message ?? error) || 'The server gave no reason.', error);
+    refuse(String((error as { message?: string })?.message ?? error) || 'the node refused this launch and gave no reason');
   };
   /**
    * The press settled well, or a host took it (`handedOff`). THE JEV HOLD
@@ -608,7 +614,7 @@ export function LaunchComposerPopup({
      in-flight retry, the card looks for the session before offering one. */
   const afterTimeout = (gen: number) => {
     if (phaseNow.current === 'detached') {
-      refuse('The server did not answer in time, and the agent may have started. Look among the agents of the task before you start it again.');
+      refuse('The node didn’t answer in time — the launch may have started. Look at the task’s sessions before launching again.');
       return;
     }
     moveTo('idle');
@@ -666,7 +672,6 @@ export function LaunchComposerPopup({
     if (!onSpawn || phaseNow.current !== 'idle' || refusal || mcpWait || dispatcherRefusal || timedOut === 'checking' || timedOut === 'found') return;
     setTimedOut(null);
     setNodeRefusal(null);
-    setFailure(null);
     /* PER-GROUP SEND (I9), read at commit time: an untouched group is
        omitted (its defaults load) with a reason; an edited group is its
        exact set. No group edited ⇒ no `selection`. */
@@ -746,7 +751,7 @@ export function LaunchComposerPopup({
   };
 
   /* ---- THE VERB: the KIND of session ---- */
-  const verb: LaunchVerb = VERBS.find((v) => v === config.mode) ?? 'worker';
+  const verb: LaunchVerb = VERBS.some((v) => v.id === config.mode) ? config.mode as LaunchVerb : 'worker';
   /* UNDER DISPATCH the picker offers only dispatcher-capable teammates —
      the server's own predicate (`team_members.mode = 'dispatcher'`,
      resolveDispatcherSession), read off the summary's projected `mode`. A
@@ -769,13 +774,15 @@ export function LaunchComposerPopup({
   const dispatcherRefusal = verb !== 'dispatcher'
     ? null
     : !modesKnown
-      ? 'This server does not say which teammates can pass work on'
+      ? 'This node doesn’t say which teammates can run as a dispatcher, so a dispatcher can’t be launched from here.'
       : roster.length === 0
-        ? 'No teammate in this space can pass work on'
-        : !canDispatch(config.teamMemberId) ? 'Choose a teammate who can pass work on' : null;
-  const accessLock = verb === 'dispatcher' ? 'Whoever passes work on is never asked: this server starts them so.' : null;
+        ? 'No teammate in this space can run as a dispatcher.'
+        : !canDispatch(config.teamMemberId) ? 'Pick a teammate that can run as a dispatcher.' : null;
+  const accessLock = verb === 'dispatcher'
+    ? 'A dispatcher always runs with full access — the node forces it for dispatchers, whatever is picked here.'
+    : null;
 
-  /* ---- JEV ---- */
+  /* ---- ✦ JEV ---- */
   const [jevKey, setJevKey] = useState<'yes' | 'none' | 'unknown'>('unknown');
   const keyStatusRef = useRef(jevKeyStatus);
   useEffect(() => {
@@ -786,24 +793,24 @@ export function LaunchComposerPopup({
       const usable = jevKeyUsable(view);
       if (!alive || usable === null) return;
       setJevKey(usable ? 'yes' : 'none');
-    }, () => { /* Not known: it can be asked, until an answer says that there is no key. */ });
+    }, () => { /* unknown stays unknown: ✦ stays in colour until an ask says no_key */ });
     return () => { alive = false; };
   }, []);
 
-  /* A press asks for what it gets to read and TICKS what comes back once every
+  /* ✦ asks for the strip's groups and APPLIES what comes back once every
      asked group has answered (owner: Jev's picks land ticked). */
   const [jevApplying, setJevApplying] = useState(false);
   /** A teammate change Jev made (or its Undo) — not the person's, so it doesn't clear Jev's picks. */
   const tookJevTeammate = useRef<string | null>(null);
   const askedGroups = [...JEV_ENTITY_GROUPS, 'teammates'] as const;
-  const groupStates = askedGroups.map((g) => jev.groups[g].status).join('|');
+  const stripGroupStates = askedGroups.map((g) => jev.groups[g].status).join('|');
   useEffect(() => {
     if (!jevApplying) return;
     if (askedGroups.some((g) => jev.groups[g].status === 'asking')) return;
     setJevApplying(false);
     for (const group of JEV_ENTITY_GROUPS) if (jev.groups[group].status === 'ok') jev.applyGroup(group);
     /* JEV'S TOP TEAMMATE IS AUTO-APPLIED (owner, via the v3 coordinator);
-       Taking it back reverts it. The rows above were ranked for the teammate
+       Undo reverts it. The strip picks above were ranked for the teammate
        asked with — until the node ranks for Jev's own pick
        (`rankedForTeamMemberId`), they stay as ranked. */
     const pick = jev.teammatePick;
@@ -813,13 +820,13 @@ export function LaunchComposerPopup({
     }
     // The group states are the trigger; `jev` is a fresh object every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jevApplying, groupStates]);
+  }, [jevApplying, stripGroupStates]);
   const askJev = () => {
     if (jev.askRefusal) return;
     setJevCleared(false);
     setJevApplying(true);
-    /* All five groups: the three of what it reads are ticked at once; the
-       teammate and the model wait for a press. */
+    /* All five groups: the strip's three auto-apply; the teammate and model
+       wait in their menus until clicked (owner, form 01a0df34-2cd4). */
     /* Under DISPATCH a dispatcher gets the whole roster: no teammate ranks. */
     jev.ask(verbRef.current === 'dispatcher' ? ['model', ...JEV_ENTITY_GROUPS] : undefined);
   };
@@ -836,7 +843,6 @@ export function LaunchComposerPopup({
      previous teammate. The person's own edits stay. */
   const [jevCleared, setJevCleared] = useState(false);
   const lastTeammate = useRef(config.teamMemberId);
-  const [takingBack, setTakingBack] = useState(false);
   const undoRef = useRef(undoJev);
   undoRef.current = undoJev;
   const jevAppliedRef = useRef(jev.applied);
@@ -845,17 +851,9 @@ export function LaunchComposerPopup({
     if (lastTeammate.current === config.teamMemberId) return;
     lastTeammate.current = config.teamMemberId;
     if (tookJevTeammate.current === config.teamMemberId) { tookJevTeammate.current = null; return; }
-    if (!JEV_ENTITY_GROUPS.some((g) => jevAppliedRef.current[g])) { undoRef.current(); return; }
-    setJevCleared(true);
-    setTakingBack(true);
-  }, [config.teamMemberId]);
-  /* What the new teammate brings along is read first: while it is, nothing can be taken away. */
-  const bringing = JEV_ENTITY_GROUPS.some((g) => selection.defaults[g].status === 'loading');
-  useEffect(() => {
-    if (!takingBack || bringing) return;
+    if (JEV_ENTITY_GROUPS.some((g) => jevAppliedRef.current[g])) setJevCleared(true);
     undoRef.current();
-    setTakingBack(false);
-  }, [takingBack, bringing]);
+  }, [config.teamMemberId]);
 
   /* ✦ JEV SUGGESTS rows at the top of the teammate and model menus. Undo
      Jev's changes leaves a clicked one alone: the person applied it. */
@@ -864,20 +862,35 @@ export function LaunchComposerPopup({
     return JEV_ENTITY_GROUPS.some((g) => jev.applied[g]) || Boolean(jev.applied.teammate && !jev.replaced.teammate);
   }
 
-  /* JEV'S TEAMMATE (Decision 7): its top pick is the teammate while the person has not picked one, else it waits at the top
-     of the menu. */
+  /* JEV'S TEAMMATES (Decision 7): its top pick is the launch teammate while
+     the person hasn't picked one (else a click-to-apply row in the menu);
+     the other suggested teammates land in the strip's Teammates group —
+     drawn, but not sent until the node takes `selection.teammateIds`. */
   const jevTeamPick = jev.teammatePick;
-  const jevTeammate = jevTeamPick && verb !== 'dispatcher' && config.teamMemberId !== jevTeamPick.entityId ? {
+  const jevTeammate = jevTeamPick && verb !== 'dispatcher' ? {
     label: jevTeamPick.title,
-    reason: jevTeamPick.header.whenToUse ?? jevTeamPick.header.summary ?? 'It fits this work best',
-    refused: jev.teammateRefusal,
+    reason: jevTeamPick.header.whenToUse ?? jevTeamPick.header.summary ?? `${jevTeamPick.level} fit`,
+    current: config.teamMemberId === jevTeamPick.entityId,
+    refusal: jev.teammateRefusal,
     onApply: () => { tookJevTeammate.current = jevTeamPick.entityId; jev.applyTeammate(); },
   } : null;
+  const jevTeammateRows: StripRow[] = verb !== 'dispatcher' && jev.groups.teammates.status === 'ok' && !jev.groups.teammates.value.noFit && !jevCleared
+    && jevStillApplied()
+    ? jev.groups.teammates.value.items
+      .filter((i) => i.suggested && i.entityId !== jevTeamPick?.entityId && i.entityId !== config.teamMemberId)
+      .map((i) => ({
+        id: i.entityId as StripRow['id'], kind: 'team_member', title: i.title, group: 'teammates' as const, ticked: true,
+        source: 'jev' as const, via: null, jev: 'picked' as const, jevWhy: `${i.level} · ${i.score.toFixed(1)}`,
+        unsent: TEAMMATES_UNSENT,
+      }))
+    : [];
+  const jevOtherTeammates = jevTeammateRows.length;
   const jevModelValue = jev.groups.model.status === 'ok' ? jev.groups.model.value : null;
-  const jevModel = jevModelValue && !jev.modelMatches ? {
+  const jevModel = jevModelValue ? {
     label: modelLabel(jevModelValue, catalog),
-    reason: jevModelValue.reasons.join(' ') || jevModelValue.workKind,
-    refused: jev.modelRefusal,
+    reason: jevModelValue.reasons.join(' · ') || jevModelValue.workKind,
+    current: jev.modelMatches,
+    refusal: jev.modelRefusal,
     onApply: () => { jev.applyModel(); },
   } : null;
   const jevFailures = JEV_ENTITY_GROUPS.flatMap((group) => {
@@ -887,20 +900,21 @@ export function LaunchComposerPopup({
   });
   const jevApplied = jevStillApplied();
   const noKey = jevKey === 'none' || jev.state === 'unavailable';
-  const jevChoice: JevChoice = {
+  const jevButton: JevButton = {
     status: !jevPort || noKey || jev.askRefusal
       ? 'off'
       : jevApplying || JEV_ENTITY_GROUPS.some((g) => jev.groups[g].status === 'asking')
         ? 'busy'
         : jevApplied || jevFailures.length > 0 ? 'done' : jevCleared ? 'stale' : 'ready',
-    reason: !jevPort ? JEV_NOT_HERE : noKey ? NO_KEY_WORDS : jev.askRefusal,
+    reason: !jevPort ? JEV_UNWIRED_REASON : noKey ? NO_KEY_WORDS : jev.askRefusal,
     picked: JEV_ENTITY_GROUPS.reduce((n, g) => n + jev.entity[g].carried.added.length, 0),
     leftOut: JEV_ENTITY_GROUPS.reduce((n, g) => n + jev.entity[g].carried.removed.length, 0),
-    cost: jev.run ? `That took ${(jev.run.latencyMs / 1000).toFixed(1)} s and cost ${formatUsd(jev.run.usd)}` : null,
-    model: jevModel,
+    cost: jev.run ? formatRunCost(jev.run) : null,
+    suggests: jevModel && !jevModel.current ? 'a model' : null,
     teammate: jev.applied.teammate && !jev.replaced.teammate
       ? teammates.find((t) => t.id === jev.applied.teammate?.teamMemberId)?.label ?? null
       : null,
+    otherTeammates: jevOtherTeammates,
     failures: jevFailures,
     onAsk: askJev,
     onAskAgain: () => { undoJev(); askJev(); },
@@ -908,32 +922,38 @@ export function LaunchComposerPopup({
     ...(jevPort && noKey ? { onFixKey: () => { onDismiss?.(); openJevKeySettings(); } } : {}),
   };
 
-  /* ---- WHAT IT GETS TO READ ---- */
+  /* ---- THE STRIP: the selection's three groups as seven type groups ---- */
   const jevWhy: Record<string, string> = {};
   for (const group of JEV_ENTITY_GROUPS) {
     const st = jev.entity[group].state;
     if (st.status !== 'ok') continue;
     for (const item of st.value.items) {
-      if (item.reason) jevWhy[item.entityId] = REASON_WORDS[item.reason];
+      jevWhy[item.entityId] = item.reason ? REASON_WORDS[item.reason] : `${item.level} · ${item.score.toFixed(1)}`;
     }
   }
-  const { memories, skills, references } = jev.entity;
-  const rows = readsOf({
-    defaults: selection.defaults, edits: selection.edits, added: selection.added,
-    jev: {
-      carried: { memories: memories.carried, skills: skills.carried, references: references.carried },
-      /* Everything it added, ticked or not: what was ticked away stays one press from coming back. */
-      picked: { memories: memories.applied?.added ?? [], skills: skills.applied?.added ?? [], references: references.applied?.added ?? [] },
-      why: jevWhy,
+  const stripJev: StripJev = {
+    carried: { memories: jev.entity.memories.carried, skills: jev.entity.skills.carried, references: jev.entity.references.carried },
+    /* Everything Jev's Apply added, ticked or not: an unticked pick stays a
+       row (under Attach → Suggested), one click from coming back. */
+    picked: {
+      memories: jev.entity.memories.applied?.added ?? [],
+      skills: jev.entity.skills.applied?.added ?? [],
+      references: jev.entity.references.applied?.added ?? [],
     },
-  });
-  const readsLock = bringing ? null : JEV_ENTITY_GROUPS.map((g) => selection.lock(g)).find(Boolean) ?? null;
-  const [readsNotice, setReadsNotice] = useState<string | null>(null);
-  const tickRow = ({ id, kind, title, group }: ReadRow) => {
-    setReadsNotice(selection.toggle(group, { id, kind, title, text: null, derived: false, via: null }));
+    why: jevWhy,
   };
-  const addRows = (picks: readonly LaunchContextRow[]): string | null => {
-    const byGroup = addToEdits(selection.defaults, selection.edits, picks, groupOf);
+  const strip = buildStrip({ defaults: selection.defaults, edits: selection.edits, added: selection.added, jev: stripJev, teammates: jevTeammateRows });
+  const stripRows = strip.flatMap((g) => g.rows);
+  const stripLoading = JEV_ENTITY_GROUPS.some((g) => selection.defaults[g].status === 'loading');
+  const stripLock = stripLoading ? null : JEV_ENTITY_GROUPS.map((g) => selection.lock(g)).find(Boolean) ?? null;
+  const [stripNotice, setStripNotice] = useState<string | null>(null);
+  const tickRow = (row: StripRow) => {
+    if (row.group === 'teammates') { setStripNotice(row.unsent ?? TEAMMATES_UNSENT); return; }
+    setStripNotice(selection.toggle(row.group, { id: row.id, kind: row.kind, title: row.title, text: null, derived: false, via: null }));
+  };
+  const addRows = (rows: readonly LaunchContextRow[]): string | null => {
+    if (rows.some((r) => r.kind === 'team_member')) return TEAMMATES_UNSENT;
+    const byGroup = addToEdits(selection.defaults, selection.edits, rows, groupOf);
     for (const [group, change] of Object.entries(byGroup)) {
       if (!change) continue;
       const refused = selection.setEdit(group as SpawnSelectionGroup, change.edit, change.rows);
@@ -942,21 +962,44 @@ export function LaunchComposerPopup({
     return null;
   };
 
-  /* What the field finds: whatever was read of the space, files first. Never the task itself, and no agent. */
+  /* ---- SENT IN FULL: drawn, refused until the node has a channel ---- */
+  const [inFull, setInFull] = useState<readonly LaunchContextRow[]>([]);
+
+  /* ---- THE + AND ATTACH POOL: memories, skills and references read in,
+     plus every strip row (an unticked default picked again is ticked back).
+     The task itself and sessions are never offered. ---- */
   const pools = selectionSources?.candidates;
-  const candidates = pools && (pools.memories || pools.skills || pools.references)
-    ? JEV_ENTITY_GROUPS
-      .flatMap((group) => (pools[group] ?? []).map((row) => ({ row, type: typeOf(group, row.kind) })))
-      .filter(({ row }) => row.id !== subject.id && row.kind !== AGENT_TYPE)
-      .sort(byType)
+  const poolsKnown = Boolean(pools && (pools.memories || pools.skills || pools.references));
+  const tickedIds = new Set<string>(stripRows.filter((r) => r.ticked).map((r) => r.id));
+  const fullIds = new Set<string>(inFull.map((r) => r.id));
+  const byId = new Map<string, { row: LaunchContextRow; group: StripRow['group'] }>();
+  /* Attach's Teammates type: the roster minus the launch teammate — not sendable yet. */
+  for (const t of verb === 'dispatcher' ? [] : teammates) {
+    if (t.id !== config.teamMemberId) byId.set(t.id, { row: { id: t.id as StripRow['id'], kind: 'team_member', title: t.label, text: null, derived: false, via: null }, group: 'teammates' });
+  }
+  for (const group of JEV_ENTITY_GROUPS) for (const row of pools?.[group] ?? []) byId.set(row.id, { row, group });
+  for (const r of stripRows) {
+    if (!byId.has(r.id)) byId.set(r.id, { row: { id: r.id, kind: r.kind, title: r.title, text: null, derived: false, via: null }, group: r.group });
+  }
+  const candidates: LaunchCandidate[] | undefined = poolsKnown
+    ? [...byId.values()]
+      .filter(({ row }) => row.id !== subject.id && row.kind !== 'work_session')
+      .map(({ row, group }) => ({
+        row,
+        kind: stripKindOf(group, row.kind),
+        inLaunch: fullIds.has(row.id) ? 'full' as const : tickedIds.has(row.id) ? 'strip' as const : null,
+        ...(group === 'teammates' ? { unsent: TEAMMATES_UNSENT } : {}),
+      }))
+      /* In the strip's order — files first — so "All" reads like the strip. */
+      .sort((a, b) => STRIP_KINDS.findIndex((d) => d.kind === a.kind) - STRIP_KINDS.findIndex((d) => d.kind === b.kind))
     : undefined;
 
   /* ---- DISPATCH ---- */
   const note = notes.trim();
   const dispatchRefusal = verb !== 'worker'
-    ? 'It would be started to do the work itself. Start this one here.'
+    ? `Dispatch can’t ask for ${aKind(verb)} yet — the node’s dispatch takes no session kind, so its dispatcher would start a worker. Launch it yourself, or switch to RUN.`
     : note.length > DISPATCH_NOTE_MAX
-      ? `It takes a note of up to ${DISPATCH_NOTE_MAX.toLocaleString('en')} letters, and this one has ${note.length.toLocaleString('en')}.`
+      ? `Dispatch carries at most ${String(DISPATCH_NOTE_MAX)} characters of notes (these are ${String(note.length)}).`
       : null;
   const dispatch = () => {
     if (!onDispatch || phaseNow.current !== 'idle' || dispatchRefusal) return;
@@ -970,23 +1013,42 @@ export function LaunchComposerPopup({
         if (r?.delivery === 'undelivered') {
           /* Not a success: the request is stored on the task, but no
              dispatcher received it. Say so and keep the card up. */
-          refuse('It is written down on the task, but whoever passes work on did not get it. Try it again: that sends the same thing once more.');
+          refuse(`The request is stored on the task, but the node couldn’t deliver it to ${r.dispatcherSpawned ? 'the dispatcher it just started' : 'the dispatcher'}. Dispatching again sends the same request.`);
           return;
         }
         succeed();
       }), ifCurrent(gen, fail));
   };
   const modelWord = (id: string) => catalog.find((m) => m.model === id)?.label ?? id;
+  /* THE LAUNCHING LINE: the card collapses to what was pressed, not a greyed form. */
   const teammateWord = teammates.find((t) => t.id === config.teamMemberId)?.label ?? null;
-  /* DETACHED is still on its way: a host that keeps the card mounted sees the line until the press settles. */
-  const starting = phase === 'idle' ? null
-    : phase === 'dispatching' ? `Passing on “${subject.title}”`
-      : [`Starting “${defaultTitle}”`, teammateWord, config.model ? modelWord(config.model) : null, config.reasoningEffort ? `${effortLabel(config.reasoningEffort)} effort` : null].filter(Boolean).join(', ');
-  /** The part of More that is open, of those that only this card has. */
-  const [sub, setSub] = useState<SubName | null>(null);
-  /** Somebody came for this choice: it is open when the box appears again. */
-  const [wanted, setWanted] = useState<{ id: 'model' | 'login'; n: number } | null>(null);
-  const budgets = Object.keys(contextBudgets).length;
+  /* DETACHED is still a flight: a host that keeps the popup mounted sees the
+     line (with no ✕) until the press settles and the card returns to idle. */
+  const launchingLine = phase === 'idle'
+    ? null
+    : phase === 'dispatching'
+      ? `Dispatching ${subject.title}`
+      : [
+        `Launching ${defaultTitle}`,
+        teammateWord,
+        config.model ? modelWord(config.model) : null,
+        config.reasoningEffort ? effortLabel(config.reasoningEffort) : null,
+      ].filter(Boolean).join(' · ');
+
+  const restoredLine = restored
+    ? describePicks(restored, { model: modelWord, access: accessModeLabel }) || null
+    : null;
+  const profile = profileFor?.(config.teamMemberId);
+  const advancedEdited = bind.credential !== null
+    || more.githubCredential !== null
+    || bind.harnessSurface !== null
+    || bind.plugins !== null
+    || Object.keys(contextBudgets).length > 0;
+
+  const activeVerb = verb === (mode ?? 'worker') && verbLabel
+    ? verbLabel
+    : VERBS.find((option) => option.id === verb)?.label;
+  const heading = `${activeVerb ?? 'Run'} configuration`;
 
   /* Portalled out of the trigger's subtree so the scrim covers the whole
      shell — see `useOverlayHost`. */
@@ -994,93 +1056,143 @@ export function LaunchComposerPopup({
 
   return createPortal(
     <div
-      ref={root}
-      className="nsx-popup"
+      className="nsx-popup nsx-popup--card"
       role="dialog"
       aria-modal="true"
-      aria-label={HEAD[verb]}
+      aria-label={heading}
       aria-description={subject.title}
       data-testid="launch-quick-config"
     >
-      <div className="nsx-popup__scrim" data-testid="run-scrim" onClick={pressBeside} />
-      <RunCard
-        key={wanted ? `${wanted.id}-${wanted.n}` : 'card'}
-        subject={subject}
+      <LaunchCardV3
+        scrim
+        onAdvancedOpen={wantPlugins}
+        /* The defaults' Retry line rides in this slot (lane E), so it counts
+           as something drawn: the slot hides at 0. */
+        connectors={{ count: mcpCount + (selection.defaultsLine?.retry ? 1 : 0), node: (<>
+          {/* THE DEFAULTS COULD NOT BE READ: what the card asks for, it offers
+              here (lane E). */}
+          {selection.defaultsLine?.retry ? (
+            <p className="lcd-note" role="status" data-testid="launch-defaults-retry-line">
+              {selection.defaultsLine.text}{' '}
+              <button type="button" className="lcd-btn" data-testid="launch-defaults-retry" onClick={selection.defaultsLine.retry}>Retry</button>
+            </p>
+          ) : null}
+          {/* §10.5 in one line: the compact chips, seeded from the scope's
+              last-known catalog so a reopened card is its final height on the
+              first frame, with the full list one press away and D4's note in
+              it — `Full` restores plugins and skills, never the launcher's
+              personal Claude connectors. The picker stays mounted at count 0:
+              it reports its own count. */}
+          <McpPicker
+            teamMemberId={config.teamMemberId ?? undefined}
+            targetId={subject.id}
+            value={mcpSelections}
+            onChange={setMcpSelections}
+            onReady={onMcpGate}
+            onCount={setMcpCount}
+            disabled={pending}
+            layout="compact"
+            notice={bind.harnessSurface === 'inherit'
+              ? 'Full restores plugins and skills, not your Claude connectors. Connectors come from this list.'
+              : 'Personal Claude app connectors aren’t loaded, whatever the harness.'}
+          />
+        </>) }}
+        verbLabel={verbLabel ?? 'Run'}
         verb={verb}
+        onVerbChange={(next) => bind.onModeChange(next)}
+        accessLock={accessLock}
+        teammates={roster}
+        teammateId={bind.teammateId}
+        onPickTeammate={pickTeammate}
+        remember={remember}
+        onRememberChange={(on) => { setRemember(on); writeRemember(on); }}
+        restoredLine={restoredLine}
+        workdirs={bind.workdirs}
+        workdirId={bind.workdirId}
+        onPickWorkdir={bind.onPickWorkdir}
+        workdirMode={bind.workdirMode}
+        onWorkdirModeChange={bind.onWorkdirModeChange}
+        workdirChoosable={bind.workdirChoosable ?? true}
+        worktreeBaseRef={more.worktreeBaseRef}
+        onWorktreeBaseRefChange={more.onWorktreeBaseRefChange}
+        {...(capacity ? { capacity } : {})}
+        onClose={dismiss}
+        {...(upload ? { onFiles: startUploads } : {})}
+        subject={subject}
         continuing={continuing}
         description={description}
+        {...(canEditSubject && onDismiss && !continuing ? { onEditSubject: dismiss } : {})}
+        inFull={{
+          items: inFull.map((r) => ({ id: r.id, kind: r.kind, title: r.title, bytes: null, over: false })),
+          refusal: IN_FULL_REFUSAL,
+          onAdd: (row) => setInFull((now) => (now.some((r) => r.id === row.id) ? now : [...now, row])),
+          onRemove: (id) => setInFull((now) => now.filter((r) => r.id !== id)),
+          onToIndex: (id) => setInFull((now) => now.filter((r) => r.id !== id)),
+        }}
         notes={notes}
         onNotesChange={setNotes}
-        onStart={commit}
-        busy={pending}
-        starting={starting}
+        notesPlaceholder={notesPlaceholderFor(subject.kind, continuing)}
+        strip={strip}
+        stripRefusal={stripLock ?? stripNotice}
+        stripLoading={stripLoading}
+        onTick={tickRow}
+        onAddRows={addRows}
+        candidates={candidates}
+        {...(selectionSources?.hydrateReferences ? { onAttachOpen: selectionSources.hydrateReferences } : {})}
+        uploads={uploads.map((u) => ({ key: u.key, name: u.name, status: u.status, ...(u.error ? { error: u.error } : {}) }))}
+        onDismissUpload={removeUpload}
+        onRetryUpload={retryUpload}
+        jev={jevButton}
+        dispatch={onDispatch ? {
+          refusal: dispatchRefusal,
+          /* No read of the space's dispatcher sessions exists yet: unknown. */
+          dispatchers: null,
+          onDispatch: () => dispatch(),
+        } : null}
+        onLaunch={commit}
+        launching={launchingLine}
         {...(detachable ? { onDetach: dismiss } : {})}
-        onClose={dismiss}
+        models={catalog.map((entry) => ({
+          id: entry.model,
+          label: entry.label,
+          provider: entry.provider,
+          agentTool: entry.agentTool,
+          ...(entry.note ? { note: entry.note } : {}),
+        }))}
+        model={bind.model}
+        onPickModel={bind.onPickModel}
+        effortStops={bind.effortStops}
+        effort={bind.effort}
+        onEffortChange={bind.onEffortChange}
+        accessMode={bind.accessMode}
+        onAccessModeChange={bind.onAccessModeChange}
+        onSubmit={commit}
+        busy={pending}
+        refusal={refusal ?? dispatcherRefusal}
+        waiting={mcpWait}
+        notice={nodeRefusal ?? (selection.defaultsLine?.retry ? null : selection.defaultsLine?.text ?? null)}
         shaking={shaking}
         onShakeEnd={() => setShaking(false)}
-        box={{
-          ...bind,
-          ...forModels,
-          onOpenModelSettings: () => { onDismiss?.(); navStore.getState().navigate({ view: 'settings', section: 'models' }); },
-          teammates: roster,
-          onPickTeammate: pickTeammate,
-          ways: VERBS,
-          mayDoRefused: accessLock,
-          promptPlaceholder: notesPlaceholderFor(subject.kind, continuing),
-          openFirst: wanted?.id ?? null,
-          refusal: refusal ?? dispatcherRefusal,
-          wait: mcpWait,
-          answer: nodeRefusal ? <p className="nsx-refusal" role="alert">{nodeRefusal}</p> : selection.defaultsLine?.retry ? (
-            /* What it gets could not be read: what the box asks for, it offers here. */
-            <p className="nsx-note" role="status" data-testid="launch-defaults-retry-line">
-              {readsHeld ? 'What it gets to read could not be confirmed, so what you changed there cannot be sent yet.' : 'What it gets to read could not be loaded. It starts with all that the teammate and the task bring along.'}{' '}
-              <Button data-testid="launch-defaults-retry" onClick={selection.defaultsLine.retry}>{WORDS.tryAgain}</Button>
-            </p>
-          ) : problem ? (
-            <StartAnswer problem={problem} choose={(id) => setWanted((was) => ({ id, n: (was?.n ?? 0) + 1 }))} again={commit} />
-          ) : selection.defaultsLine ? <p className="nsx-note" role="status">What it brings along has changed since you last looked.</p> : undefined,
-          connectors: { teamMemberId: config.teamMemberId ?? undefined, targetId: subject.id, value: mcpSelections, onChange: setMcpSelections, onReady: onMcpGate },
-          onOpenChoice: (id) => { if (id === 'dots') wantPlugins(); if (id === 'extra') selectionSources?.hydrateReferences?.(); },
-          around: {
-            team: {
-              top: jevTeammate ? <Option on={false} name={jevTeammate.label} means={`Jev would take them. ${jevTeammate.reason}`} refused={jevTeammate.refused ?? undefined} testId="run-jev-teammate" press={jevTeammate.onApply} /> : null,
-              foot: (done) => (onDispatch && !continuing ? (
-                <Option on={false} name="Let an agent choose" means="Whoever passes work on in this space picks the teammate and everything else, and starts it. Your note goes along." refused={dispatchRefusal ?? undefined} testId="launch-dispatch" press={() => { done(); dispatch(); }} />
-              ) : null),
-            },
-            dots: {
-              foot: () => (
-                <>
-                  {config.target.kind === 'project' && bind.workdirMode === 'worktree' ? (
-                    <label className="nsx-name"><span>Its copy starts from</span>
-                      <input data-testid="run-base" value={more.worktreeBaseRef ?? ''} placeholder="The main branch" spellCheck={false} onClick={(event) => event.stopPropagation()} onChange={(event) => more.onWorktreeBaseRefChange(event.target.value.trim() || null)} />
-                    </label>
-                  ) : null}
-                  <Part id="github" name="GitHub login" value={LOGINS.find((l) => l.value === more.githubCredential)?.short ?? ''} open={sub === 'github'} onToggle={setSub} testId="run-github-row">
-                    {LOGINS.map((l) => <Option key={l.label} on={more.githubCredential === l.value} name={l.label} means={l.means} press={() => more.onGithubCredentialChange(l.value)} />)}
-                  </Part>
-                  <Part id="budget" name="How much it may read" value={budgets === 0 ? 'As set up' : `${budgets} changed`} open={sub === 'budget'} onToggle={setSub} testId="run-budget-row">
-                    <BudgetOverride bare value={contextBudgets} onChange={setContextBudgets} />
-                  </Part>
-                  <label className="nsx-check"><input type="checkbox" checked={remember} data-testid="run-remember" onChange={(event) => { setRemember(event.target.checked); writeRemember(event.target.checked); }} />Take the same choices the next time{teammateWord ? ` with ${teammateWord}` : ''}</label>
-                </>
-              ),
-            },
-          },
-        }}
-        reads={{
-          rows,
-          loading: bringing,
-          refused: readsLock ? 'What it gets by itself is not known here, so nothing can be added or taken away. It starts with all of it.' : readsNotice,
-          onTick: tickRow,
-          onAdd: (row) => addRows([row]),
-          candidates,
-          ...(upload ? { onFiles: startUploads } : {}),
-          uploads: uploads.map((u) => ({ key: u.key, name: u.name, status: u.status, ...(u.error ? { error: u.error } : {}) })),
-          onDismissUpload: removeUpload,
-          onRetryUpload: retryUpload,
-          jev: jevChoice,
-        }}
+        mode={bind.mode}
+        onModeChange={bind.onModeChange}
+        profileLine={profile ? describeProfile(profile) : null}
+        credentialProviderLabel={bind.credentialProviderLabel}
+        credential={bind.credential}
+        onCredentialChange={bind.onCredentialChange}
+        githubCredential={more.githubCredential}
+        onGithubCredentialChange={more.onGithubCredentialChange}
+        harnessApplies={bind.harnessApplies ?? false}
+        harnessSurface={bind.harnessSurface ?? null}
+        {...(bind.onHarnessChange ? { onHarnessChange: bind.onHarnessChange } : {})}
+        installedPlugins={bind.installedPlugins ?? null}
+        installedPluginsNote={bind.installedPluginsNote ?? null}
+        pluginSkillCounts={bind.pluginSkillCounts ?? null}
+        plugins={bind.plugins ?? null}
+        {...(bind.onPluginsChange ? { onPluginsChange: bind.onPluginsChange } : {})}
+        budget={<BudgetOverride value={contextBudgets} onChange={setContextBudgets} />}
+        advancedEdited={advancedEdited}
+        jevModel={jevModel}
+        jevTeammate={jevTeammate}
       />
     </div>,
     overlay.host,

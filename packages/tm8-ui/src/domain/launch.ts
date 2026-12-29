@@ -1270,7 +1270,7 @@ export function launchCredentialFacts(
       }
     }
     if (ran === null) value += ' (requested; the resolved source was not recorded)';
-    facts.push({ label: `${CREDENTIAL_FACT_NAME[provider]} login`, value, mono: false });
+    facts.push({ label: `${CREDENTIAL_FACT_NAME[provider]} credential`, value, mono: false });
   }
   return facts;
 }
@@ -1312,20 +1312,20 @@ export function describeLaunchManifest(
 
   const facts: ManifestFact[] = [
     { label: 'Teammate', value: joinParts([readText(agent, 'name'), readText(agent, 'role')], ' · '), mono: false },
-    { label: 'How it works', value: readText(manifest, 'mode'), mono: true },
+    { label: 'Agent mode', value: readText(manifest, 'mode'), mono: true },
     { label: 'Tool', value: readText(launch, 'tool'), mono: true },
     { label: 'Model', value: readText(launch, 'model'), mono: true },
-    { label: 'Permission', value: readText(launch, 'permissionMode'), mono: true },
-    { label: 'May do without asking', value: readText(launch, 'accessMode'), mono: true },
-    { label: 'Effort', value: readText(launch, 'reasoningEffort'), mono: true },
+    { label: 'Permission mode', value: readText(launch, 'permissionMode'), mono: true },
+    { label: 'Access mode', value: readText(launch, 'accessMode'), mono: true },
+    { label: 'Reasoning effort', value: readText(launch, 'reasoningEffort'), mono: true },
     ...launchCredentialFacts(launch, spaceCredentialLabels),
     {
-      label: 'What its commands may reach',
+      label: 'Command network',
       value: joinParts([readText(network, 'mode'), joinStrings(readArray(network, 'allowedHosts'))], ' · '),
       mono: true,
     },
     {
-      label: 'Folder',
+      label: 'Working directory',
       value: joinParts([readText(session, 'workingDirectory'), bracket(readText(session, 'workdirMode'))], ' '),
       mono: true,
     },
@@ -1335,12 +1335,12 @@ export function describeLaunchManifest(
       value: joinParts([readText(profile, 'templateKey'), bracket(readText(profile, 'source'))], ' '),
       mono: true,
     },
-    { label: 'Address of the server', value: readText(manifest, 'baseUrl'), mono: true },
-    { label: 'Its name', value: readText(session, 'title'), mono: false },
+    { label: 'Base URL', value: readText(manifest, 'baseUrl'), mono: true },
+    { label: 'Session title', value: readText(session, 'title'), mono: false },
     { label: 'Space', value: readText(manifest, 'spaceId'), mono: true },
-    { label: 'Version of this record', value: readText(manifest, 'manifestVersion'), mono: true },
-    { label: 'Version of the prompt', value: readText(manifest, 'promptVersion'), mono: true },
-    { label: 'Written at', value: readText(manifest, 'generatedAt'), mono: true },
+    { label: 'Manifest version', value: readText(manifest, 'manifestVersion'), mono: true },
+    { label: 'Prompt version', value: readText(manifest, 'promptVersion'), mono: true },
+    { label: 'Composed at', value: readText(manifest, 'generatedAt'), mono: true },
   ];
 
   const tasks = readArray(manifest, 'tasks').map((entry) => {
@@ -1385,22 +1385,22 @@ export function launchContextFacts(manifest: Record<string, unknown> | null): Ma
   for (const provider of CREDENTIAL_FACT_PROVIDERS) {
     const source = readText(effective, provider) ?? readText(requested, provider);
     if (source !== 'member' && source !== 'space' && source !== 'node') continue;
-    credentials.push({ label: `${CREDENTIAL_FACT_NAME[provider]} login`, value: LAUNCH_SOURCE_WORD[source], mono: false });
+    credentials.push({ label: `${CREDENTIAL_FACT_NAME[provider]} credential`, value: LAUNCH_SOURCE_WORD[source], mono: false });
   }
   return [
     { label: 'Tool', value: readText(launch, 'tool'), mono: true },
     { label: 'Model', value: readText(launch, 'model'), mono: true },
     { label: 'Effort', value: readText(launch, 'reasoningEffort'), mono: true },
     { label: 'Permission', value: readText(launch, 'permissionMode'), mono: true },
-    { label: 'May do without asking', value: readText(launch, 'accessMode'), mono: true },
-    { label: 'How it works', value: readText(manifest, 'mode'), mono: true },
+    { label: 'Access', value: readText(launch, 'accessMode'), mono: true },
+    { label: 'Agent mode', value: readText(manifest, 'mode'), mono: true },
     {
       label: 'Interaction profile',
       value: joinParts([readText(profile, 'templateKey'), bracket(readText(profile, 'source'))], ' '),
       mono: true,
     },
     ...credentials,
-    ...(readText(launch, 'jevRunId') !== null ? [{ label: 'Jev', value: 'was asked', mono: false }] : []),
+    ...(readText(launch, 'jevRunId') !== null ? [{ label: 'Ask Jev', value: 'used', mono: false }] : []),
   ];
 }
 
@@ -1436,7 +1436,7 @@ export function launchHarnessFacts(manifest: Record<string, unknown> | null): {
     const declaredSurface = readText(declared, 'harnessSurface');
     const surface = recordedSurface ?? pickedSurface ?? declaredSurface;
     facts.push({
-      label: 'What it loads',
+      label: 'Harness surface',
       value: recordedSurface !== null
         ? joinParts([recordedSurface, bracket(readText(harness, 'surfaceSource'))], ' ')
         : pickedSurface !== null ? `${pickedSurface} (picked)`
@@ -1457,7 +1457,7 @@ export function launchHarnessFacts(manifest: Record<string, unknown> | null): {
         return [because === null ? id : `${id} (${because})`];
       });
       facts.push({ label: 'Plugins', value: list(allowed), mono: true });
-      if (denied.length > 0) facts.push({ label: 'Plugins it did not get', value: denied.join(', '), mono: true });
+      if (denied.length > 0) facts.push({ label: 'Plugins denied', value: denied.join(', '), mono: true });
     } else {
       // A launch pick REPLACES the persona's list, even when it is empty.
       const picked = Array.isArray(choice?.plugins);
@@ -1489,7 +1489,7 @@ export function launchHarnessFacts(manifest: Record<string, unknown> | null): {
     // equipped native ones by name only.
     const nameOnly = overrides !== null ? readArray(overrides, 'nameOnly').length : 0;
     facts.push({
-      label: 'Skills of the tool',
+      label: 'Harness skills',
       value: inheritRecorded ? 'all'
         : overrides !== null
           ? `trimmed (${readArray(overrides, 'off').length} off${nameOnly > 0 ? `, ${nameOnly} name-only` : ''})`
@@ -1500,8 +1500,8 @@ export function launchHarnessFacts(manifest: Record<string, unknown> | null): {
   }
   if (effective !== null) {
     facts.push(
-      { label: 'Skills it has at once', value: String(readArray(effective, 'native').length), mono: true },
-      { label: 'Skills it can look up', value: String(readArray(effective, 'indexed').length), mono: true },
+      { label: 'Native skills', value: String(readArray(effective, 'native').length), mono: true },
+      { label: 'Indexed skills', value: String(readArray(effective, 'indexed').length), mono: true },
     );
   }
   return { facts, recorded };

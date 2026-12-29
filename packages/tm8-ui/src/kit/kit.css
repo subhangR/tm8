@@ -215,8 +215,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--pn-ui);
-  font-weight: 700;
+  font-weight: 600;
   user-select: none;
 }
 .cv2-root .kit-avatar.kit-avatar--human {
@@ -225,27 +224,23 @@
 .cv2-root .kit-avatar.kit-avatar--agent {
   border-radius: 5px;
 }
-/* SOMEBODY, and never a state: six tile colours, without the green that runs, the red that broke and the yellow that
-   waits. An agent is a square in a pale tint of its colour, a person a white disc with a ring in it; the letter has the
-   colour itself. The tile's white and its colours are the same by day and by night, and so is a face. */
-.cv2-root .kit-avatar--tone-0 { --kit-avatar-tone: var(--pn-x-tile-teal); }
-.cv2-root .kit-avatar--tone-1 { --kit-avatar-tone: var(--pn-x-tile-violet); }
-.cv2-root .kit-avatar--tone-2 { --kit-avatar-tone: color-mix(in srgb, var(--pn-x-tile-orange) 62%, var(--pn-x-tile-ink-on-amber)); }
-.cv2-root .kit-avatar--tone-3 { --kit-avatar-tone: var(--pn-x-tile-blue); }
-.cv2-root .kit-avatar--tone-4 { --kit-avatar-tone: var(--pn-x-tile-magenta); }
-.cv2-root .kit-avatar--tone-5 { --kit-avatar-tone: var(--pn-x-tile-slate); }
-/* The colours of people run in another order, so a person and an agent of one tone do not look related. */
-.cv2-root .kit-avatar--human.kit-avatar--tone-1 { --kit-avatar-tone: var(--pn-x-tile-blue); }
-.cv2-root .kit-avatar--human.kit-avatar--tone-2 { --kit-avatar-tone: var(--pn-x-tile-violet); }
-.cv2-root .kit-avatar--human.kit-avatar--tone-3 { --kit-avatar-tone: var(--pn-x-tile-magenta); }
-.cv2-root .kit-avatar--human.kit-avatar--tone-4 { --kit-avatar-tone: color-mix(in srgb, var(--pn-x-tile-orange) 62%, var(--pn-x-tile-ink-on-amber)); }
+.cv2-root .kit-avatar--tone-0 { --kit-avatar-tone: var(--pn-run); }
+.cv2-root .kit-avatar--tone-1 { --kit-avatar-tone: var(--pn-wait); }
+.cv2-root .kit-avatar--tone-2 { --kit-avatar-tone: var(--pn-block); }
+.cv2-root .kit-avatar--tone-3 { --kit-avatar-tone: var(--pn-info); }
+.cv2-root .kit-avatar--tone-4 { --kit-avatar-tone: var(--pn-brand); }
+.cv2-root .kit-avatar--tone-5 { --kit-avatar-tone: var(--pn-idle); }
+/* Token-only identity palette. The 28% tint keeps all six tones visibly
+   distinct while `--pn-ink` remains comfortably legible in BOTH themes:
+   light mixes toward white card; dark mixes toward graphite card. The soft
+   token is the fallback for engines without color-mix support. */
 .cv2-root .kit-avatar.kit-avatar {
-  background: color-mix(in srgb, var(--kit-avatar-tone) 17%, var(--pn-x-tile-ink));
-  color: var(--kit-avatar-tone);
+  background: var(--pn-active);
+  background: color-mix(in srgb, var(--kit-avatar-tone) 28%, var(--pn-card));
+  color: var(--pn-ink);
 }
-.cv2-root .kit-avatar.kit-avatar.kit-avatar--human {
-  background: var(--pn-x-tile-ink);
-  box-shadow: inset 0 0 0 1.5px var(--kit-avatar-tone);
+.cv2-root .kit-avatar--mono {
+  font-family: var(--pn-mono);
 }
 /* Profile image, layered OVER the monogram: the initials stay painted under
    it, so the instant an image errors (or while it streams in) the fallback is
@@ -348,21 +343,20 @@
 }
 
 .cv2-root .kit-boot__label {
-  font-family: var(--pn-ui);
-  font-weight: 500;
-  font-size: var(--pn-fs-body);
-  color: var(--pn-ink-2);
+  font-family: var(--pn-mono);
+  font-weight: 600;
+  font-size: var(--pn-fs-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--pn-track-mega);
+  color: var(--pn-ink-3);
 }
 
-/* Said to whoever still waits: it comes after four seconds, and most waits are over by then. */
 .cv2-root .kit-boot__detail {
   max-width: 34ch;
-  opacity: 0;
-  animation: kitBootEnter var(--pn-dur-slow) var(--pn-ease-out) 4s forwards;
   font-family: var(--pn-ui);
   font-size: var(--pn-fs-sm);
   line-height: var(--pn-lh-body);
-  color: var(--pn-ink-3);
+  color: var(--pn-ink-4);
   text-align: center;
 }
 
@@ -372,7 +366,7 @@
    slow, low-amplitude fade is left as the activity signal — enough to read as
    "working", nothing that sweeps or redraws. */
 @media (prefers-reduced-motion: reduce) {
-  .cv2-root :is(.kit-boot, .kit-boot__detail) { opacity: 1; animation: none; }
+  .cv2-root .kit-boot { opacity: 1; animation: none; }
   .cv2-root .kit-boot__ribbon {
     animation: pnPulse 2.4s var(--pn-ease-standard) infinite;
   }

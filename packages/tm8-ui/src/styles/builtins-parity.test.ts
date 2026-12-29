@@ -24,7 +24,6 @@ import {
   ATELIER_STYLE_IDS,
   BUILTIN_STYLES,
   BUILTIN_STYLE_IDS,
-  CHATGPT_STYLE_IDS,
   STYLE_REGISTRY,
   resolveStyle,
   styleDocForBuiltin,
@@ -82,33 +81,11 @@ describe('built-in styles stay in sync with tokens.css', () => {
 
   it('paints every always-dark scope with the dark table of its own pair, from either half', () => {
     for (const id of Object.values(BUILTIN_STYLE_IDS)) {
-      expect(resolveStyle(styleDocForBuiltin(id)).alwaysDarkCssVars).toEqual(BUILTIN_STYLES[BUILTIN_STYLE_IDS.dark]!.tokens);
-    }
-    for (const id of Object.values(CHATGPT_STYLE_IDS)) {
       expect(resolveStyle(styleDocForBuiltin(id)).alwaysDarkCssVars).toEqual(extracted['chatgpt-dark']!.tokens);
     }
     for (const id of Object.values(ATELIER_STYLE_IDS)) {
       expect(resolveStyle(styleDocForBuiltin(id)).alwaysDarkCssVars).toEqual(dark);
     }
-  });
-});
-
-describe('the default pair, which is made by hand', () => {
-  /* It has no block in tokens.css to be compared with, so what is checked is what would show: a value the resolver
-     changes or refuses, and one that differs between the halves and is no surface key, which the dark strip beside a
-     terminal would then have wrong. */
-  const [ownLight, ownDark] = [BUILTIN_STYLES[BUILTIN_STYLE_IDS.light]!, BUILTIN_STYLES[BUILTIN_STYLE_IDS.dark]!];
-
-  it.each([ownLight, ownDark])('$id resolves to its own table', (style) => {
-    const resolved = resolveStyle(styleDocForBuiltin(style.id));
-    expect(resolved.cssVars).toEqual(style.tokens);
-    expect(resolved.warnings).toEqual([]);
-    expect(resolved.clamped).toEqual([]);
-  });
-
-  it('differs between its halves only on surface keys', () => {
-    const surface = new Set(STYLE_REGISTRY.entries.filter((e) => e.surface).map((e) => e.key));
-    expect(Object.keys(ownLight.tokens).filter((k) => ownLight.tokens[k] !== ownDark.tokens[k] && !surface.has(k))).toEqual([]);
   });
 });
 

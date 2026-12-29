@@ -1,7 +1,6 @@
 import { SkillGroups } from '../../skills/SkillPreview';
 import type { EntityDetail, HandoffView } from '@tm8/contract';
 import { Chip, Eyebrow } from '../../kit';
-import { lasted } from '../../observability/words';
 import {
   DisabledAction,
   DisabledIconControl,
@@ -318,13 +317,18 @@ function Sep() {
 }
 
 /**
- * "41 min", "2 h 14 min", "6 days". Null when either end is
+ * "41m", "2h 14m", "6d 9h" — the oracle's own grain. Null when either end is
  * missing, so the caller states the absence rather than printing a zero.
  */
 function duration(from: string | null, to: string | null): string | null {
   if (!from || !to) return null;
   const ms = Date.parse(to) - Date.parse(from);
-  return Number.isFinite(ms) && ms >= 0 ? lasted(ms) : null;
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ${minutes % 60}m`;
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
 /** Deliberately coarse, same reason as `detail/tabs.tsx`: no clock in render. */

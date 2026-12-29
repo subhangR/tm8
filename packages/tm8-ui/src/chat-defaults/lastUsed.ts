@@ -74,20 +74,9 @@ export function rememberChatStart(start: { mode?: ChatMode | null; teammateId?: 
 const PICKS_PREFIX = 'tm8.chat.lastPicks.';
 const EFFORTS: ReadonlySet<string> = new Set<LaunchModelEffort>(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 
-/** One model picked in this browser, and when. */
-export interface RecentModelPick {
-  model: string;
-  /** ms epoch; null for a pick stored before picks had a time. */
-  at: number | null;
-}
-/** More than any short list shows, and few enough to be nothing in the store. */
-const RECENT_MODELS = 12;
-
 export interface LastComposerPicks {
   mode: ChatMode | null;
   model: string | null;
-  /** The models picked here, the last one first (`shortModelList` reads them). */
-  recentModels: readonly RecentModelPick[];
   effortByMode: Partial<Record<ChatMode, LaunchModelEffort>>;
   /** The Space's project a new chat starts in; null is scratch. */
   project: string | null;
@@ -119,22 +108,15 @@ export function lastComposerPicks(scope: string): LastComposerPicks {
       effortByMode[mode as ChatMode] = effort as LaunchModelEffort;
     }
   }
-  const model = typeof stored.model === 'string' && stored.model ? stored.model : null;
-  const recent = (Array.isArray(stored.recentModels) ? stored.recentModels : []).flatMap((entry: unknown): RecentModelPick[] => {
-    const row = entry as Partial<RecentModelPick> | null;
-    return row && typeof row.model === 'string' && row.model
-      ? [{ model: row.model, at: typeof row.at === 'number' ? row.at : null }] : [];
-  });
   return {
     mode: typeof stored.mode === 'string' && MODES.has(stored.mode) ? (stored.mode as ChatMode) : null,
-    model,
-    recentModels: recent.length > 0 ? recent : model ? [{ model, at: null }] : [],
+    model: typeof stored.model === 'string' && stored.model ? stored.model : null,
     effortByMode,
     project: typeof stored.project === 'string' && stored.project ? stored.project : null,
   };
 }
 
-export function rememberComposerPick(scope: string, pick: ComposerPick, now: number = Date.now()): void {
+export function rememberComposerPick(scope: string, pick: ComposerPick): void {
   const current = lastComposerPicks(scope);
   const next: LastComposerPicks = 'effort' in pick
     ? { ...current, effortByMode: { ...current.effortByMode, [pick.mode]: pick.effort } }
@@ -142,11 +124,7 @@ export function rememberComposerPick(scope: string, pick: ComposerPick, now: num
       ? { ...current, mode: pick.mode }
       : 'project' in pick
         ? { ...current, project: pick.project }
-        : {
-            ...current,
-            model: pick.model,
-            recentModels: [{ model: pick.model, at: now }, ...current.recentModels.filter((entry) => entry.model !== pick.model)].slice(0, RECENT_MODELS),
-          };
+        : { ...current, model: pick.model };
   try {
     globalThis.localStorage?.setItem(PICKS_PREFIX + scope, JSON.stringify(next));
   } catch {

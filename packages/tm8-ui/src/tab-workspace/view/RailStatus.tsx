@@ -6,10 +6,10 @@ import { VIEW_ART } from '../../domain/kind-art';
  * strip with it. They come back in the rail's bottom group, reusing the top
  * bar's own parts and data (task 01a122ea-b5d9 folded Status into [You]):
  *
- *   [Needs you] — a bell with the number of what waits, the one of the page
- *                 and of every other place (`useNeedsYou`); a click opens what
- *                 was asked in a popover to the right of the rail, which leads
- *                 on to the page.
+ *   [Needs you] — a bell with the Personal count badge; the tooltip carries
+ *                 both counts; a click opens the existing `AttentionList`
+ *                 (mine) in a popover to the right of the rail, which leads on
+ *                 to the page with the same list.
  *   [You]       — the viewer's avatar; a click opens one card: server
  *                 health (`ServerHealth`, the status strip's data drawn as
  *                 bars) above the account menu.
@@ -18,15 +18,14 @@ import { cloneElement, isValidElement, useCallback, useLayoutEffect, useRef, use
 import { createPortal } from 'react-dom';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
-import { AttentionList, useAttentionOptional, useNeedsYou, viewOf, waitingWords } from '../../attention';
-import { CRAFT_KIND, WORDS } from '../../domain';
+import { AttentionList, useAttentionOptional, viewOf } from '../../attention';
+import { CRAFT_KIND } from '../../domain';
 import { useAnchoredPopover } from '../../kit/anchoredPopover';
 import { Avatar } from '../../kit/Avatar';
 import { VectorIcon } from '../../kit/VectorIcon';
 import { useDismissable } from '../../panels/useDismissable';
 import { build, defaultRoute } from '../../routes';
 import { ServerHealth } from '../../status-strip/ServerHealth';
-import { StylePicker } from '../../theme/StylePicker';
 import { useShellFrame } from './context';
 import { RAIL_BELL_ART, RAIL_USER_ART } from './railArt';
 
@@ -145,16 +144,21 @@ export function RailPopoverButton({
 export function RailAttention({ expanded }: { expanded: boolean }) {
   const { gate, spaceId } = useShellFrame();
   const api = useAttentionOptional();
-  const { count, ready } = useNeedsYou();
   if (!api) return null;
+  const counts = api.counts();
   const failed = api.status === 'error';
+  const loading = api.status === 'loading';
   const stale = Boolean(api.refreshError);
   /* A failed read is not an all-clear: it says so, and never shows a 0. */
-  const says = waitingWords(count, ready, failed);
+  const tip = failed
+    ? 'Needs you · attention could not be loaded'
+    : loading
+      ? 'Needs you · loading'
+      : `${stale ? 'Needs you · refresh failed · last loaded' : 'Needs you'} · ${counts.mine} personal · ${counts.all} team`;
   return (
     <RailPopoverButton
-      label={WORDS.needsYou}
-      tip={stale ? `${says}. This is old, the server did not answer` : says}
+      label="Needs you"
+      tip={tip}
       icon={
         /* The attention yellow (--pn-wait) disc, as every attention surface draws it. */
         <span className="tws-rail-disc" data-disc="attention">
@@ -162,21 +166,21 @@ export function RailAttention({ expanded }: { expanded: boolean }) {
         </span>
       }
       mark={
-        ready && !failed && (count > 0 || stale) ? (
+        !failed && !loading && (counts.mine > 0 || stale) ? (
           <span className="tws-rail-badge" data-testid="tws-rail-attention-count">
-            {stale ? '?' : count > 99 ? '99+' : count}
+            {stale ? '?' : counts.mine > 99 ? '99+' : counts.mine}
           </span>
         ) : null
       }
       expanded={expanded}
       current={gate.atNeedsYou}
       testId="tws-rail-attention"
-      popoverLabel={WORDS.needsYou}
+      popoverLabel="Needs you"
     >
       {(close) => (
         <AttentionList
           filter="mine"
-          title={WORDS.needsYou}
+          title="Needs you"
           onOpen={(id: EntityId, row) => {
             close();
             /* Work holds every kind but the craft, which has its own screen. For
@@ -200,15 +204,10 @@ export function RailAttention({ expanded }: { expanded: boolean }) {
  * menu used to sit inside that face's scrolling column, absolutely placed
  * below a 56px-wide trigger, which clipped it out of sight.
  *
- * With no account (a server without sign-in, the sample data) the card still
- * opens: status, then the viewer's name, Settings and how tm8 looks. All of
- * that is this device's, and nobody has to sign in for it.
+ * With no account (a node without sign-in) the card still opens: status,
+ * then the viewer's name and a Settings row.
  */
-export function RailUser({ expanded, status = true }: {
-  expanded: boolean;
-  /** The numbers of this server over the menu. The frame leaves them to Observe. */
-  status?: boolean;
-}) {
+export function RailUser({ expanded }: { expanded: boolean }) {
   const { gate, spaceId } = useShellFrame();
   const viewer = gate.data?.viewerActor ?? null;
   const seam = gate.data?.seam;
@@ -241,7 +240,7 @@ export function RailUser({ expanded, status = true }: {
     >
       {(close) => (
         <>
-          {seam && status ? (
+          {seam ? (
             <div className="tws-rail-user-status">
               <ServerHealth seam={seam} spaceId={spaceId as SpaceId} />
             </div>
@@ -251,21 +250,17 @@ export function RailUser({ expanded, status = true }: {
           ) : (
             <div className="tws-rail-user-fallback">
               <div className="tws-rail-user-name">{name}</div>
-              <button
-                type="button"
-                className="tws-menu-row"
-                onClick={() => {
-                  close();
-                  if (settings) gate.onSelectViewTab(settings.id);
-                  else gate.navigateView({ view: 'settings', section: null });
-                }}
-              >
-                {WORDS.settings}
-              </button>
-              {seam ? (
-                <div className="tws-rail-user-looks" role="group" aria-label="Appearance">
-                  <StylePicker seam={seam} spaceId={spaceId || null} />
-                </div>
+              {settings ? (
+                <button
+                  type="button"
+                  className="tws-menu-row"
+                  onClick={() => {
+                    close();
+                    gate.onSelectViewTab(settings.id);
+                  }}
+                >
+                  {settings.label}
+                </button>
               ) : null}
             </div>
           )}

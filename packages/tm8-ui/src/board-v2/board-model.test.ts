@@ -155,7 +155,7 @@ describe('planFor — workflow columns only when EVERY state is exactly queryabl
     const plan = planFor(task, MIGRATED, true);
     expect(plan.mode).toBe('workflow');
     expect(plan.workflowName).toBe('wf-epic');
-    expect(plan.columns.map((c) => c.label)).toEqual(['To do', 'In progress', 'In review', 'Done']);
+    expect(plan.columns.map((c) => c.label)).toEqual(['open', 'working', 'in_review', 'done']);
     expect(plan.columns[1]?.filter).toEqual({ status: ['working'] });
     expect(plan.columns.map((c) => c.category)).toEqual(['to_do', 'in_progress', 'in_progress', 'done']);
   });
@@ -163,7 +163,7 @@ describe('planFor — workflow columns only when EVERY state is exactly queryabl
   it('the global default is exact for ANY kind: one state per category means the category read IS the state read', () => {
     const plan = planFor(doc, GLOBAL_DEFAULT, true);
     expect(plan.mode).toBe('workflow');
-    expect(plan.columns.map((c) => c.label)).toEqual(['To do', 'In progress', 'Done', 'Cancelled']);
+    expect(plan.columns.map((c) => c.label)).toEqual(['To Do', 'In Progress', 'Done', 'Cancelled']);
     expect(plan.columns[0]?.filter).toEqual({ category: ['to_do'] });
     // …but a DOC still cannot move: the drop seam refuses per column.
     expect(plan.columns[0]?.drop.kind).toBe('refuse');
@@ -197,7 +197,7 @@ describe('buildFilters — narrow()\'s law plus the archived ruling', () => {
     expect(buildFilters({ people: [], assignedBy: [], archived: true })).toEqual({ deleted: 'only' });
     const col: ColumnPlan = {
       key: 'to_do',
-      label: 'To do',
+      label: 'To Do',
       tone: 'idle',
       category: 'to_do',
       filter: { category: ['to_do'] },

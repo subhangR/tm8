@@ -1,168 +1,711 @@
-/* STARTING AN AGENT (prefix nsx-): the box with the words of the job and what holds now under them, on its own page, on Home and
-   as a card over a task. Colours, type, space, corners and shadows are the tokens'; buttons and notices are the kit's. The
-   model control is the chat's and brings its own style. */
+/*
+ * NEW SESSION — the create screen and its transition into a live terminal.
+ *
+ * THE ONE HARD RULE IN THIS FILE, and the reason for several odd-looking
+ * choices: the terminal host must be FULL-SIZE AND VISIBLE from the moment it
+ * mounts. `sendResize` (terminal/LiveTerminal.tsx:212-216) returns WITHOUT
+ * scheduling a retry when the host has a zero-size rect or computed
+ * `visibility: hidden`, delegating recovery to a ResizeObserver that a
+ * visibility change does not even fire. So this transition animates with
+ * `opacity` and `transform` ONLY. No `display: none`, no `visibility: hidden`,
+ * no zero height, no `scale(0)` on any ancestor of `.term-host` — every one of
+ * those is a blank terminal on the money shot.
+ *
+ * `box-sizing` is set explicitly wherever padding meets a width: this package
+ * has no border-box reset (see the textarea rule and `.nsx-composer`).
+ */
 
-/* ---- the page ---- */
-.nsx-root { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; height: 100%; overflow: hidden auto; }
-.nsx-stage { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center; align-items: center; padding: var(--pn-space-3); }
-.cv2-root .nsx-greeting { width: min(840px, calc(100% - 2 * var(--pn-space-4))); margin: 0 auto var(--pn-space-4); color: var(--pn-ink); font: 700 var(--pn-fs-h2) / var(--pn-lh-tight) var(--pn-ui); letter-spacing: var(--pn-track-tight); }
-.nsx-composer-wrap { flex: none; width: min(840px, calc(100% - 2 * var(--pn-space-4))); margin: 0 auto; }
-/* A host that has a heading of its own, as Home: the box stands in its column. */
-.nsx-root[data-bare] { height: auto; overflow: visible; }
-.nsx-root[data-bare] .nsx-stage { display: block; padding: 0; }
-.nsx-root[data-bare] .nsx-composer-wrap { width: 100%; }
+/* ---------------------------------------------------------------- the stage */
 
-/* ---- the box ---- */
-/* Nothing is cut off at its edge: the skills and the answers hang out of it. */
-/* The page's one frame, in ink, as around the chat's box. */
-.nsx-composer { position: relative; box-sizing: border-box; overflow: visible; border: 2px solid var(--pn-ink); border-radius: calc(var(--pn-r-lg) + var(--pn-space-1)); background: var(--pn-card); }
-/* After Escape the box itself has the keyboard, and its letters work. */
-.nsx-composer:focus { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+.nsx-root {
+  position: relative;
+  display: flex;
+  /* CLAIM THE SHELL ROW. `.shell-body` is a flex row and sizes children to
+     content; every other screen fills it because its content is wide. This
+     screen is one card, so without an explicit grow it rendered ~440px wide,
+     pinned left, with the footer wrapped — measured live, 2026-09-07. Inert
+     under the harness's block wrapper. */
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* The composer half. Centred as a PAIR with the greeting — the same reading
+   as Chat Home's empty state: one invitation in the middle of the canvas,
+   rather than a heading floating above a box parked at the bottom. */
+.nsx-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 0;
+  padding: var(--pn-space-3);
+  /* Composited properties only — see the file header. */
+  transition: opacity 220ms cubic-bezier(0.4, 0, 0.2, 1),
+              transform 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* THE LIFT. On submit the stage recedes upward and back, so the composer
+   reads as handing off to what replaces it rather than being deleted.
+   `pointer-events: none` because it is still painted while fading. */
+.nsx-root[data-phase='minting'] .nsx-stage,
+.nsx-root[data-phase='spawning'] .nsx-stage,
+.nsx-root[data-phase='attaching'] .nsx-stage,
+.nsx-root[data-phase='live'] .nsx-stage {
+  opacity: 0;
+  transform: translateY(-14px) scale(0.985);
+  pointer-events: none;
+}
+
+.nsx-greeting {
+  width: min(820px, calc(100% - 32px));
+  margin: 0 auto var(--pn-space-2);
+  color: var(--pn-ink);
+  font: 600 20px/1.3 var(--pn-ui);
+}
+
+.nsx-greeting__sub {
+  margin: 4px 0 0;
+  color: var(--pn-ink-4);
+  font: 12px/1.5 var(--pn-ui);
+  font-weight: 400;
+}
+
+/* -------------------------------------------------------------- the composer */
+
+/*
+ * THE CARD is the "Launch Session Composer" canvas: header (workdir picker,
+ * overflow menu, title) · prompt · footer (model, effort, permission,
+ * teammate, Launch). Every colour resolves through a token (§14), so the
+ * canvas's near-neutral palette lands on paper-and-ink here and inverts with
+ * the theme for free.
+ */
+.nsx-composer-wrap {
+  flex: none;
+  width: min(820px, calc(100% - 32px));
+  margin: 0 auto;
+  /* Query container so the foot degrades by the COMPOSER's width, not the
+     viewport's. Same reasoning as `.tch-composer-wrap`. */
+  container-type: inline-size;
+}
+
+.nsx-composer {
+  box-sizing: border-box;
+  position: relative;
+  /* VISIBLE, not hidden: the skill popover pins above the field from
+     `.ri-host`, and every config menu is an absolutely positioned descendant
+     of its trigger — `hidden` would clip them all. */
+  overflow: visible;
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-lg);
+  background: var(--pn-card);
+  box-shadow: var(--pn-sh-pop);
+  transition: border-color 140ms ease, box-shadow 220ms ease;
+}
+
+.nsx-composer:focus-within { border-color: var(--pn-line-2); }
+/* The card itself holds focus after Esc: its letters are live, so say so. */
+.nsx-composer:focus { outline: none; border-color: var(--pn-line-2); }
+
+.nsx-composer[data-busy] { border-color: color-mix(in srgb, var(--pn-brand) 45%, var(--pn-line-2)); }
+
+/* ---------------- the header band: workdir · overflow · title ------------- */
+
+.nsx-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 4px;
+}
+
+/* The positioning context every menu pins to. */
+.nsx-anchor { position: relative; }
+
+.nsx-head__workdir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  border-radius: var(--pn-r-sm);
+  cursor: pointer;
+  font: inherit;
+}
+
+.nsx-head__workdir:hover { background: var(--pn-hover); }
+
+.nsx-head__badge {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-ink);
+  color: var(--pn-paper);
+  display: grid;
+  place-items: center;
+  font: 600 var(--pn-fs-label)/1 var(--pn-ui);
+}
+
+.nsx-head__name { color: var(--pn-ink); font: 600 var(--pn-fs-title)/1.2 var(--pn-ui); }
+
+.nsx-head__caret { color: var(--pn-ink-3); font-size: 8px; }
+
+/* The working copy, beside the directory it applies to: worktree ⇄ branch. */
+.nsx-head__copy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 5px 8px;
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink-3);
+  font: 500 var(--pn-fs-label)/1.2 var(--pn-ui);
+}
+
+.nsx-head__copy:hover { background: var(--pn-hover); color: var(--pn-ink-2); }
+.nsx-head__copy[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.nsx-head__copy[aria-disabled='true']:hover { background: none; color: var(--pn-ink-3); }
+
+.nsx-head__dots {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink-3);
+  font: 600 var(--pn-fs-h3)/1 var(--pn-ui);
+  letter-spacing: 0.08em;
+}
+
+.nsx-head__dots:hover { background: var(--pn-hover); color: var(--pn-ink-2); }
+
+/* The title, typed or derived: the value is the override, the placeholder is
+   the name the prompt's first sentence would produce. Right-aligned per the
+   canvas so it reads as the card's running head, not another field. */
+.nsx-head__title {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--pn-ink);
+  font: 500 var(--pn-fs-title)/1.3 var(--pn-ui);
+  text-align: right;
+  padding: 4px 6px;
+}
+
+.nsx-head__title::placeholder { color: var(--pn-ink-4); }
+
+/* SAFARI'S CONTACTS AUTOFILL BUTTON, removed at the source. `autocomplete=
+   "off"` is only a request, and Safari overrides it here because a contact
+   card has a (job) "title" field, so the word in this field's hints matches
+   its heuristic (user report, 2026-09-07, person-glyph in the focused field).
+   WebKit draws the button as a pseudo-element inside the input, which is the
+   one place it can be reliably switched off — `!important` because the UA
+   stylesheet owns the pseudo-element's display. */
+.nsx-head__title::-webkit-contacts-auto-fill-button,
+.nsx-head__title::-webkit-credentials-auto-fill-button {
+  display: none !important;
+  visibility: hidden;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}
+
+/* --------------------------------- the prompt ----------------------------- */
+
 .nsx-composer textarea {
-  display: block; box-sizing: border-box; width: 100%; min-height: 112px; overflow: hidden auto; padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-2); border: 0; outline: 0; background: none; color: var(--pn-ink);
-  font: 400 var(--pn-fs-title) / var(--pn-lh-body) var(--pn-ui); resize: none;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--pn-ink);
+  font: var(--pn-fs-title)/1.5 var(--pn-ui);
+  padding: 8px 20px 4px;
+  /* A wrapping textarea never needs a horizontal bar, and macOS overlay
+     scrollbars were flashing one across the card (user report 2026-09-07). */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
-.nsx-composer textarea::placeholder { color: var(--pn-ink-3); opacity: 1; }
-.nsx-composer .ri-attachments { padding: var(--pn-space-1) var(--pn-space-3) 0; }
 
-/* ---- what holds now, one press from each answer ---- */
-.nsx-foot { display: flex; align-items: flex-end; gap: var(--pn-space-3); padding: var(--pn-space-2) var(--pn-space-3) var(--pn-space-3); }
-.nsx-choices { display: flex; flex: 1 1 auto; flex-wrap: wrap; min-width: 0; }
-.nsx-anchor { position: relative; min-width: 0; }
-.nsx-choice {
-  appearance: none; display: inline-flex; align-items: center; gap: var(--pn-space-1); max-width: 200px; min-height: 32px; margin: 0; padding: 0 var(--pn-space-2); border: 0; border-radius: var(--pn-r-sm); background: none;
-  color: var(--pn-ink-2); font: 400 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui); white-space: nowrap; cursor: pointer;
+.nsx-composer textarea::placeholder { color: var(--pn-ink-4); }
+
+.nsx-composer .ri-attachments { padding: 4px 12px 0; }
+
+/* ---------------- the footer band: the per-launch knobs ------------------- */
+
+.nsx-composer__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 8px 12px 12px;
 }
-.nsx-choice > span { overflow: hidden; text-overflow: ellipsis; }
-.nsx-choice .kit-vicon { flex: none; color: var(--pn-ink-3); }
-.nsx-choice:hover, .nsx-choice[aria-expanded='true'] { background: var(--pn-hover); color: var(--pn-ink); }
-.nsx-choice[aria-disabled='true'] { background: none; color: var(--pn-ink-4); cursor: not-allowed; }
-.nsx-model { max-width: 100%; }
-.nsx-start { min-width: 72px; }
 
-/* ---- the answers ---- */
+.nsx-foot__spacer { flex: 1; }
+
+.nsx-tool {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 7px 10px;
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink-2);
+  font: 500 var(--pn-fs-sm)/1.2 var(--pn-ui);
+}
+
+.nsx-tool:hover { background: var(--pn-hover); }
+.nsx-tool[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.nsx-tool[aria-disabled='true']:hover { background: none; }
+
+.nsx-tool__glyph { font-size: var(--pn-fs-title); line-height: 1; }
+.nsx-tool__icon { display: block; }
+
+/* The "always ask" glyph: a ? in a ring, drawn with currentColor. */
+.nsx-tool__ask {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font: 700 var(--pn-fs-tick)/1 var(--pn-ui);
+}
+
+/* The teammate glyph: a head over shoulders, all border, all currentColor. */
+.nsx-tool__person {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: 13px;
+}
+
+.nsx-tool__person-head {
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.nsx-tool__person-body {
+  box-sizing: border-box;
+  width: 12px;
+  height: 5px;
+  border: 1.5px solid currentColor;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  margin-top: 1px;
+}
+
+/* The effort dial: one bar per stop the model takes, heights set inline
+   (geometry, not colour), fill by data-on. */
+.nsx-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 12px;
+}
+
+.nsx-bars__bar { width: 2.5px; border-radius: 1px; background: var(--pn-line-2); }
+.nsx-bars__bar[data-on] { background: var(--pn-ink-2); }
+
+/* The commit. Ink on paper rather than the brass pair: the canvas draws the
+   launch as the card's single maximum-contrast act, and ink/paper inverts
+   correctly in both themes without a literal colour. */
+.nsx-launch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--pn-r-md);
+  background: var(--pn-ink);
+  color: var(--pn-paper);
+  font: 600 var(--pn-fs-body)/1.2 var(--pn-ui);
+  padding: 9px 16px;
+  cursor: pointer;
+  transition: opacity 120ms ease, transform 120ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.nsx-launch:active:not([aria-disabled='true']) { transform: scale(0.97); }
+
+.nsx-launch[aria-disabled='true'] {
+  background: var(--pn-active);
+  color: var(--pn-ink-4);
+  cursor: not-allowed;
+}
+
+.nsx-launch__key { font-size: var(--pn-fs-title); line-height: 1; }
+
+/* ---------------- the menus: anchored inside the card's subtree ------------ */
+
 .nsx-menu {
-  position: absolute; z-index: 40; left: 0; box-sizing: border-box; width: max-content; min-width: 240px; max-width: 340px; max-height: 420px; overflow: hidden auto; padding: var(--pn-space-1);
-  border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--pn-card); box-shadow: var(--pn-sh-pop);
+  position: absolute;
+  z-index: 40;
+  box-sizing: border-box;
+  min-width: 320px;
+  max-height: 340px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-md);
+  box-shadow: var(--pn-sh-pop);
 }
-.nsx-menu[data-side='down'] { top: calc(100% + var(--pn-space-1)); }
-.nsx-menu[data-side='up'] { bottom: calc(100% + var(--pn-space-1)); }
-.nsx-menu[data-end] { left: auto; right: 0; }
-.nsx-menu:is([data-testid='nsx-dots-menu'], [data-testid='run-reads-menu']) { width: 340px; }
-.cv2-root .nsx-menu__name { margin: 0; padding: var(--pn-space-2) var(--pn-space-3) var(--pn-space-1); color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui); }
-.nsx-opt, .nsx-part {
-  appearance: none; display: flex; box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: var(--pn-space-2) var(--pn-space-3); border: 0; border-radius: var(--pn-r-sm); background: none;
-  color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); text-align: left; cursor: pointer;
+
+.nsx-menu--down { top: calc(100% + 6px); left: 0; }
+.nsx-menu--up { bottom: calc(100% + 8px); left: 0; }
+.nsx-menu--model { min-width: 240px; }
+
+.nsx-menu__head {
+  padding: 8px 10px 4px;
+  color: var(--pn-ink-3);
+  font: 600 var(--pn-fs-fine)/1.4 var(--pn-ui);
+  letter-spacing: var(--pn-track-label);
+  text-transform: uppercase;
 }
-.nsx-opt { align-items: flex-start; gap: var(--pn-space-2); }
-.nsx-part { align-items: center; justify-content: space-between; gap: var(--pn-space-3); }
-:is(.nsx-opt, .nsx-part):hover { background: var(--pn-hover); }
-.nsx-opt[aria-disabled='true'] { background: none; color: var(--pn-ink-3); cursor: not-allowed; }
-.nsx-part[aria-disabled='true'] { background: none; color: var(--pn-ink-4); cursor: not-allowed; }
-.nsx-opt__text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
-.nsx-opt__name { overflow-wrap: anywhere; }
-.nsx-opt[role='menuitemradio'][aria-checked='true'] .nsx-opt__name { font-weight: 600; }
-.nsx-opt__means { color: var(--pn-ink-3); font-size: var(--pn-fs-sm); overflow-wrap: anywhere; }
-.nsx-opt__tick { flex: none; width: 16px; padding-top: 2px; }
-.nsx-part__value { display: inline-flex; align-items: center; gap: var(--pn-space-1); min-width: 0; color: var(--pn-ink-3); font-size: var(--pn-fs-sm); text-align: right; }
-.nsx-part__in { padding: 0 0 var(--pn-space-2) var(--pn-space-3); }
-/* The list of connectors has no edge of its own. It stands on the two edges of the options. */
-.nsx-part__in .mcp-toggles { padding-inline: var(--pn-space-3); }
 
-.nsx-name { display: flex; flex-direction: column; gap: var(--pn-space-1); padding: var(--pn-space-2) var(--pn-space-3); color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); }
-.nsx-name input, .nsx-reads__find {
-  box-sizing: border-box; width: 100%; min-height: 36px; padding: 0 var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); background: var(--pn-card); color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui);
+.nsx-menu__empty {
+  padding: 8px 10px;
+  color: var(--pn-ink-4);
+  font: var(--pn-fs-sm)/1.4 var(--pn-ui);
 }
-:is(.nsx-name input, .nsx-reads__find)::placeholder { color: var(--pn-ink-3); opacity: 1; }
-:is(.nsx-name input, .nsx-reads__find):focus { border-color: var(--pn-brand); outline: none; }
-/* Safari puts a button for a contact into a field that is called a name. */
-.nsx-name input::-webkit-contacts-auto-fill-button, .nsx-name input::-webkit-credentials-auto-fill-button { visibility: hidden; display: none !important; pointer-events: none; }
-.nsx-check { display: flex; align-items: center; gap: var(--pn-space-2); min-height: 36px; padding: 0 var(--pn-space-3); color: var(--pn-ink); font: 400 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui); cursor: pointer; }
-.cv2-root .nsx-note { margin: 0; padding: var(--pn-space-2) var(--pn-space-3); color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); }
 
-:is(.nsx-choice, .nsx-opt, .nsx-part, .nsx-sheet__name):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
+.nsx-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: var(--pn-r-sm);
+  font: inherit;
+}
 
-/* ---- what it gets to read ---- */
-.nsx-reads { display: flex; flex-direction: column; padding: var(--pn-space-1); }
-/* The field to find something and the foot stay in sight, and the list moves between them. */
-.nsx-reads .nsx-reads__find { position: sticky; z-index: 1; top: var(--pn-space-1); margin-bottom: var(--pn-space-2); }
-.nsx-reads__file { display: flex; align-items: center; gap: var(--pn-space-2); min-height: 36px; padding: var(--pn-space-1) var(--pn-space-2); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); }
-.nsx-reads__file > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.nsx-reads__file small { display: block; color: var(--pn-ink-3); font-size: var(--pn-fs-sm); }
-.nsx-reads__file[data-status='failed'] small { color: color-mix(in srgb, var(--pn-block) 88%, var(--pn-ink)); }
-.nsx-reads__foot { position: sticky; z-index: 1; bottom: calc(var(--pn-space-1) * -1); display: flex; flex-direction: column; align-items: flex-start; gap: var(--pn-space-3); margin-top: var(--pn-space-2); padding: var(--pn-space-3) var(--pn-space-2) var(--pn-space-2); border-top: 1px solid var(--pn-line); background: var(--pn-card); }
-.nsx-reads__jev { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-2); }
-.cv2-root .nsx-reads__jev p { flex: 1 0 100%; margin: 0; color: var(--pn-ink-2); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); }
+.nsx-menu__item:hover { background: var(--pn-hover); }
+.nsx-menu__item[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
+.nsx-menu__item[aria-disabled='true']:hover { background: none; }
 
-/* ---- under the box ---- */
-.nsx-keys { display: flex; flex-wrap: wrap; gap: 0 var(--pn-space-3); margin: var(--pn-space-2) var(--pn-space-1) 0; color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); }
-.nsx-keys kbd { padding: 0 var(--pn-space-1); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-xs); color: var(--pn-ink); font: inherit; }
-.nsx-refusal { margin: var(--pn-space-3) var(--pn-space-1) 0; color: color-mix(in srgb, var(--pn-block) 82%, var(--pn-ink)); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); overflow-wrap: anywhere; }
-.nsx-answer { margin-top: var(--pn-space-3); }
-/* In the middle of a page of its own the box stays where it is when something is said under it: that takes no room there. */
-.cv2-root:not([data-shell='mobile']) .nsx-root:not([data-bare]) .nsx-answer { height: 0; margin-bottom: calc(var(--pn-space-3) * -1); }
-.nsx-said summary { width: fit-content; min-height: 24px; color: var(--pn-ink-3); line-height: 24px; cursor: pointer; }
-.cv2-root .nsx-composer-wrap > .nsx-note { padding-inline: var(--pn-space-1); }
+.nsx-menu__lead {
+  flex: none;
+  width: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--pn-ink-2);
+}
 
-/* ---- as a card over a task ---- */
-.nsx-popup { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; box-sizing: border-box; padding: var(--pn-space-6); }
-.nsx-popup__scrim { position: absolute; inset: 0; background: var(--pn-scrim); }
-/* The box in it is as wide as on the page and on Home. */
-.nsx-popup__frame { position: relative; box-sizing: border-box; width: min(calc(840px + 2 * var(--pn-space-5) + 2px), 100%); padding: var(--pn-space-5); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-lg); background: var(--pn-card); box-shadow: var(--pn-sh-pop); color: var(--pn-ink); }
-.nsx-popup__frame[data-dropping] { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.nsx-menu__body { display: block; flex: 1; min-width: 0; }
+
+.nsx-menu__name { display: block; color: var(--pn-ink); font: 600 var(--pn-fs-body)/1.35 var(--pn-ui); }
+.nsx-menu__name--plain { font-weight: 400; }
+
+.nsx-menu__sub {
+  display: block;
+  color: var(--pn-ink-3);
+  font: var(--pn-fs-label)/1.35 var(--pn-ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A path is a VALUE — the same mono signal the old title preview used. */
+.nsx-menu__sub--mono { font-family: var(--pn-mono); font-size: var(--pn-fs-micro); }
+
+.nsx-menu__check { flex: none; width: 16px; color: var(--pn-ink); font: var(--pn-fs-sm)/1 var(--pn-ui); }
+
+/* The Auto row's badge: deliberately toneless where real personas get their
+   identity-coloured Avatar — auto is a rule, not a person. */
+.nsx-menu__auto {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--pn-active);
+  color: var(--pn-ink-2);
+  display: grid;
+  place-items: center;
+  font: 600 var(--pn-fs-fine)/1 var(--pn-mono);
+}
+
+/* The ··· rows: label left, current value + ▸ right, submenu beneath. */
+.nsx-menu__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 9px 10px;
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink);
+  font: var(--pn-fs-body)/1.3 var(--pn-ui);
+}
+
+.nsx-menu__row:hover { background: var(--pn-hover); }
+.nsx-menu__row[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
+.nsx-menu__row[aria-disabled='true']:hover { background: none; }
+
+.nsx-menu__val { color: var(--pn-ink-3); font-size: var(--pn-fs-label); white-space: nowrap; }
+
+.nsx-menu__subsec { padding: 2px 0 6px 8px; }
+/* A long plugin list scrolls inside the ··· menu instead of growing past the card. */
+.nsx-menu__subsec[data-testid="nsx-plugins-menu"] { max-height: 260px; overflow-y: auto; }
+
+/* Why a sub-list is empty — words in place of rows, never a blank. */
+.nsx-menu__note {
+  padding: 6px 10px;
+  color: var(--pn-ink-3);
+  font: var(--pn-fs-label)/1.4 var(--pn-ui);
+}
+
+/* The card's keyboard letters (see launch-keys.ts) — quiet until the card has focus. */
+.nsx-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 6px 2px 0;
+  color: var(--pn-ink-4);
+  font: 10px/1.5 var(--pn-ui);
+}
+.nsx-keys kbd {
+  padding: 0 4px;
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-sm);
+  font: inherit;
+  color: var(--pn-ink);
+}
+
+.nsx-refusal {
+  margin: 6px 2px 0;
+  color: var(--pn-wait);
+  font: 10px/1.5 var(--pn-ui);
+}
+
+/* ------------------- the popup host: the card as a modal tile -------------- */
+
+/*
+ * The Run flow's home for the card. Fixed and centred so it escapes whatever
+ * tile or panel opened it; the scrim is the outside — clicking it dismisses,
+ * and Escape follows the composer's own layering (menu first, then this).
+ */
+.nsx-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 24px;
+}
+
+.nsx-popup__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--pn-scrim);
+}
+
+.nsx-popup__frame { position: relative; width: min(820px, 100%); }
+
 .nsx-popup .nsx-composer-wrap { width: 100%; }
-.nsx-run { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pn-space-4); margin-bottom: var(--pn-space-4); }
-.nsx-run > div { min-width: 0; }
-.cv2-root .nsx-run h2 { margin: 0; font: 600 var(--pn-fs-title) / var(--pn-lh-snug) var(--pn-ui); overflow-wrap: anywhere; }
-.cv2-root .nsx-run p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin: var(--pn-space-1) 0 0; overflow: hidden; color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); }
-.nsx-starting { display: flex; align-items: center; justify-content: space-between; gap: var(--pn-space-4); min-height: 36px; }
-.nsx-starting:focus { outline: none; }
-.cv2-root .nsx-starting p { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); }
 
-/* Refused, it shakes before the reason is read. */
-.nsx-popup__frame[data-shake] { animation: nsx-shake var(--pn-dur-slow) var(--pn-ease-standard); }
+/* A refused launch SHAKES the tile (owner ruling 2026-09-07) — felt before
+   the reason is read. Transform only: nothing reflows, nothing repaints big. */
+.nsx-popup__frame[data-shake] {
+  animation: nsx-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
 @keyframes nsx-shake {
   10%, 90% { transform: translateX(-2px); }
   20%, 80% { transform: translateX(4px); }
   30%, 50%, 70% { transform: translateX(-7px); }
   40%, 60% { transform: translateX(7px); }
 }
-@media (prefers-reduced-motion: reduce) { .nsx-popup__frame[data-shake] { animation: none; } }
 
-/* ---- a phone: the model, one button for the other choices with a sheet behind it, and Start over the whole width ---- */
-.cv2-root[data-shell='mobile'] .nsx-root:not([data-bare]) .nsx-stage { justify-content: flex-start; padding: var(--pn-space-4) 0; }
-/* An iPhone zooms the page into a field whose letters are smaller than 16. */
-.cv2-root[data-shell='mobile'] :is(.nsx-composer textarea, .nsx-name input, .nsx-reads__find) { font-size: 16px; }
-.cv2-root[data-shell='mobile'] .nsx-composer textarea { min-height: 88px; }
-.cv2-root[data-shell='mobile'] .nsx-foot { flex-wrap: wrap; align-items: center; gap: var(--pn-space-2); }
-/* The model has its whole name, and the teammate and the project the rest of the row. */
-.cv2-root[data-shell='mobile'] .nsx-foot > .nsx-model { flex: 0 0 auto; max-width: 66%; }
-.cv2-root[data-shell='mobile'] .nsx-foot > .nsx-choice--all { flex: 0 1 auto; min-width: 0; }
-.cv2-root[data-shell='mobile'] .nsx-foot :is(.nsx-choice--all, .tch-pop__trigger) { max-width: 100%; min-height: var(--mobile-touch-min, 44px); font-size: var(--pn-fs-body); }
-.cv2-root[data-shell='mobile'] .nsx-start { flex: 1 0 100%; }
-.nsx-sheet { padding: 0 var(--pn-space-4) var(--pn-space-4); }
-.nsx-sheet__part + .nsx-sheet__part { border-top: 1px solid var(--pn-line); }
-.nsx-sheet__name {
-  appearance: none; display: flex; align-items: center; justify-content: space-between; gap: var(--pn-space-4); box-sizing: border-box; width: 100%; min-height: var(--pn-space-12); margin: 0; padding: 0; border: 0; background: none;
-  color: var(--pn-ink-3); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); text-align: left; cursor: pointer;
+/* ------------------------------------------------------- the terminal layer */
+
+/*
+ * FULL-SIZE AND VISIBLE FROM FIRST PAINT. It is stacked UNDER the veil and
+ * revealed by fading the veil out — never by toggling this element's
+ * visibility or size. See the file header for why that distinction is the
+ * whole design.
+ */
+.nsx-terminal-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  opacity: 0;
+  transform: scale(0.985);
+  transition: opacity 260ms cubic-bezier(0.4, 0, 0.2, 1),
+              transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+  /* Not interactive until it is the thing on screen, so a click during the
+     transition cannot land in a terminal the user cannot yet see. */
+  pointer-events: none;
 }
-.nsx-sheet__name > span:last-child { color: var(--pn-ink); text-align: right; }
-.nsx-sheet :is(.nsx-opt, .nsx-part) { min-height: var(--pn-space-12); padding-inline: 0; }
-.nsx-sheet .nsx-opt { align-items: center; }
-.nsx-sheet :is(.nsx-name, .nsx-reads, .mcp-toggles) { padding-inline: 0; }
-.cv2-root[data-shell='mobile'] :is(.nsx-name input, .nsx-reads__find, .nsx-reads__file, .nsx-check) { min-height: var(--mobile-touch-min, 44px); }
-/* Under the frame's sheets (30, mobile.css): the choices open over the card. */
-.cv2-root[data-shell='mobile'] .nsx-popup { z-index: 29; place-items: end stretch; padding: 0; }
-.cv2-root[data-shell='mobile'] .nsx-popup__frame { width: 100%; border-width: 1px 0 0; border-radius: var(--pn-r-lg) var(--pn-r-lg) 0 0; padding: var(--pn-space-4) var(--pn-space-4) calc(var(--pn-space-4) + env(safe-area-inset-bottom, 0px)); }
 
-/* ---- in the place of the chat's box, on Home: the card is the chat's (`rich-input.css`, `chat-home.css`), and so is its size ---- */
-.nsx-beside { position: relative; }
-.nsx-beside:focus { outline: none; }
-.nsx-beside:focus > .ri-card { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
-.nsx-beside .nsx-start { flex: none; margin-inline-start: auto; }
-.cv2-root[data-shell='mobile'] .nsx-beside .nsx-start { flex: none; min-width: 88px; }
-.cv2-root[data-shell='mobile'] .nsx-beside .nsx-choice--all { flex: 0 1 auto; max-width: none; min-height: var(--mobile-touch-min, 44px); font-size: var(--pn-fs-body); }
-.cv2-root .nsx-sheet .tch-pop__trigger { min-height: var(--mobile-touch-min, 44px); max-width: calc(100% + var(--pn-space-2)); margin-inline-end: calc(var(--pn-space-2) * -1); color: var(--pn-ink); font-size: var(--pn-fs-body); }
+/* The terminal becomes the screen. `scale(1)` lands it, and only now does it
+   take pointer events. */
+.nsx-root[data-phase='live'] .nsx-terminal-layer {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
 
-/* The button that opened the card keeps a place for what it opens. The card is over the page, so that place is empty. */
-.pn-actions__flow:empty { display: none; }
+/*
+ * FULLY OPAQUE THE MOMENT THE TRANSITION STARTS — the screen BECOMES the
+ * terminal, and the status text then sits on top of it.
+ *
+ * The first version dimmed this to 0.35 and put the steps on the page behind
+ * it. Photographed, that was a muddy grey wash that read as broken rather than
+ * loading — a near-black terminal at a third opacity over light paper is not a
+ * dark surface, it is a dead one. Full opacity also strengthens the geometry
+ * guarantee: the host is not merely non-zero, it is exactly what the user is
+ * about to interact with.
+ */
+.nsx-root[data-phase='minting'] .nsx-terminal-layer,
+.nsx-root[data-phase='spawning'] .nsx-terminal-layer,
+.nsx-root[data-phase='attaching'] .nsx-terminal-layer {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------------------------------------------------------------- the veil */
+
+/*
+ * The staged status. Every beat is driven by a REAL milestone — never a
+ * timer — so a slow spawn stretches this instead of completing into an empty
+ * terminal. That honesty is the point: a transition that finishes early is
+ * worse than no transition, because it claims something that has not happened.
+ */
+.nsx-veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  /* ITS OWN SCRIM, in the always-dark scope the host wraps it in, so the steps
+     read as light-on-dark over the terminal in BOTH themes without a single
+     literal colour. Opaque enough to own the frame, translucent enough that
+     the terminal is visibly underneath rather than replaced. */
+  background: color-mix(in srgb, var(--pn-paper) 88%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.nsx-root[data-phase='minting'] .nsx-veil,
+.nsx-root[data-phase='spawning'] .nsx-veil,
+.nsx-root[data-phase='attaching'] .nsx-veil {
+  opacity: 1;
+}
+
+.nsx-veil__title {
+  max-width: min(560px, calc(100% - 48px));
+  margin: 0;
+  color: var(--pn-ink);
+  font: 13px/1.5 var(--pn-mono);
+  text-align: center;
+  animation: nsx-rise 260ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.nsx-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nsx-step {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--pn-ink-4);
+  font: 11px/1.6 var(--pn-mono);
+  opacity: 0.45;
+  transition: opacity 200ms ease, color 200ms ease;
+}
+
+.nsx-step[data-state='active'] { opacity: 1; color: var(--pn-ink); }
+.nsx-step[data-state='done'] { opacity: 0.8; color: var(--pn-ink-4); }
+
+.nsx-step__mark {
+  display: inline-block;
+  width: 1ch;
+  color: var(--pn-brand);
+}
+
+/* The active beat breathes. Opacity only — no layout, no paint of a new box. */
+.nsx-step[data-state='active'] .nsx-step__mark {
+  animation: nsx-pulse 1s ease-in-out infinite;
+}
+
+@keyframes nsx-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@keyframes nsx-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* A spawn that is taking unusually long says so rather than pulsing forever. */
+.nsx-veil__slow {
+  margin: 0;
+  color: var(--pn-wait);
+  font: 10px/1.5 var(--pn-ui);
+  animation: nsx-rise 260ms ease both;
+}
+
+.nsx-veil__error {
+  max-width: min(560px, calc(100% - 48px));
+  margin: 0;
+  color: var(--pn-wait);
+  font: 11px/1.55 var(--pn-ui);
+  text-align: center;
+}
+
+/*
+ * MOTION IS A PREFERENCE. Everything above is decorative timing; the state
+ * machine underneath is unchanged, so removing the motion removes nothing but
+ * the motion. The terminal layer still ends up opaque and interactive.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .nsx-stage,
+  .nsx-terminal-layer,
+  .nsx-veil,
+  .nsx-composer {
+    transition-duration: 1ms;
+  }
+  .nsx-veil__title,
+  .nsx-veil__slow { animation: none; }
+  .nsx-step[data-state='active'] .nsx-step__mark { animation: none; opacity: 1; }
+  /* The shake is decorative; the refusal text carries the fact without it. */
+  .nsx-popup__frame[data-shake] { animation: none; }
+}

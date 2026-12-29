@@ -67,13 +67,13 @@ describe('the boot card names the failure it actually got', () => {
   it('states a refusal as a refusal, and does not promise that waiting clears it', async () => {
     render(<GateApp seam={seamRefusing(new CollabError('forbidden', 'not a member of this space'))} />);
 
-    await waitFor(() => expect(screen.getByText('You cannot open this space')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/The node refused this Space/)).toBeTruthy());
     // The node's own words survive the trip — the reader can act on "not a
     // member" and cannot act on a generic failure.
     expect(screen.getByText(/not a member of this space/)).toBeTruthy();
     // And the two sentences that sent the last reader off to wait are gone.
-    expect(screen.queryByText('Can’t reach this server')).toBeNull();
-    expect(screen.queryByText(/tm8 keeps trying/)).toBeNull();
+    expect(screen.queryByText(/Can’t reach the tm8 node/)).toBeNull();
+    expect(screen.queryByText(/clears itself the moment the node answers/)).toBeNull();
   });
 
   it('still calls an unreachable node unreachable, once the warm-up grace has passed', async () => {
@@ -90,12 +90,12 @@ describe('the boot card names the failure it actually got', () => {
       );
       // Inside the grace a restart looks like a load, not an outage.
       await new Promise((resolve) => setTimeout(resolve, 300));
-      expect(screen.queryByText('Can’t reach this server')).toBeNull();
+      expect(screen.queryByText(/Can’t reach the tm8 node/)).toBeNull();
 
       now = start + BOOT_WARMUP_GRACE_MS + 1_000;
-      await waitFor(() => expect(screen.getByText('Can’t reach this server')).toBeTruthy(), { timeout: 8_000 });
-      expect(screen.getByText(/tm8 keeps trying, and your screen opens as soon as it answers/)).toBeTruthy();
-      expect(screen.queryByText('You cannot open this space')).toBeNull();
+      await waitFor(() => expect(screen.getByText(/Can’t reach the tm8 node/)).toBeTruthy(), { timeout: 8_000 });
+      expect(screen.getByText(/clears itself the moment the node answers/)).toBeTruthy();
+      expect(screen.queryByText(/The node refused this Space/)).toBeNull();
     } finally {
       clock.mockRestore();
     }
@@ -119,8 +119,7 @@ describe('the boot card names the failure it actually got', () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       now = start + 10 * BOOT_WARMUP_GRACE_MS;
       await new Promise((resolve) => setTimeout(resolve, 3_000));
-      expect(screen.queryByText('Can’t reach this server')).toBeNull();
-      expect(screen.queryByText('Your space could not be opened')).toBeNull();
+      expect(screen.queryByText(/Can’t reach the tm8 node/)).toBeNull();
       expect(screen.queryByText(/busy serving reads/)).toBeNull();
     } finally {
       clock.mockRestore();

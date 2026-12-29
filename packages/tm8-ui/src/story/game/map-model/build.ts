@@ -1,4 +1,3 @@
-import { TASK_GROUP_WORDS } from '../../../domain/words';
 import { layoutForest, unionBounds } from './layout';
 import type { BuildMapOptions, ConstructionStage, MapEntity, MapGroup, MapInput, MapModel, MapPlace, MapRobot, MapType } from './types';
 export const MAP_LABELS: Record<MapType, string> = { hub: 'Hub', taskland: 'Taskland', office: 'Office', library: 'Library', factory: 'Code Factory', town: 'Completed Town' };
@@ -126,7 +125,7 @@ export function buildMapModel(input: MapInput, options: BuildMapOptions): MapMod
   const layoutById = new Map(layout.nodes.map(n => [n.id, n]));
   const groups: MapGroup[] = [...grouped.entries()].map(([id, members]) => {
     const first = members[0]!, key = layoutById.get(first.id)!.group;
-    const labels: Record<string, string> = { to_do: TASK_GROUP_WORDS.to_do, in_progress: TASK_GROUP_WORDS.in_progress, review: 'Review', blocked: 'Blocked', cancelled: 'Cancelled rubble', shipped: 'Shipped foundations', 'shipping-yard': 'Shipping Yard', collection: MAP_LABELS[type], staff: 'Staff', active: 'Active sessions', waiting: 'Waiting / idle sessions', ended: 'Ended sessions', academy: 'Academy' };
+    const labels: Record<string, string> = { to_do: 'To do', in_progress: 'In progress', review: 'Review', blocked: 'Blocked', cancelled: 'Cancelled rubble', shipped: 'Shipped foundations', 'shipping-yard': 'Shipping Yard', collection: MAP_LABELS[type], staff: 'Staff', active: 'Active sessions', waiting: 'Waiting / idle sessions', ended: 'Ended sessions', academy: 'Academy' };
     return { id, key, label: `${labels[key] ?? key}${type === 'office' ? ' (proposed)' : ''}`, parentId: first.parentId, depth: first.depth, bounds: unionBounds(members.map(p => p.compoundBounds)), placeIds: members.map(p => p.id), proposed: type === 'office' };
   });
   const robots: MapRobot[] = [];

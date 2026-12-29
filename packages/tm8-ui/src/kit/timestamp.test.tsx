@@ -13,7 +13,7 @@ import { dirname, join, relative } from 'node:path';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Timestamp } from './Timestamp';
-import { CLOCK_TICK_MS, RELATIVE_WINDOW_MS, absTime, age, ago, clockTime, dayLabel, elapsed, relTime } from './time';
+import { CLOCK_TICK_MS, RELATIVE_WINDOW_MS, absTime, clockTime, dayLabel, elapsed, relTime } from './time';
 
 const NOW = Date.parse('2026-08-12T12:00:00.000Z');
 
@@ -22,9 +22,9 @@ afterEach(() => { vi.useRealTimers(); });
 describe('relTime / absTime — the shared formatter', () => {
   it('reads relative inside the window and absolute past it', () => {
     expect(relTime(NOW - 10_000, NOW)).toBe('just now');
-    expect(relTime(NOW - 4 * 60_000, NOW)).toBe('4 min ago');
-    expect(relTime(NOW - 3 * 3_600_000, NOW)).toBe('3 h ago');
-    expect(relTime(NOW - 2 * 86_400_000, NOW)).toBe('2 days ago');
+    expect(relTime(NOW - 4 * 60_000, NOW)).toBe('4m ago');
+    expect(relTime(NOW - 3 * 3_600_000, NOW)).toBe('3h ago');
+    expect(relTime(NOW - 2 * 86_400_000, NOW)).toBe('2d ago');
     // Past the 7-day window a relative label stops informing: show the date.
     const old = NOW - RELATIVE_WINDOW_MS - 86_400_000;
     expect(relTime(old, NOW)).not.toMatch(/ago/);
@@ -34,20 +34,13 @@ describe('relTime / absTime — the shared formatter', () => {
   });
 
   it('reads a future instant forward instead of pretending it has passed', () => {
-    expect(relTime(NOW + 4 * 60_000, NOW)).toBe('in 4 min');
+    expect(relTime(NOW + 4 * 60_000, NOW)).toBe('in 4m');
     expect(relTime(NOW + 5_000, NOW)).toBe('in a moment');
   });
 
   it('elapsed is the bare magnitude the caller supplies a preposition for', () => {
-    expect(elapsed(NOW - 12 * 60_000, NOW)).toBe('12 min');
-    expect(elapsed(NOW - 10_000, NOW)).toBe('under 1 min');
-  });
-
-  it('writes an age in one way, by its largest unit, and in hours up to two days', () => {
-    const MINUTE = 60_000;
-    expect([0, 59_999, MINUTE, 59 * MINUTE, 60 * MINUTE, 47 * 60 * MINUTE, 48 * 60 * MINUTE, 161 * 24 * 60 * MINUTE, -5_000].map(age))
-      .toEqual(['just now', 'just now', '1 min', '59 min', '1 h', '47 h', '2 days', '161 days', 'just now']);
-    expect([10_000, 4 * MINUTE].map(ago)).toEqual(['just now', '4 min ago']);
+    expect(elapsed(NOW - 12 * 60_000, NOW)).toBe('12m');
+    expect(elapsed(NOW - 10_000, NOW)).toBe('<1m');
   });
 
   it('dayLabel names today and yesterday before it names a date', () => {
@@ -86,7 +79,7 @@ describe('Timestamp — the rendered label', () => {
 
     // A minute passes. Nothing re-renders the tree, nothing reloads.
     act(() => { vi.advanceTimersByTime(60_000); });
-    expect(screen.getAllByText('1 min ago')).toHaveLength(3);
+    expect(screen.getAllByText('1m ago')).toHaveLength(3);
     expect(screen.queryByText('just now')).toBeNull();
   });
 
@@ -126,7 +119,7 @@ describe('Timestamp — the rendered label', () => {
     const { container } = render(
       <Timestamp at={new Date(NOW - 12 * 60_000).toISOString()} now={new Date(NOW).toISOString()} />,
     );
-    expect(container.querySelector('time')?.textContent).toBe('12 min ago');
+    expect(container.querySelector('time')?.textContent).toBe('12m ago');
   });
 });
 
@@ -143,9 +136,7 @@ const DATE_FORMATTING = [
   { name: 'Intl.DateTimeFormat', re: /Intl\.DateTimeFormat/ },
   { name: 'toLocaleDateString/toLocaleTimeString', re: /toLocale(Date|Time)String/ },
   { name: 'Date#toDateString/toTimeString', re: /\.to(Date|Time)String\(/ },
-  { name: 'hand-rolled relative label', re: /['"`][^'"`\n]*\bago\b/ },
-  /* "4m" is a metre and a month: `age` writes "4 min". */
-  { name: 'an age in single letters', re: /`\$\{[^}`]*\}[mhdw](?: ago)?`/ },
+  { name: 'hand-rolled relative label', re: /['"`][^'"`]*\bago\b/ },
 ];
 
 /** Prose about dates is not a date format; only code counts. */
@@ -161,7 +152,7 @@ function sourceFiles(dir: string): string[] {
       if (e.name === 'node_modules' || e.name === 'fixtures') continue;
       out.push(...sourceFiles(full));
     } else if (/\.(ts|tsx)$/.test(e.name) && !/\.(test|spec)\.tsx?$/.test(e.name)) {
-      // `specimen.ts` files are static design copy ("2 days ago" as a mock string),
+      // `specimen.ts` files are static design copy ("2d ago" as a mock string),
       // not formatters — they never see a real instant.
       if (e.name !== 'specimen.ts') out.push(full);
     }

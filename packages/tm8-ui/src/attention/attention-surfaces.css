@@ -1,75 +1,227 @@
-/* WHAT WAITS, MET OUTSIDE ITS OWN PAGE (prefix att-): over the page of a thing, over a chat, beside a terminal, on a tile, and
-   the word that something was done. The cards inside are Needs you's (`needs-you.css`); here is where they stand. */
+/* Attention v2 · S5b surfaces: the detail block, the session banner, the tile
+   subtitle and the phone button. Every colour is a token (§14); amber is
+   --pn-wait, red --pn-block, FYI the ink greys. */
 
-/* ---- over the page of a thing ----
-   The place is without height, so what waits never pushes the page down (Subhang, 2 October 2026). */
+/* -- Detail block (tab 3, variant A) ------------------------------------- */
+/* THE DOCK IS ZERO-HEIGHT, so the block never pushes the entity down
+   (Subhang, 2026-10-02: "pushing down the entity detail panel is bad UX").
+   It sits right under the tab strip; the block hangs from it as an overlay at
+   the top-right of the body: a pill when collapsed, a card when open. */
 .cv2-root .att-block-dock {
   position: relative;
   flex: none;
   height: 0;
   z-index: 30;
 }
+
 .cv2-root .att-block-dock > .att-block {
-  position: absolute; top: var(--pn-space-2); right: var(--pn-space-3); width: min(460px, calc(100% - 2 * var(--pn-space-3))); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain;
+  position: absolute;
+  top: var(--pn-space-2);
+  right: var(--pn-space-3);
+  width: min(460px, calc(100% - 2 * var(--pn-space-3)));
+  margin: 0;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--pn-card);
+  box-shadow: 0 14px 32px rgb(0 0 0 / 0.16), 0 0 0 1px color-mix(in srgb, var(--pn-wait) 25%, transparent);
 }
-.cv2-root .att-block-dock > .att-block[data-collapsed] { width: auto; max-width: calc(100% - 2 * var(--pn-space-3)); }
-.cv2-root .att-block { box-sizing: border-box; flex: none; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--pn-card); box-shadow: var(--pn-sh-md); color: var(--pn-ink); }
+
+.cv2-root .att-block-dock > .att-block[data-collapsed='true'] {
+  width: auto;
+  max-width: calc(100% - 2 * var(--pn-space-3));
+  border-radius: var(--pn-r-pill);
+  border-left-width: 1px;
+  background: var(--pn-wait-soft);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+}
+
+.cv2-root .att-block-dock > .att-block[data-collapsed='true'] .att-block__head {
+  padding: 3px var(--pn-space-3) 3px var(--pn-space-2);
+  white-space: nowrap;
+}
+
+.cv2-root .att-block {
+  flex: none;
+  margin: var(--pn-space-2) var(--pn-space-3) 0;
+  border: 1px solid var(--pn-wait);
+  border-left-width: 3px;
+  border-radius: var(--pn-r-md);
+  background: var(--pn-wait-soft);
+  font-family: var(--pn-ui);
+  color: var(--pn-ink);
+}
+
 .cv2-root .att-block__head {
-  appearance: none; display: flex; align-items: center; justify-content: space-between; gap: var(--pn-space-4); width: 100%; min-height: 36px; padding: 0 var(--pn-space-3); border: 0; border-radius: inherit; background: none;
-  font: 400 var(--pn-fs-sm) / 1.2 var(--pn-ui); color: var(--pn-ink-3); text-align: left; white-space: nowrap; cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  width: 100%;
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.cv2-root .att-block__head:hover { background: var(--pn-hover); }
-.cv2-root .att-block__in { padding: var(--pn-space-2) var(--pn-space-3) var(--pn-space-4); }
 
-/* ---- over a chat ---- */
-.cv2-root .att-banner { flex: none; padding: var(--pn-space-1) var(--pn-space-3); border-bottom: 1px solid var(--pn-line); background: var(--pn-x-page-bg); color: var(--pn-ink); }
-.cv2-root .att-banner__line { display: flex; align-items: center; gap: var(--pn-space-3); min-height: 40px; }
-.cv2-root .att-banner__reason { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui); }
-.cv2-root .att-banner__reason small { font-size: var(--pn-fs-sm); color: var(--pn-ink-3); }
-.cv2-root .att-banner__in { max-height: 50vh; overflow-y: auto; padding: var(--pn-space-2) 0 var(--pn-space-4); }
+.cv2-root .att-block__age { font-weight: 400; color: var(--pn-ink-3); }
+.cv2-root .att-block__caret { margin-left: auto; color: var(--pn-ink-3); }
 
-/* ---- beside a terminal ---- */
-.cv2-root .att-entity-trigger {
-  appearance: none; min-width: 32px; min-height: 32px; border: 0; border-radius: var(--pn-r-xs); background: var(--kit-ask);
-  color: var(--kit-ask-ink); font: 700 var(--pn-fs-body) / 1 var(--pn-ui); font-variant-numeric: tabular-nums; cursor: pointer;
+.cv2-root .att-block__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--pn-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-2);
+  max-height: 40vh;
+  overflow-y: auto;
 }
-.cv2-root .att-entity-trigger:hover { background: var(--kit-ask-hover); }
-.cv2-root .att-entity-pop {
-  position: fixed; z-index: 220; box-sizing: border-box; width: 460px; overflow: auto; overscroll-behavior: contain; padding: var(--pn-space-2) var(--pn-space-4) var(--pn-space-4);
-  border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--pn-card); color: var(--pn-ink); box-shadow: var(--pn-sh-md);
+
+.cv2-root .att-block__row {
+  padding: var(--pn-space-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line);
 }
-.cv2-root .att-entity-pop:focus { outline: none; }
-.cv2-root .att-entity-head { display: flex; align-items: center; justify-content: space-between; gap: var(--pn-space-3); }
-.cv2-root .att-entity-root { padding-top: var(--pn-space-3); }
-.cv2-root .att-entity-root + .att-entity-root { margin-top: var(--pn-space-4); border-top: 1px solid var(--pn-line); }
-.cv2-root .att-entity-root > h3 { margin: 0 0 var(--pn-space-2); font: 400 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui); color: var(--pn-ink-3); overflow-wrap: anywhere; }
-/* A page without a strip of its own gives this one a place at its right edge, out of the terminal's way. */
-.cv2-root .att-session-strip { position: absolute; right: 0; top: 50%; z-index: 30; display: flex; flex-direction: column; }
 
-/* ---- on a tile, a card and a tab ---- */
-.cv2-root .att-mark { display: inline-flex; flex: none; align-items: center; }
-.cv2-root .att-mark[data-compact] .kit-state { gap: var(--pn-space-1); }
-.cv2-root .att-tile-sub { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pn-fs-sm); color: color-mix(in srgb, var(--pn-wait) 82%, var(--pn-ink)); }
-.cv2-root .att-needs-me-note { margin: var(--pn-space-2) var(--pn-space-3) 0; font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); color: var(--pn-ink-3); }
-/* The same mark as a button, where forms wait (`forms/PendingFormsBanner`). */
-.att-chip { display: inline-flex; flex: none; align-items: center; gap: var(--pn-space-1); color: color-mix(in srgb, var(--pn-wait) 82%, var(--pn-ink)); font: 400 var(--pn-fs-sm) / 1.2 var(--pn-ui); white-space: nowrap; }
-.att-chip__b { font-size: var(--pn-fs-tick); line-height: 1; }
-
-/* ---- done, and the way back ----
-   The one dark thing on the page is the one that is about to go. */
-.att-toast {
-  position: fixed; left: 50%; bottom: var(--pn-space-4); transform: translateX(-50%); z-index: 210; display: flex; align-items: center; gap: var(--pn-space-4); max-width: min(420px, calc(100% - 32px)); min-height: var(--mobile-touch-min, 44px);
-  box-sizing: border-box; padding: 0 var(--pn-space-4); border-radius: var(--pn-r-md); background: var(--pn-ink); color: var(--pn-paper); font: 400 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui);
+.cv2-root .att-block__tags { display: flex; gap: var(--pn-space-1); align-items: center; font-size: 11px; }
+.cv2-root .att-block__points { margin-left: auto; font-family: var(--pn-mono); color: var(--pn-ink-2); }
+.cv2-root .att-block__reason { margin: var(--pn-space-1) 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.cv2-root .att-block__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pn-space-2);
+  font-size: 11.5px;
+  color: var(--pn-ink-3);
 }
-.att-toast__text { min-width: 0; padding-block: var(--pn-space-2); overflow-wrap: anywhere; }
-.att-toast__act { appearance: none; flex: none; align-self: stretch; min-width: var(--mobile-touch-min, 44px); margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cv2-root .att-block__via { font-style: italic; }
+.cv2-root .att-block__actions { display: flex; gap: var(--pn-space-2); margin-top: var(--pn-space-2); }
 
-.cv2-root :is(.att-block__head, .att-entity-trigger):focus-visible, .att-toast__act:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+.cv2-root .att-block__foot {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pn-space-2);
+  padding: var(--pn-space-2) var(--pn-space-3) var(--pn-space-3);
+}
+.cv2-root .att-block__note { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cv2-root .att-block__note-label { font-size: 11px; color: var(--pn-ink-3); }
+.cv2-root .att-block__note input,
+.cv2-root .att-banner__form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-surface);
+  font: inherit;
+  font-size: 13px;
+  color: var(--pn-ink);
+}
 
-/* ---- a phone ---- */
-.cv2-root[data-shell='mobile'] .att-block__head { min-height: var(--mobile-touch-min, 44px); font-size: var(--pn-fs-body); }
-.cv2-root[data-shell='mobile'] .att-banner__line { min-height: 52px; }
+/* -- Tags and buttons ----------------------------------------------------- */
+.cv2-root .att-tag {
+  padding: 1px 6px;
+  border-radius: var(--pn-r-pill);
+  border: 1px solid var(--pn-line-2);
+  font-family: var(--pn-mono);
+  font-size: 10.5px;
+  color: var(--pn-ink-2);
+  background: var(--pn-surface);
+}
+.cv2-root .att-tag--high,
+.cv2-root .att-tag--normal { border-color: var(--pn-wait); color: var(--pn-wait); }
+.cv2-root .att-tag--urgent { border-color: var(--pn-block); color: var(--pn-block); }
 
-/* ---- the empty column beside a list ---- */
-.cv2-root .att-centre { display: flex; align-items: flex-start; justify-content: center; height: 100%; overflow-y: auto; padding: var(--pn-space-6) var(--pn-space-4); }
-.cv2-root .att-centre__inner { width: 100%; max-width: 520px; }
+.cv2-root .att-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-surface);
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--pn-ink);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cv2-root .att-btn--primary { background: var(--pn-ink); border-color: var(--pn-ink); color: var(--pn-paper); }
+.cv2-root .att-btn--quiet { border-color: transparent; background: transparent; color: var(--pn-ink-3); }
+.cv2-root .att-btn:disabled { opacity: 0.55; cursor: default; }
+.cv2-root .att-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--pn-info);
+  cursor: pointer;
+}
+
+/* -- Session banner (tab 4) ---------------------------------------------- */
+.cv2-root .att-banner {
+  flex: none;
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border-bottom: 1px solid var(--pn-wait);
+  background: var(--pn-wait-soft);
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  color: var(--pn-ink);
+}
+.cv2-root .att-banner__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-2); }
+.cv2-root .att-banner__label { font-weight: 600; }
+.cv2-root .att-banner__reason { min-width: 0; overflow-wrap: anywhere; }
+.cv2-root .att-banner__meta { color: var(--pn-ink-3); font-size: 12px; }
+.cv2-root .att-banner__actions { display: flex; gap: var(--pn-space-2); margin-left: auto; }
+.cv2-root .att-banner__form { display: flex; gap: var(--pn-space-2); margin-top: var(--pn-space-2); }
+
+/* -- Tile subtitle (tabs 4-5) -------------------------------------------- */
+.cv2-root .att-tile-sub {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--pn-wait);
+}
+
+/* -- Phone (tab 7) -------------------------------------------------------- */
+.cv2-root .att-phone-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 36px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--pn-wait);
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-wait-soft);
+  font-family: var(--pn-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pn-wait);
+}
+.cv2-root .att-phone-btn--block { border-color: var(--pn-block); background: var(--pn-block-soft); color: var(--pn-block); }
+.cv2-root .att-phone-btn--fyi,
+.cv2-root .att-phone-btn--muted { border-color: var(--pn-line-2); background: var(--pn-surface); color: var(--pn-ink-3); }
+.cv2-root .att-phone-sheet { padding-bottom: var(--pn-space-4); }
+
+/* -- Home and the empty centre (tab 8) ----------------------------------- */
+.cv2-root .att-queue-section { display: flex; flex-direction: column; gap: var(--pn-space-2); }
+
+.cv2-root .att-banner__scope { margin: var(--pn-space-2) 0 0; font-size: 12px; color: var(--pn-ink-3); }
+
+/* -- "Needs me" list note (tab 8) ---------------------------------------- */
+.cv2-root .att-needs-me-note {
+  margin: var(--pn-space-2) var(--pn-space-3) 0;
+  font-family: var(--pn-ui);
+  font-size: 12px;
+  color: var(--pn-ink-3);
+}
+
+.cv2-root .att-block__scope { margin: 0; padding: var(--pn-space-2) var(--pn-space-3) 0; font-size: 12px; color: var(--pn-ink-3); }

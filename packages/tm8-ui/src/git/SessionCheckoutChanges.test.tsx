@@ -82,7 +82,7 @@ function seamWith(over: Partial<Seam>): Seam {
 }
 
 const mount = (seam: Seam, live = false) =>
-  render(<SessionCheckoutChanges seam={seam} sessionId={SESSION} live={live} cause="It works in a shared folder." />);
+  render(<SessionCheckoutChanges seam={seam} sessionId={SESSION} live={live} cause="No worktree." noWorktree />);
 
 const rowFor = (path: string) =>
   screen.getAllByTestId('session-changes-file').find((li) => li.dataset.path === path)!;
@@ -91,10 +91,11 @@ describe('a worktree-less session shows its checkouts', () => {
   it('lists COMMITTED work with branch and commits ahead — a clean tree is not "no changes"', async () => {
     mount(seamWith({ gitCheckouts: async () => listing(committed) }));
     await screen.findByTestId('session-changes-checkout');
-    expect(screen.getByTestId('session-changes-checkout-facts').textContent).toMatch(/^Branch crawl\/266, 16 commits since origin\/main/);
+    expect(screen.getByTestId('session-changes-checkout-facts').textContent).toContain('16 commits ahead of origin/main');
+    expect(screen.getByText('crawl/266')).toBeTruthy();
     expect(rowFor('src/crawl/fetch.ts')).toBeTruthy();
     expect(rowFor('src/crawl/queue.ts').textContent).toContain('+40');
-    expect(screen.getByTestId('session-changes-totals').textContent).toBe('2 files, 47 lines added, 2 removed');
+    expect(screen.getByTestId('session-changes-totals').textContent).toBe('+47−2');
   });
 
   it('opens a read-only diff for the clicked file, by checkout and path', async () => {

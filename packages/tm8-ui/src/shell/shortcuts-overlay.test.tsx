@@ -17,7 +17,7 @@ describe('ShortcutsOverlay', () => {
       expect(ids, id).toContain(id);
     }
     // The first section is about getting out of a field.
-    expect(getByRole('dialog').querySelector('.pal__group')?.textContent).toBe('Out of a field');
+    expect(getByRole('dialog').querySelector('.pal__group')?.textContent).toBe('FOCUS');
   });
 
   it('does not advertise the focus-layer keys the shell never fires', () => {

@@ -1,177 +1,134 @@
 /**
- * THE ONE BOX OF HOME: words, and what becomes of them. Two ways, beside it on the laptop and over it on the phone:
+ * WHAT DO YOU WANT DONE? One box for the four things that people start here, with
+ * one press between the words and the work. What comes of them is said under it,
+ * and opens from there.
  *
- *   Chat             Enter sends them, and the conversation opens.
- *   Start an agent   Enter makes a task of them, starts an agent on it, and opens the agent.
- *
- * The words live here and not in either way, so a press on the other one keeps them, and so does a look at something else.
- * Both ways are the real thing in their own folders: the chat's box (`chat-home`) and the start box (`new-session`), in
- * this column and at the chat box's size.
+ * Whom Launch starts, and in which project, stands beside it before it is
+ * pressed: an agent changes files. Whoever wants something else opens the whole
+ * form with the same words.
  */
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import type { EntityId, SpaceId } from '@tm8/contract';
-import { NewChatBox } from '../chat-home';
-import { AGENT_TYPE, CHATS_ROOT_LIST_KIND, WORDS } from '../domain';
-import { NewSessionScreen } from '../new-session';
-import { useMobileSurface } from '../mobile/surface';
-import type { GateData } from '../views/useGateData';
-import type { HomeDoors } from './Home';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { isSendKey, useEnterSends } from '../rich-input/enterSends';
+import { useDismissable } from '../panels/useDismissable';
+import { NotStarted, type Becomes, type Begun, type HomePort } from './port';
 
-type Way = 'talk' | 'start';
-const WAYS: readonly { way: Way; word: string }[] = [{ way: 'talk', word: 'Chat' }, { way: 'start', word: WORDS.startAgent }];
+interface Mode { id: Becomes; name: string; does: string; verb: string; busy: string; hint: string }
+const MODES: readonly Mode[] = [
+  { id: 'agent', name: 'Agent', does: 'An agent starts on it now', verb: 'Launch', busy: 'Launching', hint: 'What do you want done?' },
+  { id: 'later', name: 'Task', does: 'Kept on the list for later', verb: 'Save', busy: 'Saving', hint: 'What has to be done later?' },
+  { id: 'talk', name: 'Chat', does: 'Talk it through first', verb: 'Send', busy: 'Sending', hint: 'What do you want to talk through?' },
+  { id: 'page', name: 'Doc', does: 'Opens an empty page with this title', verb: 'Create', busy: 'Creating', hint: 'What is the doc called?' },
+];
 
-interface Kept { text: string; way: Way }
+/** What was typed and not sent, by reader: they look something up in a tab, and come back to it. */
+const unsent = new Map<string, { as: Becomes; words: string }>();
 
-/* Where they are kept is the person's own: whoever signs in next in this window does not find them. Null, while it is not
-   known who that is, keeps nothing. */
-function read(place: string | null): Kept {
-  try {
-    const kept = JSON.parse((place && window.sessionStorage.getItem(place)) || 'null') as Partial<Record<keyof Kept, unknown>> | null;
-    return { text: typeof kept?.text === 'string' ? kept.text : '', way: kept?.way === 'start' ? 'start' : 'talk' };
-  } catch {
-    return { text: '', way: 'talk' };
-  }
-}
+type Told = { words: string; open?: (() => void) | undefined; bad?: boolean };
 
-function keep(place: string | null, kept: Kept): void {
-  if (!place) return;
-  try {
-    if (kept.text || kept.way !== 'talk') window.sessionStorage.setItem(place, JSON.stringify(kept));
-    else window.sessionStorage.removeItem(place);
-  } catch {
-    // No storage: what was typed lasts as long as Home is on the screen.
-  }
-}
+export function Box({ port, shape, onBegun }: { port: Pick<HomePort, 'who' | 'begin' | 'compose' | 'runner' | 'refusal'>; shape: 'desk' | 'phone'; onBegun(begun: Begun): void }) {
+  const { who } = port;
+  const [as, setAs] = useState<Becomes>(() => unsent.get(who)?.as ?? 'agent');
+  const [words, setWords] = useState(() => unsent.get(who)?.words ?? '');
+  useEffect(() => { if (words) unsent.set(who, { as, words }); else unsent.delete(who); }, [who, as, words]);
+  const [busy, setBusy] = useState(false);
+  const [told, tell] = useState<Told | null>(null);
+  const mode = MODES.find(({ id }) => id === as)!;
+  const refused = as === 'agent' ? port.refusal : null;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const sends = useEnterSends();
+  /* What is made can lead away from this page before it answers. */
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
-/** What is typed and not sent, and what it is to become. */
-function useKept(data: GateData): readonly [Kept, (next: Partial<Kept>) => void] {
-  const who = data.viewerActor?.id;
-  const place = who ? `tm8.home.draft:${data.spaceId}:${who}` : null;
-  const [kept, setKept] = useState(() => read(place));
-  /* Who looks can be known a moment after the box is there. What they kept comes back then, unless they have begun already. */
-  useEffect(() => {
-    setKept((was) => {
-      if (!was.text) return read(place);
-      keep(place, was);
-      return was;
-    });
-  }, [place]);
-  const change = useCallback((next: Partial<Kept>) => {
-    setKept((was) => {
-      const now = { ...was, ...next };
-      keep(place, now);
-      return now;
-    });
-  }, [place]);
-  return [kept, change];
-}
+  const pick = (id: Becomes) => { setAs(id); field.current?.focus(); };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const said = words.trim();
+    if (busy || refused) return;
+    if (!said) return field.current?.focus();
+    setBusy(true);
+    tell(null);
+    try {
+      const begun = await port.begin(as, said);
+      /* The words that were sent go, also when what was made has led away from here. What was typed meanwhile stays. */
+      if (unsent.get(who)?.words.trim() === said) unsent.delete(who);
+      if (!here.current) return;
+      setWords((now) => (now.trim() === said ? '' : now));
+      if (begun.said) tell({ words: begun.said, open: begun.open });
+      onBegun(begun);
+    } catch (error) {
+      if (!here.current) return;
+      const why = String((error as { message?: string } | null)?.message ?? error);
+      if (error instanceof NotStarted) {
+        /* A task holds them now, so a second press does not make a second one. */
+        setWords((now) => (now.trim() === said ? '' : now));
+        tell({ words: `The agent did not start: ${why} Your words are kept in a task.`, open: error.openTask, bad: true });
+      } else tell({ words: why, bad: true });
+    } finally {
+      if (here.current) setBusy(false);
+    }
+  };
 
-/**
- * THE BOX OF A NEW CHAT BY ITSELF, for the page of the chats while none is open. It has the words of the box on Home: they
- * are one box at two places, and what was typed at one stands at the other.
- */
-export function NewChat({ data, autoFocus = false, onStarted }: { data: GateData; autoFocus?: boolean; onStarted(chat: EntityId): void }) {
-  const [{ text }, change] = useKept(data);
-  const setText = useCallback((next: string) => change({ text: next }), [change]);
-  const started = useCallback((chat: EntityId) => {
-    change({ text: '' });
-    onStarted(chat);
-  }, [change, onStarted]);
+  const { runner } = port;
+  const whom = runner?.name ?? 'An agent';
+  /* The phone has room for the two that matter most: who, and where. */
+  const runs = as !== 'agent' ? null : refused ?? (!runner ? null
+    : shape === 'phone' ? `${whom}, in ${runner.place}` : `${whom} starts on it${runner.model ? `, on ${runner.model}` : ''}, in ${runner.place}.`);
+  const compose = as === 'agent' ? port.compose : undefined;
+  const caption = runs || compose ? (
+    <p className="hm-box__runs" data-tone={refused ? 'bad' : undefined} data-testid="home-runner">
+      {runs ? <span>{runs}</span> : null}
+      {compose ? <button type="button" className="hm-link" onClick={() => { if (compose(words.trim())) setWords(''); }}>{refused ? 'Open the form' : 'Change'}</button> : null}
+    </p>
+  ) : null;
+
   return (
-    <NewChatBox
-      seam={data.seam}
-      spaceId={data.spaceId}
-      nodeKey={data.nodeKey}
-      skillOptions={data.skillOptions}
-      viewerName={data.viewerActor?.displayName}
-      viewerId={data.viewerActor?.id}
-      text={text}
-      onTextChange={setText}
-      autoFocus={autoFocus}
-      onStarted={started}
-    />
+    <div className="hm-box" data-testid="home-box">
+      {told ? (
+        <p className="hm-told" role={told.bad ? 'alert' : 'status'} data-bad={told.bad ? '' : undefined}>
+          <span>{told.words}</span>
+          {told.open ? <button type="button" className="hm-link" onClick={told.open}>Open it</button> : null}
+        </p>
+      ) : null}
+      <form className="hm-box__form" onSubmit={(event) => void submit(event)}>
+        {shape === 'desk' ? (
+          <div className="hm-box__modes" role="group" aria-label="What it becomes">
+            {MODES.map(({ id, name, does }) => <button key={id} type="button" className="hm-box__mode" aria-pressed={id === as} title={does} onClick={() => pick(id)}>{name}</button>)}
+          </div>
+        ) : null}
+        <textarea ref={field} className="hm-box__words" data-keeps-draft rows={1} aria-label={mode.hint} placeholder={mode.hint} enterKeyHint={sends ? 'send' : 'enter'}
+          value={words} onChange={(event) => { setWords(event.target.value); if (told) tell(null); }}
+          onKeyDown={(event) => {
+            if (!isSendKey(event, sends)) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }} />
+        {shape === 'phone' ? <><ModeMenu as={as} onPick={pick} />{caption}</> : null}
+        <button type="submit" className="hm-btn hm-btn--main" disabled={busy || refused !== null} data-testid="home-begin">{busy ? mode.busy : mode.verb}</button>
+      </form>
+      {shape === 'desk' ? caption : null}
+    </div>
   );
 }
 
-export function Box({ data, doors }: { data: GateData; doors: HomeDoors }) {
-  const id = useId();
-  const { spaceId } = data;
-  const [kept, change] = useKept(data);
-  /* The keyboard goes into the box only when a person has just chosen a way, never because Home opened. */
-  const [chosen, setChosen] = useState(false);
-  const words = useRef<HTMLDivElement>(null);
-  const { oneSurface: phone } = useMobileSurface();
-  const setText = useCallback((text: string) => change({ text }), [change]);
-  const choose = (way: Way) => {
-    setChosen(true);
-    change({ way });
-  };
-  const open = useCallback((kind: string, entity: EntityId) => {
-    change({ text: '' });
-    doors.openEntity(kind, entity);
-  }, [change, doors]);
-  const openAgent = useCallback((agent: EntityId) => open(AGENT_TYPE, agent), [open]);
-  const openChat = useCallback((chat: EntityId) => open(CHATS_ROOT_LIST_KIND, chat), [open]);
-
-  const walk = (event: KeyboardEvent) => {
-    /* All four: a look may set the two words one under the other. */
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-    event.preventDefault();
-    const next = kept.way === 'talk' ? 'start' : 'talk';
-    change({ way: next });
-    words.current?.querySelector<HTMLElement>(`[data-way="${next}"]`)?.focus();
-  };
-
+/** The phone has no room for four words beside the box. */
+function ModeMenu({ as, onPick }: { as: Becomes; onPick(id: Becomes): void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useDismissable(open, box, () => setOpen(false));
   return (
-    <section className="hm-part hm-box" aria-label="Chat, or start an agent" data-testid="home-box" data-way={kept.way}>
-      <div ref={words} className="hm-ways" role="tablist" aria-orientation={phone ? 'horizontal' : 'vertical'} aria-label="What to do with it" onKeyDown={walk}>
-        {WAYS.map(({ way, word }) => (
-          <button
-            key={way}
-            type="button"
-            role="tab"
-            id={`${id}-${way}`}
-            className="hm-way"
-            aria-selected={kept.way === way}
-            aria-controls={`${id}-box`}
-            tabIndex={kept.way === way ? 0 : -1}
-            data-way={way}
-            data-testid={`home-way-${way}`}
-            onClick={() => choose(way)}
-          >
-            {word}
-          </button>
-        ))}
-      </div>
-      <div id={`${id}-box`} role="tabpanel" aria-labelledby={`${id}-${kept.way}`}>
-        {kept.way === 'talk' ? (
-          <NewChatBox
-            seam={data.seam}
-            spaceId={spaceId}
-            nodeKey={data.nodeKey}
-            skillOptions={data.skillOptions}
-            viewerName={data.viewerActor?.displayName}
-            viewerId={data.viewerActor?.id}
-            text={kept.text}
-            onTextChange={setText}
-            autoFocus={chosen}
-            onStarted={openChat}
-          />
-        ) : (
-          <NewSessionScreen
-            bare
-            text={kept.text}
-            onTextChange={setText}
-            autoFocus={chosen}
-            spaceId={spaceId as SpaceId}
-            commands={data.seam.commands}
-            spawn={data.spawn}
-            launch={data.launch}
-            skillOptions={data.skillOptions}
-            onSessionReady={openAgent}
-          />
-        )}
-      </div>
-    </section>
+    <div className="hm-menu" ref={box}>
+      <button type="button" className="hm-menu__open" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="home-modes">
+        {MODES.find(({ id }) => id === as)!.name}
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4.4 9.6 8 6l3.6 3.6" /></svg>
+      </button>
+      {open ? (
+        <div className="hm-menu__list" role="group" aria-label="What it becomes">
+          {MODES.map(({ id, name, does }) => (
+            <button key={id} type="button" aria-pressed={id === as} onClick={() => { setOpen(false); onPick(id); }}><strong>{name}</strong><span>{does}</span></button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

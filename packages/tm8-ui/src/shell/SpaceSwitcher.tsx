@@ -17,17 +17,11 @@
  * space lists. Claiming to list a remote server's spaces would require reads
  * this client deliberately does not do.
  *
- * A SERVER IS NAMED ONLY WHERE IT TELLS SOMETHING (28 December 2026):
- * where there are several, or where the one there is cannot be reached. Most
- * people have one, and it answers: their menu is their spaces.
- *
  * Both add-affordances keep the D28 posture: focusable,
  * `aria-disabled`-with-reason when the host has no port, never hidden.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { SpaceId, SpaceSummary } from '@tm8/contract';
-import { KIND_ART } from '../domain';
-import { VectorIcon } from '../kit/VectorIcon';
 import type { ServerRailItem } from './MenuRail';
 
 export interface SpaceSwitcherProps {
@@ -52,18 +46,11 @@ export interface SpaceSwitcherProps {
   addServerReason?: string;
 }
 
-export const SWITCHER_ADD_SPACE_REASON = 'A space cannot be created from this page';
-export const SWITCHER_ADD_SERVER_REASON = 'A server cannot be added from this page';
-
-const PLUS_ART = ['M8 3.25v9.5', 'M3.25 8h9.5'];
-const CHECK_ART = ['M3.5 8.5l3 3l6-7'];
+export const SWITCHER_ADD_SPACE_REASON = 'creating spaces arrives with the settings screens';
+export const SWITCHER_ADD_SERVER_REASON = 'adding servers is unavailable on this host';
 
 const monogramOf = (server: ServerRailItem | undefined): string =>
   !server || server.local ? '◈' : server.label.trim().charAt(0).toUpperCase() || '·';
-
-/** What a person calls the server: its label, and for the one this page came from, the address in their browser. */
-const nameOf = (server: ServerRailItem): string =>
-  server.local ? globalThis.location?.host || server.label : server.label;
 
 export function SpaceSwitcher(props: SpaceSwitcherProps) {
   const [open, setOpen] = useState(false);
@@ -93,16 +80,6 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
   const label = active
     ? `${active.label}${activeSpace ? ` · ${activeSpace.name}` : ''}`
     : activeSpace?.name ?? 'no space';
-  /* The quiet line: the space, and the server where there are several. Before a space is known, the server alone. */
-  const several = props.servers.length > 1;
-  const quietName = activeSpace?.name ?? (active ? nameOf(active) : 'tm8');
-  const quietLabel = activeSpace
-    ? `Space: ${activeSpace.name}${several && active ? `, on ${nameOf(active)}` : ''}`
-    : `Server: ${quietName}`;
-  const act = (run: () => void) => () => {
-    setOpen(false);
-    run();
-  };
 
   return (
     <div className="shell-switcher" ref={rootRef} data-testid="space-switcher">
@@ -112,17 +89,17 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
           className="shell-switcher__trigger shell-switcher__trigger--quiet"
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-label={quietLabel}
-          title={quietLabel}
+          aria-label={`Server and space: ${label}`}
+          title={label}
           onClick={() => setOpen((value) => !value)}
         >
           {props.collapsed ? (
             <span className="shell-switcher__monogram" aria-hidden="true">
-              {quietName.charAt(0).toUpperCase()}
+              {(activeSpace?.name ?? '?').charAt(0).toUpperCase()}
             </span>
           ) : (
             <>
-              <span className="shell-switcher__space">{quietName}</span>
+              <span className="shell-switcher__space">{activeSpace?.name ?? 'no space'}</span>
               <span className="shell-switcher__caret" aria-hidden="true">▾</span>
             </>
           )}
@@ -155,62 +132,97 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
       )}
 
       {open ? (
-        <div className="shell-switcher__pop shell-spaces" role="dialog" aria-label="Spaces and servers">
+        <div className="shell-switcher__pop" role="dialog" aria-label="Switch server or space">
           {props.servers.map((server) => {
-            const silent = server.reachability === 'offline' ? <span className="shell-spaces__state">Can’t be reached</span> : null;
-            if (server.id !== props.activeServerId) {
-              /* Its spaces are not read from here, so the row is the way to it and lists none. */
-              return (
-                <button key={server.id} type="button" className="shell-spaces__row" onClick={act(() => props.onSelectServer(server.id))}>
-                  <VectorIcon paths={KIND_ART.server} size={16} />
-                  <span className="shell-spaces__name">{`Go to ${nameOf(server)}`}</span>
-                  {silent}
-                </button>
-              );
-            }
+            const isActive = server.id === props.activeServerId;
             return (
-              <div key={server.id} role="group" aria-label={nameOf(server)}>
-                {several || silent ? <p className="shell-spaces__server"><span className="shell-spaces__name">{nameOf(server)}</span>{silent}</p> : null}
-                {props.spaces.map((space) => {
-                  const current = space.id === props.activeSpaceId;
-                  return (
-                    <button
-                      key={space.id}
-                      type="button"
-                      className="shell-spaces__row"
-                      aria-current={current ? 'true' : undefined}
-                      onClick={act(() => {
-                        if (!current) props.onSelectSpace(space.id);
-                      })}
-                    >
-                      <span className="shell-spaces__check">{current ? <VectorIcon paths={CHECK_ART} size={16} /> : null}</span>
-                      <span className="shell-spaces__name">{space.name}</span>
-                    </button>
-                  );
-                })}
+              <div key={server.id} className="shell-switcher__section">
+                <button
+                  type="button"
+                  className={`shell-switcher__server ${isActive ? 'shell-switcher__server--active' : ''}`}
+                  aria-current={isActive ? 'true' : undefined}
+                  /* The active server's row is informational — its spaces are
+                     the actionable rows beneath. An INACTIVE server's row is
+                     the switch itself. */
+                  onClick={() => {
+                    if (isActive) return;
+                    setOpen(false);
+                    props.onSelectServer(server.id);
+                  }}
+                >
+                  <span className="shell-switcher__monogram shell-switcher__monogram--small" aria-hidden="true">
+                    {monogramOf(server)}
+                  </span>
+                  <span className="shell-switcher__server-name">{server.label}</span>
+                  <span
+                    className={`shell-rail__server-status shell-rail__server-status--${server.reachability}`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {isActive ? (
+                  props.spaces.map((space) => {
+                    const current = space.id === props.activeSpaceId;
+                    return (
+                      <button
+                        key={space.id}
+                        type="button"
+                        className={`shell-switcher__space-row ${current ? 'shell-switcher__space-row--active' : ''}`}
+                        aria-current={current ? 'true' : undefined}
+                        onClick={() => {
+                          setOpen(false);
+                          if (!current) props.onSelectSpace(space.id);
+                        }}
+                      >
+                        <span className="shell-switcher__check" aria-hidden="true">{current ? '✓' : ''}</span>
+                        {space.name}
+                      </button>
+                    );
+                  })
+                ) : (
+                  /* Not a lie dressed as a list: reading a remote server's
+                     spaces requires switching to it, and this row says so. */
+                  <div className="shell-switcher__hint">switch to see its spaces</div>
+                )}
               </div>
             );
           })}
-          <hr className="shell-spaces__rule" />
-          <AddRow word="New space" reason={props.addSpaceReason ?? SWITCHER_ADD_SPACE_REASON} run={props.onAddSpace ? act(() => props.onAddSpace?.()) : null} />
-          <AddRow word="Add a server" reason={props.addServerReason ?? SWITCHER_ADD_SERVER_REASON} run={props.onAddServer ? act(() => props.onAddServer?.()) : null} />
+
+          <div className="shell-switcher__footer">
+            <button
+              type="button"
+              className="shell-switcher__add"
+              aria-disabled={props.onAddSpace ? undefined : 'true'}
+              title={props.onAddSpace ? 'Create a Space and add a local project' : props.addSpaceReason ?? SWITCHER_ADD_SPACE_REASON}
+              onClick={
+                props.onAddSpace
+                  ? () => {
+                      setOpen(false);
+                      props.onAddSpace?.();
+                    }
+                  : (event) => event.preventDefault()
+              }
+            >
+              ＋ new space
+            </button>
+            <button
+              type="button"
+              className="shell-switcher__add"
+              aria-disabled={props.onAddServer ? undefined : 'true'}
+              title={props.onAddServer ? 'Connect another tm8 server' : props.addServerReason ?? SWITCHER_ADD_SERVER_REASON}
+              onClick={
+                props.onAddServer
+                  ? () => {
+                      setOpen(false);
+                      props.onAddServer?.();
+                    }
+                  : (event) => event.preventDefault()
+              }
+            >
+              ＋ add server
+            </button>
+          </div>
         </div>
       ) : null}
     </div>
-  );
-}
-
-function AddRow({ word, reason, run }: { word: string; reason: string; run: (() => void) | null }) {
-  return (
-    <button
-      type="button"
-      className="shell-spaces__row"
-      aria-disabled={run ? undefined : 'true'}
-      title={run ? undefined : reason}
-      onClick={() => run?.()}
-    >
-      <VectorIcon paths={PLUS_ART} size={16} strokeWidth={1.6} />
-      <span className="shell-spaces__name">{word}</span>
-    </button>
   );
 }

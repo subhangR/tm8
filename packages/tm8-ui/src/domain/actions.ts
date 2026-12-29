@@ -24,7 +24,6 @@ import type {
 } from './types';
 import type { LaunchMode } from './launch';
 import { KIND_ART } from './kind-art';
-import { WORDS } from './words';
 import {
   isProcessRecordedLive,
   isSessionState,
@@ -43,31 +42,32 @@ const disabled = (reason: string): ActionAvailability => ({ kind: 'disabled', re
  */
 export const REASONS = {
   noEntity: 'Nothing is selected.',
-  /* Said of one that never loads too, because it is gone or closed to this person: so it promises no loading. */
-  unknownCapabilities: 'This entry has not loaded, so what you may do with it is not known.',
-  cannotEdit: 'You do not have permission to edit this entry.',
-  cannotArchive: 'You do not have permission to archive this entry.',
+  unknownCapabilities: 'Waiting for this entity to load — its permissions are not known yet.',
+  cannotEdit: 'You do not have permission to edit this entity.',
+  cannotArchive: 'You do not have permission to archive this entity.',
   // D67. `entities.restore` shares `canDelete` — the facade publishes ONE
   // tombstone capability, and inventing a `canRestore` here would be this
   // package asserting a permission the server never answered for.
-  cannotRestore: 'You do not have permission to restore this entry.',
-  cannotComplete: 'This entry cannot be completed.',
-  cannotPull: 'This entry cannot be pulled.',
-  cannotLink: 'You do not have permission to link this entry.',
+  cannotRestore: 'You do not have permission to restore this entity.',
+  cannotComplete: 'This entity cannot be completed.',
+  cannotPull: 'This entity cannot be pulled.',
+  cannotLink: 'You do not have permission to link this entity.',
   cannotAddChild: 'You do not have permission to add children here.',
-  cannotReact: 'Reactions are not available on this entry.',
+  cannotReact: 'Reactions are not available on this entity.',
   cannotGrantPoints: 'You do not have permission to grant points here.',
-  notLive: WORDS.agentNot.runs,
-  alreadyEnded: WORDS.agentNot.ended,
+  notLive: 'This session is not live — there is nothing running to act on.',
+  alreadyEnded: 'This session’s process has already ended.',
   /* Resume's refusal, and the exact complement of the line above. It is
      reached only where the tail slot is drawn without the swap (the palette,
      a surface that names the verb directly); on a row the swap means this
      state shows Terminate instead, so the two are never both refused. */
-  notEnded: WORDS.agentNot.open,
-  livenessUnknown: WORDS.agentNot.checking,
-  // §10.7 deferred seam amendments (dual re-consensus pending): `handoffs.send` and `handoffs.withdraw` are not in the seam.
-  handoffSendDeferred: 'Handing something to an agent that already runs is not built yet.',
-  handoffWithdrawDeferred: 'Taking back what an agent was given is not built yet.',
+  notEnded: 'This session hasn’t ended — there is nothing to resume.',
+  livenessUnknown: 'Liveness is unverified on this node right now — the session cannot be acted on until it is confirmed.',
+  // §10.7 deferred seam amendments (dual re-consensus pending)
+  handoffSendDeferred:
+    'Sharing into a session is not wired yet: handoffs.send is not in the stamped facade seam. The affordance is real; the operation is not available.',
+  handoffWithdrawDeferred:
+    'Withdrawing a handoff is deferred: handoffs.withdraw is not in the stamped facade seam, and withdrawal is not reversible once it is.',
   // R7 deferred features (never hidden, never built)
   //
   // `graphDeferred` RETIRED 2026-08-15. It read "Graph view isn't available
@@ -77,15 +77,14 @@ export const REASONS = {
   // route-side half of this went with #220; this is its other half. The copy
   // goes rather than being rewritten, because there is no longer anything for
   // it to be honest ABOUT: a deferral notice must not outlive the deferral.
-  // `addServerDeferred` went the same way on 2026-12-28: the menu of the space
-  // adds a server, and Search opens the same window (`server:add`, GateApp).
-  undoDeferred: 'There is no undo for everything yet.',
+  undoDeferred: 'Undo isn’t available yet — actions in this build are not reversible.',
   versionHistoryDeferred: 'Version history isn’t available yet.',
   leaderboardDeferred: 'The leaderboard isn’t available yet.',
   awardsDeferred: 'Awards aren’t available yet.',
-  savedViewsDeferred: 'Saved views are not built yet.',
-  searchResultsDeferred: 'There is no page of results. Search shows them here.',
+  savedViewsDeferred: 'Saved views and axis management aren’t available yet.',
+  searchResultsDeferred: 'A full search results view isn’t available yet — the palette is the search surface.',
   activityScreenDeferred: 'The activity screen isn’t available yet.',
+  addServerDeferred: 'Remote servers arrive in Phase 2 — this node is the only one wired.',
   /*
    * CONTAINER LIFECYCLE (Design §13.1's `capabilityReasons`, stated once).
    *
@@ -94,16 +93,18 @@ export const REASONS = {
    * with and the sentence the body prints cannot drift into two wordings of
    * one rule.
    */
-  containerCapabilitiesUnknown: 'This container has not loaded, so what may be done with it is not known.',
-  containerScreenDeferred: 'Showing the screen of a container is not built yet.',
-  // T0-4 kind primaries (Surface Audit): drawn, ledgered, not yet executable. "From here": some have a place of their own.
-  equipDeferred: 'Equipping from here is not built yet.',
-  refreshDeferred: 'Refreshing from the source is not built yet.',
-  untrustDeferred: 'Taking trust back from here is not built yet.',
-  unlinkDeferred: 'Unlinking from here is not built yet.',
-  setAsDefaultDeferred: 'Setting a default from here is not built yet.',
-  markReadDeferred: 'Marking as read from here is not built yet.',
-  quoteDeferred: 'Quoting from here is not built yet.',
+  containerCapabilitiesUnknown:
+    'Waiting for this container to load — the node has not said what may be done to it yet.',
+  containerScreenDeferred:
+    'The screen surface isn’t built yet. The container is real and running; what is missing is the viewer, so this verb is refused rather than hidden.',
+  // T0-4 kind primaries (Surface Audit): drawn, ledgered, not yet executable.
+  equipDeferred: 'Equipping isn’t wired yet — the verb exists; its executor does not.',
+  refreshDeferred: 'Refreshing from the source isn’t wired yet.',
+  untrustDeferred: 'Trust changes aren’t wired yet — trust is a governed edit.',
+  unlinkDeferred: 'Unlinking isn’t wired yet.',
+  setAsDefaultDeferred: 'Setting a default isn’t wired yet.',
+  markReadDeferred: 'Read-state isn’t wired yet.',
+  quoteDeferred: 'Quoting into the composer isn’t wired yet.',
 } as const;
 
 /** Op-name gate (precedence 2): a facade refusal the shell already cached. */
@@ -624,7 +625,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
   run: launching(
     define(
       'run',
-      WORDS.startAgent,
+      'Run',
       '▶',
       (ctx) => opGate(ctx, 'execution.spawn') ?? AVAILABLE,
     ),
@@ -676,7 +677,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
 
   terminate: define(
     'terminate',
-    WORDS.agentVerbs.stop,
+    'Terminate',
     '⏻',
     /* `endableGate`, NOT `livenessGate` — see that function for the ruling and
        for why the node was never the obstacle. Terminate is how a row REACHES
@@ -693,7 +694,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
    */
   'complete-session': define(
     'complete-session',
-    WORDS.agentVerbs.done,
+    'Complete',
     '✓',
     (ctx) => opGate(ctx, 'execution.complete') ?? (ctx.entityId ? AVAILABLE : disabled(REASONS.noEntity)),
   ),
@@ -705,7 +706,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
    */
   'close-process': define(
     'close-process',
-    WORDS.agentVerbs.stop,
+    'Stop',
     '■',
     (ctx) => opGate(ctx, 'execution.terminate') ?? (ctx.entityId ? AVAILABLE : disabled(REASONS.noEntity)),
   ),
@@ -718,7 +719,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
     'follow-up',
     'Follow-up',
     '↪',
-    'Not built yet. Start an agent on the same tasks.',
+    'Follow-up sessions are coming with D4. Start a new session on the same tasks for now.',
   ),
 
   /**
@@ -729,7 +730,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
    */
   'reopen-session': define(
     'reopen-session',
-    WORDS.agentVerbs.again,
+    'Reopen (resume)',
     '↺',
     (ctx) => opGate(ctx, 'execution.resume') ?? (ctx.entityId ? AVAILABLE : disabled(REASONS.noEntity)),
   ),
@@ -737,7 +738,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
   /** §5.3 Interrupted — "Dismiss": terminate with outcome `stop`, the row moves to Stopped. */
   'dismiss-session': define(
     'dismiss-session',
-    WORDS.agentVerbs.letGo,
+    'Dismiss',
     '✕',
     (ctx) => opGate(ctx, 'execution.terminate') ?? (ctx.entityId ? AVAILABLE : disabled(REASONS.noEntity)),
   ),
@@ -745,7 +746,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
   /** §5.6 Stale — "Mark lost": the ghost reaper, now, for this session (`markLost`). */
   'mark-lost': define(
     'mark-lost',
-    WORDS.agentVerbs.lost,
+    'Mark lost',
     '⌀',
     (ctx) => opGate(ctx, 'execution.terminate') ?? (ctx.entityId ? AVAILABLE : disabled(REASONS.noEntity)),
   ),
@@ -770,7 +771,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
    */
   resume: define(
     'resume',
-    WORDS.agentVerbs.again,
+    'Resume',
     '↺',
     (ctx) => opGate(ctx, 'execution.resume') ?? resumableGate(ctx) ?? AVAILABLE,
   ),
@@ -818,7 +819,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
   // §10.7 register — the seam does not carry these commands yet.
   'share-into-session': deferred(
     'share-into-session',
-    'Hand to an agent',
+    'Share into session',
     '⇥',
     REASONS.handoffSendDeferred,
   ),
@@ -870,6 +871,7 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
   'saved-views': deferred('saved-views', 'Saved views', '▤', REASONS.savedViewsDeferred),
   'search-results': deferred('search-results', 'Open full results', '⌕', REASONS.searchResultsDeferred),
   'activity-screen': deferred('activity-screen', 'Activity', '◷', REASONS.activityScreenDeferred),
+  'add-server': deferred('add-server', 'Add server', '＋', REASONS.addServerDeferred),
   // T0-4 kind primaries (Surface Audit 2026-07-29). Deferred = renders
   // disabled-with-reason wherever a registry row carries it (R7); each flips
   // to available when its executor lands, with no consumer edit.
@@ -906,7 +908,6 @@ const ACTIONS: Readonly<Record<ActionRef, ActionDef>> = {
        chat mark, the same array the kind, the rail and the ActionStrip draw.
        `icon` stays as the text fallback for string-only surfaces. */
     art: KIND_ART.chat,
-    says: 'Chat about it',
     ...define(
       'chat-about',
       /* "Chat", not "Chat about this" (design 01a0da4e §3.2): the verb now sits

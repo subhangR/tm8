@@ -1,6 +1,5 @@
 import { useId, useMemo, useState } from 'react';
 import { DiffView } from '../kit';
-import { ComposerIcon } from './composer/ComposerIcons';
 import { editDiffsOf, mergeEditDiffs, type EditDiff } from './edit-diff';
 import type { ToolStepPart } from './turn-steps';
 import './edit-diff.css';
@@ -48,12 +47,12 @@ function EditDiffCard({ file }: { file: EditDiff }) {
     <div className="tch-edit" data-testid="chat-edit-diff" data-open={open}>
       <button type="button" className="tch-edit__head" aria-expanded={open} aria-controls={open ? id : undefined}
         onClick={() => setOpen((v) => !v)}>
-        <span className="tch-edit__chev"><ComposerIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} /></span>
+        <span className="tch-edit__chev" aria-hidden>{open ? '▾' : '▸'}</span>
         <span className="tch-edit__path" title={file.path}>
           {dir ? <span className="tch-edit__dir">{dir}</span> : null}
           <span className="tch-edit__base">{base}</span>
         </span>
-        {file.wholeFile ? <span className="tch-edit__tag">whole file</span> : null}
+        {file.wholeFile ? <span className="tch-edit__tag">written</span> : null}
         <span className="tch-edit__count">
           <span className="tch-edit__add">+{file.added}</span>
           {file.removed > 0 ? <span className="tch-edit__del">−{file.removed}</span> : null}
@@ -62,7 +61,7 @@ function EditDiffCard({ file }: { file: EditDiff }) {
       {open ? (
         <div id={id} className="tch-edit__body">
           {/* The parser starts a file at its header; the card already names the path. */}
-          <DiffView single diff={`--- a/${file.path}\n+++ b/${file.path}\n${file.diff}`} maxLinesPerFile={200} maxTotalLines={400} />
+          <DiffView diff={`--- a/${file.path}\n+++ b/${file.path}\n${file.diff}`} maxLinesPerFile={200} maxTotalLines={400} />
         </div>
       ) : null}
     </div>

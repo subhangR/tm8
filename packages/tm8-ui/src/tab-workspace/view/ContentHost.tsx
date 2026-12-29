@@ -19,29 +19,24 @@ import { getKindAdapter } from '../adapters/registry';
 import { getKind } from '../../domain';
 import { useSessionShowsTerminal } from '../../panels/bodies/WorkSessionContent';
 import { useAlwaysDarkTheme } from '../../theme/useAlwaysDarkTheme';
+import { activeTab } from '../runtime/selectors';
 import type { EntityTabRecord, TabId } from '../runtime/types';
 import { ChatDock } from './ChatDock';
 import { Chooser } from './Chooser';
-import { usePlace, useShownTab, useWorkspace } from './context';
+import { useWorkspace, useWorkspaceState } from './context';
 import { ActionStrip } from './ActionStrip';
 import { mayTakeFocus, scrollContentForKey } from './contentScroll';
 import { LinkedTrail } from './LinkedTrail';
 import { sideSectionOfSubview } from './sideSection';
-import { getPlaceStore } from '../runtime/placeStore';
-import { isPinnedRailEnabled } from './navigatorFlag';
 import { StartSurface } from './StartSurface';
-import { NothingOpen } from './NothingOpen';
-import { NamedEntryPage, WorkHome } from './WorkHome';
 import './content.css';
 
 export function ContentHost() {
-  const { runtime, spaceId } = useWorkspace();
+  const { runtime } = useWorkspace();
   /* Before any effect runs (persistence restores in one), so a restored tab is
      told apart from one opened in this page. */
   trackFreshTabs(runtime);
-  const tab = useShownTab();
-  const framed = useMemo(() => isPinnedRailEnabled(), []);
-  const { list, named } = usePlace(spaceId);
+  const tab = useWorkspaceState(activeTab);
 
   /* The mounted entity body's handle, keyed by the tab it belongs to. */
   const handle = useRef<{ tabId: TabId; handle: EntityAdapterHandle } | null>(null);
@@ -51,18 +46,6 @@ export function ContentHost() {
         captureUi: (tabId) => (handle.current?.tabId === tabId ? handle.current.handle.captureUi() : undefined),
       }),
     [runtime],
-  );
-
-  /* Going Home takes the tab off the screen without making another one active, so nothing asks for its scroll. */
-  useEffect(
-    () =>
-      getPlaceStore(spaceId).subscribe((next, prev) => {
-        if (!prev.tab || next.tab || !handle.current) return;
-        const { tabId, handle: body } = handle.current;
-        const patch = body.captureUi();
-        if (patch) runtime.dispatch({ command: 'workspace.tabs.setUi', args: { tabId, patch }, source: 'system' });
-      }),
-    [runtime, spaceId],
   );
 
   /* Switching or opening a tab gives the content the keyboard, so ↑/↓ scroll
@@ -101,7 +84,7 @@ export function ContentHost() {
     <main ref={hostRef} className="tws-content" data-testid="tws-content" tabIndex={-1} onKeyDown={onKeyDown}>
       <KeptChatProvider store={keptChat}>
       {!tab ? (
-        !framed ? <StartSurface /> : named ? <NamedEntryPage entry={named} /> : list ? <NothingOpen /> : <WorkHome />
+        <StartSurface />
       ) : tab.type === 'chooser' ? (
         <Chooser key={tab.id} tabId={tab.id} />
       ) : tab.type === 'draft' ? (

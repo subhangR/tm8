@@ -151,17 +151,11 @@ export function ContextChip({ reading, fit, testId, rootRef }: ContextChipProps)
     if (age) parts.push(age);
   }
 
-  /* In the strip a dash says nothing and looks like something: with no number
-     to show, nothing stands there. The element stays, it is what is measured. */
-  if (fit === 'stack' && (reading.tone === 'loading' || reading.tone === 'unknown')) {
-    return <span ref={root} className="pn-context" data-testid={testId} data-tone={reading.tone} data-fit={fit} data-reading="" hidden />;
-  }
-
   const visible = (reading.lastKnown ? '~' : '') + parts.join(' · ');
   /* The full one-line reading, for a host that shows more than the chip (the
      strip's ⋯ menu). */
   const full =
-    fit === 'stack'
+    fit === 'stack' && reading.tone !== 'loading' && reading.tone !== 'unknown'
       ? (reading.lastKnown ? '~' : '') +
         [reading.used, reading.percent, reading.cache !== null ? `cache ${reading.cache}` : null, reading.ageShort]
           .filter(Boolean)

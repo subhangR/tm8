@@ -1,10 +1,12 @@
 /**
- * DONE, AND THE WAY BACK: one for the app, wherever something was answered. It stands for the eight seconds in which the
- * server can take an answer back, says what stayed open when the person would not expect that, and says in the same place
- * when something failed. Nothing outside a provider, so a shell can mount it in any case.
+ * THE UNDO TOAST (Attention v2, chapter 3): one per shell, whichever surface
+ * resolved. It shows for the 8s the server keeps a Resolve undoable, says what
+ * it did not settle when that is not what the person expects, and shows a
+ * command failure the same way. Renders nothing outside a provider, so a host
+ * can mount it unconditionally.
  */
 import { useAttentionOptional } from './attention-store';
-import './attention-surfaces.css';
+import './attention-v2.css';
 
 export function AttentionUndoToast() {
   const api = useAttentionOptional();
@@ -14,7 +16,7 @@ export function AttentionUndoToast() {
     <div className="att-toast" role="status" aria-live="polite" data-testid="attention-toast">
       {undo ? (
         <>
-          <span className="att-toast__text">Done.{undo.news ? ` ${undo.news}` : ''}</span>
+          <span className="att-toast__text">Resolved.{undo.news ? ` ${undo.news}` : ''}</span>
           <button
             type="button"
             className="att-toast__act"

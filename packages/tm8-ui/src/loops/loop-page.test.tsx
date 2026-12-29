@@ -113,7 +113,7 @@ describe('loop page header: status pill and facts', () => {
   it('Enabled, with next run relative + absolute in the loop timezone', () => {
     header(view());
     expect(screen.getByText('Enabled')).toBeTruthy();
-    expect(screen.getByTestId('loop-next-run').textContent).toMatch(/^Next run in 3 h \(Wed.*15:00 UTC\)$/);
+    expect(screen.getByTestId('loop-next-run').textContent).toMatch(/^Next run in 3h \(Wed.*15:00 UTC\)$/);
   });
 
   it('Paused until …', () => {

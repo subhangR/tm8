@@ -164,7 +164,7 @@ export function CraftChatIntro({ onPrompt, compact = false }: { onPrompt(text: s
       <p>
         Describe the work. The craft agent builds this craft&apos;s pages — a graph that plans the tasks and who owns
         them, the docs, drawings and artifacts they need — and revises them with you. Nothing is created until you
-        start an agent on the craft.
+        Run the craft.
       </p>
       <ul className="crf-intro__prompts">
         {EXAMPLE_PROMPTS.slice(0, 2).map((prompt) => (

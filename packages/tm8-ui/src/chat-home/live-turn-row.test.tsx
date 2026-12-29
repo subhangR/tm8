@@ -58,18 +58,18 @@ describe('the transcript always says what the agent is doing', () => {
     // Send: the row is there at once, in the transcript, under the last turn.
     const pending = await view.findByTestId('chat-thinking');
     expect(pending.closest('.tch-transcript')).not.toBeNull();
-    expect(['Sending', 'Thinking']).toContain(now(view));
+    expect(['Sending your message…', 'Thinking…']).toContain(now(view));
 
     // A step starts: its words, not the tool's name.
     await emit({ kind: 'tool_call', toolCallId: 'b1', name: 'Bash', args: BASH_ARGS, state: 'running' });
     const row = await view.findByTestId('chat-live-turn');
     expect(row.dataset.phase).toBe('streaming');
-    expect(now(view)).toBe(describeToolStep('Bash', BASH_ARGS).active);
-    expect(view.getByTestId('chat-live-meta').textContent).toMatch(/^\d+ s$/);
+    expect(now(view)).toBe(`${describeToolStep('Bash', BASH_ARGS).active}…`);
+    expect(view.getByTestId('chat-live-meta').textContent).toMatch(/^step 1 · \d+s$/);
 
     // The step settles: the model is thinking, and the step it finished is named.
     await emit({ kind: 'tool_result', toolCallId: 'b1', content: 'built' });
-    await waitFor(() => expect(now(view)).toBe('Thinking'));
+    await waitFor(() => expect(now(view)).toBe('Thinking…'));
     expect(view.getByTestId('chat-live-aside').textContent).toContain(
       describeToolStep('Bash', BASH_ARGS, 'built').done,
     );
@@ -77,11 +77,12 @@ describe('the transcript always says what the agent is doing', () => {
     // A second step — a create — carries its title.
     await emit({ kind: 'tool_call', toolCallId: 'c1', name: 'mcp__tm8__tm8_act', args: CREATE_ARGS, state: 'running' });
     await waitFor(() => expect(now(view)).toContain('Provider interface'));
+    expect(view.getByTestId('chat-live-meta').textContent).toMatch(/^step 2 · /);
 
     // A text block: writing.
     await emit({ kind: 'tool_result', toolCallId: 'c1', content: { id: '019f0000-0000-7000-8005-000000000001', kind: 'task', title: 'Provider interface' } });
     await emit({ kind: 'text', text: 'Done — the build is green.' });
-    await waitFor(() => expect(now(view)).toBe('Writing'));
+    await waitFor(() => expect(now(view)).toBe('Writing…'));
 
     // R8, over the whole run: no tool name ever reached the row.
     expect(view.getByTestId('chat-dock').textContent).not.toMatch(/Bash|tm8_act|mcp__|entities\./);
@@ -110,20 +111,26 @@ describe('the transcript always says what the agent is doing', () => {
     const WORK = { operation: 'entities.commands.work', params: { id: TASK }, body: { status: 'in_progress' } };
     await emit({ kind: 'tool_call', toolCallId: 'w1', name: 'mcp__tm8__tm8_act', args: WORK, state: 'running' });
     await waitFor(() => expect(now(view)).toContain('Ship the dock'));
-    expect(now(view)).not.toContain('an entry');
+    expect(now(view)).not.toContain('an entity');
   });
 
-  /** The line under the conversation is for an answer that runs. That one was stopped
-   *  stands under the answer itself, at once, and stays there. */
-  it('Stop: the running line goes, and the answer says that it was stopped', async () => {
+  /** Lane 1's real `TurnInProgress` (#875) carries the stop through: Stop
+   *  turns the row to `Stopping…`, then a FROZEN `Stopped · after …` summary
+   *  that stays until the next send — not a row that vanishes mid-sentence. */
+  it('Stop: the row says so, then freezes as a summary', async () => {
     const { view, emit } = await sendAndStream();
-    await emit({ kind: 'text', text: 'Building.' });
+    await emit({ kind: 'tool_call', toolCallId: 'b1', name: 'Bash', args: BASH_ARGS, state: 'running' });
     await view.findByTestId('chat-live-turn');
     fireEvent.click(view.getByTestId('tch-send-working'));
-    await waitFor(() => expect(view.queryByTestId('chat-live-turn')).toBeNull());
-    const answer = view.getByText('Building.').closest('article')!;
-    await waitFor(() => expect(answer.textContent).toContain('Stopped before it was finished.'));
-    expect(view.getByRole('button', { name: 'Send' })).toBeTruthy();
+    const row = await waitFor(() => {
+      const found = view.getByTestId('chat-live-turn');
+      expect(found.dataset.phase).toBe('stopped');
+      return found;
+    });
+    expect(now(view)).toBe('Stopped');
+    expect(view.getByTestId('chat-live-aside').textContent).toMatch(/^after 1 step · \d+s$/);
+    expect(row.querySelector('.tch-live__glyph--stopped')?.textContent).toBe('■');
+    expect(view.queryByTestId('chat-live-meta')).toBeNull();
   });
 
   /** D20: one wait line, not two — the old `Agent is thinking…` pulse is the

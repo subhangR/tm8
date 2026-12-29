@@ -33,7 +33,7 @@
 import { EntityAttentionChip } from '../attention';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ActorSummary, EntityId, EntitySummary, SpaceId, Workflow } from '@tm8/contract';
-import { collectionKinds, getKind, TASK_GROUP_WORDS } from '../domain';
+import { collectionKinds, getKind } from '../domain';
 import type { SetStateOutcome } from '../domain';
 import { placeholderTitleFor, useNewTask } from '../authoring';
 import { placeholderNameFor } from '../domain/title-grammar';
@@ -521,7 +521,12 @@ export function BoardV2Screen({
   );
 }
 
-const BAND_LABELS: Readonly<Record<string, string>> = TASK_GROUP_WORDS;
+const BAND_LABELS: Readonly<Record<string, string>> = {
+  to_do: 'To Do',
+  in_progress: 'In Progress',
+  done: 'Done',
+  cancelled: 'Cancelled',
+};
 
 function ColumnView({
   column,

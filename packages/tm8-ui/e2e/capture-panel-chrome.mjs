@@ -131,7 +131,7 @@ function measureInPage({ BANDS }) {
        are two different readings of this report. */
     hasTabs: document.querySelector('[data-testid="panel-tabs"]') !== null,
     hasActionBar: document.querySelector('[data-testid="panel-action-bar"]') !== null,
-    hasMore: document.querySelector('[data-testid="entity-more"]') !== null,
+    hasFab: document.querySelector('[data-testid="entity-fab"]') !== null,
   };
 }
 
@@ -232,7 +232,7 @@ for (const route of ROUTES) {
     console.log(`  ${b.label.padEnd(20)} ${b.sel.padEnd(26)} ${state}`);
   }
   console.log(`  body top: ${m.bodyTop}px  (${m.chromeShare}% of ${m.viewportHeight})`);
-  console.log(`  tabs:${m.hasTabs} actionBar:${m.hasActionBar} more:${m.hasMore}`);
+  console.log(`  tabs:${m.hasTabs} actionBar:${m.hasActionBar} fab:${m.hasFab}`);
   if (m.chips.length) {
     console.log(`  chips: ${m.chips.map((c) => `${c.cls} ${c.w}x${c.h}`).join(' · ')}`);
     console.log(`  chip strip scroll: ${JSON.stringify(m.chipScroll)}`);

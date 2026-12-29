@@ -26,9 +26,7 @@
  *   failed    refused, timed out with no session to show, or the boot failed
  */
 import { launchModel, type EntityId, type WorkSessionBootPhase, type WorkSessionStatus } from '@tm8/contract';
-import { EFFORT_LABELS, type LaunchAccessMode } from '../domain/launch';
-import { WORDS } from '../domain/words';
-import { MAY_DO } from '../new-session/start-words';
+import { accessModeLabel, EFFORT_LABELS } from '../domain/launch';
 import type { LaunchRecord } from './store';
 import { bootPhaseOf, launchPhases, type BootStep, type LaunchWorkdirMode, type PhaseRow } from './phases';
 
@@ -125,34 +123,35 @@ export function bootingSessionOf(detail: {
 const modelName = (model: string) => launchModel(model)?.label ?? model;
 
 function effortName(effort: string): string {
-  return `${(EFFORT_LABELS as Readonly<Record<string, string>>)[effort] ?? effort} effort`;
+  return (EFFORT_LABELS as Readonly<Record<string, string>>)[effort] ?? effort;
 }
 
-const accessName = (access: string): string => MAY_DO[access as LaunchAccessMode]?.[0] ?? '';
-/** In the middle of a line. */
-const inside = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1);
+const ACCESS_MODES: ReadonlySet<string> = new Set(['safe', 'acceptEdits', 'auto', 'plan', 'fullAccess']);
+function accessName(access: string): string {
+  return ACCESS_MODES.has(access) ? accessModeLabel(access as Parameters<typeof accessModeLabel>[0]) : access;
+}
 
 function recordFacts(record: LaunchRecord): string[] {
   const { teammate, model, effort, accessMode, workdir } = record.launch;
   const lane = workdir.kind === 'scratch'
-    ? inside(WORDS.noProject)
+    ? 'Scratch directory'
     : workdir.mode === 'worktree'
-      ? workdir.baseRef ? `its own copy, from ${workdir.baseRef}` : 'its own copy'
-      : 'in the shared folder';
+      ? workdir.baseRef ? `Worktree from ${workdir.baseRef}` : 'Worktree'
+      : 'Project checkout';
   return [
     teammate?.name ?? null,
-    model ? `on ${modelName(model)}` : null,
-    effort ? inside(effortName(effort)) : null,
-    accessMode ? inside(accessName(accessMode)) : null,
+    model ? modelName(model) : null,
+    effort ? effortName(effort) : null,
+    accessMode ? accessName(accessMode) : null,
     lane,
   ].filter((fact): fact is string => fact !== null && fact.length > 0);
 }
 
 function sessionFacts(session: BootingSession): string[] {
   const lane = session.workdirMode === 'worktree'
-    ? 'its own copy'
-    : session.workdirMode === 'scratch' ? inside(WORDS.noProject) : session.workdirMode === 'project' ? 'in the shared folder' : null;
-  return [session.teammate, session.model ? `on ${modelName(session.model)}` : null, lane]
+    ? session.checkoutBranch ? `Worktree · ${session.checkoutBranch}` : 'Worktree'
+    : session.workdirMode === 'scratch' ? 'Scratch directory' : session.workdirMode === 'project' ? 'Project checkout' : null;
+  return [session.teammate, session.model ? modelName(session.model) : null, lane]
     .filter((fact): fact is string => fact !== null && fact.length > 0);
 }
 
@@ -161,7 +160,7 @@ function workdirOf(record: LaunchRecord | null, session: BootingSession | null):
   return session?.workdirMode ?? 'project';
 }
 
-const BOOT_FAILED = 'It failed while it was starting, and the server gave no reason.';
+const BOOT_FAILED = 'The session failed while it was starting, and the node gave no reason.';
 
 export function launchPageModel(
   record: LaunchRecord | null,
@@ -213,7 +212,7 @@ export function launchPageModel(
   const createdAt = session ? Date.parse(session.createdAt) : Number.NaN;
   return {
     state,
-    title: record?.launch.title || session?.title || 'A new agent',
+    title: record?.launch.title || session?.title || 'New session',
     facts: record ? recordFacts(record) : sessionFacts(session!),
     phases,
     startedAt: record?.startedAt ?? (Number.isFinite(createdAt) ? createdAt : Date.now()),

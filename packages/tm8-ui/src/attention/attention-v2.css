@@ -1,0 +1,432 @@
+/* Attention v2 module surfaces (chapter 4): the Undo toast, the chip and the
+   popover list. Colours come from the level tokens only: FYI grey, normal and
+   high amber (--pn-wait), urgent red (--pn-block). */
+
+.att-toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--pn-space-4);
+  transform: translateX(-50%);
+  z-index: 210;
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-4);
+  max-width: min(420px, calc(100% - 32px));
+  padding: var(--pn-space-2) var(--pn-space-4);
+  border-radius: var(--pn-r-md);
+  /* Inverted, as in the mock: the one dark object on the page is the one
+     that is about to expire. */
+  background: var(--pn-ink);
+  color: var(--pn-paper);
+  font-size: var(--pn-fs-sm);
+}
+
+.att-toast__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The words say what it is. A colour of the page would not be readable on the inverted ground. */
+.att-toast__act {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The chip (chapter 4). */
+.att-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px 1px 3px;
+  border-radius: var(--pn-r-pill);
+  font-family: var(--pn-ui);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.att-chip__b {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  color: var(--pn-paper);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.att-chip--wait { background: var(--pn-wait-soft); color: var(--pn-wait); }
+.att-chip--wait .att-chip__b { background: var(--pn-wait); }
+.att-chip--block { background: var(--pn-block-soft); color: var(--pn-block); }
+.att-chip--block .att-chip__b { background: var(--pn-block); }
+.att-chip--fyi { background: var(--pn-idle-soft); color: var(--pn-ink-2); }
+.att-chip--fyi .att-chip__b { background: var(--pn-idle); }
+
+/* The list (chapter 4): popover, empty right column, and S5b's hosts. */
+.att-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-family: var(--pn-ui);
+  color: var(--pn-ink);
+}
+
+.att-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pn-space-2);
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border-bottom: 1px solid var(--pn-line);
+}
+
+.att-list__title {
+  font-size: var(--pn-fs-body);
+}
+
+.att-list__filter {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.att-list__f {
+  padding: 2px 9px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-card);
+  color: var(--pn-ink-2);
+  font: inherit;
+  font-size: var(--pn-fs-fine);
+  cursor: pointer;
+}
+
+.att-list__f--on {
+  border-color: var(--pn-ink);
+  background: var(--pn-ink);
+  color: var(--pn-paper);
+}
+
+.att-list__triage {
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border-bottom: 1px solid var(--pn-line);
+}
+
+.att-list__scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.att-list__order {
+  margin: var(--pn-space-1) 0 0;
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-micro);
+}
+
+.att-list__priority {
+  color: var(--pn-ink-2);
+  font-size: var(--pn-fs-micro);
+}
+
+.att-list__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.att-list__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--pn-space-2);
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border-bottom: 1px solid var(--pn-line);
+  transition: opacity var(--pn-dur-base);
+}
+
+.att-list__row:last-child {
+  border-bottom: 0;
+}
+
+/* Seen quiets the row for this viewer; it never removes it (Q3). What is small already keeps its ink: 4.5 to 1. */
+.att-list__row--seen :is(.att-list__name, .att-list__priority, .att-list__reason) {
+  opacity: 0.7;
+}
+
+/* In a narrow list (the rail's popover) the actions wrap under the body
+   instead of squeezing the title and reason to a few letters. */
+.att-list__body {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.att-list__line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pn-space-2);
+  min-width: 0;
+}
+
+.att-list__name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  font-size: var(--pn-fs-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.att-list__name:hover {
+  text-decoration: underline;
+}
+
+.att-list__name--raw {
+  color: var(--pn-ink-3);
+  font-family: var(--pn-mono);
+  font-weight: 400;
+}
+
+.att-list__type {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--pn-r-xs);
+  background: var(--pn-active);
+  color: var(--pn-ink-2);
+  font-family: var(--pn-mono);
+  font-size: var(--pn-fs-tick);
+  text-transform: uppercase;
+}
+
+.att-list__reason {
+  overflow: hidden;
+  color: var(--pn-ink-2);
+  font-size: var(--pn-fs-fine);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.att-list__facts {
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-micro);
+}
+
+/* What an answer is for: every request it settles, in full. */
+.att-list__read {
+  margin: var(--pn-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--pn-fs-label);
+  overflow-wrap: anywhere;
+}
+.att-list__read li + li {
+  margin-top: var(--pn-space-1);
+  padding-top: var(--pn-space-1);
+  border-top: 1px solid var(--pn-line);
+}
+
+.att-list__acts {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  gap: 4px;
+}
+
+.att-list__act {
+  padding: 2px 8px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: var(--pn-fs-fine);
+  cursor: pointer;
+}
+
+.att-list__act:hover {
+  background: var(--pn-hover);
+}
+
+.att-list__act--go {
+  border-color: var(--pn-ink);
+  background: var(--pn-ink);
+  color: var(--pn-paper);
+}
+
+.att-list__note {
+  display: flex;
+  gap: 4px;
+  margin-top: var(--pn-space-1);
+}
+
+.att-list__input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: var(--pn-fs-fine);
+}
+
+.att-list__empty {
+  margin: 0;
+  padding: var(--pn-space-4);
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-sm);
+  text-align: center;
+}
+
+/* From the list to the page with the same list. It stays in sight under a long one, and nothing of that shows below it. */
+.att-list__more {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 var(--pn-space-5) 0 var(--pn-card);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--pn-space-3);
+  border: 0;
+  border-top: 1px solid var(--pn-line);
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: var(--pn-fs-sm);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.att-list__more:hover {
+  background: var(--pn-hover);
+}
+
+/* The top-bar segment (chapter 4, mock tab 2). */
+.att-top {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+
+.att-top__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 3px 2px 10px;
+  border: 0;
+  border-radius: var(--pn-r-pill);
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-fine);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.att-top__btn:focus-visible { outline: 2px solid var(--pn-accent, currentColor); outline-offset: 1px; }
+
+.att-top__name { letter-spacing: 0.01em; }
+
+.att-top__bang,
+.att-top__count {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--pn-r-pill);
+  color: var(--pn-paper);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.att-top__btn--wait { background: var(--pn-wait-soft); color: var(--pn-wait); --att-glow: var(--pn-wait); }
+.att-top__btn--wait .att-top__count { background: var(--pn-wait); }
+.att-top__btn--block { background: var(--pn-block-soft); color: var(--pn-block); --att-glow: var(--pn-block); }
+.att-top__btn--block .att-top__count { background: var(--pn-block); }
+.att-top__btn--fyi { background: var(--pn-idle-soft); color: var(--pn-ink-2); --att-glow: var(--pn-idle); }
+.att-top__btn--fyi .att-top__bang,
+.att-top__btn--fyi .att-top__count { background: var(--pn-idle); }
+.att-top__btn--team { background: var(--pn-wait-soft); color: var(--pn-ink-2); --att-glow: var(--pn-wait); }
+.att-top__btn--team .att-top__count { background: var(--pn-wait); }
+.att-top__btn--clear { background: transparent; color: var(--pn-ink-3); }
+.att-top__btn--clear .att-top__count { background: var(--pn-idle-soft); color: var(--pn-ink-3); }
+.att-top__btn--clear:hover { background: var(--pn-idle-soft); }
+
+/* Something is waiting: a slow glow, so it reads from the corner of the eye. */
+.att-top__btn--glow {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--att-glow) 45%, transparent),
+    0 0 8px 1px color-mix(in srgb, var(--att-glow) 45%, transparent);
+  animation: att-top-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes att-top-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--att-glow) 35%, transparent),
+      0 0 4px 0 color-mix(in srgb, var(--att-glow) 30%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--att-glow) 70%, transparent),
+      0 0 12px 2px color-mix(in srgb, var(--att-glow) 55%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .att-top__btn--glow { animation: none; }
+}
+
+.att-top__pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1000;
+  width: 470px;
+  max-width: calc(100vw - 32px);
+  max-height: min(520px, 70vh);
+  overflow-y: auto;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-lg);
+  background: var(--pn-card);
+  box-shadow: 0 16px 36px rgb(0 0 0 / 0.18);
+}
+
+/* The empty detail column (chapter 4, G2): the same list as the top-bar
+   popover, centred in the column that used to hold the old inbox. */
+.cv2-root .att-centre {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--pn-space-6) var(--pn-space-4);
+}
+
+.cv2-root .att-centre__inner {
+  width: 100%;
+  max-width: 520px;
+}

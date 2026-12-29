@@ -23,6 +23,7 @@ export function MaestroSessionTile({
   status,
   attention,
   attentionChip,
+  attentionTone,
   selected,
   archived,
   completed,
@@ -81,6 +82,8 @@ export function MaestroSessionTile({
   attention: boolean;
   /** Attention v2: the chip (or the F1 raised-by marker) that replaces the words. */
   attentionChip?: ReactNode;
+  /** The chip's tone, so the tint follows the level (urgent red, FYI grey edge). */
+  attentionTone?: 'fyi' | 'wait' | 'block';
   selected: boolean;
   archived: boolean;
   completed: boolean;
@@ -163,7 +166,8 @@ export function MaestroSessionTile({
   return (
     <div
       {...glow.attrs}
-      className={`pn-st${selected ? ' pn-st--selected' : ''}${archived ? ' pn-st--archived' : ''}`}
+      className={`pn-st${selected ? ' pn-st--selected' : ''}${attention ? ' pn-st--attention' : ''}${archived ? ' pn-st--archived' : ''}`}
+      data-attention-tone={attention ? attentionTone : undefined}
       data-testid="list-tile"
       data-session-node={id}
       data-children={childCount > 0 ? childCount : undefined}
@@ -203,7 +207,7 @@ export function MaestroSessionTile({
             {/* The §5.2 sentence moves into the row's tooltip rather than off
                 the row entirely — "Crashed 5m ago: out of memory" is worth a
                 hover even when it is not worth a line. */}
-            <span className="pn-st__title lp__title" title={lineTwo ? `${title} · ${lineTwo}` : title}>
+            <span className="pn-st__title lp__title" title={lineTwo ? `${title} · ${lineTwo}` : `${title} · ${id}`}>
               <span className="pn-st__titleText">{title}</span>
               {glow.srSuffix ? <span className="sr-only">{glow.srSuffix}</span> : null}
             </span>
@@ -224,7 +228,7 @@ export function MaestroSessionTile({
         >
           <SessionIcon name="chevron" />
         </button>
-        <span className="pn-st__title lp__title" title={lineTwo ? `${title} · ${lineTwo}` : title}>
+        <span className="pn-st__title lp__title" title={lineTwo ? `${title} · ${lineTwo}` : `${title} · ${id}`}>
           <AgentTile
             model={model}
             tool={agentTool}
