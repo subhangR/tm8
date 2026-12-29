@@ -11,7 +11,7 @@
  * tiles, player and file preview, with the download.
  *
  * Deliberately read-only and registry-blind. A kind that needs verbs keeps
- * them on the entity's action button (EntityFab) where the host has one; a
+ * them under More in the header (EntityMore) where the host has one; a
  * kind that needs a real arrangement earns a v1 screen after a real-phone pass.
  */
 import type { ReactNode } from 'react';

@@ -241,14 +241,13 @@ describe('what the phone action menu contains is derived, not typed out', () => 
     }
   });
 
-  it('a primary carries the registry\u2019s own label and glyph, never a typed-out one', () => {
+  it('a primary carries the registry\u2019s own words, never typed-out ones', () => {
     const items = menu();
     for (const ref of getKind('task').panel.primaries ?? []) {
       const def = resolveAction(ref as ActionRef);
       const row = items.find((i) => i.id === ref);
       expect(row, `${ref} has a row`).toBeDefined();
-      expect(row?.label).toBe(def.label);
-      expect(row?.glyph).toEqual(actionGlyph(def));
+      expect(row?.label).toBe(def.says ?? def.label);
     }
   });
 

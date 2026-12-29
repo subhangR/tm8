@@ -72,17 +72,15 @@ async function openRunPopup(page: Page, title: string): Promise<void> {
 /**
  * Press Launch and return press → page in ms, measured IN the page (pointerdown
  * of the committing press to the page's first DOM appearance), so the driver's
- * own latency on a loaded node is not counted. Until lane A's one-press card
- * lands, the preview's confirm is the committing press.
+ * own latency on a loaded node is not counted. Start is the committing press:
+ * nothing asks a second time.
  */
 async function pressLaunch(page: Page): Promise<number> {
   await page.evaluate(() => {
     const w = window as unknown as { __launch: { presses: number[]; shown: number | null } };
     w.__launch = { presses: [], shown: null };
     document.addEventListener('pointerdown', (event) => {
-      const target = event.target instanceof Element
-        ? event.target.closest('[data-testid="nsx-send"],[data-testid="lcd3-preview-confirm"]')
-        : null;
+      const target = event.target instanceof Element ? event.target.closest('[data-testid="nsx-send"]') : null;
       if (target) w.__launch.presses.push(performance.now());
     }, true);
     new MutationObserver(() => {
@@ -92,8 +90,6 @@ async function pressLaunch(page: Page): Promise<number> {
     }).observe(document.body, { childList: true, subtree: true });
   });
   await page.getByTestId('nsx-send').click();
-  const confirm = page.getByTestId('lcd3-preview-confirm');
-  if (await confirm.waitFor({ timeout: 1_500 }).then(() => true, () => false)) await confirm.click();
   await expect(page.getByTestId('session-launching')).toBeVisible();
   return page.evaluate(() => {
     const { presses, shown } = (window as unknown as { __launch: { presses: number[]; shown: number | null } }).__launch;
@@ -131,7 +127,7 @@ test('a launch the node fails stays on the page with its words, Edit and retry, 
   const title = `Hand-off failure ${new Date().toISOString()}`;
   await seedTask(title);
   await openRunPopup(page, title);
-  await page.getByTestId('lcd3-notes').click();
+  await page.getByRole('textbox', { name: 'What it should do' }).click();
   await page.keyboard.type('Keep the change small.');
 
   reportPressToPage(await pressLaunch(page));
@@ -142,7 +138,7 @@ test('a launch the node fails stays on the page with its words, Edit and retry, 
 
   /* Edit and retry: the full popup again, on the same subject, notes kept. */
   await page.getByTestId('session-launching-retry').click();
-  await expect(page.getByTestId('lcd3-notes')).toHaveValue('Keep the change small.');
+  await expect(page.getByRole('textbox', { name: 'What it should do' })).toHaveValue('Keep the change small.');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('nsx-send')).toBeHidden();
 

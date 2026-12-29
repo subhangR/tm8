@@ -11,7 +11,7 @@ import {
 } from '@tm8/contract';
 import type { SessionLiveness } from '../../data/seam';
 import { KindIcon, getKind } from '../../domain';
-import { Eyebrow, Pill } from '../../kit';
+import { elapsed, Eyebrow, Pill } from '../../kit';
 import { ProjectFolderBrowser, useProjectSourceDraft } from '../../projects/project-source';
 import { broadWorkingDirReason, broadWorkingDirWarning } from '../../projects/working-dir-risk';
 
@@ -387,7 +387,7 @@ function WorkRow({
       <span aria-hidden className="gb-work__glyph"><KindIcon kind={row.kind} /></span>
       <span className="gb-work__title">{row.title || row.id}</span>
       {treatment ? <Pill tone={treatment.tone} dot={treatment.dot ?? undefined}>{treatment.label}</Pill> : null}
-      <span className="gb-work__ago">{elapsed(row.activityAt, now)}</span>
+      <span className="gb-work__ago">{elapsed(row.activityAt, Date.parse(now))}</span>
     </>
   );
   return (
@@ -401,12 +401,3 @@ function WorkRow({
   );
 }
 
-function elapsed(iso: string, now: string): string {
-  const mins = Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60_000));
-  if (!Number.isFinite(mins)) return '';
-  if (mins < 1) return 'now';
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.round(mins / 60);
-  if (hours < 48) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
-}

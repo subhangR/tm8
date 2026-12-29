@@ -473,7 +473,6 @@ export type ActionRef =
   | 'saved-views'
   | 'search-results'
   | 'activity-screen'
-  | 'add-server'
   // T0-4 kind primaries (Surface Audit 2026-07-29: drawn in the canvas,
   // absent from this union — the vocabulary edit precedes any registry
   // wiring, because a verb that cannot exist as DATA cannot surface).
@@ -603,6 +602,8 @@ export type ActionDispatch = (intent: ActionIntent) => Promise<void>;
 export interface ActionDef {
   id: ActionRef;
   label: string;
+  /** What it is called where it stands by itself as a row of words, and not on a bar beside its subject. */
+  says?: string;
   icon: IconRef;
   /**
    * A DRAWN mark for the verb, on the `KIND_ART` grid. Present, it replaces

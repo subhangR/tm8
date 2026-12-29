@@ -130,7 +130,7 @@ function commandPhrase(args: Record<string, unknown> | null): Phrase {
   return COMMAND;
 }
 
-const COMMAND = phrase('command', 'Running a shell command', 'Ran a shell command', (n) => `Ran ${n} commands`);
+const COMMAND = phrase('command', 'Running a command', 'Ran a command', (n) => `Ran ${n} commands`);
 const FILE_EDIT = phrase('file-edit', 'Editing a file', 'Edited a file', (n) => `Edited ${n} files`);
 const WEB_FETCH = phrase('web-fetch', 'Opening a web page', 'Opened a web page', (n) => `Opened ${n} web pages`);
 const WEB_SEARCH = phrase('web-search', 'Searching the web', 'Searched the web', (n) => `Searched the web ${n} times`);
@@ -138,19 +138,19 @@ const PLAN = phrase('plan', 'Updating the to-do list', 'Updated the to-do list',
 const SKILL = phrase('skill', 'Loading a skill', 'Loaded a skill', (n) => `Loaded ${n} skills`);
 const MEMORY_WRITE = phrase('memory-write', 'Saving a memory', 'Saved a memory', (n) => `Saved ${n} memories`);
 const MEMORY_SEARCH = phrase('memory-search', 'Searching memories', 'Searched memories', (n) => `Searched memories ${n} times`);
-const SPACE_SEARCH = phrase('space-search', 'Searching the Space', 'Searched the Space', (n) => `Searched the Space ${n} times`);
-const SESSION_READ = phrase('session-read', 'Reading a session', 'Read a session', (n) => `Read ${n} sessions`);
-const SESSION_LIST = phrase('session-list', 'Checking sessions', 'Checked sessions', (n) => `Checked sessions ${n} times`);
-const SESSION_MESSAGE = phrase('session-message', 'Messaging a session', 'Messaged a session', (n) => `Messaged ${n} sessions`);
-const SESSION_STOP = phrase('session-stop', 'Stopping a session', 'Stopped a session', (n) => `Stopped ${n} sessions`);
-const GIT = phrase('git', 'Checking git', 'Checked git', (n) => `Checked git ${n} times`);
+const SPACE_SEARCH = phrase('space-search', 'Searching the space', 'Searched the space', (n) => `Searched the space ${n} times`);
+const SESSION_READ = phrase('session-read', 'Reading an agent’s work', 'Read an agent’s work', (n) => `Read the work of ${n} agents`);
+const SESSION_LIST = phrase('session-list', 'Checking the agents', 'Checked the agents', (n) => `Checked the agents ${n} times`);
+const SESSION_MESSAGE = phrase('session-message', 'Writing to an agent', 'Wrote to an agent', (n) => `Wrote to ${n} agents`);
+const SESSION_STOP = phrase('session-stop', 'Stopping an agent', 'Stopped an agent', (n) => `Stopped ${n} agents`);
+const GIT = phrase('git', 'Checking what changed in the code', 'Checked what changed in the code', (n) => `Checked what changed in the code ${n} times`);
 const GIT_PR = phrase('git-pr', 'Opening a pull request', 'Opened a pull request', (n) => `Opened ${n} pull requests`);
 const CONTAINER = phrase('container', 'Working in a container', 'Worked in a container', (n) => `Took ${n} container steps`);
 const FORM = phrase('form', 'Creating a form', 'Created a form', (n) => `Created ${n} forms`);
 const PRESENTATION = phrase('present', 'Preparing a presentation', 'Prepared a presentation', (n) => `Prepared ${n} presentations`);
 const OVERVIEW = phrase('overview', 'Reading the space overview', 'Read the space overview', (n) => `Read the space overview ${n} times`);
 const GUIDE = phrase('guide', 'Looking up what tm8 can do', 'Looked up what tm8 can do', (n) => `Looked up what tm8 can do ${n} times`);
-const DELEGATE = phrase('delegate', 'Asking an agent for help', 'Asked an agent for help', n => `Delegated ${n} tasks`);
+const DELEGATE = phrase('delegate', 'Asking an agent for help', 'Asked an agent for help', n => `Asked agents for help ${n} times`);
 const WAIT = phrase('wait', 'Waiting for an agent', 'Waited for an agent', n => `Waited for agents ${n} times`);
 const IMAGE = phrase('image', 'Generating an image', 'Generated an image', n => `Generated ${n} images`);
 const VIEW_IMAGE = phrase('view-image', 'Viewing an image', 'Viewed an image', n => `Viewed ${n} images`);
@@ -260,7 +260,7 @@ const GROUP_TOOLS = new Set(['tm8_read', 'tm8_act', 'tm8_delegate', 'tm8_message
 
 /**
  * Titles and kinds this thread already knows, by entity id — the ledger's
- * `labels`. Optional: without it a write names its kind or "an entity", never
+ * `labels`. Optional: without it a write names its type or "an entry", never
  * an id (D6: omit an unknown title rather than show an id).
  */
 export type StepLabels = ReadonlyMap<string, { kind?: string; title?: string }>;
@@ -281,7 +281,7 @@ export function describeToolStep(
   if (GROUP_TOOLS.has(bare)) return { ...GUIDE, detail: null };
   const a = record(args);
   if (bare === 'skill_catalog' && !a?.skillId) {
-    return { ...phrase('skills', 'Finding workspace skills', 'Checked workspace skills', n => `Checked skills ${n} times`), detail: null };
+    return { ...phrase('skills', 'Looking for skills', 'Looked for skills', n => `Looked for skills ${n} times`), detail: null };
   }
   if (bare === 'file_create') {
     const file = basename(str(a?.name) ?? str(a?.path));
@@ -345,9 +345,13 @@ export function describeToolStep(
   return { ...OTHER, detail: null };
 }
 
+/** "Exit code 1", "Command failed with exit status 2": that it failed, in a number. */
+const EXIT_CODE = /^\W*(?:command|process|script)?\s*(?:failed|exited)?\s*(?:with)?\s*(?:exit)?\s*(?:code|status)\s*:?\s*-?\d+\W*$/i;
+
 /**
- * The first line of a failed call's result, for a ✕ step: `Exit code 1`,
- * `version conflict`. A reason, not a dump — one line, capped.
+ * The first line of a failed call's result, for a ✕ step: `version conflict`. A
+ * reason, not a dump: one line, capped. An exit code is no reason, and the lines
+ * after it are the output of a command, so there is none then.
  */
 export function toolStepError(result: unknown): string | null {
   const raw = firstText(result, 0);
@@ -357,7 +361,7 @@ export function toolStepError(result: unknown): string | null {
     .split('\n')
     .map((l) => withoutIds(l).trim())
     .find((l) => l.length > 0);
-  return line ? clip(line, 120) : null;
+  return line && !EXIT_CODE.test(line) ? clip(line, 120) : null;
 }
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
@@ -428,17 +432,17 @@ function graphWords(
   if (operation === 'execution.spawn') {
     const title = titleIn(result);
     return {
-      ...phrase('spawn', 'Spawning a session', 'Spawned a session', (n) => `Spawned ${n} sessions`),
-      ...(title ? { done: `Spawned session ${quote(title)}` } : {}),
+      ...phrase('spawn', 'Starting an agent', 'Started an agent', (n) => `Started ${n} agents`),
+      ...(title ? { done: `Started agent ${quote(title)}` } : {}),
       detail: null,
     };
   }
   if (operation === 'execution.dispatch') {
-    return { ...phrase('dispatch', 'Dispatching work', 'Dispatched work', (n) => `Dispatched work ${n} times`), detail: null };
+    return { ...phrase('dispatch', 'Passing work on', 'Passed work on', (n) => `Passed work on ${n} times`), detail: null };
   }
   if (operation === 'execution.terminate') return { ...SESSION_STOP, detail: null };
   if (operation === 'execution.resume') {
-    return { ...phrase('resume', 'Resuming a session', 'Resumed a session', (n) => `Resumed ${n} sessions`), detail: null };
+    return { ...phrase('resume', 'Starting an agent again', 'Started an agent again', (n) => `Started ${n} agents again`), detail: null };
   }
   if (STATUS_OPS.has(operation)) {
     // D6: `Moving “Title” to done` / `Moved “Title” to done`.
@@ -448,7 +452,7 @@ function graphWords(
       : article(kindWord(target?.kind ?? 'entity', 1));
     const tail = to ? ` to ${to}` : '';
     return {
-      ...phrase('status', `Moving ${subject}${tail}`, `Moved ${subject}${tail}`, (n) => `Moved ${n} entities`),
+      ...phrase('status', `Moving ${subject}${tail}`, `Moved ${subject}${tail}`, (n) => `Moved ${n} entries`),
       detail: null,
     };
   }
@@ -464,16 +468,16 @@ function graphWords(
   }
   if (EDIT_OPS.has(operation)) return editWords(targetTitle, target?.kind ?? null);
   if (MOVE_OPS.has(operation)) {
-    return { ...phrase('entity-move', 'Moving an entity', 'Moved an entity', (n) => `Moved ${n} entities`), detail: null };
+    return { ...phrase('entity-move', 'Moving an entry', 'Moved an entry', (n) => `Moved ${n} entries`), detail: null };
   }
   if (operation === 'entities.delete') {
-    return { ...phrase('entity-delete', 'Deleting an entity', 'Deleted an entity', (n) => `Deleted ${n} entities`), detail: null };
+    return { ...phrase('entity-delete', 'Deleting an entry', 'Deleted an entry', (n) => `Deleted ${n} entries`), detail: null };
   }
   if (operation.startsWith('edges.')) {
-    return { ...phrase('link', 'Linking entities', 'Linked entities', (n) => `Changed ${n} links`), detail: null };
+    return { ...phrase('link', 'Linking entries', 'Linked entries', (n) => `Changed ${n} links`), detail: null };
   }
   if (isWriteCall('', args)) {
-    return { ...phrase('graph-write', 'Updating the graph', 'Updated the graph', (n) => `Made ${n} graph changes`), detail: null };
+    return { ...phrase('graph-write', 'Changing the space', 'Changed the space', (n) => `Made ${n} changes in the space`), detail: null };
   }
   if (operation.startsWith('messages.')) {
     return { ...phrase('message-read', 'Reading messages', 'Read messages', (n) => `Read messages ${n} times`), detail: null };
@@ -500,7 +504,7 @@ function createWords(kind: string, title: string | null): ToolStepWords {
 function editWords(title: string | null, kind: string | null): ToolStepWords {
   const subject = title ? quote(title) : article(kindWord(kind ?? 'entity', 1));
   return {
-    ...phrase('entity-edit', `Editing ${subject}`, `Edited ${subject}`, (n) => `Edited ${n} entities`),
+    ...phrase('entity-edit', `Editing ${subject}`, `Edited ${subject}`, (n) => `Edited ${n} entries`),
     detail: null,
   };
 }
@@ -512,13 +516,13 @@ function graphRead(operation: string, args: unknown, result: unknown): ToolStepW
   const active = hint
     ? `Reading ${kindWord(hint, 2)}`
     : searching
-      ? 'Searching the graph'
-      : 'Reading the graph';
+      ? 'Searching the space'
+      : 'Reading the space';
   const entities = result === undefined ? [] : entitiesIn(result);
-  const counted = (n: number) => `Looked up the graph ${n} times`;
+  const counted = (n: number) => `Looked into the space ${n} times`;
   const base = { category: 'graph-read', merges: true, active, counted, detail: null };
   if (entities.length === 0) {
-    return { ...base, done: searching ? 'Searched the graph' : 'Read the graph', entities };
+    return { ...base, done: searching ? 'Searched the space' : 'Read the space', entities };
   }
   const first = entities[0]!;
   return {

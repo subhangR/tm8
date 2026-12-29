@@ -50,10 +50,10 @@ describe('the loops list', () => {
     const ada = screen.getByTestId('loop-row-019fe999-0000-7000-8000-00000000d001');
     await waitFor(() => expect(ada.textContent).toContain('Ada'));
     expect(ada.textContent).toContain('Every day at 09:00 Europe/London');
-    expect(ada.textContent).toMatch(/in 3h/);
+    expect(ada.textContent).toMatch(/in 3 h/);
     expect(ada.querySelector('time')?.getAttribute('title')).toBeTruthy();
     expect(ada.textContent).toContain('Failed');
-    expect(ada.textContent).toMatch(/2h ago/);
+    expect(ada.textContent).toMatch(/2 h ago/);
     const triage = screen.getByTestId('loop-row-019fe999-0000-7000-8000-00000000d002');
     expect(triage.textContent).toContain('Dispatcher');
     expect(triage.textContent).toContain('Disabled');
@@ -186,7 +186,7 @@ describe('the list stays honest when a read fails or a fact is missing', () => {
     });
     mount(createFixtureLoopsClient([view]));
     const row = await screen.findByTestId('loop-row-019fe999-0000-7000-8000-00000000d010');
-    expect(row.textContent).toMatch(/5h ago/);
+    expect(row.textContent).toMatch(/5 h ago/);
     expect(row.textContent).not.toContain('Never');
   });
 
@@ -198,8 +198,8 @@ describe('the list stays honest when a read fails or a fact is missing', () => {
       state: { ...fixtureLoopView('x', SPACE).state, pausedUntil: inHours(-1), nextRunAt: inHours(2) },
     });
     mount(createFixtureLoopsClient([paused, expired]));
-    expect((await screen.findByTestId('loop-row-019fe999-0000-7000-8000-00000000d011')).textContent).toMatch(/Paused · resumes in 3h/);
-    expect(screen.getByTestId('loop-row-019fe999-0000-7000-8000-00000000d012').textContent).toMatch(/in 2h/);
+    expect((await screen.findByTestId('loop-row-019fe999-0000-7000-8000-00000000d011')).textContent).toMatch(/Paused · resumes in 3 h/);
+    expect(screen.getByTestId('loop-row-019fe999-0000-7000-8000-00000000d012').textContent).toMatch(/in 2 h/);
   });
 
   it('Show more reads one page at a time, however often it is clicked', async () => {

@@ -130,9 +130,8 @@ function Harness() {
   const mobile = params.get('shell') === 'mobile';
   const turns = Number.parseInt(params.get('turns') ?? '', 10);
   const composer = params.get('composer') === '1';
-  /* `?attach=1`: an upload port that never lands and two skills, so the ＋
-     sheet's "Attached to this message" list has something to list
-     (`e2e/capture-plus-sheet.mjs`). */
+  /* `?attach=1`: an upload port that never lands and two skills, so there is
+     something to list in ＋ as going with the message. */
   const jevInputs = params.get('jev') === '1' ? { jev: DEV_JEV } : {};
   const turnInputs = params.get('attach') === '1'
     ? {

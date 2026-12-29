@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EntityId } from '@tm8/contract';
 import { ChatHomeScreen } from './ChatHomeScreen';
+import { McpProvider } from '../mcp/context';
+import type { McpPort } from '../mcp/port';
+import { pickModel } from './composer/pick-model.test-support';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
 import type { ChatContextFrame, ChatHomePort, ChatModelOption, ChatThreadDetail, ChatTurn } from './types';
 
@@ -75,17 +78,39 @@ async function sendInto(port: ChatHomePort) {
 }
 
 describe('Chat Home', () => {
-  it('offers connector selection on a Codex chat like other supported harnesses', async () => {
+  it.each(['claude-sonnet-4-5', 'gpt-5.6-sol'])('offers the connectors of the space whichever tool runs the model (%s)', async (model) => {
+    const { port } = createChatHomeFixturePort();
+    const connectors = { catalog: async () => ({ canRegister: true, canAttach: true, defaults: [], attachedServerIds: [], servers: [{
+      id: 'docs', title: 'Docs', version: 1, description: '', transport: 'http', url: 'https://docs.example/mcp', auth: 'none',
+      approved: true, enabled: true, canManage: true, canAttach: true, accounts: [],
+    }] }), catalogEntries: async () => [] } as unknown as McpPort;
+    const view = render(<McpProvider port={connectors}><ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} /></McpProvider>);
+    fireEvent.click(await view.findByRole('button', { name: /new chat/i }));
+    pickModel(view, model);
+    fireEvent.click(view.getByTestId('tch-add'));
+    fireEvent.click(view.getByTestId('tch-add-connectors'));
+    expect((await view.findByTestId('tch-connectors')).textContent).toContain('Docs');
+  });
+
+  it('does not offer connectors where the server has none', async () => {
     const { port } = createChatHomeFixturePort();
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} />);
     fireEvent.click(await view.findByRole('button', { name: /new chat/i }));
-    fireEvent.click(view.getByLabelText('Chat model'));
-    fireEvent.click(view.getByTestId('tch-model-gpt-5.6-sol'));
-    fireEvent.click(view.getByRole('button', { name: 'Add to this turn' }));
-    // This fixture has no MCP port: Codex must reach the same selection
-    // component and its real availability state, rather than a harness ban.
-    expect(await view.findByTestId('tch-connectors-unavailable')).toBeTruthy();
-    expect(view.queryByText('Connectors aren’t available for Codex chats yet.')).toBeNull();
+    fireEvent.click(view.getByTestId('tch-add'));
+    expect(view.queryByTestId('tch-add-connectors')).toBeNull();
+  });
+
+  it('reads the connectors of a chat twice when it opens: for what may hold Send, and for how many are on', async () => {
+    const { port } = createChatHomeFixturePort();
+    const catalog = vi.fn(async (..._scope: Parameters<McpPort['catalog']>) => ({ canRegister: true, canAttach: true, defaults: [], attachedServerIds: [], servers: [] }));
+    const connectors = { catalog, chatSelections: async () => null, setChatSelections: async () => null } as unknown as McpPort;
+    const view = render(<McpProvider port={connectors}><ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} /></McpProvider>);
+    await view.findByText(OPENED_FIXTURE_TURN);
+    const teammate = CHAT_HOME_FIXTURE_THREAD.summary.config.teammateId;
+    await waitFor(() => expect(catalog.mock.calls.filter((scope) => scope[1] === teammate)).toHaveLength(2));
+    // Every read is of something: none is made only to learn whether the server has connectors at all.
+    const reads = catalog.mock.calls.map((scope) => JSON.stringify(scope));
+    expect(Math.max(...reads.map((one) => reads.filter((other) => other === one).length))).toBe(2);
   });
   /**
    * THE PANEL IS THE NAVIGATION (revision 14). The surface is two panes and
@@ -175,7 +200,7 @@ describe('Chat Home', () => {
       expect(chip(view)?.getAttribute('aria-label')).toContain('Last known: Context 48,210 tokens of 200,000');
       fireEvent.click(chip(view)!);
       expect(view.getByRole('group', { name: 'Context details' }).textContent).toContain(
-        "last known — the chat's runtime is stopped",
+        'last known — the agent rests and goes on with the next message',
       );
     });
 
@@ -223,12 +248,14 @@ describe('Chat Home', () => {
     readLine.querySelectorAll('[aria-hidden]').forEach((el) => el.remove());
     expect(readLine.textContent).toBe('Read 1 task');
     expect(view.queryByTestId('chat-tool-card')).toBeNull();
-    expect(view.getByTestId('chat-usage-card').textContent).toContain('$0.0073');
-    // Each count under its own name: "1,018 tokens" would claim a total the
-    // card does not have (Claude bills a cached prefix as cache read).
-    expect(view.getByTestId('chat-usage-card').textContent).toContain('842 in');
-    expect(view.getByTestId('chat-usage-card').textContent).toContain('176 out');
-    expect(view.getByTestId('chat-usage-card').textContent).not.toContain('tokens');
+    // What it used is one press away. Each count under its own name: "1,018 tokens"
+    // would claim a total nobody has (Claude bills a cached prefix as cache read).
+    const usage = view.getByTestId('chat-usage-card');
+    expect(usage.textContent).toBe('Usage');
+    fireEvent.click(within(usage).getByRole('button', { name: 'Usage' }));
+    expect(usage.textContent).toContain('$0.0073');
+    expect(usage.textContent).toContain('Tokens read842');
+    expect(usage.textContent).toContain('Tokens written176');
     // A configured thread still SAYS what it runs as, and the three picks have
     // now split into ONE pinned fact and TWO live ones.
     //
@@ -252,7 +279,7 @@ describe('Chat Home', () => {
     // the carrying.
     expect(view.queryByLabelText('Chat teammate')).toBeNull();
     expect((view.getByTestId('tch-settings') as HTMLButtonElement).disabled).toBe(false);
-    expect((view.getByLabelText('Chat model') as HTMLButtonElement).disabled).toBe(false);
+    expect(view.getByTestId('tch-model').getAttribute('aria-disabled')).toBeNull();
     expect(view.getByTestId('tch-settings-role').getAttribute('data-mode')).toBe('plan');
     // The pinned state is the disabled triggers themselves — the foot carries
     // controls, not copy (user ruling 2026-08-18).
@@ -272,17 +299,12 @@ describe('Chat Home', () => {
 
     await waitFor(() => expect(view.getByRole('button', { name: /new chat/i })).toBeTruthy());
     fireEvent.click(view.getByRole('button', { name: /new chat/i }));
-    /* R4: a NEW thread's mode and model are drop-ups on the composer's own
-       foot; the teammate is the space default and has no picker. */
-    await waitFor(() => expect(view.getByLabelText('Chat model')).toBeTruthy());
+    await waitFor(() => expect(view.getByTestId('tch-model')).toBeTruthy());
 
-    fireEvent.click(view.getByLabelText('Chat model'));
-    // Both harnesses are admitted by the shared chat registry.
-    const codexRow = view.getByTestId('tch-model-gpt-5.6-sol');
-    expect(codexRow.getAttribute('aria-disabled')).toBeNull();
-    fireEvent.click(codexRow);
-    expect(view.getByLabelText('Chat model').textContent).toContain('GPT 5.6');
-    fireEvent.click(view.getByTestId('tch-model-claude-sonnet-4-5'));
+    // A model of either tool can be picked, and picked away from again.
+    pickModel(view, 'gpt-5.6-sol');
+    expect(view.getByTestId('tch-model').textContent).toContain('GPT 5.6');
+    pickModel(view, 'claude-sonnet-4-5');
     fireEvent.click(view.getByTestId('tch-settings'));
     fireEvent.click(view.getByTestId('tch-settings-worker'));
     fireEvent.change(view.getByLabelText('Message the chat agent'), {
@@ -322,13 +344,13 @@ describe('Chat Home', () => {
 
     await waitFor(() => expect(view.getByRole('button', { name: /new chat/i })).toBeTruthy());
     fireEvent.click(view.getByRole('button', { name: /new chat/i }));
-    /* The ⚙ offers three roles; the finer server modes stay reachable by slash. */
+    /* "This chat" offers four ways of working; the server's finer modes stay reachable by slash. */
     const box = await waitFor(() => view.getByLabelText('Message the chat agent'));
     fireEvent.change(box, { target: { value: '/explain' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     // The trigger states the selection without being opened.
     expect(view.getByTestId('tch-settings-role').getAttribute('data-mode')).toBe('explain');
-    expect(view.getByTestId('tch-settings-role').textContent).toBe('Coordinator');
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('talks it through');
     fireEvent.change(view.getByLabelText('Message the chat agent'), {
       target: { value: 'Explain the request flow with a diagram.' },
     });
@@ -412,7 +434,7 @@ describe('Chat Home', () => {
     await waitFor(() => expect(view.getByTestId('tch-send-working')).toBeTruthy());
     fireEvent.click(view.getByRole('button', { name: /stop/i }));
 
-    await waitFor(() => expect(view.getByText('Stopped · continuable')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('Stopped before it was finished.')).toBeTruthy());
     // No separate "Turn stopped · continuable" line above the composer; the
     // phase label above is the one statement of it.
     expect(view.queryByText(/this thread is continuable/i)).toBeNull();
@@ -420,7 +442,9 @@ describe('Chat Home', () => {
     expect(controls.interrupts).toEqual(['019f0000-0000-7000-8000-000000000010']);
     expect(view.getByText('I found the current context before the turn was stopped.')).toBeTruthy();
     expect(view.getAllByTestId('chat-usage-card')).toHaveLength(2);
-    expect(view.getAllByTestId('chat-usage-card')[1]?.textContent).toContain('$0.0012');
+    const usage = view.getAllByTestId('chat-usage-card')[1]!;
+    fireEvent.click(within(usage).getByRole('button', { name: 'Usage' }));
+    expect(usage.textContent).toContain('$0.0012');
 
     const stopped = await port.readThread(controls.interrupts[0]!);
     const interruptedTurn = stopped.turns.at(-1)!;
@@ -436,7 +460,7 @@ describe('Chat Home', () => {
         usage: {},
       });
     });
-    expect(view.getByText('Stopped · continuable')).toBeTruthy();
+    expect(view.getByText('Stopped before it was finished.')).toBeTruthy();
 
     fireEvent.change(view.getByLabelText('Message the chat agent'), {
       target: { value: 'Continue from the persisted result.' },
@@ -675,13 +699,13 @@ describe('Chat Home', () => {
     fireEvent.click(view.getByRole('button', { name: /send/i }));
     await waitFor(() => expect(view.getByTestId('tch-send-working')).toBeTruthy());
     fireEvent.click(view.getByRole('button', { name: /stop/i }));
-    await waitFor(() => expect(view.getByText('Stopped · continuable')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('Stopped before it was finished.')).toBeTruthy());
     const chatId = controls.interrupts[0]!;
     const stoppedTurn = (await port.readThread(chatId)).turns.at(-1)!;
 
     // A late frame of the STOPPED turn keeps the chat stopped.
     act(() => { controls.emit({ type: 'chat.turn.done', chatId, messageId: stoppedTurn.messageId, usage: {} }); });
-    expect(view.getByText('Stopped · continuable')).toBeTruthy();
+    expect(view.getByText('Stopped before it was finished.')).toBeTruthy();
 
     // Someone else's queued message starts its turn: that is a different agent message.
     act(() => {
@@ -690,8 +714,9 @@ describe('Chat Home', () => {
         part: { kind: 'text', text: 'Answering the next message' } as never,
       });
     });
-    await waitFor(() => expect(view.queryByText('Stopped · continuable')).toBeNull());
-    expect(view.getByTestId('tch-send-working')).toBeTruthy();
+    await waitFor(() => expect(view.getByTestId('tch-send-working')).toBeTruthy());
+    // The answer that was stopped keeps saying so; the new one does not.
+    expect(view.getAllByText('Stopped before it was finished.')).toHaveLength(1);
   });
 
   it('says why a running turn cannot be stopped when the port has no interrupt', async () => {
@@ -709,6 +734,6 @@ describe('Chat Home', () => {
 
     const working = await view.findByTestId('tch-send-working');
     expect(working.getAttribute('aria-disabled')).toBe('true');
-    expect(working.getAttribute('title')).toMatch(/no chat interrupt operation is exposed/);
+    expect(working.getAttribute('title')).toBe('This server cannot stop an answer. It ends by itself.');
   });
 });

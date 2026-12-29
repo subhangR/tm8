@@ -185,6 +185,7 @@
  * destroyed — only folded.
  */
 .mobile-header__title {
+  margin: 0;
   font-family: var(--pn-ui);
   font-weight: 600;
   font-size: var(--pn-fs-title);
@@ -599,7 +600,7 @@
 }
 
 .macct__handle {
-  font-family: var(--pn-mono);
+  font-family: var(--pn-ui);
   font-size: var(--pn-fs-sm);
   color: var(--pn-ink-3);
   overflow: hidden;
@@ -615,13 +616,14 @@
 
 .macct__grouphead {
   margin: 0;
-  font-family: var(--pn-mono);
+  font-family: var(--pn-ui);
   font-weight: 600;
   font-size: var(--pn-fs-sm);
-  text-transform: uppercase;
-  letter-spacing: var(--pn-track-mega);
-  color: var(--pn-ink-3);
+  color: var(--pn-ink-2);
 }
+
+/* The style picker inside this sheet is drawn for a laptop. Here it is under a thumb. */
+.cv2-root[data-shell='mobile'] .macct__group button { min-block-size: var(--mobile-touch-min); }
 
 .macct__seg {
   display: grid;

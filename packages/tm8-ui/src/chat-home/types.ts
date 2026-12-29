@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { MakerLogins } from './maker-logins';
 import type { ChatCredentialIntent, ChatRuntimeState, ChatCredentialSelection, ActorSummary, ChatMode, ChatWorkdirMode, EntityId, EntityKind, FileAttachment, BridgeProvider, BridgeStatus, LaunchModelEffort, MessageBridgeView, SessionTranscriptContext, SpaceId, TeamMemberMode } from '@tm8/contract';
 
 /** C1, normalized for rendering. The durable row sequence lives beside each item. */
@@ -20,7 +21,7 @@ export type ChatTurnItem =
        *  part's own delta was never seen. The stored one replaces it. */
       synthetic?: true;
     }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: string; code?: string }
   | { kind: 'done'; reason?: 'success' | 'error' | 'interrupted' | 'closed' };
 
 export interface ChatUsage {
@@ -198,6 +199,8 @@ export interface ChatThreadSummary {
    * server that predates §3.6 leaves it absent and the row draws no chip.
    */
   about?: { id: EntityId; kind: EntityKind; title: string } | null;
+  /** Who started the chat, the only person who may change its model. Absent when the server names nobody. */
+  startedBy?: ActorSummary;
   title: string;
   preview: string;
   updatedAt: string;
@@ -326,6 +329,34 @@ export interface ChatTurn {
    * on the wire.
    */
   optimistic?: true;
+  /**
+   * WHY THE SERVER SAYS THIS TURN STOPPED, on a stored turn only: the live
+   * error part stays `{code, message}` and names no cause. `provider_limit`: the
+   * account is used up. `login_failed`: the login no longer works. Absent when it
+   * was neither, or when the server does not know. The browser never reads a
+   * cause out of a sentence.
+   */
+  stoppedBy?: ChatStopKind;
+  /** With `restart`: when tm8 brought the agent back. */
+  cameBackAt?: string;
+  /** The provider's own words. One press away, never the headline. */
+  stoppedSaid?: string;
+  /** When the limit ends; absent when the provider gave no time. */
+  limitEndsAt?: string;
+}
+
+/** `restart`: a restart of tm8 cut the answer. It is over at once, so nothing about it stands above the box. */
+export type ChatStopKind = 'provider_limit' | 'login_failed' | 'restart';
+
+/** The facts above, as they are read off a stored message. */
+export type ChatStopFacts = Pick<ChatTurn, 'stoppedBy' | 'cameBackAt' | 'stoppedSaid' | 'limitEndsAt'>;
+
+/** One chat as the server has it now (`ChatHomePort.readChatFacts`). */
+export interface ChatFacts {
+  /** False once the chat was deleted, or can no longer be read by this person. */
+  exists: boolean;
+  /** Its settings now, `canSetModel` (may this person change the model?) among them. */
+  config?: Partial<Pick<ChatThreadConfig, 'model' | 'reasoningEffort' | 'credentialSelection' | 'credentialIntent' | 'configRevision' | 'canSetModel'>>;
 }
 
 export interface ChatThreadDetail {
@@ -529,6 +560,21 @@ export interface ChatHomePort {
   credentialOptions?(spaceId: SpaceId | string, model?: string): Promise<readonly { id: string; label: string }[]>;
   setCredentials?(input: { chatId: EntityId; credentialSelection: ChatCredentialSelection; expectedConfigRevision?: number; clientMutationId?: string }): Promise<ChatCredentialSelection>;
   setModel?(input: ChatSetModelInput): Promise<ChatSetModelResult>;
+  /**
+   * One chat as the server has it now, past every cache. Asked after a change was
+   * answered with "not found" (the chat is gone, it is somebody else's, or this
+   * server has no such operation: one code for three things) and after one that was
+   * never answered (it may have been stored). Rejects when the server cannot be asked.
+   */
+  readChatFacts?(chatId: EntityId): Promise<ChatFacts>;
+  /**
+   * True once this server is known to have no operation that changes a chat. A fact
+   * about the server, so it holds for every chat in the window until a reload.
+   */
+  changesMissing?(): boolean;
+  noteChangesMissing?(): void;
+  /** Which makers' models this person can run here (`maker-logins.ts`). Absent ⇒ not known, and nothing is held back. */
+  makerLogins?(spaceId: SpaceId | string): Promise<MakerLogins>;
   interrupt?(chatId: EntityId): Promise<void>;
   subscribe(listener: (frame: ChatTurnFrame) => void): () => void;
   /**

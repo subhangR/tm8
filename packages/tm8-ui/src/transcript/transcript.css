@@ -1,155 +1,25 @@
-/*
- * THE TRANSCRIPT SURFACE — chat's thread, over transcript data.
- *
- * THE TURNS ARE NOT STYLED HERE ANY MORE. They render through
- * `chat-home/ChatTurn` and take every rule from `chat-home.css` (`.tch-turn`,
- * `.tch-user-body`, `.tch-parts`), and the scroll box is chat's own
- * `.tch-transcript`. This sheet used to carry a lifted copy of that geometry
- * (`.tr-turn*`), and the copy had drifted from chat in type size, column width
- * and byline. What is left is transcript-only chrome: the surface frame, the
- * composer foot, the empty states and the page-back boundary.
- *
- * Everything here depends only on `--pn-*` design tokens, so a token change
- * still reaches this surface the way it reaches every other.
- */
+/* WHAT WAS SAID (prefix tr-): the record of an agent. The turns are drawn by the chat's own component and take every rule from
+   `chat-home.css`, and the column that scrolls is the chat's `.tch-transcript`. Here is only what a record has beside them:
+   the frame, the place of the box under it, and the line that says what is above the first turn. */
+.tr-surface { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--pn-paper); }
+.tr-surface__scroll { flex: 1; min-height: 0; }
+/* The card is the one frame (user report, 20 August 2026: "there is one extra box outside the composer not needed"). */
+.tr-surface__foot { padding-bottom: var(--pn-space-2); }
+/* Its words begin where the words above them do. */
+.cv2-root .tr-surface__foot > .kit-empty { max-width: 760px; margin-inline: auto; }
+.tr-composer__error { margin: var(--pn-space-2) var(--pn-space-3) 0; }
+.tr-surface__state { padding: var(--pn-space-5) var(--pn-space-4); }
 
-.tr-surface {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  /* Chat's ground (`.tch-conversation`), in whichever theme is on: the
-     transcript follows the app theme and reads exactly as a chat thread does
-     (Subhang, 2026-10-18, task 01a14c39). */
-  background: var(--pn-paper);
-}
-
-/* The reading column scrolls; the composer below it does not move. Padding,
-   the centred column and overflow are `.tch-transcript`'s — this only keeps
-   the box a shrinkable flex child of the panel body. */
-.tr-surface__scroll {
-  flex: 1;
-  min-height: 0;
-}
-
-/*
- * THE FOOT IS CHAT'S COMPOSER BERTH (`.tch-composer-wrap`: the same 760px
- * measure as the column above, centred). It draws nothing — `ComposerCard`'s
- * `.ri-card` is the one frame (user report 2026-08-20: "there is one extra box
- * outside the composer not needed"). This rule only gives the card the air
- * under it that a panel body, unlike chat's screen, does not already have.
- */
-.tr-surface__foot {
-  padding-bottom: var(--pn-space-2);
-}
-
-/* The rejected injection, in the card's `above` slot. It borrows the shared
-   refusal chip (`.ri-attachments__refusal`) so a failed send and a failed
-   attach read as the same kind of event, and only restates the margin the chip
-   assumes from its list parent. */
-.tr-composer__error { margin: 9px 11px 0; }
-
-.tr-surface__state {
-  padding: var(--pn-space-5) var(--pn-space-4);
-  color: var(--pn-ink-3);
-  font-size: 12px;
-}
-
-/*
- * A real button that reads as a link. It is a `<button>` and not an `<a>`
- * because it performs an action rather than going to an address — there is no
- * URL for "retry this read" or "switch this panel's surface".
- */
-.tr-linkbtn {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--pn-brand-2);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.tr-linkbtn:focus-visible {
-  outline: 2px solid var(--pn-brand);
-  outline-offset: 1px;
-}
-
-/* NO `.tr-send` ANY MORE. This surface hand-rolled a bare `<button>` with a
-   third copy of chat's Send treatment; it now uses `.ri-send` in
-   `rich-input.css`, promoted there with `.ri-attach` when this became the
-   third foot to want them. See that file's docblock for what was and was not
-   converted with it. */
-
-/* ---- turns ------------------------------------------------------------- */
-
-.tr-turns {
-  display: flex;
-  flex-direction: column;
-}
-
-/*
- * THE TOP BOUNDARY — what is above the first turn, and how to go get it.
- *
- * `overflow-anchor: none` is load-bearing, not tidiness. Chrome's scroll
- * anchoring picks its own anchor element and adjusts `scrollTop` on its own
- * account when content is inserted above the viewport, which is exactly what a
- * page-back does. Two corrections for the same prepend — the browser's and
- * `useTranscriptScroll`'s — do not agree, and the reader gets a jump. This
- * block opts the boundary out so the surface's own correction is the only one.
- */
-.tr-turns__top {
-  overflow-anchor: none;
-}
-
-/* The IntersectionObserver's target. It has no content and must still be a real
-   box: a zero-height element can never intersect, so the observer would never
-   fire and the walk would silently depend on the button alone. */
-.tr-turns__sentinel {
-  height: 1px;
-}
-
-/*
- * THE BOUNDARY READS AS A BOUNDARY. It was 10px centred grey text floating in
- * the column, which is the shape of a caption rather than of an edge — and
- * what it marks IS an edge: the top of everything this reader has. Two hair
- * rules either side of the words say that without adding a control, a colour
- * or a pixel of height beyond the line itself. `flex` + `gap` rather than a
- * pseudo-element on each side so the rules grow into whatever space the words
- * leave and the row still centres when the text wraps.
- */
-.tr-turns__boundary {
-  display: flex;
-  align-items: center;
-  gap: var(--pn-space-3);
-  margin: 0 0 var(--pn-space-4);
-  color: var(--pn-ink-3);
-  font-size: 10px;
-  text-align: center;
-}
-
-.tr-turns__boundary::before,
-.tr-turns__boundary::after {
-  content: '';
-  /* The rules are what may give; the words are not. `flex: 1 1 auto` on the
-     rules and `flex: 0 1 auto` + `min-width: 0` on the text means the free
-     space collects on the lines, and in a panel too narrow for both the text
-     wraps as a paragraph instead of a word at a time beside two long rules. */
-  flex: 1 1 auto;
-  min-width: var(--pn-space-3);
-  height: 1px;
-  background: var(--pn-line);
-}
-
+.tr-turns { display: flex; flex-direction: column; }
+/* The browser moves a scrolled page by itself when something is put in above it, and `useTranscriptScroll` does the same: two
+   corrections for one insertion are a jump. This leaves it to the second. */
+.tr-turns__top { overflow-anchor: none; }
+/* It has to be a real box: one without height never comes into view, and then nothing older would load by itself. */
+.tr-turns__sentinel { height: 1px; }
+/* An edge, not a caption: a line on both sides of the words. The lines give, the words do not. */
+.tr-turns__boundary { display: flex; align-items: center; gap: var(--pn-space-3); margin: 0 0 var(--pn-space-4); text-align: center; }
+.tr-turns__boundary::before, .tr-turns__boundary::after { content: ''; flex: 1 1 auto; min-width: var(--pn-space-3); height: 1px; background: var(--pn-line); }
 .tr-turns__boundary-text { flex: 0 1 auto; min-width: 0; }
-
-.tr-turns__boundary-error {
-  color: var(--pn-bad, var(--pn-ink-2));
-}
-
-.tr-turns__paused {
-  margin: 0 0 var(--pn-space-2);
-  color: var(--pn-ink-3);
-  font-size: 10px;
-  text-align: center;
-}
+.tr-turns__boundary-error { display: block; color: color-mix(in srgb, var(--pn-block) 82%, var(--pn-ink)); }
+.tr-turns__paused { margin: 0 0 var(--pn-space-2); text-align: center; }
+.cv2-root :is(.tr-turns__boundary, .tr-turns__paused) { color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); }

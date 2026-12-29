@@ -4,8 +4,8 @@ import type { LaunchAccessMode, WorkdirMode } from '../domain/launch';
 import { browserStorage } from '../data/browser-store';
 
 /**
- * PER-TEAMMATE REMEMBERED PICKS (launch card v2, artifact 01a0dd42 — "Remember
- * picks for this teammate" in the teammate menu).
+ * PER-TEAMMATE REMEMBERED PICKS ("Take the same choices the next time", behind
+ * More on the card that starts an agent on a task).
  *
  * What a person last launched a teammate WITH — model, effort, access and
  * checkout — so the next launch of that teammate opens on it. Browser-local
@@ -64,17 +64,4 @@ export function writeRemember(on: boolean): void {
   } catch {
     /* as above */
   }
-}
-
-/** The teammate menu's "restored: …" line. */
-export function describePicks(
-  picks: RememberedPicks,
-  words: { model(id: string): string; access(mode: LaunchAccessMode): string },
-): string {
-  return [
-    picks.model ? words.model(picks.model) : null,
-    picks.effort ?? null,
-    picks.accessMode ? words.access(picks.accessMode) : null,
-    picks.workdirMode === 'worktree' ? 'worktree' : picks.workdirMode === 'project' ? 'shared checkout' : null,
-  ].filter(Boolean).join(' · ');
 }

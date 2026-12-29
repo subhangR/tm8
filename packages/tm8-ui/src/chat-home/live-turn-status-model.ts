@@ -47,7 +47,7 @@ export type { TurnInProgress };
 export const QUIET_SHOW_MS = 5_000;
 /**
  * Past this, silence changes TONE (ink → `--pn-wait`) and wording
- * (`still working · … since last step`). Never an error colour: 74s of silence
+ * ("Still working, … since the last step"). Never an error colour: 74s of silence
  * was measured as normal, so silence is not a fault (advisor ruling 3).
  */
 export const QUIET_LONG_MS = 90_000;
@@ -59,16 +59,16 @@ export interface LiveTurnView {
   /** The bold sentence: what the agent is doing now. */
   now: string;
   /** Muted beside it: the settled step during a silence, or the frozen
-   *  `after 7 steps · 1m 12s` of a stopped / failed turn. */
+   *  "after 7 steps, 1 min 12 s" of a stopped / failed turn. */
   aside: string | null;
-  /** Mono, `aria-hidden`: `step 7 · 1m 12s · last step 40s ago`. */
+  /** `aria-hidden`: "1 min 12 s, last step 40 s ago". */
   meta: string;
   /** `long` once silence passes `QUIET_LONG_MS` — a tone, not an alarm. */
   quiet: 'calm' | 'long';
   /** The clock is live, so the view re-renders every second. */
   ticking: boolean;
-  /** The glyph slot: a turning spinner, or the frozen end state's mark. */
-  glyph: 'spinner' | 'stopped' | 'failed';
+  /** The turning mark, while something moves. */
+  glyph: 'spinner' | 'none';
   /** What the status region may say. It never carries the ticking clock. */
   announcement: string;
   /** Tool steps so far. */
@@ -87,25 +87,25 @@ export function isTicking(phase: TurnInProgress['phase']): boolean {
 }
 
 /**
- * `8s`, `1m 12s`, `1m 05s`, `1h 02m` — D3's clock. Seconds are floored, and a
- * negative span (a client clock that ran behind a server `createdAt`) reads
- * as `0s` rather than as nonsense.
+ * `8 s`, `1 min 12 s`, `1 min 05 s`, `1 h 02 min` — D3's clock, in the units the
+ * kit writes an age in. Seconds are floored, and a negative span (a client clock
+ * that ran behind a server `createdAt`) reads as `0 s` rather than as nonsense.
  */
 export function formatClock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
-  if (total < 60) return `${total}s`;
+  if (total < 60) return `${total} s`;
   const minutes = Math.floor(total / 60);
-  if (minutes < 60) return `${minutes}m ${String(total % 60).padStart(2, '0')}s`;
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+  if (minutes < 60) return `${minutes} min ${String(total % 60).padStart(2, '0')} s`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
 }
 
 function stepsWord(count: number): string {
   return count === 1 ? '1 step' : `${count} steps`;
 }
 
-/** Present tense always ends in `…` (D14); the classifier's may not. */
+/** The turning mark beside them says that it goes on; the words need no dots for it. */
 function inProgress(words: string): string {
-  return words.endsWith('…') ? words : `${words}…`;
+  return words.replace(/…$/, '');
 }
 
 const wordsOf = (part: ToolPart, labels: StepLabels | undefined): ToolStepWords =>
@@ -116,7 +116,7 @@ const wordsOf = (part: ToolPart, labels: StepLabels | undefined): ToolStepWords 
  *  `→ status` reads as part of the sentence; anything else is set apart. */
 function withDetail(words: string, detail: string | null): string {
   if (!detail) return words;
-  return /^[“→]/.test(detail) ? `${words} ${detail}` : `${words} · ${detail}`;
+  return /^[“→]/.test(detail) ? `${words} ${detail}` : `${words}: ${detail}`;
 }
 
 /**
@@ -143,7 +143,7 @@ function streamingNow(
       detail: running.length > 1 ? `and ${running.length - 1} more` : words.detail,
     };
   }
-  return { now: newest?.kind === 'text' ? 'Writing…' : 'Thinking…', detail: null };
+  return { now: newest?.kind === 'text' ? 'Writing' : 'Thinking', detail: null };
 }
 
 /**
@@ -210,10 +210,10 @@ export function liveTurnView(
   let aside: string | null = null;
   switch (turn.phase) {
     case 'sending':
-      nowText = 'Sending your message…';
+      nowText = 'Sending';
       break;
     case 'waiting':
-      nowText = 'Thinking…';
+      nowText = 'Thinking';
       break;
     case 'streaming': {
       const live = streamingNow(running, newest, labels);
@@ -222,15 +222,15 @@ export function liveTurnView(
       break;
     }
     case 'stopping':
-      nowText = 'Stopping…';
+      nowText = 'Stopping';
       aside = settledStep(settled, labels);
       break;
     case 'stopped':
     case 'failed':
-      nowText = turn.phase === 'stopped' ? 'Stopped' : 'Turn failed';
+      nowText = 'Stopped';
       /* The error text is NOT repeated (D16): the transcript already renders
          it as the turn's own `role=alert`. */
-      aside = steps > 0 ? `after ${stepsWord(steps)} · ${formatClock(elapsed)}` : `after ${formatClock(elapsed)}`;
+      aside = steps > 0 ? `after ${stepsWord(steps)}, ${formatClock(elapsed)}` : `after ${formatClock(elapsed)}`;
       break;
   }
 
@@ -238,41 +238,29 @@ export function liveTurnView(
     phase: turn.phase,
     now: nowText,
     aside,
-    meta: ticking ? metaLine(turn.phase, steps, elapsed, silence) : '',
+    meta: ticking ? metaLine(turn.phase, elapsed, silence) : '',
     quiet,
     ticking,
-    glyph: turn.phase === 'stopped' ? 'stopped' : turn.phase === 'failed' ? 'failed' : 'spinner',
+    glyph: turn.phase === 'stopped' || turn.phase === 'failed' ? 'none' : 'spinner',
     announcement: announcementFor(turn.phase, nowText, aside, quiet),
     steps,
   };
 }
 
 /**
- * D3: `step 7 · 1m 12s · last step 40s ago`, with `step N` omitted while N is
- * 0 and the silence segment omitted under `QUIET_SHOW_MS`. Past
- * `QUIET_LONG_MS` the silence segment reads `still working · 1m 40s since last
- * step`. While sending there is nothing to time yet.
+ * How long it has been: "1 min 12 s", and from five seconds of silence on "1 min 12 s,
+ * last step 40 s ago". Past `QUIET_LONG_MS` it says first what a person wants to know: still
+ * working. While sending there is nothing to time yet. How many steps it took stands
+ * over the steps themselves.
  */
-function metaLine(
-  phase: TurnInProgress['phase'],
-  steps: number,
-  elapsed: number,
-  silence: number,
-): string {
+function metaLine(phase: TurnInProgress['phase'], elapsed: number, silence: number): string {
   if (phase === 'sending') return '';
-  const segments: string[] = [];
-  if (steps > 0) segments.push(`step ${steps}`);
-  segments.push(formatClock(elapsed));
-  if (phase === 'waiting') {
-    // Nothing has arrived yet, so there is no "last step" to be quiet since.
-    if (silence >= QUIET_LONG_MS) segments.push('still working');
-  } else if (silence >= QUIET_LONG_MS) {
-    segments.push(`still working · ${formatClock(silence)} since last step`);
-  } else if (silence >= QUIET_SHOW_MS) {
-    // `ageAgo`: kit/time.ts is the one place a relative label gains `ago`.
-    segments.push(`last step ${ageAgo(formatClock(silence))}`);
-  }
-  return segments.join(' · ');
+  const clock = formatClock(elapsed);
+  // Nothing has arrived yet while it waits, so there is no last step to be quiet since.
+  if (phase === 'waiting') return silence >= QUIET_LONG_MS ? `Still working, ${clock}` : clock;
+  if (silence >= QUIET_LONG_MS) return `Still working, ${formatClock(silence)} since the last step`;
+  // `ageAgo`: kit/time.ts is the one place a relative label gains `ago`.
+  return silence >= QUIET_SHOW_MS ? `${clock}, last step ${ageAgo(formatClock(silence))}` : clock;
 }
 
 /**

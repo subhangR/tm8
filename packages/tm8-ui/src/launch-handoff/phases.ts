@@ -1,7 +1,8 @@
 /**
- * THE BOOT PHASES (task 01a182d2) — what the launching page ticks off, in order:
- * Admitted (the node took the launch) → Lane (checkout ready) → Briefing
- * (prompt composed) → Agent (process started) → Live.
+ * THE BOOT PHASES (task 01a182d2) — what the starting page ticks off, in order:
+ * admitted (the node took the launch) → lane (checkout ready) → briefing
+ * (prompt composed) → agent (process started) → live. A person reads what each
+ * means for them: a place, its files, the job, the agent, at work.
  *
  * CONTRACT: pure functions, no state. `launchPhases(inputs)` → the five rows,
  * each `done | active | pending | failed`; `bootPhaseOf(state)` reads the
@@ -45,9 +46,8 @@ export type PhaseMark = 'done' | 'active' | 'pending' | 'failed';
 
 export interface PhaseRow {
   id: BootStep;
-  label: string;
-  /** The fact the row stands for, in words. */
-  detail: string;
+  /** The step in words: what is done, what is being done, or what did not happen. */
+  says: string;
   mark: PhaseMark;
 }
 
@@ -74,37 +74,21 @@ export interface PhaseInputs {
   workdir: LaunchWorkdirMode;
 }
 
-const LANE_DETAIL: Record<LaunchWorkdirMode, string> = {
-  worktree: 'Worktree checked out',
-  project: 'Project checkout ready',
-  scratch: 'Scratch directory ready',
+/** Each step as it is being taken, or still to come, and as it is behind. A step to come never reads as if it had happened. */
+const SAYS: Readonly<Record<Exclude<BootStep, 'lane'>, readonly [doing: string, done: string, failed: string]>> = {
+  admitted: ['Finding a place for it', 'It has a place on this server', 'This server did not take it on'],
+  briefing: ['Handing over the job', 'It has the job', 'The job could not be handed over'],
+  agent: ['Starting it', 'It has started', 'It did not start'],
+  live: ['Waiting for its first sign', 'It is at work', 'It did not come up'],
 };
-
-/**
- * What a FAILED row says instead of its fact: the row names the step that did
- * not happen, never the success it would have been.
- */
-const FAILED_DETAIL: Record<BootStep, string> = {
-  admitted: 'The node did not take the launch',
-  lane: 'The checkout could not be prepared',
-  briefing: 'The prompt could not be composed',
-  agent: 'The agent process did not start',
-  live: 'The session did not come up',
+const FILES: Readonly<Record<LaunchWorkdirMode, readonly [doing: string, done: string]>> = {
+  worktree: ['Making its own copy of the project', 'Its own copy of the project is ready'],
+  project: ['Opening the folder of the project', 'The folder of the project is ready'],
+  scratch: ['Making an empty folder for it', 'Its folder is ready'],
 };
-
-function labelled(id: BootStep, workdir: LaunchWorkdirMode): Omit<PhaseRow, 'mark'> {
-  switch (id) {
-    case 'admitted':
-      return { id, label: 'Admitted', detail: 'The node took the launch' };
-    case 'lane':
-      return { id, label: 'Lane', detail: LANE_DETAIL[workdir] };
-    case 'briefing':
-      return { id, label: 'Briefing', detail: 'Prompt composed' };
-    case 'agent':
-      return { id, label: 'Agent', detail: 'Process started' };
-    case 'live':
-      return { id, label: 'Live', detail: 'Session running' };
-  }
+function saysOf(id: BootStep, mark: PhaseMark, workdir: LaunchWorkdirMode): string {
+  const [doing, done, failed] = id === 'lane' ? [...FILES[workdir], 'Its files could not be prepared'] : SAYS[id];
+  return mark === 'done' ? done! : mark === 'failed' ? failed! : doing!;
 }
 
 /** How many steps are DONE: the count of rows ticked, 0…5. */
@@ -133,8 +117,7 @@ export function launchPhases(inputs: PhaseInputs): PhaseRow[] {
     const mark: PhaseMark = index < done
       ? 'done'
       : index === done ? (failedRow ? 'failed' : stopped ? 'pending' : 'active') : 'pending';
-    const row = labelled(id, inputs.workdir);
-    return { ...row, ...(mark === 'failed' ? { detail: FAILED_DETAIL[id] } : {}), mark };
+    return { id, says: saysOf(id, mark, inputs.workdir), mark };
   });
 }
 

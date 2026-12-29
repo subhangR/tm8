@@ -39,13 +39,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConnectorToggleList } from '../../mcp/ConnectorToggleList';
 import { connectorRows, needsAttention, readyCount } from '../../mcp/row-model';
-import { useMcpCatalog } from '../../mcp/context';
+import { useMcpCatalog, useMcpPort } from '../../mcp/context';
 import type { McpSelection } from '../../mcp/port';
+import { Button } from '../../kit';
+import { CHAT_WORDS } from '../words';
 import { ComposerIcon } from './ComposerIcons';
 import { ComposerPopover } from './ComposerPopover';
-
-/** The §10.4 state for a thread opened through a Space link. */
-export const LINK_CONNECTORS_REASON = 'Chats opened through a Space link don’t get connectors.';
 
 export interface ChatConnectorsState {
   /** What the sheet draws. `undefined` = on the Space's defaults. */
@@ -54,7 +53,7 @@ export interface ChatConnectorsState {
   change(next: McpSelection[] | undefined): void;
   /** A read or write in flight. */
   busy: boolean;
-  /** The last write's failure, for the sheet's "Couldn't update connectors". */
+  /** Why the last write was refused, for a log; a person reads a sentence of ours. */
   error: string | null;
   /** The stored row could not be read, so the sheet must not pretend to know. */
   unreadable: boolean;
@@ -71,7 +70,8 @@ export interface ChatConnectorsState {
  * of bug that silently lends an account to the wrong conversation.
  */
 export function useChatConnectors(chatId: string | null): ChatConnectorsState {
-  const { port } = useMcpCatalog();
+  // The port alone: whoever asks for the catalog reads it, and here nobody looks at it.
+  const port = useMcpPort();
   const [local, setLocal] = useState<McpSelection[] | undefined>();
   const [stored, setStored] = useState<McpSelection[] | undefined>();
   const [busy, setBusy] = useState(false);
@@ -109,11 +109,9 @@ export function useChatConnectors(chatId: string | null): ChatConnectorsState {
     setError(null);
     write(chatId, next ?? null).then(
       landed => { setStored(landed ?? undefined); setUnreadable(false); },
-      (cause: unknown) => {
-        // The switch REVERTS, because `stored` never moved: the sheet is drawn
-        // from the server's answer and an unanswered write changed nothing.
-        setError(cause instanceof Error ? cause.message : 'Couldn’t update connectors');
-      },
+      // The switch REVERTS, because `stored` never moved: the sheet is drawn
+      // from the server's answer and an unanswered write changed nothing.
+      (cause: unknown) => { setError(cause instanceof Error ? cause.message : 'refused'); },
     ).finally(() => { writing.current = false; setBusy(false); });
   }, [chatId, port]);
 
@@ -125,6 +123,15 @@ export function useChatConnectors(chatId: string | null): ChatConnectorsState {
     unreadable,
     available: Boolean(port) && (chatId === null || canRead),
   };
+}
+
+export interface ConnectorsOn { count: number; attention: boolean }
+
+/** How many connectors this chat has on and ready, and whether one of them needs its person. It reads them: ask once, and hand the answer on. */
+export function useConnectorsOn(state: ChatConnectorsState, targetId?: string, teamMemberId?: string): ConnectorsOn {
+  const { catalog } = useMcpCatalog(targetId, teamMemberId);
+  const rows = catalog ? connectorRows(catalog, state.value ?? catalog.defaults, state.value !== undefined) : [];
+  return { count: readyCount(rows), attention: needsAttention(rows) };
 }
 
 export interface ChatConnectorsSheetProps {
@@ -156,24 +163,20 @@ export function ChatConnectorsSheet({
 }: ChatConnectorsSheetProps) {
   const { catalog, error, loading, port, refresh } = useMcpCatalog(targetId, teamMemberId);
   if (!port || !state.available) {
-    return <p className="tch-pickmenu__note" data-testid={`${testId}-unavailable`}>
-      This node exposes no connectors to chat.
-    </p>;
+    return <p className="tch-menu__note" data-testid={`${testId}-unavailable`}>{CHAT_WORDS.noConnectorsHere}</p>;
   }
   if (state.unreadable) {
-    return <p className="tch-pickmenu__note" role="alert" data-testid={`${testId}-unreadable`}>
-      This chat’s connectors couldn’t be read, so they aren’t shown. Reopen the chat to try again.
-    </p>;
+    return <p className="tch-menu__note" role="alert" data-testid={`${testId}-unreadable`}>{CHAT_WORDS.connectorsOfChatUnread}</p>;
   }
   if (!catalog) {
     return error
-      ? <p className="mcp-error" role="alert" data-testid={`${testId}-error`}>
-          Couldn’t load connectors. <button type="button" className="tch-addmenu__row" onClick={refresh}>Retry</button>
+      ? <div className="tch-menu__note" role="alert" data-testid={`${testId}-error`}>
           {/* Said out loud: this failure does not stop the message. */}
-          <small>Sending still works — the server applies this Space’s defaults.</small>
-        </p>
-      : <p className="tch-pickmenu__note" role="status" data-testid={`${testId}-loading`}>
-          {loading ? 'Loading connectors…' : 'No connectors on this surface.'}
+          <p>{CHAT_WORDS.connectorsUnread} {CHAT_WORDS.sendWithoutConnectors}</p>
+          <Button onClick={refresh}>{CHAT_WORDS.tryAgain}</Button>
+        </div>
+      : <p className="tch-menu__note" role="status" data-testid={`${testId}-loading`}>
+          {loading ? CHAT_WORDS.readingConnectors : CHAT_WORDS.noConnectorsHere}
         </p>;
   }
   return (
@@ -184,29 +187,22 @@ export function ChatConnectorsSheet({
         onChange={state.change}
         disabled={disabled || state.busy}
         filterable
-        resetLabel={targetId ? 'Reset to context defaults' : 'Reset to Space defaults'}
         contextualDefaults={Boolean(targetId)}
         testId={`${testId}-toggles`}
-        {...(streaming
-          ? { notice: 'Applies to your next message — the turn now running keeps the connectors it started with.' }
-          : {})}
+        {...(streaming ? { notice: CHAT_WORDS.connectorsNextMessage } : {})}
       />
-      {state.error ? (
-        <p className="mcp-error" role="alert" data-testid={`${testId}-save-error`}>
-          Couldn’t update connectors. {state.error}
-        </p>
-      ) : null}
+      {state.error !== null ? <p className="tch-menu__note" role="alert" data-testid={`${testId}-save-error`}>{CHAT_WORDS.connectorsNotSaved}</p> : null}
     </div>
   );
 }
 
 /**
- * §10.4's chip: `🔌 N`, where N is switched on AND ready.
+ * "2 connectors" in the box: switched on AND ready.
  *
  * HIDDEN when nothing is on and the thread is on defaults, so a Space with no
  * connectors adds no furniture to the composer for a user who has never heard
  * of them. It is NOT hidden at zero when the human chose zero: `[]` is a
- * decision, and the struck-through `0` is how the composer admits to it.
+ * decision, and the box says it.
  *
  * It opens the same body as the ＋ sheet. Two triggers, one component — the
  * alternative was reaching into `AddToTurnMenu`'s popover state from outside,
@@ -214,36 +210,31 @@ export function ChatConnectorsSheet({
  */
 export function ConnectorsChip({
   state,
+  on: { count, attention },
   targetId,
   teamMemberId,
   streaming = false,
   disabled = false,
   testId = 'tch-connectors-chip',
-}: ChatConnectorsSheetProps) {
-  const { catalog } = useMcpCatalog(targetId, teamMemberId);
-  const explicit = state.value !== undefined;
-  const rows = catalog ? connectorRows(catalog, state.value ?? catalog.defaults, explicit) : [];
-  const count = readyCount(rows);
-  const attention = needsAttention(rows);
-  if (!state.available || (!explicit && count === 0)) return null;
-  const allOff = explicit && state.value?.length === 0;
+}: ChatConnectorsSheetProps & { on: ConnectorsOn }) {
+  if (!state.available || (state.value === undefined && count === 0)) return null;
+  const words = CHAT_WORDS.connectorCount(count);
   return (
     <ComposerPopover
-      label={`Connectors — ${count} on`}
+      label={CHAT_WORDS.connectors}
+      value={attention ? `${words}, ${CHAT_WORDS.reconnect}` : words}
       testId={testId}
-      title="connectors for this chat"
       menuWidth={340}
       menuHeight={420}
       fitViewport
       disabled={disabled}
       className="tch-connectors-chip"
-      trigger={
-        <span className="tch-connectors-chip__face" data-attention={attention || undefined} data-off={allOff || undefined}>
-          <ComposerIcon name="plug" />
-          <span className="tch-connectors-chip__n">{count}</span>
-          {attention ? <span className="tch-connectors-chip__dot" aria-label="a connector needs reconnecting" /> : null}
-        </span>
-      }
+      title={attention ? CHAT_WORDS.reconnect : undefined}
+      trigger={<>
+        <ComposerIcon name="plug" />
+        <span className="tch-pop__value">{words}</span>
+        {attention ? <span className="tch-connectors-chip__dot" aria-hidden="true" /> : null}
+      </>}
     >
       {() => (
         <ChatConnectorsSheet

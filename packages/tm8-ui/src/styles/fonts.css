@@ -167,3 +167,18 @@
   src: url('/fonts/Newsreader-500-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+
+/* ==========================================================================
+   THE DRAWN SIGNS: characters the app types in its labels and no font above
+   holds, the plus of "＋ Attach" first of all. A machine that has them in no
+   font of its own shows an empty square. One file of 1 KB, drawn by
+   scripts/signs-font.py, under the names and weights of our fonts and for
+   these characters only, so no label has to know of it.
+   ========================================================================== */
+@font-face { font-family: 'Hanken Grotesk'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/Signs.woff2') format('woff2'); unicode-range: U+2316-2317, U+2442-2443, U+24D8, U+26BF, U+26E8, U+26ED, U+29B8, U+29C9, U+2AFC, U+FF0B; }
+@font-face { font-family: 'Hanken Grotesk'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/Signs.woff2') format('woff2'); unicode-range: U+2316-2317, U+2442-2443, U+24D8, U+26BF, U+26E8, U+26ED, U+29B8, U+29C9, U+2AFC, U+FF0B; }
+@font-face { font-family: 'Hanken Grotesk'; font-style: normal; font-weight: 600; font-display: swap; src: url('/fonts/Signs.woff2') format('woff2'); unicode-range: U+2316-2317, U+2442-2443, U+24D8, U+26BF, U+26E8, U+26ED, U+29B8, U+29C9, U+2AFC, U+FF0B; }
+@font-face { font-family: 'Hanken Grotesk'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/Signs.woff2') format('woff2'); unicode-range: U+2316-2317, U+2442-2443, U+24D8, U+26BF, U+26E8, U+26ED, U+29B8, U+29C9, U+2AFC, U+FF0B; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/Signs.woff2') format('woff2'); unicode-range: U+2316-2317, U+2442-2443, U+24D8, U+26BF, U+26E8, U+26ED, U+29B8, U+29C9, U+2AFC, U+FF0B; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/Signs.woff2') format('woff2'); unicode-range: U+2316-2317, U+2442-2443, U+24D8, U+26BF, U+26E8, U+26ED, U+29B8, U+29C9, U+2AFC, U+FF0B; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 600; font-display: swap; src: url('/fonts/Signs.woff2') format('woff2'); unicode-range: U+2316-2317, U+2442-2443, U+24D8, U+26BF, U+26E8, U+26ED, U+29B8, U+29C9, U+2AFC, U+FF0B; }

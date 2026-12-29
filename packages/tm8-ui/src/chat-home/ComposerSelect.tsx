@@ -1,13 +1,6 @@
 /**
- * ONE THREAD SETTING, AS A DROP-UP INSIDE THE COMPOSER.
- *
- * WHY IT REPLACED THE HEADER PANEL AND THE CHIP ROWS. A thread's three
- * write-once facts — teammate, mode, model — used to be drawn twice: a select
- * panel above the transcript AND, for a new thread, a five-wide mode radio row
- * plus one chip per teammate inside the composer. Both grew with the roster and
- * both ate the top of the canvas, which is the part a conversation actually
- * needs. A trigger is CONSTANT height and states its own value, so the settings
- * cost the same three buttons whether the space has two teammates or twenty.
+ * ONE OF A SHORT LIST, as a field that opens it. The chat's own settings left it for
+ * the "This chat" menu; the agents a chat may start and the loop form still take one.
  *
  * THE MENU IS PORTALLED (`useMenuAnchor`) for the reason the board's filter
  * selects are: `.tch-composer` is a bordered card inside a `container-type`
@@ -34,6 +27,8 @@ import type { EntityId } from '@tm8/contract';
 import { Avatar, useMenuAnchor } from '../kit';
 import { MobileSheet, useMobileSurface } from '../mobile';
 import { useDismissable } from '../panels/useDismissable';
+import { ComposerIcon } from './composer/ComposerIcons';
+import './composer-select.css';
 
 /** `.tch-pickmenu`'s own max-height (260, chat-home.css) + its 4px offset. */
 const MENU_HEIGHT = 264;
@@ -210,38 +205,22 @@ export function ComposerSelect({
           <span className="tch-pickmenu__text">
             <span className="tch-pickmenu__name">{option.label}</span>
             {option.disabledReason ? (
-              <span className="tch-pickmenu__hint tch-pickmenu__hint--why">{option.disabledReason}</span>
+              <span className="tch-pickmenu__hint">{option.disabledReason}</span>
             ) : option.hint ? (
               <span className="tch-pickmenu__hint">{option.hint}</span>
             ) : null}
           </span>
-          <span className="tch-pickmenu__mark" aria-hidden>
-            {option.id === value ? '✓' : ''}
-          </span>
+          {option.id === value ? <ComposerIcon name="check" /> : null}
         </button>
       </Fragment>))}
       {note ? <p className="tch-pickmenu__note" role="note">{note}</p> : null}
     </div>
   );
 
-  /*
-   * A TRIGGER THAT DRAWS A FACE CAN AFFORD TO LOSE ITS WORD; ONE THAT IS ONLY A
-   * WORD CANNOT. In a narrow foot the three triggers have to give something
-   * back, and the honest thing to give is the teammate's NAME — because the
-   * avatar beside it already says which teammate, so nothing is actually lost.
-   * Doing the same to mode or model would leave a caret with no subject.
-   *
-   * The flag is "has an avatar", not "is the teammate picker": the picker that
-   * carries a face is the one that can stand without a label, and keying on the
-   * face means a fourth setting gets the right behaviour for free.
-   */
-  const faced = Boolean(selected?.actor);
-
   return (
     <span
       className={[
         'tch-pick',
-        faced ? 'tch-pick--faced' : '',
         variant === 'quiet' ? 'tch-pick--quiet' : '',
       ].filter(Boolean).join(' ')}
       ref={boxRef}
@@ -302,7 +281,7 @@ export function ComposerSelect({
         ) : null}
         {glyph ? <span className="tch-pick__glyph" aria-hidden>{glyph}</span> : null}
         <span className="tch-pick__value">{selected?.label ?? '—'}</span>
-        <span className="tch-pick__caret" aria-hidden>▾</span>
+        <ComposerIcon name="chevronDown" size={14} className="tch-pick__caret" />
       </button>
 
       {/*

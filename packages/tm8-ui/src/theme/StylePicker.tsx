@@ -324,7 +324,8 @@ export function StylePicker({ variant = 'menu' }: StylePickerProps) {
         )}
       </div>
 
-      {system ? (
+      {/* A set is a light and a dark one by itself. Only two styles that a person put together are told apart by name. */}
+      {system && !usingPreset ? (
         <p className="stylepick__note" data-testid="style-pair-note">
           Light: {currentTitle}. Dark: {darkTitle}.
         </p>

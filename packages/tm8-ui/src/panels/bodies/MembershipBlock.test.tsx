@@ -324,7 +324,12 @@ describe('MembershipBlock — rows, remove, and the bounded picker', () => {
     const items = getByTestId('membership-items');
     // The control-card tile, not a chip row.
     expect(items.querySelector('.pn-tt')).toBeTruthy();
-    expect(items.textContent).toContain(taskUuidTitle.title);
+    /* This one was filed under an id and has no name. No list shows the id. */
+    expect(items.querySelector('.pn-tt__title')!.textContent).toBe('A task without a name');
+    expect(items.textContent).not.toContain(taskUuidTitle.title);
+    /* What it may not do says so without promising that it still loads: this one never does. */
+    expect(items.textContent).toContain('This entry has not loaded, so what you may do with it is not known.');
+    expect(items.textContent).not.toMatch(/waiting/i);
     expect(items.querySelector('.pn-chiprow')).toBeNull();
     // A mixed list leads every row with its kind mark, named for hover.
     expect(

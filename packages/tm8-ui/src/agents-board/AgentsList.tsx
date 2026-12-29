@@ -1,193 +1,215 @@
 /**
- * THE AGENTS. Who needs me, who is working, and what has ended since I last looked? The answer is the first sentence, and
- * under it stands one line for each thing. Everything else is one press away: a question is answered on the page of its
- * agent, a merge and a fix are on the pull requests, and what ended before is folded into its day. The board is a second
- * way to see the same agents.
+ * THE AGENTS, in three lists: who needs me, who works, who has ended. One line for each agent, and every line reads the
+ * same way: its job, how it stands, whose work it is, since when.
+ *
+ * What needs the person is the same list as on the page Needs you, with the same answers in place. What works stands under
+ * it, with the step each agent takes at this moment. What has ended is folded after the newest five, however many there
+ * are, and a search finds the old ones.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { agentState, groupOf, type AgentsBoard, type BoardSession, type PullRequestList, type PullRequestRow } from '@tm8/contract';
-import { absTime, clockTime } from '../kit/time';
+import { groupOf, type AgentsBoard, type EntityId, type PullRequestList } from '@tm8/contract';
+import { NeedsYouList } from '../attention/NeedsYouList';
+import { useNeedsYou } from '../attention/needs-you-store';
+import { STATE_TONE, sessionRowWord } from '../domain/session-outcome';
+import { WORDS } from '../domain/words';
+import { Button, EmptyState, ListHeading, Row, Rows } from '../kit';
 import { count, dayName, instant } from '../observability/words';
-import {
-  past, askingOf, became, becameAll, cutOffOf, dayAndTime, dayWord, daysOf, doing, endedOf, findIn, headline, isOver, nameOf, overAt, pullName, whoOf, withHelpers, type Asking, type CutOff,
-} from './agents';
-import { BoardView } from './Board';
+import { eachOf, useAct } from './AgentNeeds';
+import { dayAndTime, dayWord, daysOf, findIn, rowWords, type Agent } from './agents';
+import { Ending } from './Ending';
+import { listsOf, type AgentLists } from './lists';
 import type { LastLook } from './last-looked';
-import { Answer, Door, Fold, Lines, Mark, Part, Tile, ViewSwitch, You, useFirst, type Line } from './parts';
-import type { FoundAgent } from './port';
+import type { Doing, FoundAgent } from './port';
 import { useWork, type WorkReads } from './reads';
+import { AgentLine, Face, Who } from './row';
 import { useDoors } from './view';
 
 /** What is read from the top. The rest is one press away. */
-const QUESTIONS = 5;
 const WORKING = 12;
-const ENDED = 8;
+const ENDED = 5;
 const FOUND = 20;
+const BROKE = 'What broke';
 
-export function AgentsList({ page, data, reads, viewerId, look, now, waits }: {
-  page: 'list' | 'board'; data: AgentsBoard; reads: WorkReads; viewerId: string; look: LastLook; now: number;
-  /** The requests that still wait, by their ids. Null: not known, and then those of the board do. */
-  waits: string | null;
-}) {
-  const { openPage } = useDoors();
-  // Not read, or not to be read: then nothing is said about them.
+export interface AgentsListProps {
+  agents: readonly Agent[];
+  board: AgentsBoard;
+  reads: WorkReads;
+  look: LastLook;
+  now: number;
+  /** Of what has ended only what broke, from the start. */
+  onlyBroken: boolean;
+}
+
+export function AgentsList({ agents, board, reads, look, now, onlyBroken }: AgentsListProps) {
+  const { openPage, requests } = useDoors();
+  const [words, setWords] = useState('');
+  const { items } = useNeedsYou();
+  const lists = useMemo(() => listsOf(agents, items, board), [agents, items, board]);
+  const { needs, working } = lists;
+  const doing = useWork(reads.doing, null, reads.onStep).data;
   const pulls = useWork(reads.pullRequests, null, reads.onMoved).data;
-  const asking = useMemo(() => askingOf(data.sessions, viewerId, now).filter(({ ask }) => waits === null || waits.includes(ask.id)), [data, viewerId, now, waits]);
-  const cut = useMemo(() => cutOffOf(data, now), [data, now]);
-  const { ready, stuck } = useMemo(() => pullsThatWait(pulls, now), [pulls, now]);
-  const working = data.sessions.filter((s) => !isOver(s));
-  const ended = useMemo(() => endedOf(data), [data]);
-  const fresh = ended.filter((s) => overAt(s) > look.at);
-  const needs = asking.length + [cut, ready, stuck].filter((all) => all.length > 0).length;
-  const none = pulls !== null && pulls.openTotal + pulls.unreadTotal + pulls.settledTotal === 0;
-  const allPulls = none ? null : <p className="ab-all"><Door open={() => openPage('pull-requests')}>All pull requests</Door></p>;
+  const over = <Ended lists={lists} since={board.since} look={look} now={now} onlyBroken={onlyBroken} />;
   return (
     <>
-      <Answer says={headline({ asking, needs: needs > 0, working: working.length, ended: fresh.length, first: look.first })}>{data.sessions.length > 0 ? <ViewSwitch page={page} /> : null}</Answer>
-      {page === 'board' ? <><BoardView data={data} viewerId={viewerId} now={now} />{allPulls}</> : (
-        <div className="ab-two">
-          <div>
-            {needs > 0 ? <NeedsYou count={needs} asking={asking} cut={cut} ready={ready} stuck={stuck} now={now} /> : null}
-            <Working all={working} reads={reads} now={now} />
-            {allPulls}
-          </div>
-          <Ended data={data} ended={ended} fresh={fresh} find={reads.find} look={look} now={now} />
-        </div>
+      <header className="al-top">
+        <label className="al-find">
+          <span className="kit-hidden">Search every agent</span>
+          <input type="search" value={words} placeholder="Search every agent" onChange={(e) => setWords(e.target.value)} />
+        </label>
+        <Button look="primary" onClick={() => requests.openView({ view: 'newSession' })}>{WORDS.startAgent}</Button>
+      </header>
+      {words.trim() ? <Found words={words.trim()} agents={agents} find={reads.find} now={now} /> : (
+        <>
+          {/* Whoever came for what broke has it first. */}
+          {onlyBroken ? over : null}
+          {needs.length > 0 ? <Needs items={needs} /> : null}
+          <Working agents={working} doing={doing} now={now} />
+          {onlyBroken ? null : over}
+          {pulls ? <p className="al-pulls"><button type="button" className="wd-door" onClick={() => openPage('pull-requests')}>Pull requests</button> <span>{pullsLine(pulls, now)}</span></p> : null}
+        </>
       )}
-      {data.total > data.sessions.length ? <p className="ab-note">{data.total} agents belong here. These are the {data.sessions.length} that started last.</p> : null}
     </>
   );
 }
 
-/** Those a person can merge now, and those that need a fix and have no agent whose process runs. */
-function pullsThatWait(pulls: PullRequestList | null, now: number): { ready: PullRequestRow[]; stuck: PullRequestRow[] } {
-  const all = pulls?.open ?? [];
-  return { ready: all.filter((pr) => groupOf(pr, now) === 'merge'), stuck: all.filter((pr) => groupOf(pr, now) === 'fix' && !pr.session?.running) };
+/** "2 are ready to merge, 1 needs a fix": what a person can do there now. */
+function pullsLine({ open }: PullRequestList, now: number): string {
+  const n = (group: string) => open.filter((pr) => groupOf(pr, now) === group).length;
+  const [ready, fix] = [n('merge'), n('fix')];
+  const said = [ready > 0 ? `${ready} ${ready === 1 ? 'is' : 'are'} ready to merge` : '', fix > 0 ? `${fix} ${fix === 1 ? 'needs' : 'need'} a fix` : ''].filter(Boolean).join(', ');
+  return said || (open.length === 0 ? 'none is open' : `${open.length} open, none needs you`);
 }
 
-function NeedsYou({ count: n, asking, cut, ready, stuck, now }: { count: number; asking: readonly Asking[]; cut: readonly CutOff[]; ready: readonly PullRequestRow[]; stuck: readonly PullRequestRow[]; now: number }) {
-  const { openEntity, openPage } = useDoors();
-  const { shown, more } = useFirst(asking, QUESTIONS);
-  const lost = cut.reduce((sum, { sessions }) => sum + sessions.length, 0);
-  const named = (all: readonly PullRequestRow[]): string => `${all.length > 1 ? 'The newest: ' : ''}${pullName(all[0]!)}`;
-  // One of them opens itself, and several are on their page.
-  const openPulls = (all: readonly PullRequestRow[]) => () => (all.length === 1 ? openEntity(all[0]!.id, 'pull_request') : openPage('pull-requests'));
-  const lines: (Line | false)[] = [
-    ready.length > 0 && { id: 'ready', mark: <Mark art="merge" />, title: `${count(ready.length, 'pull request')} ${ready.length === 1 ? 'is' : 'are'} ready to merge`, sub: named(ready), open: openPulls(ready) },
-    lost > 0 && {
-      id: 'cut', mark: <Mark art="block" tone="block" />, title: `${count(lost, 'agent')} ${lost === 1 ? 'was' : 'were'} cut off this week and did not come back`,
-      sub: `${cut.slice(0, 2).map(({ name }) => name).join(', ')}${cut.length > 2 ? ` and ${cut.length - 2} more` : ''}`, open: () => openPage('cut-off'),
-    },
-    stuck.length > 0 && {
-      id: 'fix', mark: <Mark art="pull" tone="block" />, title: `${count(stuck.length, 'pull request')} ${stuck.length === 1 ? 'needs' : 'need'} a fix, and no agent is on ${stuck.length === 1 ? 'it' : 'them'}`,
-      sub: named(stuck), open: openPulls(stuck),
-    },
-  ];
+function Needs({ items }: { items: Parameters<typeof NeedsYouList>[0]['items'] }) {
+  const { requests } = useDoors();
+  const [open, setOpen] = useState<EntityId | null>(null);
   return (
-    <Part title="Needs you" count={n}>
-      {/* A question is the one thing here that only a person can move on, so its words stand whole. */}
-      {asking.length > 0 ? (
-        <div className="ab-asks">
-          <Lines label="Questions that wait for an answer" items={shown.map(({ session: s, ask, you }) => ({
-            id: ask.id, mark: <You />, title: ask.words, sub: `${nameOf(s)} asked ${you ? 'you' : 'anybody'} ${past(instant(ask.at), now)}`, open: () => openPage('agent', s.id),
-          }))} />
-          {more}
-        </div>
-      ) : null}
-      <Lines label="What else needs you" items={lines.filter((line) => line !== false)} />
-    </Part>
+    <section className="al-part" aria-label={WORDS.agentsNeedYou}>
+      <ListHeading count={items.length}>{WORDS.agentsNeedYou}</ListHeading>
+      <NeedsYouList label={WORDS.agentsNeedYou} items={items} open={open} onOpen={setOpen} doors={requests} onAnswered={(item, last) => { if (last && open === item) setOpen(null); }} />
+    </section>
   );
 }
 
-/** What they do is asked for when the page stands: nobody waits for it, and until it is there each says for how long it works. */
-function Working({ all, reads, now }: { all: readonly BoardSession[]; reads: WorkReads; now: number }) {
-  const { openPage } = useDoors();
-  const known = useWork(reads.doing, null, reads.onStep).data;
-  const { shown, more } = useFirst(all, WORKING);
+/** One agent on one line. A press opens it. */
+export function AgentRow({ agent, now, doing }: { agent: Agent; now: number; doing?: Doing | undefined }) {
+  const { openEntity } = useDoors();
+  const { word, rest } = rowWords(agent, now, doing);
+  const stepping = agent.word.case === 'working' && doing?.step;
   return (
-    <Part title="Working" count={all.length}>
-      {all.length === 0 ? <p className="ab-note">One comes here when somebody starts it.</p> : (
-        <Lines label="Agents that are working" items={shown.map((s) => ({
-          id: s.id, mark: <Tile name={nameOf(s)} tone={agentState(s).tone} />, title: nameOf(s), sub: doing(s, now, known?.get(s.id)), who: whoOf(s), meta: withHelpers(known?.get(s.id), now),
-          open: () => openPage('agent', s.id),
-        }))} />
+    <Row
+      lead={<Face who={agent.session.teammate ? { id: agent.session.teammate.id, name: agent.session.teammate.title ?? 'A teammate without a name', isAgent: true } : null} />}
+      title={<AgentLine name={agent.name} word={stepping ? '' : word} rest={stepping ? [word, rest].filter(Boolean).join(', ') : rest} tone={STATE_TONE[agent.word.tone]} spoken="Working" />}
+      aside={<Who name={agent.session.teammate?.title} since={agent.since} now={now} />}
+      onOpen={() => openEntity(agent.id, 'work_session')}
+      testId="agent-row"
+    />
+  );
+}
+
+function Working({ agents, doing, now }: { agents: readonly Agent[]; doing: ReadonlyMap<string, Doing> | null; now: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? agents : agents.slice(0, WORKING);
+  return (
+    <section className="al-part ag-list" aria-label={WORDS.working}>
+      <ListHeading count={agents.length}>{WORDS.working}</ListHeading>
+      {agents.length === 0 ? <EmptyState>No agent is working.</EmptyState> : (
+        <Rows label={WORDS.working}>{shown.map((agent) => <AgentRow key={agent.id} agent={agent} now={now} doing={doing?.get(agent.id)} />)}</Rows>
       )}
-      {more}
-    </Part>
+      {agents.length > WORKING ? <More all={all} n={agents.length} first={WORKING} press={() => setAll(!all)} /> : null}
+    </section>
   );
 }
+const More = ({ all, n, first, press }: { all: boolean; n: number; first: number; press(): void }) =>
+  <Button look="quiet" className="al-more" aria-expanded={all} onClick={press}>{all ? `Show the first ${first}` : `Show all ${n.toLocaleString('en')}`}</Button>;
 
-const MARKS = { finished: 'done', stopped: 'stop', ended: 'stop', cut: 'block', unstarted: 'block', running: 'info', starting: 'info' } as const;
-const StateMark = ({ of }: { of: Parameters<typeof agentState>[0] }) => { const { key, tone } = agentState(of); return <Mark art={MARKS[key]} tone={tone} />; };
-
-function Ended({ data, ended, fresh, find, look, now }: { data: AgentsBoard; ended: readonly BoardSession[]; fresh: readonly BoardSession[]; find: WorkReads['find']; look: LastLook; now: number }) {
-  const { openPage } = useDoors();
-  const [words, setWords] = useState('');
-  const { shown, more } = useFirst(fresh, ENDED);
-  const days = useMemo(() => daysOf(ended.filter((s) => overAt(s) <= look.at)), [ended, look.at]);
-  const line = (s: BoardSession, when: string): Line => ({
-    id: s.id, mark: <StateMark of={s} />, title: nameOf(s), sub: became(s, now), meta: <time title={absTime(overAt(s))}>{when}</time>, open: () => openPage('agent', s.id),
-  });
+function Ended({ lists: { ended, endedCount, faults, faultsCount }, since, look, now, onlyBroken }: { lists: AgentLists; since: string; look: LastLook; now: number; onlyBroken: boolean }) {
+  const [only, setOnly] = useState(onlyBroken);
+  const [all, setAll] = useState(onlyBroken);
+  const [agents, total] = only ? [faults, faultsCount ?? faults.length] : [ended, endedCount];
+  const fresh = look.first || only ? 0 : agents.filter((a) => a.since > look.at).length;
   return (
-    <Part title="Ended" count={Math.max(data.ended, ended.length)}>
-      <label className="ab-find">
-        <Mark art="search" /><span className="ab-sr">Search every agent</span>
-        <input type="search" value={words} placeholder="Search every agent, also the old ones" onChange={(e) => setWords(e.target.value)} />
-      </label>
-      {words.trim() ? <Found words={words.trim()} data={data} find={find} now={now} /> : (
-        <>
-          {fresh.length > 0 ? (
-            <div className="ab-fresh">
-              <h3>{look.first ? 'In the last day' : `Since you last looked, ${dayAndTime(look.at, now)}`}</h3>
-              <Lines label="Ended lately" items={shown.map((s) => line(s, past(overAt(s), now)))} />
-              {more}
-            </div>
-          ) : null}
-          <div className="ab-days">
-            {days.map((day) => (
-              <Fold key={day.at} title={dayWord(day.at, now)} aside={becameAll(day.sessions)}>
-                {/* The day stands above them, so the time says enough. */}
-                {() => <Lines label={`Ended ${dayWord(day.at, now)}`} items={day.sessions.map((s) => line(s, clockTime(overAt(s))))} />}
-              </Fold>
-            ))}
+    <section className="al-part ag-list" aria-label={only ? BROKE : WORDS.ended}>
+      <ListHeading count={only ? faultsCount : total} door={only ? { label: 'All that ended', onOpen: () => { setOnly(false); setAll(false); } } : faults.length > 0 ? { label: 'Only what broke', onOpen: () => { setOnly(true); setAll(true); } } : null}>{only ? BROKE : WORDS.ended}</ListHeading>
+      {fresh > 0 ? <p className="al-quiet">{fresh} since you last looked, {dayAndTime(look.at, now)}</p> : null}
+      {only ? <LetGo agents={agents} /> : null}
+      {agents.length === 0 ? <EmptyState>{only ? 'Nothing that broke is left.' : 'No agent has ended in the last days.'}</EmptyState>
+        : !all ? <Rows label={WORDS.ended}>{agents.slice(0, ENDED).map((agent) => <AgentRow key={agent.id} agent={agent} now={now} />)}</Rows>
+        : daysOf(agents).map((day) => (
+          <div key={day.at} className="al-day">
+            <h3>{dayWord(day.at, now)}</h3>
+            <Rows label={`${WORDS.ended}, ${dayWord(day.at, now)}`}>{day.agents.map((agent) => <AgentRow key={agent.id} agent={agent} now={now} />)}</Rows>
           </div>
-          {data.ended > ended.length ? <p className="ab-note">{data.ended} ended since {dayName(data.since.slice(0, 10))}, and the last {ended.length} are here. The search finds the others.</p> : null}
-        </>
-      )}
-    </Part>
+        ))}
+      {agents.length > ENDED ? <More all={all} n={agents.length} first={ENDED} press={() => setAll(!all)} /> : null}
+      {all && !only && total > agents.length ? <p className="al-quiet">{total.toLocaleString('en')} ended since {dayName(since.slice(0, 10))}, and the last {agents.length} are here. The search finds the others.</p> : null}
+    </section>
+  );
+}
+
+const asItStood = ({ id, since }: Agent): string => `${id} ${since}`;
+
+/**
+ * All that broke, for whoever wants none of it any more: one by one that is a press on each page. It takes the agents that
+ * are this reader's question, as Needs you does, and no work of somebody else. How many others stand here is said beside it.
+ */
+function LetGo({ agents }: { agents: readonly Agent[] }) {
+  const { acts } = useNeedsYou();
+  const { busy, problem, run } = useAct();
+  /* Those that were let go from here, each as it stood. They are asked about no more, also before the list is read again. */
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const own = agents.filter((agent) => agent.word.theirs && !gone.has(asItStood(agent)));
+  const others = agents.filter(({ word }) => !word.theirs);
+  const starters = new Set(others.map(({ record }) => record?.createdBy.displayName ?? 'somebody else'));
+  if (!acts) return null;
+  const end = (all: readonly Agent[]) => void run('end', eachOf(all, async (agent) => { await acts.letGo(agent.id); setGone((was) => new Set([...was, asItStood(agent)])); }));
+  return (
+    <div className="al-letgo">
+      {own.length > 1 ? (
+        <Ending agents={own} busy={busy} onEnd={end}
+          after={others.length > 0 ? <span className="wd-quiet">{others.length} more {others.length === 1 ? 'was' : 'were'} started by {starters.size === 1 ? [...starters][0] : 'others'}.</span> : null} />
+      ) : null}
+      {/* The lines are gone with the press, so it is said where they went. */}
+      <p className="wd-quiet" role="status">{gone.size > 0 && !busy ? `${count(gone.size, 'agent')} ${gone.size === 1 ? 'counts' : 'count'} as stopped now.` : ''}</p>
+      {problem ? <p className="an-problem" role="alert">{problem}</p> : null}
+    </div>
   );
 }
 
 /** What the board has is found at once, by its task, its teammate and its project too. Older ones are found by their name, a moment later. */
-function Found({ words, data, find, now }: { words: string; data: AgentsBoard; find: WorkReads['find']; now: number }) {
-  const { openPage, openEntity } = useDoors();
+function Found({ words, agents, find, now }: { words: string; agents: readonly Agent[]; find: WorkReads['find']; now: number }) {
+  const { openEntity } = useDoors();
   const [older, setOlder] = useState<{ words: string; found: FoundAgent[] | null } | null>(null);
+  const [all, setAll] = useState(false);
   useEffect(() => {
     let over = false;
     const got = (found: FoundAgent[] | null) => { if (!over) setOlder({ words, found }); };
     const timer = setTimeout(() => find(words).then(got, () => got(null)), 250);
     return () => { over = true; clearTimeout(timer); };
   }, [words, find]);
-  const here = useMemo(() => findIn(data.sessions, words).sort((a, b) => (isOver(b) ? overAt(b) : now) - (isOver(a) ? overAt(a) : now)), [data, words, now]);
+  const here = useMemo(() => findIn(agents, words).sort((a, b) => Number(a.list === 'ended') - Number(b.list === 'ended') || b.since - a.since), [agents, words]);
   const known = new Set(here.map(({ id }) => id));
   const answered = older?.words === words;
-  const items: Line[] = [
-    ...here.map((s) => ({
-      id: s.id, mark: <StateMark of={s} />, title: nameOf(s), sub: isOver(s) ? became(s, now) : doing(s, now), meta: isOver(s) ? past(overAt(s), now) : '', open: () => openPage('agent', s.id),
-    })),
-    // What the board does not have opens as what it is.
-    ...(older?.found ?? []).filter(({ id }) => !known.has(id)).map((a) => ({
-      id: a.id, mark: <StateMark of={a} />, title: a.title, sub: agentState(a).word, meta: a.endedAt ? past(instant(a.endedAt), now) : '', open: () => openEntity(a.id, 'work_session'),
-    })),
+  const old = (older?.found ?? []).filter(({ id }) => !known.has(id));
+  const n = here.length + old.length;
+  const rows = [
+    ...here.map((agent) => <AgentRow key={agent.id} agent={agent} now={now} />),
+    ...old.map((a) => {
+      // Nobody has asked the server whether one that is still recorded as running runs.
+      const word = sessionRowWord({ kind: 'work_session', ...a, exitedAt: a.endedAt }, 'unknown', { now })!;
+      return (
+        <Row key={a.id} testId="agent-row" lead={<Face who={null} />} title={<AgentLine name={a.title} word={word.word} tone={STATE_TONE[word.tone]} />} aside={a.endedAt ? <Who since={instant(a.endedAt)} now={now} /> : null}
+          onOpen={() => openEntity(a.id, 'work_session')} />
+      );
+    }),
   ];
-  const { shown, more } = useFirst(items, FOUND);
   return (
-    <>
-      <p className="ab-note" role="status">
-        {!answered ? 'Searching…' : older.found === null ? 'The older ones could not be searched.' : items.length === 0 ? `No agent has “${words}” in its name, its task or its teammate.` : `${count(items.length, 'agent')}.`}
+    <section className="al-part ag-list" aria-label="Agents found">
+      <p className="al-quiet" role="status">
+        {!answered ? 'Searching' : older.found === null ? 'The older ones could not be searched.' : n === 0 ? `No agent has “${words}” in its name, its task or its teammate.` : count(n, 'agent')}
       </p>
-      <Lines label="Agents found" items={shown} />
-      {more}
-    </>
+      {n > 0 ? <Rows label="Agents found">{all ? rows : rows.slice(0, FOUND)}</Rows> : null}
+      {n > FOUND ? <More all={all} n={n} first={FOUND} press={() => setAll(!all)} /> : null}
+    </section>
   );
 }

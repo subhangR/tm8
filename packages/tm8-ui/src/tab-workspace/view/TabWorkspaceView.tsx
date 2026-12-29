@@ -1,7 +1,13 @@
 /**
  * The Workspace view root, mounted by GateApp for the `tabs` route
- * (Spec A §3, Spec B §7). Grid: left header | strip over rail | browser |
- * content. Owns the runtime wiring: hooks, persistence, URL sync, dev hook.
+ * (Spec A §3, Spec B §7). Owns the runtime wiring: hooks, persistence, URL
+ * sync, dev hook.
+ *
+ * THE FRAME (28 December 2026), for everybody who has not opted out
+ * (`navigatorFlag.ts`): the top over the whole width, the bar with its words,
+ * the list of the type that was pressed, and what is on the screen: the open
+ * tab, or Home. The classic grid (left header | strip over rail | browser |
+ * content) and the merged navigator stay for devices that stored the choice.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
@@ -15,7 +21,10 @@ import { drainWorkArrival, onWorkArrival } from '../runtime/arrival';
 import { onLaunchTabQueued } from '../runtime/launchTabs';
 import { landQueuedLaunches } from '../../views/useLaunchHandoff';
 import { LaunchPageHostProvider } from './LaunchPageHostProvider';
+import { getBrowserSourceStore } from '../runtime/browserSourceStore';
+import { getPlaceStore } from '../runtime/placeStore';
 import { getRailStore } from '../runtime/railStore';
+import { activeTab } from '../runtime/selectors';
 import { getWorkspaceListStore } from '../bridge/workspaceList';
 import { PanelResizer } from '../../kit/PanelResizer';
 import { VectorIcon } from '../../kit/VectorIcon';
@@ -26,12 +35,15 @@ import { Navigator } from './Navigator';
 import { browserBounds, isNavigatorEnabled, isPinnedRailEnabled } from './navigatorFlag';
 import { ContentHost } from './ContentHost';
 import { useWorkspaceStore } from '../runtime/store';
-import { WorkspaceProvider, useWorkspace, type WorkspaceContextValue, type WorkspaceGateHandles } from './context';
+import { WorkspaceProvider, usePlace, useWorkspace, type WorkspaceContextValue, type WorkspaceGateHandles } from './context';
+import { AppTop } from './AppTop';
 import { LeftHeader, ViewSelector } from './LeftHeader';
+import { PlacesBar } from './PlacesBar';
 import { ScopeRepairBanner } from './RestoreOffer';
 import { RevealPrompt } from './RevealPrompt';
 import { TabStrip } from './TabStrip';
 import { useAbandonedSweep } from './useAbandonedSweep';
+import { useCollapseKey } from './railParts';
 import { WorkspaceRail } from './WorkspaceRail';
 import { useWorkspaceKeys } from './useWorkspaceKeys';
 import './workspace.css';
@@ -59,11 +71,9 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
   const navigator = useMemo(() => isNavigatorEnabled(), []);
   const navCollapsedStored = useStore(getRailStore(spaceId), (s) => s.collapsed);
   const navCollapsed = navigator && (navCollapsedStored ?? false);
-  /* THE PINNED-ONLY RAIL (Subhang 2026-10-17): the rail runs the full height,
-     the list panel carries the tm8 mark in its own top row (no left header),
-     and « on that row collapses the panel to leave the rail alone. */
-  const pinnedRail = useMemo(() => isPinnedRailEnabled(), []);
-  const panelCollapsed = pinnedRail && (navCollapsedStored ?? false);
+  const framed = useMemo(() => isPinnedRailEnabled(), []);
+  const place = usePlace(spaceId);
+  const { list: listOpen, filters, openList, hideList } = place;
   const bounds = useMemo(() => browserBounds(), []);
   const [railAnimating, setRailAnimating] = useState(false);
   const railMounted = useRef(false);
@@ -99,22 +109,25 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
   const resolveKind = useMemo(
     () =>
       async (entityId: string): Promise<KindId | undefined> => {
-        const kindNow = () => {
-          const kind = dataRef.current.detailOf(entityId)?.kind;
-          return isWorkspaceKind(kind) ? kind : undefined;
-        };
-        if (kindNow()) return kindNow();
-        dataRef.current.refetchDetail(entityId);
-        for (let waited = 0; waited < 8000; waited += 200) {
+        const kindNow = () => dataRef.current.detailOf(entityId)?.kind;
+        if (!kindNow()) dataRef.current.refetchDetail(entityId);
+        for (let waited = 0; waited < 8000 && !kindNow(); waited += 200) {
           await new Promise((resolve) => setTimeout(resolve, 200));
-          if (kindNow()) return kindNow();
         }
-        return undefined;
+        const kind = kindNow();
+        return isWorkspaceKind(kind) ? kind : undefined;
       },
     [],
   );
   useEffect(
-    () => initUrlSync(runtime, { viewerId, spaceId, routeTab, routeFile, navigateView, resolveKind }),
+    () => initUrlSync(runtime, {
+      viewerId, spaceId, routeTab, routeFile, navigateView, resolveKind, place: framed ? getPlaceStore(spaceId) : undefined,
+      /* A craft is no tab: it has a mode of its own. */
+      opensElsewhere: (entityId) => {
+        const kind = dataRef.current.detailOf(entityId)?.kind;
+        return kind !== undefined && !isWorkspaceKind(kind);
+      },
+    }),
     // routeTab is read at mount; later changes arrive through hashchange (workstream I).
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runtime, viewerId, spaceId, navigateView, resolveKind],
@@ -158,6 +171,28 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
     }
   }, [layout.expanded, switcherOpen, runtime]);
 
+  /* What was put away from beside this tab comes back as it was. Where none was, it is the list the tab stands in: beside an
+     agent the agents, beside a chat the chats. */
+  const putAwayFrom = useRef<string | null>(null);
+  const toggleList = useCallback(() => {
+    const tab = activeTab(runtime.store.getState());
+    if (listOpen) {
+      putAwayFrom.current = tab?.id ?? null;
+      hideList();
+      return;
+    }
+    const same = tab === null || putAwayFrom.current === tab.id;
+    if (!same && 'kind' in tab) {
+      getBrowserSourceStore(spaceId).getState().setSource(null);
+      runtime.dispatch({ command: 'workspace.browser.set', args: { browserId: 'main', kind: tab.kind }, source: 'click' });
+    }
+    openList(same && filters);
+  }, [listOpen, hideList, openList, filters, runtime, spaceId]);
+  const showBar = useCallback(
+    () => runtime.dispatch({ command: 'workspace.layout.set', args: { expanded: false }, source: 'click' }),
+    [runtime],
+  );
+
   const setBrowserWidth = useCallback(
     (browserWidth: number) =>
       runtime.dispatch({ command: 'workspace.layout.set', args: { browserWidth: Math.round(browserWidth) }, source: 'click' }),
@@ -171,48 +206,62 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
     '--tws-nav-w': navCollapsed ? 'var(--tws-rail-w-collapsed)' : `${layout.browserWidth}px`,
     '--tws-rail-w': railExpanded ? 'var(--tws-rail-w-expanded)' : 'var(--tws-rail-w-collapsed)',
   } as CSSProperties;
+  const resizer = (
+    <div className={navigator ? 'tws-resizer tws-nav-resizer' : 'tws-resizer'}>
+      <PanelResizer
+        side="left"
+        label={framed ? 'List' : navigator ? 'Navigator' : 'Work browser'}
+        width={layout.browserWidth}
+        minWidth={bounds.min}
+        maxWidth={bounds.max}
+        onResize={setBrowserWidth}
+        onReset={() => setBrowserWidth(bounds.initial)}
+      />
+    </div>
+  );
   return (
     <WorkspaceProvider value={value}>
       <LaunchPageHostProvider>
       <div
-        className="tws-root"
+        className={framed ? 'tws-root fr-root' : 'tws-root'}
         data-expanded={layout.expanded || undefined}
         data-nav={navigator || undefined}
         data-nav-collapsed={navCollapsed || undefined}
-        data-pinned-rail={pinnedRail || undefined}
-        data-panel-collapsed={panelCollapsed || undefined}
-        data-rail-expanded={railExpanded || undefined}
-        data-rail-animating={railAnimating || undefined}
+        data-rail-expanded={(!framed && railExpanded) || undefined}
+        data-rail-animating={(!framed && railAnimating) || undefined}
         style={style}
         data-testid="tab-workspace"
       >
-        {layout.expanded || pinnedRail ? null : <LeftHeader />}
-        <TabStrip
-          leading={layout.expanded ? <RestoreNavigation /> : panelCollapsed ? <ShowPanel spaceId={spaceId} /> : undefined}
-        />
-        {/* ONE COLUMN OR TWO. With the navigator on, the kind's list is the
-            navigator's lower slot (§2); with it off, the rail and the browser
-            are the two columns they have always been. */}
-        {layout.expanded ? null : navigator ? (
-          <Navigator slot={<Browser />} />
+        {framed ? (
+          <>
+            {/* A list with a tab beside it, or one that was put away for the tab. On Home there is none to put away. */}
+            <AppTop
+              list={layout.expanded || !(listOpen || place.tab) ? null : { open: listOpen, onToggle: toggleList }}
+              onShowBar={layout.expanded ? showBar : undefined}
+            >
+              <TabStrip />
+            </AppTop>
+            <ListKey onToggle={toggleList} />
+            {layout.expanded ? null : <PlacesBar />}
+            {layout.expanded || !listOpen ? null : <><Browser />{resizer}</>}
+          </>
         ) : (
           <>
-            <WorkspaceRail />
-            {panelCollapsed ? null : <Browser />}
+            {layout.expanded ? null : <LeftHeader />}
+            <TabStrip leading={layout.expanded ? <RestoreNavigation /> : undefined} />
+            {/* ONE COLUMN OR TWO. With the navigator on, the kind's list is the
+                navigator's lower slot (§2); with it off, the rail and the browser
+                are the two columns they have always been. */}
+            {layout.expanded ? null : navigator ? (
+              <Navigator slot={<Browser />} />
+            ) : (
+              <>
+                <WorkspaceRail />
+                <Browser />
+              </>
+            )}
+            {layout.expanded || navCollapsed ? null : resizer}
           </>
-        )}
-        {layout.expanded || navCollapsed || panelCollapsed ? null : (
-          <div className={navigator ? 'tws-resizer tws-nav-resizer' : 'tws-resizer'}>
-            <PanelResizer
-              side="left"
-              label={navigator ? 'Navigator' : 'Work browser'}
-              width={layout.browserWidth}
-              minWidth={bounds.min}
-              maxWidth={bounds.max}
-              onResize={setBrowserWidth}
-              onReset={() => setBrowserWidth(bounds.initial)}
-            />
-          </div>
         )}
         <ContentHost />
         <ScopeRepairBanner />
@@ -223,24 +272,14 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
   );
 }
 
+/** ⌘\ puts the list away and brings it back, as the button over it does. */
+function ListKey({ onToggle }: { onToggle(): void }) {
+  useCollapseKey(onToggle);
+  return null;
+}
+
 /* "sidebar-show": a panel outline with its left column drawn in. */
 const SIDEBAR_SHOW_ART = ['M2.5 3.5h11v9h-11z', 'M6 3.5v9', 'M3.8 6h1M3.8 8h1'];
-
-/** The pinned-only rail's way back from a collapsed panel, at the strip's head. */
-export function ShowPanel({ spaceId }: { spaceId: string }) {
-  return (
-    <button
-      type="button"
-      className="tws-icon-btn"
-      aria-label="Show panel"
-      title="Show panel"
-      data-testid="tws-show-panel"
-      onClick={() => getRailStore(spaceId).getState().setCollapsed(false)}
-    >
-      <VectorIcon paths={SIDEBAR_SHOW_ART} size={16} />
-    </button>
-  );
-}
 
 /** Spec A §14: the strip's far-left cluster while the navigation is expanded away. */
 function RestoreNavigation() {

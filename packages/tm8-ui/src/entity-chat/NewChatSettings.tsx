@@ -26,18 +26,21 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatMode, EntityId, EntitySummary, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
-import { getKind } from '../domain';
-import { modelCatalog } from '../domain/model-catalog';
+import { modelCatalog, modelNames } from '../domain/model-catalog';
+import { WORDS } from '../domain/words';
+import { Button } from '../kit';
 import {
-  customKindLabel,
   lastChatMode,
   lastChatPicks,
   rememberChatStart,
   resolveChatDefault,
   useChatDefaults,
 } from '../chat-defaults';
-import { MODE_SPECS } from '../chat-home/composer/composer-model';
+import { COMPOSER_ROLES, roleOfMode, roleSpec, type ComposerRole } from '../chat-home/composer/composer-model';
 import type { NewChatSeed } from '../chat-home/types';
+import { Details } from '../chat-home/ChatNotice';
+import { kindWord } from '../chat-home/ledger';
+import { CHAT_WORDS, SET_WORDS } from '../chat-home/words';
 
 export type NewChatSettingsSeam = Pick<
   Seam,
@@ -69,10 +72,6 @@ interface Facts {
 }
 
 const SCRATCH = '';
-
-function kindLabel(kind: string): string {
-  return kind.startsWith('c:') ? customKindLabel(kind) : getKind(kind).label;
-}
 
 function projectIdOf(summary: Pick<EntitySummary, 'state'> | null | undefined): EntityId | null {
   const state = summary?.state as { kind?: string; projectId?: string | null } | undefined;
@@ -139,7 +138,11 @@ export function NewChatSettings({ seam, spaceId, nodeKey, subject, composerFor }
      makes the default resolve a beat before "Start chat" lands; re-deciding
      then would swap the viewer's card choices for the default's. */
   const decided = useRef<NewChatSeed | 'card' | null>(null);
-  const models = useMemo(() => modelCatalog(nodeKey).map((model) => ({ id: model.model, label: model.label })), [nodeKey]);
+  const models = useMemo(() => {
+    const offered = modelCatalog(nodeKey);
+    const names = modelNames(offered);
+    return offered.map(({ model, label }) => ({ id: model, label: names.get(model) ?? label }));
+  }, [nodeKey]);
 
   const { refresh } = defaults;
   useEffect(() => {
@@ -158,7 +161,7 @@ export function NewChatSettings({ seam, spaceId, nodeKey, subject, composerFor }
 
   if (started) return <>{composerFor(started)}</>;
   if (kind === null || !fresh || !facts) {
-    return <div className="ecp-card__load" role="status" data-testid="new-chat-loading">Loading chat settings…</div>;
+    return <div className="ecp-card__load" role="status" data-testid="new-chat-loading">{CHAT_WORDS.opening}</div>;
   }
 
   const resolution = resolveChatDefault(defaults.entry, {
@@ -225,7 +228,8 @@ function SettingsCard({ kind, entry, problems, teammates, models, projects, init
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ids = useId();
-  const label = kind === UNKNOWN_KIND ? null : kindLabel(kind);
+  /** "tasks", "docs": what these chats are about, in the middle of a sentence. */
+  const about = kind === UNKNOWN_KIND ? null : kindWord(kind, 2);
   const pick = <K extends keyof CardChoice>(key: K) => (value: CardChoice[K]) => setChoice((current) => ({ ...current, [key]: value }));
   const ready = choice.teammateId !== '' && choice.model !== '';
 
@@ -238,7 +242,7 @@ function SettingsCard({ kind, entry, problems, teammates, models, projects, init
       } catch (refusal) {
         /* The write is admin-gated server-side. Say so and stay on the card:
            the viewer can untick the box and still start the chat. */
-        setError(`Could not save the default for every ${label} chat: ${refusal instanceof Error ? refusal.message : String(refusal)}`);
+        setError(refusal instanceof Error ? refusal.message : String(refusal));
         setSaving(false);
         return;
       }
@@ -256,7 +260,7 @@ function SettingsCard({ kind, entry, problems, teammates, models, projects, init
   return (
     <form
       className="ecp-card"
-      aria-label="New chat settings"
+      aria-label={SET_WORDS.title}
       data-testid="new-chat-card"
       onSubmit={(event) => {
         event.preventDefault();
@@ -264,13 +268,9 @@ function SettingsCard({ kind, entry, problems, teammates, models, projects, init
       }}
     >
       <p className="ecp-card__lead">
-        {label === null
-          ? 'Choose how this chat starts.'
-          : partial
-          ? `${label} chats have a default ${entry.teammateId ? 'teammate' : 'model'} but no ${entry.teammateId ? 'model' : 'teammate'}.`
-          : entry && problems.length > 0
-            ? `The default for ${label} chats no longer resolves.`
-            : `No default for ${label} chats yet.`}
+        {about === null || !(partial || problems.length > 0) ? SET_WORDS.title
+          : partial ? (entry.teammateId ? SET_WORDS.noModel(about) : SET_WORDS.noTeammate(about))
+          : SET_WORDS.gone(about)}
       </p>
       {problems.length > 0 ? (
         <ul className="ecp-card__problems" data-testid="new-chat-problems">
@@ -278,33 +278,38 @@ function SettingsCard({ kind, entry, problems, teammates, models, projects, init
         </ul>
       ) : null}
       <label className="ecp-card__row" htmlFor={`${ids}-teammate`}>
-        <span>Teammate</span>
+        <span>{WORDS.whoAnswers}</span>
         <select id={`${ids}-teammate`} data-testid="new-chat-teammate" value={choice.teammateId} onChange={(e) => pick('teammateId')(e.target.value)}>
-          {choice.teammateId === '' ? <option value="">Choose a teammate</option> : null}
+          {choice.teammateId === '' ? <option value="">{SET_WORDS.choose}</option> : null}
           {teammates.map((teammate) => <option key={teammate.id} value={teammate.id}>{teammate.label}</option>)}
         </select>
       </label>
       <label className="ecp-card__row" htmlFor={`${ids}-model`}>
-        <span>Model</span>
+        <span>{CHAT_WORDS.model}</span>
         <select id={`${ids}-model`} data-testid="new-chat-model" value={choice.model} onChange={(e) => pick('model')(e.target.value)}>
-          {choice.model === '' ? <option value="">Choose a model</option> : null}
+          {choice.model === '' ? <option value="">{SET_WORDS.choose}</option> : null}
           {models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
         </select>
       </label>
       <label className="ecp-card__row" htmlFor={`${ids}-mode`}>
-        <span>Mode</span>
-        <select id={`${ids}-mode`} data-testid="new-chat-mode" value={choice.mode} onChange={(e) => pick('mode')(e.target.value as ChatMode)}>
-          {MODE_SPECS.map((spec) => <option key={spec.id} value={spec.id}>{spec.label}</option>)}
+        <span>{CHAT_WORDS.whatItDoes}</span>
+        <select
+          id={`${ids}-mode`}
+          data-testid="new-chat-mode"
+          value={roleOfMode(choice.mode)}
+          onChange={(e) => pick('mode')(roleSpec(e.target.value as ComposerRole).mode)}
+        >
+          {COMPOSER_ROLES.map((way) => <option key={way.id} value={way.id}>{way.word}</option>)}
         </select>
       </label>
       <label className="ecp-card__row" htmlFor={`${ids}-project`}>
-        <span>Project</span>
+        <span>{CHAT_WORDS.project}</span>
         <select id={`${ids}-project`} data-testid="new-chat-project" value={choice.projectId} onChange={(e) => pick('projectId')(e.target.value)}>
-          <option value={SCRATCH}>Scratch</option>
+          <option value={SCRATCH}>{WORDS.noProject}</option>
           {projects.map((project) => <option key={project.id} value={project.id}>{project.label}</option>)}
         </select>
       </label>
-      {label === null ? null : (
+      {about === null ? null : (
         <label className="ecp-card__check">
           <input
             type="checkbox"
@@ -312,13 +317,18 @@ function SettingsCard({ kind, entry, problems, teammates, models, projects, init
             checked={useForKind}
             onChange={(e) => setUseForKind(e.target.checked)}
           />
-          {` Use for every ${label} chat`}
+          {SET_WORDS.always(about)}
         </label>
       )}
-      {error ? <p className="ecp-card__error" role="alert" data-testid="new-chat-error">{error}</p> : null}
-      <button type="submit" className="ecp-card__start" data-testid="new-chat-start" disabled={!ready || saving}>
-        {saving ? 'Saving…' : 'Start chat'}
-      </button>
+      {error ? (
+        <div className="ecp-card__error" role="alert" data-testid="new-chat-error">
+          {SET_WORDS.notSaved}
+          <Details>{error}</Details>
+        </div>
+      ) : null}
+      <Button type="submit" look="primary" className="ecp-card__start" data-testid="new-chat-start" refused={saving ? CHAT_WORDS.saving : ready ? null : SET_WORDS.chooseFirst}>
+        {saving ? CHAT_WORDS.saving : SET_WORDS.start}
+      </Button>
     </form>
   );
 }

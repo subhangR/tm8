@@ -558,8 +558,8 @@ describe('the tail slot resolves to terminate-or-resume, never both and never ne
       const { container } = mount('work_session', SESSION, { session, liveness });
       expect(verbsIn(firstCluster(container))).toContain(expected);
       // TOTAL: Terminate and Resume never both.
-      expect(drawn(container, 'Terminate') && drawn(container, 'Resume')).toBe(false);
-      expect(drawn(container, 'Complete')).toBe(completable);
+      expect(drawn(container, 'Stop') && drawn(container, 'Start again')).toBe(false);
+      expect(drawn(container, 'Mark done')).toBe(completable);
       // A completed row shows a FIXED check instead of the tick (Q2).
       expect(container.querySelector('[data-testid="session-fixed-check"]') !== null)
         .toBe(session.outcome === 'completed');
@@ -624,7 +624,7 @@ describe('the tail slot resolves to terminate-or-resume, never both and never ne
     );
     const cluster = firstCluster(container);
     expect(cluster.querySelector('button[data-action="resume"]')).toBeNull();
-    expect(within(cluster).getByLabelText('Resume')).toBeTruthy();
+    expect(within(cluster).getByLabelText('Start again')).toBeTruthy();
   });
 
   /**

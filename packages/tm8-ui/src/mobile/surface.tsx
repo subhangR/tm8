@@ -43,7 +43,7 @@
  * arrangement without its desktop arrangement being touched, which is the
  * property that lets desktop stay in daily use while this program runs.
  */
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 export interface MobileSurface {
   /**
@@ -55,8 +55,13 @@ export interface MobileSurface {
    * list column with a detail pane behind it.
    */
   readonly oneSurface: boolean;
-  readonly terminalActionsHost?: HTMLElement | null;
-  readonly setTerminalActionsHost?: (host: HTMLElement | null) => void;
+
+  /**
+   * The right end of the frame's header, while an entry is open: where the
+   * screen that shows it puts its one button (`EntityMore`). A DOM node for the
+   * reason `sheetHost` is one.
+   */
+  readonly headerHost?: HTMLElement | null;
 
   /**
    * The frame's sheet region, or `null` where there is none.
@@ -100,6 +105,7 @@ export function useMobileSurface(): MobileSurface {
 
 export interface MobileSurfaceProviderProps {
   readonly sheetHost: HTMLElement | null;
+  readonly headerHost?: HTMLElement | null;
   readonly up?: PhoneUp | null;
   readonly children: ReactNode;
 }
@@ -112,10 +118,7 @@ export interface MobileSurfaceProviderProps {
  * be handed `false` would be a way to get the phone shell's chrome with the
  * desktop's arrangement inside it — a combination no viewer should ever see.
  */
-export function MobileSurfaceProvider({ sheetHost, up = null, children }: MobileSurfaceProviderProps) {
-  const [terminalActionsHost, setTerminalActionsHost] = useState<HTMLElement | null>(null);
-  const value = useMemo<MobileSurface>(() => ({
-    oneSurface: true, sheetHost, terminalActionsHost, setTerminalActionsHost, up,
-  }), [sheetHost, terminalActionsHost, up]);
+export function MobileSurfaceProvider({ sheetHost, headerHost = null, up = null, children }: MobileSurfaceProviderProps) {
+  const value = useMemo<MobileSurface>(() => ({ oneSurface: true, sheetHost, headerHost, up }), [sheetHost, headerHost, up]);
   return <MobileSurfaceContext.Provider value={value}>{children}</MobileSurfaceContext.Provider>;
 }

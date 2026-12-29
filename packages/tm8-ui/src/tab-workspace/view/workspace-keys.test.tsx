@@ -144,14 +144,14 @@ describe('handleWorkKey — creation and the browser', () => {
     const notify = vi.fn();
     handleWorkKey(rt, { command: 'work.browser.focus', ref: 'pin:9' }, notify);
     expect(rt.store.getState().browsers.main.kind).toBe('doc');
-    expect(notify).toHaveBeenCalledWith('Only 6 pinned on the rail.');
+    expect(notify).toHaveBeenCalledWith('Only 6 of your types have a number.');
   });
 
   it('r on a tab with nothing to launch says so', () => {
     const rt = withTabs(1);
     const notify = vi.fn();
     handleWorkKey(rt, { command: 'work.launch' }, notify);
-    expect(notify).toHaveBeenCalledWith('Nothing to launch on this tab.');
+    expect(notify).toHaveBeenCalledWith('No agent can be started on this tab.');
   });
 });
 

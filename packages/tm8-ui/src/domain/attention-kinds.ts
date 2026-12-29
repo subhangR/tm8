@@ -5,17 +5,12 @@
  * · An ASKER is a kind that raises requests of its own: a work session or a
  *   chat (F1). Its tile carries `waiting on you: …` and its detail shows the
  *   banner for what it raised.
- * · A FORM rolled up onto a task gets **Answer form** in the detail block.
  * · What tm8 asks by itself is answered somewhere: `TM8_ASKS`.
  */
 const ASKERS: ReadonlySet<string> = new Set(['work_session', 'chat']);
 
 export function raisesAttention(kind: string | null | undefined): boolean {
   return kind != null && ASKERS.has(kind);
-}
-
-export function isAnswerableForm(kind: string | null | undefined): boolean {
-  return kind === 'form';
 }
 
 /** A request of tm8, by the first word of its mark (`AttentionRequest.signal`). */
@@ -41,7 +36,7 @@ export interface Tm8Asks {
 }
 
 /** To whoever runs the server, in each of their Spaces (488). */
-const SERVER = { for: 'tm8', about: 'This server', next: 'Gone by itself once it is fine again. If you resolve it, it stays away until it gets worse.' } as const;
+const SERVER = { for: 'tm8', about: 'This server', next: 'Gone by itself once it is fine again. If you put it away, it stays away until it gets worse.' } as const;
 
 const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
   'server.data_disk': { ...SERVER, door: 'server', open: 'Look at the server' },
@@ -71,7 +66,7 @@ const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
   bridge_memory_proposal: {
     for: 'requester', door: 'item', next: 'You accept or drop it there.',
     only: 'The proposed memory stays: it is accepted or dropped on the bridge’s page.',
-    others: 'A member of the group decides it there. Resolve puts it away for you alone.',
+    others: 'A member of the group decides it there. If you put it away, it is gone for you alone.',
   },
   'bridge.runtime_down': { for: 'tm8', door: 'item', next: 'Gone by itself once the connection is back.' },
   'bridge.connection_down': { for: 'tm8', door: 'item', next: 'Gone by itself once the connection is linked again.' },

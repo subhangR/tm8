@@ -16,7 +16,11 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntityDetail, EntityId } from '@tm8/contract';
+import { ask, back, board, ME, session as onBoard, workPort } from '../agents-board/work-board.testkit';
+import { AttentionProvider } from '../attention';
+import { fakeSeam, req, SPACE } from '../attention/fake-attention-seam.test-support';
 import type { SessionLiveness } from '../data/seam';
+import type { StateTone } from '../domain/words';
 import { resetChatEntityResolutionCache } from './EntityChip';
 import { resetFleetEntityCache } from './fleet/use-fleet-entities';
 import { buildChatLedger } from './ledger';
@@ -242,8 +246,8 @@ describe('the fixture thread — one row per entity per run, each write drawn ex
   it('writes leave the step list — the receipt row IS the step; the header still counts every step', () => {
     const view = render(<Transcript turns={[fixtureThread()[0]!]} />);
     const head = view.getByTestId('chat-steps-head');
-    expect(head.textContent).toMatch(/^4 steps · read 2 tasks/);
-    expect(head.textContent).not.toContain('Created');
+    // What was read has its own line above it, and what was made is the receipt: neither is said twice.
+    expect(head.textContent).toBe('4 steps');
     // The live turn's only run is open: its list holds the read, not the writes.
     const lines = view.getAllByTestId('chat-step-line').map((line) => line.textContent ?? '');
     expect(lines).toEqual([expect.stringContaining('Read 2 tasks')]);
@@ -254,12 +258,12 @@ describe('the fixture thread — one row per entity per run, each write drawn ex
     const [, second, third] = view.getAllByTestId('turn');
     const moved = rowsIn(second!).find((row) => row.dataset.mark === 'moved')!;
     expect(titleOf(moved)).toBe('Docker socket lifecycle');
-    expect(moved.getAttribute('title')).toBe('to do → working');
+    expect(moved.getAttribute('title')).toBe('From “To do” to “In progress”');
     // The thread later finished it: every row for it now says done.
-    expect(stateOf(moved)).toBe('done');
+    expect(stateOf(moved)).toBe('Done');
     const done = rowsIn(third!).find((row) => row.dataset.mark === 'moved')!;
-    expect(done.getAttribute('title')).toBe('working → done');
-    expect(within(done).getByTestId('chat-receipt-state').dataset.tone).toBe('done');
+    expect(done.getAttribute('title')).toBe('From “In progress” to “Done”');
+    expect(within(done).getByTestId('chat-receipt-state').dataset.status).toBe('done');
   });
 
   it('a refused write is ONE red row with the server’s reason, where it happened — never a detached errline', () => {
@@ -310,7 +314,7 @@ describe('the screenshot case — a task and the worker spawned on it', () => {
     expect(rows).toHaveLength(1);
     expect(view.container.textContent!.split(TITLE)).toHaveLength(2);
     const pill = within(rows[0]!).getByTestId('chat-receipt-session');
-    expect(pill.textContent).toContain('Worker · Opus 5.5');
+    expect(pill.textContent).toContain('Agent on Opus 5.5');
     // The pill is its own control: it opens the session, the row opens the task.
     fireEvent.click(pill);
     fireEvent.click(within(rows[0]!).getAllByRole('button')[0]!);
@@ -337,18 +341,18 @@ describe('the screenshot case — a task and the worker spawned on it', () => {
     const view = render(<Transcript turns={screenshot()} host={host} />);
     const row = () => rowsIn(view.container)[0]!;
     // First paint: what the thread did — it made the task, so: to do.
-    expect(stateOf(row())).toBe('to do');
+    expect(stateOf(row())).toBe('To do');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(within(row()).getByTestId('chat-ledger-session-status').textContent).toBe('live');
+    expect(within(row()).getByTestId('chat-ledger-session-status').textContent).toBe('Working');
 
     // The worker picks the task up. The thread never sees it; the tick does.
     task = 'working';
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STATUS_NOW_TICK_MS);
     });
-    expect(stateOf(row())).toBe('working');
+    expect(stateOf(row())).toBe('In progress');
 
     // The worker finishes the task and completes. Its verdict changes, and the
     // task is read once more — not stuck on what it was at the write.
@@ -357,8 +361,8 @@ describe('the screenshot case — a task and the worker spawned on it', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SESSION_VERDICT_TICK_MS);
     });
-    expect(within(row()).getByTestId('chat-ledger-session-status').textContent).toBe('done');
-    expect(stateOf(row())).toBe('done');
+    expect(within(row()).getByTestId('chat-ledger-session-status').textContent).toBe('Done');
+    expect(stateOf(row())).toBe('Done');
     // Settled: nothing keeps asking.
     const calls = readEntity.mock.calls.length;
     await act(async () => {
@@ -403,52 +407,61 @@ describe('a spawned session shows its live verdict — and no word rather than a
   const tagOf = (view: ReturnType<typeof render>) =>
     view.queryByTestId('chat-ledger-session-status')?.textContent ?? null;
 
-  it('with its task not in the run, the session is its own row: Worker on ◆ Task', async () => {
+  it('with its task not in the run, the agent is a row of its own, named with its model and the task', async () => {
     const view = render(<Transcript turns={spawnOnly()} host={hostWith(async () => sessionDetail('running'), () => 'live')} />);
     const [row] = rowsIn(view.container);
     expect(row!.dataset.kind).toBe('work_session');
-    expect(titleOf(row!)).toMatch(/^Worker · Opus 5\.5 on /);
-    await vi.waitFor(() => expect(tagOf(view)).toBe('live'));
-    expect(view.getByTestId('chat-ledger-session-status').dataset.tone).toBe('live');
+    // Nobody read that task here, so its name is not known: nothing is said about it.
+    expect(titleOf(row!)).toBe('Agent on Opus 5.5');
+    await vi.waitFor(() => expect(tagOf(view)).toBe('Working'));
+    expect(view.getByTestId('chat-ledger-session-status').dataset.tone).toBe('run');
   });
 
-  it('SPEC D1: waiting when live but idle; ended / crashed while the work is open; done / stopped once settled', async () => {
-    const cases: Array<[string, SessionLiveness, string, string?]> = [
-      ['idle', 'live', 'waiting'],
-      ['exited', 'not-running', 'ended'],
-      ['failed', 'not-running', 'crashed'],
-      ['exited', 'not-running', 'done', 'completed'],
-      ['running', 'live', 'done', 'completed'],
-      ['exited', 'not-running', 'stopped', 'stopped'],
+  it('says how it stands as its own page does: one that is quiet is idle, and one that ended with its work open is not done', async () => {
+    const cases: Array<[string, SessionLiveness, string, StateTone, object?]> = [
+      ['idle', 'live', 'Idle', 'quiet'],
+      ['exited', 'not-running', 'Ended, work still open', 'trouble'],
+      ['failed', 'not-running', 'Lost', 'trouble', { endedKind: 'lost' }],
+      ['exited', 'not-running', 'Done', 'quiet', { outcome: 'completed' }],
+      ['running', 'live', 'Done', 'quiet', { outcome: 'completed' }],
+      ['exited', 'not-running', 'Stopped', 'quiet', { outcome: 'stopped' }],
+      ['running', 'stale', 'Checking', 'quiet'],
     ];
-    for (const [status, liveness, word, outcome] of cases) {
+    for (const [status, liveness, word, tone, more] of cases) {
       resetFleetEntityCache();
       const detail = async () => {
         const d = sessionDetail(status);
-        return outcome ? { ...d, state: { ...d.state, outcome } as typeof d.state } : d;
+        return { ...d, state: { ...d.state, ...more } as typeof d.state };
       };
       const view = render(<Transcript turns={spawnOnly()} host={hostWith(detail, () => liveness)} />);
       await vi.waitFor(() => expect(tagOf(view)).toBe(word));
+      expect(view.getByTestId('chat-ledger-session-status').dataset.tone).toBe(tone);
       view.unmount();
     }
   });
 
-  it('no word while the read is unresolved, none without a host, none for a stale record', async () => {
+  it('has the word the page of the agents has: one that asks this person something says so', async () => {
+    const question = ask(1);
+    const agent = onBoard(1, { id: SESSION, status: 'idle', statusSince: back(11), ask: question, asks: 1 });
+    const fake = fakeSeam([req({ id: question.id, entityId: question.entityId })], { v2: true });
+    Object.assign(fake.seam.commands, { workBoard: workPort({ board: async () => board([agent]) }) });
+    const view = render(
+      <AttentionProvider seam={fake.seam} spaceId={SPACE} viewerId={ME.id} delayMs={0}>
+        <Transcript turns={spawnOnly()} host={hostWith(async () => sessionDetail('idle'), () => 'live')} />
+      </AttentionProvider>,
+    );
+    await vi.waitFor(() => expect(tagOf(view)).toBe('Has a question'));
+    expect(view.getByTestId('chat-ledger-session-status').dataset.tone).toBe('wait');
+  });
+
+  it('no word while the read is unresolved, and none without a host', async () => {
     const pending = render(<Transcript turns={spawnOnly()} host={hostWith(() => new Promise(() => {}), () => 'live')} />);
     expect(tagOf(pending)).toBeNull();
     pending.unmount();
 
     const bare = render(<Transcript turns={spawnOnly()} />);
     expect(tagOf(bare)).toBeNull();
-    expect(titleOf(rowsIn(bare.container)[0]!)).toMatch(/^Worker/);
-    bare.unmount();
-
-    resetFleetEntityCache();
-    const stale = render(<Transcript turns={spawnOnly()} host={hostWith(async () => sessionDetail('running'), () => 'stale')} />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(tagOf(stale)).toBeNull();
+    expect(titleOf(rowsIn(bare.container)[0]!)).toMatch(/^Agent on /);
   });
 
   it('a session that ENDS after the turn goes from live to ended on a quiet screen', async () => {
@@ -464,13 +477,13 @@ describe('a spawned session shows its live verdict — and no word rather than a
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(tagOf(view)).toBe('live');
+    expect(tagOf(view)).toBe('Working');
     live = false;
     recorded = 'exited';
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SESSION_VERDICT_TICK_MS);
     });
-    expect(tagOf(view)).toBe('ended');
+    expect(tagOf(view)).toBe('Ended, work still open');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SESSION_VERDICT_TICK_MS * 3);
     });
@@ -518,13 +531,13 @@ describe('content kinds — a thumbnail and a line of what is inside', () => {
     const doc = byKind('doc');
     expect(within(doc).getByTestId('chat-receipt-thumb').dataset.kind).toBe('doc');
     expect(doc.querySelector('.tch-rrow__line')!.textContent).toBe('The provider wraps the docker socket.');
-    expect(within(doc).getByTestId('chat-receipt-meta').textContent).toBe('doc · 47 words');
+    expect(within(doc).getByTestId('chat-receipt-meta').textContent).toBe('47 words');
     const art = byKind('artifact');
     expect(art.querySelector('.tch-rrow__line')!.textContent).toBe('Before and after, desktop and phone');
-    expect(within(art).getByTestId('chat-receipt-meta').textContent).toBe('artifact · 2 files');
+    expect(within(art).getByTestId('chat-receipt-meta').textContent).toBe('2 files');
     const draw = byKind('drawing');
     expect(draw.querySelectorAll('svg rect, svg ellipse, svg line')).toHaveLength(3);
-    expect(within(draw).getByTestId('chat-receipt-meta').textContent).toContain('drawing · 2 shapes · 1 connector');
+    expect(within(draw).getByTestId('chat-receipt-meta').textContent).toContain('2 shapes, 1 connector');
     fireEvent.click(within(doc).getByTestId('chat-receipt-thumb'));
     expect(onOpenEntity).toHaveBeenCalledWith(DOC);
     // A task keeps its glyph: there is nothing inside it to preview.
@@ -552,7 +565,7 @@ describe('the cap, pending rows, and entrance', () => {
     const view = render(<Transcript turns={[many]} />);
     expect(rowsIn(view.container)).toHaveLength(5);
     const more = view.getByTestId('chat-receipt-more');
-    expect(more.textContent).toBe('+3 more: 3 tasks ▸');
+    expect(more.textContent).toBe('+3 more: 3 tasks');
     fireEvent.click(more);
     expect(rowsIn(view.container)).toHaveLength(8);
     expect(view.queryByTestId('chat-receipt-more')).toBeNull();
@@ -617,8 +630,9 @@ describe('turn-receipt.css — the rules no render test can see', () => {
     expect(tsx).toContain("import './turn-receipt.css';");
   });
 
-  it('is a tinted block with no border, rail or shadow, and no uppercase anywhere', () => {
-    expect(css).toMatch(/\.tch-receipt \{[^}]*background: var\(--pn-surface\);/);
+  it('stands on the page’s own ground: no tint, border, rail, shadow or gradient, and no uppercase', () => {
+    expect(css).not.toMatch(/\.tch-receipt \{[^}]*background/);
+    expect(css).not.toMatch(/gradient/);
     expect(css).not.toMatch(/border-left: 3px/);
     expect(css).not.toMatch(/box-shadow/);
     expect(css).not.toMatch(/text-transform: uppercase/);
@@ -634,7 +648,7 @@ describe('turn-receipt.css — the rules no render test can see', () => {
     expect(css).toMatch(/button\.tch-rpill:focus-visible \{[^}]*outline: 2px solid var\(--pn-brand\);/);
   });
 
-  it('stills the entrance, the live dot and the pending shimmer under reduced motion', () => {
-    expect(reduced).toMatch(/\.tch-rrow\[data-enter\],\s*\.tch-rstate\[data-tone='live'\] \.tch-rstate__dot,\s*\.tch-rrow\[data-mark='pending'\] \.tch-rrow__end::after \{\s*animation: none;/);
+  it('stills the entrance under reduced motion', () => {
+    expect(reduced).toMatch(/\.tch-rrow\[data-enter\] \{\s*animation: none;/);
   });
 });

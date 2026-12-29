@@ -76,6 +76,8 @@ export interface AuxPanelHost {
    * button's honest not-wired refusal.
    */
   chatAbout?: Pick<ChatAbout, 'forEntity' | 'wiredActions'> | undefined;
+  /** Opens a new chat, where this host can (`ConversationSurfaceHost.onNewChat`). */
+  onNewChat?: (() => void) | undefined;
 }
 
 export interface AuxEntityPanelProps {
@@ -191,7 +193,9 @@ export function AuxEntityPanel({ host, entityId, onOpenEntity, onClose, panelHos
         viewerMemberId: host.viewerMemberId,
         nodeKey: data.nodeKey,
         skillOptions: data.skillOptions,
+        viewerName: data.viewerActor?.displayName,
         onOpenEntity: (id) => onOpenEntity(id),
+        onNewChat: host.onNewChat,
         onSwitchToTerminal: () => {
           setContentSurfaces((current) => ({ ...current, [entityId]: 'terminal' }));
         },

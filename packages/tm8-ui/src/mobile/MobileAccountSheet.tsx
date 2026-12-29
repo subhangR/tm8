@@ -195,7 +195,7 @@ export function MobileAccountSheet(props: MobileAccountSheetProps) {
               <span className="macct__rowlabel">Sign out</span>
               {/* The scope line, the desktop menu's own sentence: `auth.logout`
                   revokes THIS session on the server and nothing else. */}
-              <span className="macct__rownote">Ends this session. Your agents keep running.</span>
+              <span className="macct__rownote">Signs you out on this device. Your agents keep running.</span>
             </button>
           </section>
         ) : null}

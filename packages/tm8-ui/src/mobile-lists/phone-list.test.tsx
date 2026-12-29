@@ -2,7 +2,7 @@
 /**
  * THE PHONE LIST, MOUNTED THE WAY THE SHELL MOUNTS IT — the real `EntityView`
  * inside the real surface provider over the fixture seam, driven by taps.
- * Same harness as `views/entity-fab-mount.test.tsx`.
+ * Same harness as `views/entity-more.test.tsx`.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';

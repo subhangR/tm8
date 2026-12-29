@@ -41,7 +41,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-/** The server mode under the ⚙ role chip. */
+/** The server mode under the way of working. */
 const modeOf = (view: ReturnType<typeof render>) =>
   view.getByTestId('tch-settings-role').getAttribute('data-mode');
 
@@ -59,8 +59,8 @@ async function openChat() {
   /* The fixture thread's DEFAULT mode is `plan`; waiting for it is waiting for
      the served config, which is what makes `pinned` true. */
   await waitFor(() => expect(modeOf(view)).toBe('plan'));
-  // `plan` has its own role now (17 Dec 2026): the ⚙ names it Planner, not Coordinator.
-  expect(view.getByTestId('tch-settings-role').textContent).toBe('Planner');
+  // `plan` is a way of its own (17 Dec 2026), and the control says it in words.
+  expect(view.getByTestId('tch-settings-role').textContent).toBe('only plans');
   return { view, controls };
 }
 
@@ -74,11 +74,11 @@ describe('changing an open chat’s mode from the composer', () => {
     const { view, controls } = await openChat();
     pickRole(view, 'worker');
     expect(modeOf(view)).toBe('build');
-    expect(view.getByTestId('tch-settings-role').textContent).toBe('Worker');
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('does the work');
     pickRole(view, 'coordinator');
     pickRole(view, 'planner');
     expect(modeOf(view)).toBe('plan');
-    expect(view.getByTestId('tch-settings-role').textContent).toBe('Planner');
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('only plans');
     await send(view, 'plan the next step');
     await waitFor(() => expect(controls.posts).toHaveLength(1));
     expect(controls.posts[0]!.mode).toBe('plan');
@@ -96,7 +96,7 @@ describe('changing an open chat’s mode from the composer', () => {
     const { view, controls } = await openChat();
     pickRole(view, 'worker');
     // The trigger states the pick without being reopened.
-    expect(view.getByTestId('tch-settings-role').textContent).toBe('Worker');
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('does the work');
     expect(modeOf(view)).toBe('build');
 
     await send(view, 'Now actually make the change.');

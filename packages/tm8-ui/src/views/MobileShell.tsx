@@ -31,11 +31,14 @@
  * honesty rule the desktop switch was repaired to follow.
  */
 import { AttentionHeaderButton, AttentionSheet } from '../attention/AttentionSheet';
-import { useAttentionOptional } from '../attention';
+import { useNeedsYou } from '../attention';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useStore } from 'zustand';
 import { createPortal } from 'react-dom';
-import type { ActorSummary, EntityId, EntityKind, SpaceId } from '@tm8/contract';
+import type { ActorSummary, EntityId, EntityKind, MenuViewRef, SpaceId } from '@tm8/contract';
 import { MobileFrame, MobileSurfaceProvider, type PhoneUp } from '../mobile';
+import { MobileNewSheet } from '../mobile/MobileNewSheet';
+import { MobileTabBar, type MobilePlace } from '../mobile/MobileTabBar';
 import { MobileAccountSheet } from '../mobile/MobileAccountSheet';
 import '../mobile/mobile-chrome.css';
 import '../mobile/mobile-screens.css';
@@ -44,25 +47,33 @@ import { CopyLinkControl } from '../share';
 import { Avatar, BootLoader, VectorIcon } from '../kit';
 import type { Theme } from '../theme/useTheme';
 import { isUnbuiltViewRef } from './view-ref-screens';
-import { CHANNEL_KIND, getKind, slugOfKind, type KindArt } from '../domain';
+import {
+  barTypes, CHANNEL_KIND, CHATS_ROOT_LIST_KIND, getKind, isAgentType, KindIcon, PHONE_BAR_TYPES, PHONE_INSTEAD, placeholderNameFor, placeName, plainName,
+  slugOfKind, typeWords, VIEW_ART, WORDS,
+  type KindArt,
+} from '../domain';
+import { creatableKind, createdIdOf, newEntityInput, placeholderTitleFor } from '../authoring';
+import { getRailStore } from '../tab-workspace/runtime/railStore';
+import { RAIL_BELL_ART } from '../tab-workspace/view/railArt';
 import { screenKeyOf, screenStackStore, useScreenStack } from '../stores/screenStackStore';
 import { VIEW_PRESENTATION, type MenuTarget } from '../shell';
+import { homeDoor, NoScreen, noScreenWords, Opening, type NoScreenReason } from '../shell/NoScreen';
 import { CatchBoundary } from '../panels/detail/CatchBoundary';
 import type { DetailReasons } from '../panels';
 import type { Notice } from '../shell';
+import { ChatMore } from './ChatMore';
 import { EntityView } from './EntityView';
 import type { DispatchSelection, LaunchSelection } from './LaunchSheet';
 import { ChannelView } from './ChannelView';
 import { InboxView } from './InboxView';
 import { openEntityOnPhone, withEntityKind, type NavigateOptions } from './openEntityOnPhone';
 import { readFleetEntity } from '../chat-home/fleet/use-fleet-entities';
-import type { HomeGate } from './HomeScreen';
-import { PhoneChat, PhoneHome } from './PhoneHome';
 import { PhoneEntityPage } from '../mobile-pages';
 import { phoneBodyFor } from '../bridges/phone';
 import { usePagePlace } from '../mobile/usePagePlace';
 import { useEdgeSwipe } from '../mobile/useEdgeSwipe';
-import { backStepOf, phoneHistory, resetToHomeFloor, topEntry, usePhoneHistory } from '../stores/phoneHistory';
+import { backStepOf, phoneHistory, recordInbound, resetToHomeFloor, topEntry, usePhoneHistory } from '../stores/phoneHistory';
+import { ChatHomeSurface, type ChatHomeSurfaceProps } from '../chat-home';
 import { HelpScreen } from '../help';
 import type { ChatThreadSummary } from '../chat-home/types';
 import type { ChatHomeL2Bridge } from '../chat-home/real-port';
@@ -70,7 +81,7 @@ import { MobileDrawer, anyUnseen } from '../mobile/MobileDrawer';
 import { usePresence } from '../mobile/layerMotion';
 import { useOpenAfterClose, useOverlayEntry } from '../stores/overlayHistory';
 import { EntityChatSlot, useChatSlot } from '../entity-chat';
-import { navStore } from '../stores/navStore';
+import { navStore, useNavStore } from '../stores/navStore';
 import type { NavView } from '../routes';
 import { MobileThreadsSheet } from '../mobile/MobileThreadsSheet';
 import type { GateData } from './useGateData';
@@ -123,15 +134,27 @@ export interface MobileShellProps {
    */
   settingsScreen?: ((openAccount: (() => void) | undefined) => ReactNode) | null;
 
+  /**
+   * HOME (`/home`), built by `GateApp`: the first page. Over it stand a new chat (`/home/chat`) and the conversations
+   * (`/home/chat/{id}`). Absent, in a harness, the shell has only its chat there.
+   */
+  home?: ReactNode;
+  /**
+   * The bar of places stands under the pages, and every page has a header, the chat too. Without it, on the classic
+   * layout, the drawer is the navigation.
+   */
+  bar?: boolean;
+  /**
+   * Why this space did not open, as a page: the server refused, or does not answer. Without it the phone went on
+   * saying that it was loading. Until there is a space the bar has nowhere to lead and stands down.
+   */
+  trouble?: ReactNode;
+  /** A bare link to an entry: it is being read, or nothing could be read of it. */
+  arriving?: 'reading' | 'missing' | null;
   /** Observe, Needs you, the agents board or Craft, when the address names a place of theirs. */
   placed?: PlacedScreen | null;
   /** The drawer's door to Observe. */
   onOpenObserve?: () => void;
-  /**
-   * HOME (`/home`), the first page, and over it the chat screen (`/home/chat`). `chatOpen`: the chat is the one that is
-   * on. Absent (a harness): the shell has only the chat there.
-   */
-  home?: { gate: HomeGate; chatOpen: boolean; openChat(): void } | undefined;
   /** The drawer's door to the agents board. */
   agentsBoard?: { open(): void; current: boolean } | undefined;
   /** The page Needs you, for the drawer and the bell's sheet. */
@@ -263,6 +286,8 @@ const CHEVRON_DOWN_ART: KindArt = ['M4.4 6.4 8 10l3.6-3.6'];
  *  inherits `currentColor` and the shell's stroke weight like every other
  *  mark in this header. */
 const MENU_ART: KindArt = ['M2.5 4.25h11', 'M2.5 8h11', 'M2.5 11.75h7'];
+const MORE_ART: KindArt = ['M4 8h.01', 'M8 8h.01', 'M12 8h.01'];
+const PLUS_ART: KindArt = ['M8 3.25v9.5', 'M3.25 8h9.5'];
 
 /**
  * The screen's own name, for the header.
@@ -288,11 +313,8 @@ const MENU_ART: KindArt = ['M2.5 4.25h11', 'M2.5 8h11', 'M2.5 11.75h7'];
  * the viewer saw on the desktop they copied the link off. Falling through to
  * the bare ref (which is what the header did first, and what the screenshot
  * caught: a lowercase `settings` under the Space name) puts an internal slug in
- * the one place the screen states where you are.
- *
- * The raw ref REMAINS on the refusal card itself, quoted, and that is correct:
- * the card explains which arrangement has no phone layout, and naming the thing
- * exactly is what makes that honest rather than vague.
+ * the one place the screen states where you are. The page that says a screen is
+ * not here uses the same name.
  */
 function onHomeAddress(activeTarget: MenuTarget | null): boolean {
   return activeTarget?.type === 'view' && activeTarget.ref === 'dashboard';
@@ -413,20 +435,24 @@ export function useSpaceScopedChat(spaceId: SpaceId): {
   return { threads, setThreads, threadsKnown, threadId, setThreadId };
 }
 
+const lastChatKey = (spaceId: string) => `tm8.phone.chat:${spaceId}`;
+function lastChat(spaceId: string): EntityId | null {
+  try {
+    return window.localStorage.getItem(lastChatKey(spaceId)) as EntityId | null;
+  } catch {
+    return null;
+  }
+}
+function keepLastChat(spaceId: string, id: string): void {
+  try {
+    window.localStorage.setItem(lastChatKey(spaceId), id);
+  } catch {
+    // No storage: Chats opens the list.
+  }
+}
+
 export function MobileShell(props: MobileShellProps) {
   const { data, activeTarget, navigateTo, spaceId } = props;
-
-  /* THE WORKSPACE (tabs) VIEW IS DESKTOP-ONLY (Spec A §2): the phone does not
-     list it, and a `#/…/tabs` link opened here falls back to Home — replace,
-     so Back does not return to an address this shell cannot draw. */
-  useEffect(() => {
-    const fallBack = (state: ReturnType<typeof navStore.getState>) => {
-      if (state.view.view !== 'tabs') return;
-      navStore.setState((s) => ({ view: { view: 'home' }, history: 'replace', revision: s.revision + 1 }));
-    };
-    fallBack(navStore.getState());
-    return navStore.subscribe(fallBack);
-  }, []);
 
   /*
    * THE UP AFFORDANCE, on the store's blessed seam and nothing else.
@@ -486,30 +512,45 @@ export function MobileShell(props: MobileShellProps) {
    *   - an entry of ours is directly below → BACK, `history.back()` through the
    *     host. The page below returns with its scroll and draft, and the system
    *     Back and this button can never disagree, because they are one action.
-   *   - the drawer's Home floor is below (ruling 3), or this is the chat screen, which stands over Home → replace with
-   *     Home.
+   *   - the drawer's Home floor is below (ruling 3), or this is a chat, which stands over Home → replace with Home.
    *   - nothing of ours below (a cold link, ruling 4) and an entity is open →
    *     UP, which REPLACES the page with its kind's list.
+   *
+   * With the bar an open entry leads up to its list first, a conversation to the chats, and a page the bar leads to has
+   * no ‹: the bar is there.
    *
    * A host that wires neither verb (fixtures, older harnesses) keeps the
    * original stack pop / step-up below, unchanged.
    */
   const backStep = usePhoneHistory(backStepOf);
-  /* Which of the two at Home's address. Nothing stands under Home, so it has no way back. */
-  const onChatScreen = onHomeAddress(activeTarget) && (!props.home || props.home.chatOpen);
-  const onHomeScreen = onHomeAddress(activeTarget) && !onChatScreen;
+  const framed = props.bar === true;
+  /* WHICH OF THE THREE AT HOME'S ADDRESS, and the address says it: `/home`, a new chat, or a conversation (`home` above).
+     Nothing stands under Home, so it has no way back. */
+  const onDashboard = onHomeAddress(activeTarget) && !props.placed;
+  const chats = useNavStore((s) => s.view.view === 'home' && s.view.root?.type === 'chats');
+  const addressed = useNavStore((s) => (s.view.view === 'home' && s.view.root?.type === 'chats' ? s.view.root.threadId : null));
+  const atHome = onDashboard && props.home !== undefined && !chats;
+  const chatting = onDashboard && !atHome;
   const upList: MenuTarget | null =
-    activeTarget?.type === 'kind' && screenStack.selected ? { type: 'kind', ref: activeTarget.ref } : upTarget;
+    activeTarget?.type === 'kind' && screenStack.selected ? { type: 'kind', ref: activeTarget.ref }
+      : framed && addressed ? { type: 'kind', ref: CHATS_ROOT_LIST_KIND } : upTarget;
+  const overHome = chatting ? props.home !== undefined && !(framed && addressed) : backStep === 'home' && !framed;
+  /* Up from an agent is the agents' own page, as their place on the bar is, and not the list of the type behind it. */
+  const stepUp = (to: MenuTarget) => {
+    if (to.type !== 'kind' || !isAgentType(to.ref) || !props.agentsBoard) return props.onReplace?.(to);
+    screenStackStore.getState().clear(screenKeyOf.kind(to.ref));
+    navStore.setState((s) => ({ view: { view: 'agents', page: 'list' }, history: 'replace', revision: s.revision + 1 }));
+  };
   const chevron: { label: string; run: () => void } | null =
-    onHomeScreen
+    atHome
       ? null
       : backStep === 'back' && props.onBack
-      ? { label: 'Back', run: props.onBack }
-      : props.onReplace && ((backStep === 'home' && !onChatScreen) || (onChatScreen && props.home))
-        ? { label: 'Back to Home', run: () => props.onReplace?.(HOME) }
-        : upList && props.onReplace
-          ? { label: `Up to ${getKind(upList.ref).labelPlural}`, run: () => props.onReplace?.(upList) }
-          : (props.placed?.up ?? null);
+        ? { label: 'Back', run: props.onBack }
+        : overHome && props.onReplace
+          ? { label: 'Back to Home', run: () => props.onReplace?.(HOME) }
+          : upList && props.onReplace
+            ? { label: `Up to ${getKind(upList.ref).labelPlural}`, run: () => stepUp(upList) }
+            : (props.placed?.up ?? null);
   const showUp = chevron !== null || Boolean(screenStack.selected) || Boolean(upTarget && props.onStepUp);
   const goBack = chevron?.run ?? null;
   /*
@@ -521,8 +562,9 @@ export function MobileShell(props: MobileShellProps) {
    * this row is about.
    */
   const nameOfEntity = (target: { ref: string; kind: string }) => {
-    const row = data.rowsFor(target.kind)(undefined).find((r) => r.id === target.ref);
-    return row?.title ?? data.detailOf(target.ref)?.title ?? null;
+    const row = data.rowsFor(target.kind)(undefined).find((r) => r.id === target.ref) ?? data.detailOf(target.ref);
+    /* The header never names an id: what nobody gave a name says so. */
+    return row ? plainName(row) : null;
   };
   /* A DOCUMENT OPEN ON ITS LIST IS NAMED BY ITSELF (owner ruling 2026-10-19):
      the reader page drops its own title row on the phone, so the header's one
@@ -531,8 +573,23 @@ export function MobileShell(props: MobileShellProps) {
     activeTarget?.type === 'kind' && screenStack.selected && getKind(activeTarget.ref).panel.archetype === 'reader'
       ? nameOfEntity({ ref: screenStack.selected, kind: activeTarget.ref })
       : null;
-  const title = props.placed?.title ?? openReader ?? titleOf(activeTarget, nameOfEntity);
+  /* A conversation and an agent are named by themselves, and their pages draw no second title (mobile-tabbar.css): an agent
+     has four views, and its name stands at one place over all of them. Every other page has its own title, large, and keeps
+     the name of its list up here. */
+  const openAgent = framed && (activeTarget?.type === 'entity' ? isAgentType(activeTarget.kind) : activeTarget?.type === 'kind' && isAgentType(activeTarget.ref) && screenStack.selected !== null);
+  const openConversation = framed && activeTarget?.type === 'kind' && activeTarget.ref === CHATS_ROOT_LIST_KIND && screenStack.selected !== null;
+  const openItself = (openAgent || openConversation) && activeTarget?.type === 'kind' && screenStack.selected
+    ? nameOfEntity({ ref: screenStack.selected, kind: activeTarget.ref }) : null;
+  const title = props.placed?.title
+    ?? (atHome ? props.spaceLabel ?? 'tm8' : null)
+    ?? (framed && chatting ? (addressed ? nameOfEntity({ ref: addressed, kind: CHATS_ROOT_LIST_KIND }) ?? getKind(CHATS_ROOT_LIST_KIND).label : 'New chat') : null)
+    ?? openItself ?? openReader
+    ?? (!activeTarget && props.arriving === 'reading' ? props.spaceLabel ?? 'tm8' : titleOf(activeTarget, nameOfEntity));
   const [accountOpen, setAccountOpen] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
+  const openAfterNew = useOpenAfterClose(newOpen);
+  /* The chat whose More is open, by its id: with another chat on the screen it is closed by itself. */
+  const [chatMore, setChatMore] = useState<EntityId | null>(null);
   const [attentionOpen, setAttentionOpen] = useState(false);
   const openAfterBell = useOpenAfterClose(attentionOpen);
 
@@ -553,6 +610,8 @@ export function MobileShell(props: MobileShellProps) {
    * always-present full-frame overlay costs nothing.
    */
   const [sheetHost, setSheetHost] = useState<HTMLDivElement | null>(null);
+  /* The right end of the header, for the same reasons in state and handed down as an element. */
+  const [headerHost, setHeaderHost] = useState<HTMLSpanElement | null>(null);
 
   /*
    * ── PUSH AND POP FEEL LIKE PUSH AND POP (t-nav) ─────────────────────────
@@ -573,6 +632,11 @@ export function MobileShell(props: MobileShellProps) {
     setContentEl(sheetHost?.closest('.mobile-frame')?.querySelector<HTMLElement>('.mobile-frame__content') ?? null);
   }, [sheetHost]);
   const topSeq = usePhoneHistory((s) => topEntry(s)?.seq ?? null);
+  /* Home is an entry like any other, also when a visit starts there or the bar has just cleared the stack: what is
+     opened from it comes Back to it, and not up to a list the person never saw. */
+  useEffect(() => {
+    if (framed && atHome && topSeq === null) recordInbound({ view: 'home' });
+  }, [framed, atHome, topSeq]);
   usePagePlace(contentEl, topSeq);
   const goBackRef = useRef(goBack);
   goBackRef.current = goBack;
@@ -675,14 +739,20 @@ export function MobileShell(props: MobileShellProps) {
      it with the rows it describes — see the hook's own note. */
   const { threads, setThreads, threadId, setThreadId } =
     useSpaceScopedChat(spaceId);
-  /* A new chat, asked for from another screen: the chat screen would open the last one there was. */
+  /* The classic chat screen, which has no header. With the bar every page has one. */
+  const onChatScreen = chatting && !framed;
+  /* A new chat, asked for from another screen: the classic chat screen would open the last one there was. */
   const [freshChat, setFreshChat] = useState(false);
+  /* A CONVERSATION, OR A NEW ONE. With the bar each is a page with its address; the classic screen holds which one it is. */
   const goToChat = (id: EntityId | null) => {
     setThreadId(id);
     setFreshChat(id === null);
-    if (onChatScreen) return;
-    if (props.home) props.home.openChat();
-    else navigateTo(HOME);
+    if (props.home === undefined) {
+      if (!chatting) navigateTo(HOME);
+      return;
+    }
+    const threadId = framed ? id : null;
+    if (!chatting || addressed !== threadId) navStore.getState().navigate({ view: 'home', root: { type: 'chats', threadId } });
   };
 
   /*
@@ -699,7 +769,9 @@ export function MobileShell(props: MobileShellProps) {
    */
   /* THE DRAWER'S "NEEDS YOU" COUNT — what waits for this person, as the page it
      leads to counts it. What waits for others is behind the bell. */
-  const needsYouCount = useAttentionOptional()?.counts().mine ?? 0;
+  const needsYou = useNeedsYou();
+  /* Not known is not nothing: until it is ready the bar has no number, and nothing here says that something waits. */
+  const needsYouCount = needsYou.ready ? needsYou.count : 0;
   const resetScreenStacks = useCallback(() => {
     screenStackStore.getState().clearAll();
     /* The ‹ stack too: what follows lands as the only entry above Home. */
@@ -712,6 +784,41 @@ export function MobileShell(props: MobileShellProps) {
     },
     [navigateTo, resetScreenStacks],
   );
+
+  const openChat = (id: EntityId) => {
+    resetScreenStacks();
+    goToChat(id);
+  };
+  const openNewChat = () => {
+    /* From Home it opens over Home, which stays below it: ‹ leads back there, also from the conversation it becomes. */
+    if (!atHome) resetScreenStacks();
+    goToChat(null);
+  };
+  const onSelection = (id: EntityId | null) => {
+    if (!framed) setThreadId(id);
+    /* Its first message gave a new chat an id. The conversation takes the place of the empty page, so Back does not lead
+       to one with nothing in it. */
+    else if (id && chatting && !addressed) navStore.setState((s) => ({ view: { view: 'home', root: { type: 'chats', threadId: id } }, history: 'replace', revision: s.revision + 1 }));
+    /* "Start a new chat" on somebody else's: the page leaves that chat, and so do its name and its address. */
+    else if (id === null && addressed) openNewChat();
+  };
+
+  /* THE LAST CONVERSATION is one press away: the bar's Chats opens it, and ‹ leads from it to the list. */
+  const chatNow = addressed ?? (activeTarget?.type === 'kind' && activeTarget.ref === CHATS_ROOT_LIST_KIND ? screenStack.selected : null);
+  useEffect(() => {
+    if (chatNow) keepLastChat(spaceId, chatNow);
+  }, [spaceId, chatNow]);
+  const pins = useStore(useMemo(() => getRailStore(spaceId), [spaceId]), (s) => s.pins);
+  const openType = (kind: string) => {
+    const inChats = activeTarget?.type === 'kind' && activeTarget.ref === CHATS_ROOT_LIST_KIND;
+    const last = kind === CHATS_ROOT_LIST_KIND && !inChats ? lastChat(spaceId) : null;
+    if (last) return openChat(last);
+    resetScreenStacks();
+    if (isAgentType(kind) && props.agentsBoard) props.agentsBoard.open();
+    else navigateTo({ type: 'kind', ref: kind });
+  };
+  const typeOnScreen = (kind: string) =>
+    (activeTarget?.type === 'kind' && activeTarget.ref === kind) || (isAgentType(kind) && props.agentsBoard?.current === true);
 
   /*
    * ── UNSEEN HAD TO SURVIVE THE TAB BAR (owner ruling 5) ──────────────────
@@ -796,9 +903,40 @@ export function MobileShell(props: MobileShellProps) {
     () => (showUp && !onChatScreen ? { label: upLabel, run: () => runUpRef.current() } : null),
     [showUp, onChatScreen, upLabel],
   );
+  /*
+   * THE BAR stands where a person chooses where to go. An open entry, a conversation and a craft have the whole height
+   * and ‹, and with it the header's two buttons stand down, so the name of what is open has its line.
+   */
+  const inside = chatting || Boolean(screenStack.selected) || activeTarget?.type === 'entity'
+    || (props.placed?.route.view === 'craft' && props.placed.route.craftId !== undefined);
+  /* No space, so no place to lead to and nothing to make. The person's face stays: the other spaces and signing out. */
+  const shut = !data.ready && Boolean(props.trouble);
+  const places: MobilePlace[] = [
+    {
+      id: 'home', word: WORDS.home, icon: <VectorIcon paths={VIEW_ART.dashboard} size={22} />, current: atHome,
+      open: () => drawerNavigateTo(HOME),
+    },
+    {
+      id: 'needs-you', word: WORDS.needsYou, icon: <VectorIcon paths={RAIL_BELL_ART} size={22} />,
+      count: needsYou.ready ? needsYouCount : null, says: needsYouCount === 1 ? '1 thing waits for you' : `${needsYouCount} things wait for you`,
+      current: props.placed?.route.view === 'needsYou',
+      open: () => {
+        resetScreenStacks();
+        props.onOpenNeedsYou?.();
+      },
+    },
+    ...barTypes(pins, PHONE_BAR_TYPES).map((config): MobilePlace => ({
+      id: config.kind, word: placeName(config), icon: <KindIcon kind={config.kind} size={22} />, current: typeOnScreen(config.kind),
+      open: () => openType(config.kind),
+    })),
+  ];
+  places.push({
+    id: 'more', word: WORDS.more, icon: <VectorIcon paths={MORE_ART} size={22} strokeWidth={2} />, opens: 'dialog',
+    current: !places.some((place) => place.current), open: () => setDrawerOpen(true),
+  });
   const header = onChatScreen ? null : (
-    <div className="mobile-header">
-      {menuButton}
+    <div className="mobile-header" data-names={openAgent ? 'agent' : openConversation && openItself ? 'conversation' : undefined} data-place={(framed && !inside) || undefined}>
+      {framed ? null : menuButton}
       {/* Rendered ONLY when something is open. A chevron at a screen root would
           be dead chrome that either does nothing or leaves the app; the ☰
           beside it is the navigation there. The two coexist and mean different
@@ -821,7 +959,7 @@ export function MobileShell(props: MobileShellProps) {
       {/* The chat screen has no header at all now (see `header` above); on
           every screen that does, the title names something nothing else on
           the screen can (a channel, an entity, a refusal). */}
-      {onHomeScreen ? (
+      {atHome && !framed ? (
         /* Home is named by its Space, and there the Space is changed. */
         props.viewerActor ? (
           <button
@@ -838,7 +976,7 @@ export function MobileShell(props: MobileShellProps) {
         ) : <span className="mobile-header__home"><span>{props.spaceLabel ?? 'tm8'}</span></span>
       ) : (
       <span className="mobile-header__titles">
-        <span className="mobile-header__space">{props.spaceLabel ?? 'tm8'}</span>
+        {framed ? null : <span className="mobile-header__space">{props.spaceLabel ?? 'tm8'}</span>}
         {/*
           DEF-033 — THE `title=` IS GONE, AND NOT REPLACED WITH ANOTHER TOOLTIP.
 
@@ -855,7 +993,8 @@ export function MobileShell(props: MobileShellProps) {
           truncated name that is legible-as-far-as-it-goes is an honest fold. A
           tooltip nobody can open is decoration that claims to be a recourse.
         */}
-        <span className="mobile-header__title">{title}</span>
+        {/* The name of the page, as in the top of the laptop: the first heading a screen reader finds. */}
+        <h1 className="mobile-header__title">{title}</h1>
       </span>
       )}
       {/* COPY LINK IS IN THE DRAWER NOW (owner ruling, 2026-08-19).
@@ -877,8 +1016,22 @@ export function MobileShell(props: MobileShellProps) {
       {/* ATTENTION v2 (chapter 4 "Phone", tab 7): the top-bar segment as one
           button — the mine count — opening the same list as a sheet. Renders
           nothing when no request is open or no attention module is mounted. */}
-      <AttentionHeaderButton expanded={attentionOpen} onOpen={() => setAttentionOpen(true)} />
-      {props.viewerActor ? (
+      {framed ? null : <AttentionHeaderButton expanded={attentionOpen} onOpen={() => setAttentionOpen(true)} />}
+      {/* More, of the entry that is open: the page of the entry puts it here (`EntityMore`). */}
+      {inside && !chatNow ? <span ref={setHeaderHost} className="mobile-header__more" /> : null}
+      {/* A chat's own Messages and Links. A new one has none yet, and no address to have them at. */}
+      {framed && chatNow ? (
+        <button type="button" className="mobile-header__new" aria-haspopup="dialog" aria-expanded={chatMore === chatNow} data-testid="mobile-chat-more" onClick={() => setChatMore(chatNow)}>
+          {WORDS.more}
+        </button>
+      ) : null}
+      {framed && !inside && !shut ? (
+        <button type="button" className="mobile-header__new" aria-haspopup="dialog" aria-expanded={newOpen} data-testid="mobile-new" onClick={() => setNewOpen(true)}>
+          <VectorIcon paths={PLUS_ART} size={16} strokeWidth={1.8} />
+          {WORDS.new}
+        </button>
+      ) : null}
+      {props.viewerActor && !(framed && inside) ? (
         <button
           type="button"
           className="mobile-header__account"
@@ -913,6 +1066,7 @@ export function MobileShell(props: MobileShellProps) {
        where `TABS` used to be for why it is unfilled. */
     <MobileFrame
       {...(header ? { header } : { float: <>{menuButton}{floatBack}</> })}
+      {...(framed && !inside && !shut ? { tabBar: <MobileTabBar places={places} /> } : {})}
       notices={props.notices}
       sheet={<div className="msheet-host" ref={setSheetHost} />}
     >
@@ -921,16 +1075,18 @@ export function MobileShell(props: MobileShellProps) {
           sits outside — a boundary that took the sheet host down with the
           screen would leave the next screen unable to open one at all. */}
       <CatchBoundary label="mobile-view">
-        <MobileSurfaceProvider sheetHost={sheetHost} up={upForScreen}>
+        <MobileSurfaceProvider sheetHost={sheetHost} headerHost={headerHost} up={upForScreen}>
           {screenFor(props, {
             soloConversation: true,
-            routeThreadId: threadId,
+            home: atHome ? props.home : undefined,
+            /* With the bar: the conversation in the address, or an empty one. The classic screen opens the latest there is,
+               unless a new one was asked for. */
+            routeThreadId: framed ? addressed : threadId,
+            coldStart: framed || freshChat ? 'composer' : 'latest',
             /* THE PUBLISH ITSELF MARKS THE COUNT KNOWN — inside the hook, so
                that a space switch cannot leave the flag behind. */
             onThreadsChange: setThreads,
-            onSelectionChange: setThreadId,
-            fresh: freshChat,
-            openNewChat: () => goToChat(null),
+            onSelectionChange: onSelection,
             openAccount: props.viewerActor ? () => setAccountOpen(true) : undefined,
           })}
           {/* THE DRAWER. Rendered beside the screen rather than inside it,
@@ -949,6 +1105,7 @@ export function MobileShell(props: MobileShellProps) {
               closing={drawerPresence.closing}
               spaceLabel={props.spaceLabel ?? 'tm8'}
               spaceId={spaceId}
+              {...(framed ? { onBar: barTypes(pins, PHONE_BAR_TYPES).map((config) => config.kind) } : {})}
               activeTarget={activeTarget}
               navigateTo={drawerNavigateTo}
               countsFor={data.countsFor}
@@ -957,7 +1114,7 @@ export function MobileShell(props: MobileShellProps) {
                  entity are shell state — and handed over as an element so the
                  drawer does not acquire a second opinion about routing. */
               share={
-                onHomeAddress(activeTarget) ? null : (
+                onDashboard ? null : (
                   <CopyLinkControl
                     spaceId={spaceId}
                     target={activeTarget ?? { type: 'view', ref: 'workspace' }}
@@ -978,14 +1135,11 @@ export function MobileShell(props: MobileShellProps) {
               /* PICKING A CONVERSATION ALSO NAVIGATES, exactly as the
                  conversation list's pick does below, and it stands over Home,
                  the stack's floor. */
-              onOpenChat={(id) => {
-                resetScreenStacks();
-                goToChat(id);
-              }}
-              onOpenChats={() => setChatsOpen(true)}
+              onOpenChat={openChat}
+              onOpenChats={() => (framed ? drawerNavigateTo({ type: 'kind', ref: CHATS_ROOT_LIST_KIND }) : setChatsOpen(true))}
               observing={props.placed?.route.view === 'observe'}
               {...(props.onOpenObserve ? { onOpenObserve: () => { resetScreenStacks(); props.onOpenObserve?.(); } } : {})}
-              {...(props.home ? { home: { current: onHomeScreen, open: () => drawerNavigateTo(HOME) } } : {})}
+              {...(props.home !== undefined && !framed ? { home: { current: atHome, open: () => drawerNavigateTo(HOME) } } : {})}
               {...(props.agentsBoard ? { agentsBoard: { current: props.agentsBoard.current, open: () => { resetScreenStacks(); props.agentsBoard?.open(); } } } : {})}
               needsYouCount={needsYouCount}
               {...(props.onOpenNeedsYou ? { onOpenAttention: () => { resetScreenStacks(); props.onOpenNeedsYou?.(); } } : {})}
@@ -1031,6 +1185,42 @@ export function MobileShell(props: MobileShellProps) {
               openAfter={(open) => {
                 openAfterBell(open);
                 setAttentionOpen(false);
+              }}
+            />
+          ) : null}
+          {framed && chatNow && chatMore === chatNow ? (
+            <ChatMore
+              data={data}
+              chatId={chatNow}
+              viewerMemberId={props.viewerMemberId}
+              onDismiss={() => setChatMore(null)}
+              /* The page first and then the sheet away: closed first, its step back would undo the page. */
+              onOpenEntity={(id) => withEntityKind(id, (ref) => data.detailOf(ref)?.kind, (ref) => data.seam.entity(ref), (ref, kind) => {
+                openEntityOnPhone(navigateTo, ref, kind);
+                setChatMore(null);
+              })}
+            />
+          ) : null}
+          {newOpen ? (
+            <MobileNewSheet
+              onDismiss={() => setNewOpen(false)}
+              onStartAgent={props.onOpenView ? () => {
+                openAfterNew(() => props.onOpenView?.({ view: 'newSession' }));
+                setNewOpen(false);
+              } : undefined}
+              onNewChat={() => {
+                openAfterNew(openNewChat);
+                setNewOpen(false);
+              }}
+              /* What the ＋ of a list does: the entry is there at once, under a name to write over, and open. */
+              onMake={async (kind) => {
+                const config = getKind(kind);
+                const made = await data.seam.commands.createEntity(newEntityInput(spaceId, creatableKind(kind)!, placeholderNameFor(config, placeholderTitleFor(config.label)), null));
+                data.reconcileCommand(made);
+                const id = createdIdOf(made);
+                if (id === null) throw new Error(`the ${typeWords(config).one.toLowerCase()} was made, but not which one it is. You find it in its list.`);
+                openAfterNew(() => openEntityOnPhone(navigateTo, id, kind));
+                setNewOpen(false);
               }}
             />
           ) : null}
@@ -1186,25 +1376,28 @@ function BellSheet({ onDismiss, openByKind, openView, openPage, openAfter }: {
 
 interface ChatHosting {
   readonly soloConversation: true;
+  /** Home, while it is on the screen instead of a conversation. */
+  readonly home: ReactNode | undefined;
+  /** What the chat opens on where no conversation is named: an empty one, or the last there was. */
+  readonly coldStart: 'composer' | 'latest';
   readonly routeThreadId: EntityId | null;
   readonly onThreadsChange: (threads: readonly ChatThreadSummary[]) => void;
   /** The screen's RESOLVED selection coming back up — see the block over
    *  `threadId` for why a one-way push left "New conversation" inert. */
   readonly onSelectionChange: (rootId: EntityId | null) => void;
-  /** A new chat was asked for: the screen opens on its composer, and not on the last chat. */
-  readonly fresh: boolean;
-  readonly openNewChat: () => void;
   /** Opens the account sheet; absent where the shell has no viewer to show. */
   readonly openAccount: (() => void) | undefined;
 }
 
+/** The chat screen. What it opens on is decided once, as it mounts: later a changed answer would read the chats again. */
+function PhoneChat({ coldStart, ...screen }: ChatHomeSurfaceProps & { coldStart: ChatHosting['coldStart'] }) {
+  const [start] = useState(coldStart);
+  return <ChatHomeSurface {...screen} coldStart={start} />;
+}
+
 function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
   const { data, activeTarget, reasons, onNotice } = props;
-  /* Each line is its own ELEMENT, not a bare text node. `.mobile-empty`'s
-     styling leads with the first child — the statement in the serif face, the
-     explanation under it — and a text node is not a child a selector can
-     reach, so an unwrapped string would silently render as the fallback body
-     copy while looking exactly like it had been styled. */
+  if (!data.ready && props.trouble) return props.trouble;
   if (!data.ready)
     return (
       /*
@@ -1249,19 +1442,18 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
        * the serif and would restyle the loader's own parts.
        */
       <div className="mobile-boot" data-testid="mobile-loading">
-        <BootLoader
-          label="catching up"
-          detail="Reading this space's history — on a large space over a slow connection this takes a while."
-        />
+        <BootLoader label="Opening your space" detail="A large space takes a while on a slow connection." />
       </div>
     );
   if (props.placed) return props.placed.screen;
   if (!activeTarget) {
+    if (props.arriving === 'reading') return <Opening />;
     return (
-      <div className="mobile-empty" data-testid="mobile-unrouted">
-        <p>This link doesn’t name a screen this build has.</p>
-        <p>Nothing was opened in its place.</p>
-      </div>
+      <NoScreen
+        {...noScreenWords(props.arriving === 'missing' ? 'gone' : 'nowhere', '')}
+        door={homeDoor(() => props.navigateTo({ type: 'view', ref: 'dashboard' }))}
+        testId="mobile-unrouted"
+      />
     );
   }
 
@@ -1482,14 +1674,12 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
         const screen = props.settingsScreen?.(chat.openAccount);
         if (screen) return screen;
       }
-      return <RefusalCard target={activeTarget} navigateTo={props.navigateTo} />;
+      return <RefusalCard reason="not-served" view="settings" navigateTo={props.navigateTo} />;
     case 'dashboard':
-      if (props.home && !props.home.chatOpen) {
-        return <PhoneHome data={data} spaceId={props.spaceId} gate={props.home.gate} openNewChat={chat.openNewChat} />;
-      }
+      if (chat.home !== undefined) return chat.home;
       return (
         <PhoneChat
-          fresh={chat.fresh}
+          coldStart={chat.coldStart}
           seam={data.seam}
           spaceId={props.spaceId}
           nodeKey={props.nodeKey}
@@ -1502,7 +1692,9 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
           onThreadsChange={chat.onThreadsChange}
           onSelectionChange={chat.onSelectionChange}
           viewerName={props.viewerActor?.displayName}
+          viewerAvatar={props.viewerActor?.avatar}
           {...(props.viewerActor ? { viewerId: props.viewerActor.id } : {})}
+          skillOptions={data.skillOptions}
           /* EVERY CHIP PUSHES THE ENTITY'S PAGE (t-chips, CONTRACT §4): a ref
              or tool-call chip in the transcript, a created-here row, the
              `about` chip. One push, so Back is the transcript at the scroll
@@ -1518,97 +1710,27 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
         />
       );
     default:
-      /* WORKSPACE, GRAPH, GIT, FILES, MESSAGES, FEED — real screens
-         with no phone arrangement yet. Named individually rather than lumped,
-         because "not built for this screen size" is a different statement from
-         "does not exist", and a viewer who followed a link here should be told
-         which one it is. The link itself is still valid on a desktop. */
-      return <RefusalCard target={activeTarget} navigateTo={props.navigateTo} />;
+      /* The graph, Git, the file browser and Messages have no phone layout; Feed is on no device. Two different
+         sentences, and which one is said follows `view-ref-screens.ts`, the table the laptop reads too. */
+      return <RefusalCard reason={isUnbuiltViewRef(activeTarget.ref) ? 'not-built' : 'too-wide'} view={activeTarget.ref} navigateTo={props.navigateTo} />;
   }
 }
 
 /**
- * THE REFUSAL CARD — the shell's honesty mechanism, and it was lying.
- *
- * ── DEF-012: THE SENTENCE THAT WAS FALSE ─────────────────────────────────
- *
- * The card said, for EVERY default-arm route, "This link still works on a
- * desktop — nothing about it is broken." On `feed` that is false:
- * `view-ref-screens.ts` classifies `feed` as `unbuilt`, meaning this build has
- * no screen for it ANYWHERE. So the one card whose entire job is to tell the
- * truth about what is missing was sending readers to a desktop to look for a
- * screen that is not there either.
- *
- * S1 for a two-sentence fix, and deliberately: a dishonest honesty card is
- * worse than no card. A blank screen tells you nothing; this told you something
- * wrong and gave you an errand.
- *
- * THE FIX IS STRUCTURAL, NOT A REWORDED STRING. The copy is now DERIVED from
- * the same classification the desktop switch branches on, so a ref classified
- * `unbuilt` cannot render the "works on a desktop" sentence — not because
- * somebody remembered, but because the sentence is not reachable from that
- * branch. That is the machine floor the row asks for: the next `unbuilt` ref
- * added to the contract gets the honest copy for free, and nobody has to
- * notice.
- *
- * ── DEF-043: A REFUSAL THAT IS NOT A DEAD END ────────────────────────────
- *
- * `files` refuses because the 1084-line explorer has no phone arrangement — and
- * that stays true and stays deferred. But `file` is a registered kind and the
- * phone's kind route demonstrably mounts, so there IS a way to see your files
- * on this device and the card was not offering it.
- *
- * THE CARD STILL REFUSES. This is an affordance BESIDE the refusal, never
- * instead of it: the statement stays, the button is additional, and it names
- * what it actually opens ("as a list") rather than pretending the explorer
- * arrived. Silently aliasing `files` to `k/file` would have made this card a
- * second lie one row after fixing the first — which is precisely the standard
- * DEF-012 sets.
- *
- * ── WHY `board` HAS NO BUTTON HERE, WHICH IS A DECISION AND NOT AN OMISSION ─
- *
- * DEF-042 proposed the same treatment for `board` ("Open Tasks in board
- * layout") and it is APPROVED in principle and NOT BUILT. Triage found that
- * `board`'s worst right edge is 2201px at tablet-768 AND 2201px at
- * desktop-1440 — identical across a 672px difference in viewport, and the only
- * route at either width reaching it. A rightmost element at a FIXED x does not
- * become narrow when handed a 390px phone, so the button as specified would
- * have sent a reader out of an honest refusal into the worst-overflowing
- * surface in the dataset. It waits on a capture of `k/tasks` in board MODE —
- * which DEF-045 above is a precondition for, since until the mode is threaded
- * the phone could not enter board mode to be measured at all.
+ * NOT ON THE PHONE: the screen by its name, why it is not here, and the nearest thing a phone does have
+ * (`PHONE_INSTEAD`), or Home. It never opens that other thing by itself: what stands at an address is what the address
+ * says, or a sentence about it.
  */
-function RefusalCard(props: { target: MenuTarget; navigateTo(target: MenuTarget): void }): ReactNode {
-  const { target, navigateTo } = props;
-  const unbuilt = isUnbuiltViewRef(target.ref);
-
+function RefusalCard({ reason, view, navigateTo }: { reason: NoScreenReason; view: MenuViewRef; navigateTo(target: MenuTarget): void }): ReactNode {
+  const instead = reason === 'too-wide' ? PHONE_INSTEAD[view] : undefined;
   return (
-    <div className="mobile-empty" data-testid="mobile-not-on-phone" data-refusal={unbuilt ? 'unbuilt' : 'no-phone-layout'}>
-      {unbuilt ? (
-        <>
-          <p>“{target.ref}” isn’t built in this app yet.</p>
-          {/* NOT "try a desktop". There is nothing to try. Saying the link is a
-              real address is the part that is both true and useful: it means
-              the reader has not mistyped anything and has nothing to chase. */}
-          <p>It doesn’t exist on any screen size. The link is a real address with no screen behind it.</p>
-        </>
-      ) : (
-        <>
-          <p>“{target.ref}” doesn’t have a phone layout yet.</p>
-          <p>This link still works on a desktop — nothing about it is broken.</p>
-        </>
-      )}
-
-      {target.ref === 'files' ? (
-        <button
-          type="button"
-          className="mobile-empty__out"
-          data-testid="mobile-refusal-out"
-          onClick={() => navigateTo({ type: 'kind', ref: 'file' })}
-        >
-          Browse files as a list
-        </button>
-      ) : null}
+    <div data-testid="mobile-not-on-phone" data-refusal={reason}>
+      <NoScreen
+        {...noScreenWords(reason, VIEW_PRESENTATION[view].label)}
+        door={instead
+          ? { label: instead.label, run: () => navigateTo(instead.target), testId: 'mobile-refusal-out' }
+          : homeDoor(() => navigateTo({ type: 'view', ref: 'dashboard' }))}
+      />
     </div>
   );
 }

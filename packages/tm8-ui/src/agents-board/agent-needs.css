@@ -1,0 +1,40 @@
+/* WHAT AN AGENT NEEDS (prefix an-): words, then the buttons, under the line it belongs to. On its own page they lie on the plate. */
+.cv2-root .an { display: flex; flex-direction: column; gap: var(--pn-space-3); max-width: 760px; }
+.cv2-root .an > * { margin: 0; }
+.cv2-root .an-words { color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); overflow-wrap: anywhere; }
+.cv2-root .an-ask { display: flex; flex-direction: column; gap: var(--pn-space-3); }
+.cv2-root .an-ask > * { margin: 0; }
+.cv2-root .an-ask.kit-plate { padding: var(--pn-space-4); }
+.cv2-root .an-ask.kit-plate .an-words { color: var(--kit-ask-ink); font-weight: 600; }
+/* On the plate ink is its own, by night too: what is pressed most is filled with it, the others have its line. */
+.cv2-root .an-ask.kit-plate .kit-btn { border-color: var(--kit-ask-ink); background: none; color: var(--kit-ask-ink); }
+.cv2-root .an-ask.kit-plate .kit-btn:hover { background: var(--kit-ask-hover); }
+.cv2-root .an-ask.kit-plate .kit-btn--primary, .cv2-root .an-ask.kit-plate .kit-btn--primary:hover { background: var(--kit-ask-ink); color: var(--kit-ask); }
+.cv2-root .an-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pn-space-2); }
+.cv2-root .an-ending { display: flex; flex-direction: column; gap: var(--pn-space-3); }
+.cv2-root .an-ending > * { margin: 0; }
+/* What the other buttons do is not said while they are not there. */
+.cv2-root :is(.an-ending, .an-ask:has(> .an-ending)) ~ .wd-quiet { display: none; }
+.cv2-root .an-problem { color: color-mix(in srgb, var(--pn-block) 82%, var(--pn-ink)); font: 400 var(--pn-fs-sm) / var(--pn-lh-body) var(--pn-ui); overflow-wrap: anywhere; }
+
+.cv2-root .an-those { padding: 0; list-style: none; }
+.cv2-root .an-those > li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--pn-space-4); padding: var(--pn-space-1) 0; font-size: var(--pn-fs-body); }
+
+.cv2-root .an-form { display: flex; flex-direction: column; gap: var(--pn-space-2); }
+.cv2-root .an-form label { color: var(--pn-ink); font: 500 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui); }
+.cv2-root .an-form textarea {
+  box-sizing: border-box; width: 100%; min-height: 84px; padding: var(--pn-space-2) var(--pn-space-3); border: 2px solid var(--pn-ink); border-radius: var(--pn-r-lg);
+  background: var(--pn-card); color: var(--pn-ink); font: 400 var(--pn-fs-body) / var(--pn-lh-body) var(--pn-ui); resize: vertical;
+}
+
+.cv2-root .an-behind summary { width: fit-content; min-height: 24px; color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 24px var(--pn-ui); cursor: pointer; }
+.cv2-root .an-behind summary:hover { color: var(--pn-ink); }
+.cv2-root .an-behind summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs); }
+.cv2-root .an-behind > p { max-width: 72ch; padding-top: var(--pn-space-1); overflow-wrap: anywhere; }
+
+.cv2-root[data-shell='mobile'] .an-keys { gap: var(--pn-space-2) var(--pn-space-4); }
+.cv2-root[data-shell='mobile'] .an-keys > .kit-btn { flex: 1 1 auto; }
+.cv2-root[data-shell='mobile'] .an-keys > .kit-btn--quiet { flex: none; padding-inline: 0; }
+.cv2-root[data-shell='mobile'] .an-form textarea { font-size: 16px; }
+.cv2-root[data-shell='mobile'] .an-behind summary { min-height: var(--mobile-touch-min, 44px); line-height: var(--mobile-touch-min, 44px); }
+.cv2-root[data-shell='mobile'] .an-those .wd-door { min-height: var(--mobile-touch-min, 44px); }

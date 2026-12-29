@@ -162,7 +162,7 @@ describe('labels', () => {
   it('tooltip and aria words per kind; every other kind stays plain', () => {
     expect(railKindLabel('task', 'Tasks', 4)).toBe('Tasks · 4 in progress (top-level)');
     expect(railKindLabel('story', 'Stories', 1)).toBe('Stories · 1 in progress (top-level)');
-    expect(railKindLabel('work_session', 'Sessions', 2)).toBe('Sessions · 2 running');
+    expect(railKindLabel('work_session', 'Agents', 2)).toBe('Agents · 2 running');
     expect(railKindLabel('chat', 'Chats', 1)).toBe('Chats · 1 running (top-level)');
     expect(railKindLabel('task', 'Tasks', 0)).toBe('Tasks');
     expect(railKindLabel('doc', 'Docs', 4)).toBe('Docs');
@@ -184,7 +184,7 @@ describe('the rail', () => {
     expect(others.map(countOf).every((c) => c === null)).toBe(true);
     const [task] = kindButtons('task');
     expect(task!.getAttribute('aria-label')).toBe('Tasks · 2 in progress (top-level)');
-    expect(kindButtons('work_session')[0]!.getAttribute('aria-label')).toBe('Sessions · 3 running');
+    expect(kindButtons('work_session')[0]!.getAttribute('aria-label')).toBe('Agents · 3 running');
     expect(kindButtons('chat')[0]!.getAttribute('aria-label')).toBe('Chats · 1 running (top-level)');
   });
 
@@ -211,7 +211,7 @@ describe('the rail', () => {
     await waitFor(() => expect(countOf(kindButtons('task')[0]!)).toBe('99+'));
     expect(kindButtons('work_session').map(countOf)).toEqual([null]);
     expect(kindButtons('chat').map(countOf)).toEqual([null]);
-    expect(kindButtons('work_session')[0]!.getAttribute('aria-label')).toBe('Sessions');
+    expect(kindButtons('work_session')[0]!.getAttribute('aria-label')).toBe('Agents');
   });
 
   it('updates live from an event and from a liveness push, with no polling', async () => {

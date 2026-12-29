@@ -566,7 +566,7 @@ export const SURFACE_LABEL: Readonly<Record<ContentSurface, string>> = {
   git: 'Git',
   debug: 'Debug',
   graph: 'Graph',
-  context: 'Launch context',
+  context: 'What it started with',
   screen: 'Screen',
   logs: 'Logs',
 };

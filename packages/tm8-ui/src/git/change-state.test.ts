@@ -94,8 +94,8 @@ describe('the XY columns, read one at a time', () => {
   });
 
   it('says conflicted in the row title, not a staged/unstaged story', () => {
-    expect(statusTitle(f('UU'))).toContain('conflicted');
-    expect(statusTitle(f('AA'))).toContain('resolve the merge');
+    expect(statusTitle(f('UU'))).toBe('It has changes from two sides. Settle the merge first.');
+    expect(statusTitle(f('AA'))).toBe(statusTitle(f('UU')));
   });
 
   /**
@@ -132,20 +132,20 @@ describe('a filter is a git comparison, not a label', () => {
     // session scope and the server answers it with `--no-index`.
     expect(FILTER_SCOPE.untracked).toBe('session');
     expect(FILTER_SCOPE.all).toBe('session');
-    expect(SCOPE_CAPTION.staged).toContain('exactly what a commit would write');
+    expect([SCOPE_CAPTION.staged, SCOPE_CAPTION.unstaged]).toEqual(['What the commit takes along.', 'What the commit leaves out.']);
   });
 });
 
 describe('the row title says both halves in words', () => {
   it.each([
-    ['M ', 'staged (M)'],
-    [' M', 'unstaged (M)'],
-    ['??', 'untracked — git has no record of this file yet'],
+    ['M ', 'It is in the commit.'],
+    [' M', 'It is not in the commit.'],
+    ['??', 'It is new, and git does not know it yet.'],
   ])('%s reads as %s', (status, expected) => {
     expect(statusTitle(f(status as string))).toContain(expected as string);
   });
 
-  it('names BOTH pending changes for a split file, with the right letter each', () => {
-    expect(statusTitle(f('AM'))).toBe('staged (A) · unstaged (M)');
+  it('says both of a file that is in the commit with a part of what changed in it', () => {
+    expect(statusTitle(f('AM'))).toBe('Part of it is in the commit, and part is not.');
   });
 });

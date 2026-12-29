@@ -1,11 +1,13 @@
 /**
  * THE WORK BOARD PORT: the reads behind the agents, the list of pull requests and the page of one (contract
- * `work-board.ts`), what those that work do (contract `talk.ts`), a search for agents of any age, and word that something on
- * them has moved. Nothing here writes. A merge goes through the door every panel has (`views/mergePrPort.ts`).
+ * `work-board.ts`), whose process the server has, what the board leaves out of an agent, what those that work do (contract
+ * `talk.ts`), a search for agents of any age, and word that something on them has moved. Nothing here writes. A merge goes
+ * through the door every panel has (`views/mergePrPort.ts`).
  */
 import {
   parseTalkParty,
-  type AgentFacts, type AgentsBoard, type CollectionResult, type DurableWorkspaceEvent, type PullRequestList, type PullRequestPage, type TalkMap, type TalkParty,
+  type AgentFacts, type AgentsBoard, type CollectionResult, type DurableWorkspaceEvent, type EntitySummary, type ExecutionLiveness, type PullRequestList, type PullRequestPage,
+  type TalkMap, type TalkParty,
 } from '@tm8/contract';
 import type { HttpClient } from '../data/real/http';
 
@@ -20,8 +22,17 @@ export type Step = TalkParty['step'];
 export interface Doing { step: Step; helpers: number }
 export type Helper = Pick<TalkParty, 'key' | 'name' | 'model' | 'step'>;
 
+/** The most agents that one call of `more` answers for. */
+export const MORE_MAX = 200;
+
 export interface WorkBoardPort {
   board(spaceId: string): Promise<AgentsBoard>;
+  /** The agents whose process this server has at this moment. */
+  live(spaceId: string): Promise<ReadonlySet<string>>;
+  /** What the board leaves out of these agents, in one call: who started them, what the server wrote down of their end, what stopped them. */
+  more(spaceId: string, ids: readonly string[]): Promise<EntitySummary[]>;
+  /** The same of one agent, whenever it changes. */
+  onAgent(changed: (agent: EntitySummary) => void): () => void;
   pullRequests(spaceId: string): Promise<PullRequestList>;
   pullRequest(id: string): Promise<PullRequestPage>;
   /** Agents of any age with these words in their name, the last one active first. */
@@ -65,6 +76,11 @@ export function createWorkBoardPort(http: Pick<HttpClient, 'call'>, onEvent: (cb
     (await http.call<TalkMap>('talk.map', { params: { spaceId }, ...(query ? { query } : {}) })).parties.filter((p) => p.state === 'at_work');
   return {
     board: (spaceId) => http.call('execution.board.get', { params: { spaceId } }),
+    live: async (spaceId) => new Set((await http.call<ExecutionLiveness>('execution.liveness', { params: { spaceId } })).liveEntityIds),
+    more: async (spaceId, ids) => (await http.call<CollectionResult>('collections.query', {
+      body: { spaceId, kinds: ['work_session'], filters: { idIn: ids.slice(0, MORE_MAX) }, sort: 'activityAt_desc', limit: MORE_MAX },
+    })).page.items,
+    onAgent: (changed) => onEvent((event) => { if (event.type === 'entity.upsert' && event.entity.state.kind === 'work_session') changed(event.entity); }),
     pullRequests: (spaceId) => http.call('tracking.pr.list', { params: { spaceId } }),
     pullRequest: (id) => http.call('tracking.pr.get', { params: { id } }),
     find: async (spaceId, words) => agentsOf(await http.call<CollectionResult>('collections.query', { body: { spaceId, kinds: ['work_session'], filters: { words }, sort: 'activityAt_desc', limit: FOUND_MAX } })),

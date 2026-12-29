@@ -109,6 +109,8 @@
   border: none;
   border-radius: 0;
 }
+/* The page of an entry has the ground of every other page here, and not that of the header over it. */
+.cv2-root[data-shell='mobile'] .pn-panel:not(.pn-panel--tombstone) { background: var(--pn-paper); }
 
 .cv2-root[data-shell='mobile'] .ev-list {
   border-right: none;
@@ -890,6 +892,17 @@
   border-top-right-radius: 0;
 }
 
+/* AS HIGH AS WHAT IT HOLDS, for a short menu. The floor goes and the cap stays,
+   so a long one still leaves the strip and scrolls. The body gives up its
+   `flex: 1`, which would ask for a height the panel no longer has. */
+.msheet__panel[data-size='content'] {
+  height: auto;
+}
+.msheet__panel[data-size='content'] .msheet__body,
+.msheet__panel[data-size='content'] .msheet__body > * {
+  flex: 0 1 auto;
+}
+
 /* THE HOME-INDICATOR INSET IS FOR THE HOME INDICATOR, and while the keyboard is
    up there is no home indicator to clear — the keyboard is drawn over it. This
    is the same fact `.mobile-frame__tabbar` already zeroes for itself
@@ -1611,20 +1624,6 @@
 .cv2-root[data-shell='mobile'] .pn-session-details-toggle:focus-visible {
   outline: 2px solid var(--pn-brand);
   outline-offset: -2px;
-}
-
-/* THE ACTIONS BUTTON CLEARS THE SESSION COMPOSER. On Transcript the composer
-   is the last thing on the page, and the entity FAB's resting spot (12px off
-   the bottom-right) is its Send button. Lift the FAB one dock higher: the dock
-   measures 88px at rest in the immersive row and 104px with details shown.
-   While the field is being edited the FAB steps aside entirely, because the
-   field may grow past that and actions are not what a typing thumb wants. The
-   Terminal surface already carries the FAB in its key row. */
-.cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content[data-surface='transcript'] .tr-surface__foot) .efab {
-  --efab-base: calc(var(--mobile-safe-bottom, 0px) + 104px + var(--pn-space-2));
-}
-.cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content .tr-surface__foot:focus-within) .efab {
-  display: none;
 }
 
 /* The session input is a compact command row until it is being edited.

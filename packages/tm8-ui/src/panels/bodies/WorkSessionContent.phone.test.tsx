@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MessagesDoorProvider, MobileSurfaceProvider, type MessagesDoor, type PhoneUp } from '../../mobile';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MobileSurfaceProvider } from '../../mobile';
 import { WorkSessionContent } from './WorkSessionContent';
 
 /**
@@ -71,39 +71,51 @@ describe('WorkSessionContent on a phone', () => {
     expect(screen.getByTestId('work-session-content').dataset.arrangement).toBe('phone');
   });
 
-  /**
-   * THE ONE THIS FILE EXISTS FOR.
-   *
-   * Removing three surfaces is defensible. Removing them QUIETLY is the DEF-003
-   * pathology — the phone had no account menu, no space switcher and no sign-out
-   * for months, and every tap census scored those screens as passing, because
-   * absence measures as health. If this assertion is ever deleted along with the
-   * marker, nothing else in the suite and nothing in the instrument will notice.
-   */
-  it('states the three surfaces it refuses rather than dropping them silently', () => {
+  /* Until 28 December 2026 the panel of Changes stood among those that a phone has no tab for, so its tab opened an empty
+     page, and nothing here noticed: the tab was offered, and what is behind it was never looked at. */
+  it('has something behind each of its tabs', () => {
     phone(
       <WorkSessionContent
         sessionId={SESSION}
         profile={null}
+        progress={<div>how far it is</div>}
+        terminal={<div>native terminal</div>}
+        transcript={<div>agent transcript</div>}
+        changes={<div>what it changed</div>}
+      />,
+    );
+    const behind = { Progress: 'how far it is', Transcript: 'agent transcript', Terminal: 'native terminal', Changes: 'what it changed' };
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(Object.keys(behind));
+    for (const tab of tabs) {
+      fireEvent.click(tab);
+      const panel = document.getElementById(tab.getAttribute('aria-controls')!);
+      expect([tab.textContent, panel?.getAttribute('aria-hidden')]).toEqual([tab.textContent, 'false']);
+      expect(panel!.textContent).toContain(behind[tab.textContent as keyof typeof behind]);
+    }
+  });
+
+  /**
+   * ONE HEAD, AND IN THE ROW ONLY WHAT CAN BE OPENED. Until 28 December 2026 the row also had a button that filled the
+   * screen, a second way back, the messages, and a grey line with the four views a phone has not. Pressed, that button put
+   * four icons without words under each other. The way back and everything else are in the page's header, as on every entry,
+   * and whoever comes for a view that a phone has not is told so by name (below).
+   */
+  it('has the views in its row and nothing else', () => {
+    phone(
+      <WorkSessionContent
+        sessionId={SESSION}
+        profile={null}
+        progress={<div>how far it is</div>}
         terminal={<div>native terminal</div>}
         transcript={<div>agent transcript</div>}
       />,
     );
-
-    const marker = screen.getByTestId('work-session-surface-refused-marker');
-    expect(marker.textContent).toContain('Git');
-    expect(marker.textContent).toContain('Debug');
-    expect(marker.textContent).toContain('Graph');
-    /* CHANGES IS NOT IN THE MARKER ANY MORE, and this assertion is the one that
-       has to be updated deliberately when a refusal is retired. Changes got a
-       phone arrangement — list, or one full-width diff with a way back — so it
-       is offered as a tab. Leaving its name in the refusal card while its chip
-       sat in the bar would be the same silence this file exists to catch,
-       pointing the other way: a surface REPORTED missing that is right there. */
-    expect(marker.textContent).not.toContain('Changes');
-    /* It is a STATEMENT, not a fourth tab: a screen reader walking the tablist
-       must not be offered something it cannot select. */
-    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    const row = screen.getByRole('tablist');
+    expect([...row.children].map((child) => [child.getAttribute('role'), child.textContent])).toEqual(
+      ['Progress', 'Transcript', 'Terminal', 'Changes'].map((name) => ['tab', name]),
+    );
+    expect(screen.queryAllByRole('button')).toEqual([]);
   });
 
   /**
@@ -199,25 +211,19 @@ describe('WorkSessionContent on a phone', () => {
       />,
     );
 
-    const tablist = screen.getByTestId('work-session-surface-switch');
-    /* The ROW carries the styling and the arrangement stamp; the inner element
-       carries the tablist role, so the refusal marker can sit in the row
-       without becoming a non-tab child of a tablist. */
-    const row = tablist.closest('.pn-surface-switch');
-    expect(row).not.toBeNull();
-    expect(row?.className).not.toContain('pn-surface-switch--bar');
-    expect((row as HTMLElement).dataset.arrangement).toBe('phone-row');
+    const row = screen.getByTestId('work-session-surface-switch');
+    expect(row.className).toBe('pn-surface-switch');
+    expect(row.dataset.arrangement).toBe('phone-row');
     /* Not portalled: it is a sibling of the surfaces, not a child of the bar. */
-    expect(slot.contains(tablist)).toBe(false);
+    expect(slot.contains(row)).toBe(false);
   });
 
   /**
    * THE CONTROL ON THE CONTROL. Every assertion above would also pass on a
    * component that had simply been broken for the desktop too, so one case
-   * proves the fork is a fork: no provider, six tabs, terminal default, and
-   * the marker absent.
+   * proves the fork is a fork: no provider, seven tabs, terminal default.
    */
-  it('leaves the desktop arrangement alone — seven surfaces, terminal first, no marker', () => {
+  it('leaves the desktop arrangement alone: seven surfaces, terminal first', () => {
     render(
       <WorkSessionContent
         sessionId={SESSION}
@@ -234,66 +240,14 @@ describe('WorkSessionContent on a phone', () => {
       'Git',
       'Debug',
       'Graph',
-      'Launch context',
+      'What it started with',
     ]);
     expect(screen.getByTestId('work-session-content').dataset.surface).toBe('terminal');
     expect(screen.getByTestId('work-session-content').dataset.arrangement).toBe('desktop');
-    expect(screen.queryByTestId('work-session-surface-refused-marker')).toBeNull();
   });
 
-  /*
-   * THE SESSION PAGE'S ‹ AND ITS MESSAGES (follow-up to t-nav). Immersive hides
-   * the frame header, so the row carries the header's ‹ (the same action,
-   * handed down by the shell) and a door to the Discussion sheet in place of a
-   * section that would sit under the composer dock.
-   */
-  function sessionPage(up: PhoneUp | null, door: MessagesDoor | null) {
-    return render(
-      <MobileSurfaceProvider sheetHost={null} up={up}>
-        <MessagesDoorProvider value={door}>
-          <WorkSessionContent
-            sessionId={SESSION}
-            profile={null}
-            terminal={<div>native terminal</div>}
-            transcript={<div>agent transcript</div>}
-          />
-        </MessagesDoorProvider>
-      </MobileSurfaceProvider>,
-    );
-  }
-
-  it('draws the header’s ‹ in the immersive row, and hands it back when the header returns', () => {
-    const run = vi.fn();
-    sessionPage({ label: 'Back', run }, null);
-    const up = screen.getByTestId('session-up');
-    expect(up.getAttribute('aria-label')).toBe('Back');
-    fireEvent.click(up);
-    expect(run).toHaveBeenCalledOnce();
-    /* Details shown: the frame header is back with its own ‹, so one, not two. */
-    fireEvent.click(screen.getByRole('button', { name: 'Show session details and navigation' }));
-    expect(screen.queryByTestId('session-up')).toBeNull();
-  });
-
-  it('draws no ‹ where the header would draw none', () => {
-    sessionPage(null, null);
-    expect(screen.queryByTestId('session-up')).toBeNull();
-  });
-
-  it('opens the discussion from a Messages door with the thread’s count, in both modes', () => {
-    const open = vi.fn();
-    sessionPage(null, { count: 4, open });
-    const door = screen.getByTestId('session-messages-open');
-    expect(door.getAttribute('aria-label')).toBe('Messages, 4');
-    expect(door.textContent).toBe('4');
-    fireEvent.click(door);
-    expect(open).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'Show session details and navigation' }));
-    expect(screen.getByTestId('session-messages-open')).toBeTruthy();
-  });
-
-  /* F4: the panel drew the forms banner above this row, so with the frame
-     header hidden it read as sitting under the session's bar. The phone draws
-     it here, right after the row; the desktop panel keeps drawing its own. */
+  /* The phone draws the forms banner here, right after the row; the desktop
+     panel keeps drawing its own. */
   it('draws the forms banner directly under the surface row', () => {
     const banner = <section data-testid="pending-forms-banner">1 form waiting</section>;
     const view = phone(

@@ -98,9 +98,9 @@ describe('a plain tool call draws its ledger line and nothing else', () => {
 
   it('draws one receipt row per created entity, nesting a child under its parent', () => {
     /* The receipt (proposal 01a14a8d B): a child made in the same run sits
-       indented under its parent's row; a parent made elsewhere is SAID —
-       `under ◆ Task 21`. The root is never said, and "Created" is the mark,
-       never a pill. */
+       indented under its parent's row; a parent made elsewhere is said once its
+       name is known: "under Task 21". The root is never said, and what happened
+       is the first word, never a pill. */
     const parts = [...create(TASK_ID), ...create(CHILD_ID, TASK_ID)];
     const view = render(<TurnParts parts={parts} />);
 
@@ -113,7 +113,7 @@ describe('a plain tool call draws its ledger line and nothing else', () => {
     expect(view.getAllByTestId('chat-receipt')).toHaveLength(1);
 
     const elsewhere = render(<TurnParts parts={create('019f0000-0000-7000-8000-000000000077', TASK_ID)} />);
-    expect(within(elsewhere.container).getByTestId('chat-receipt-meta').textContent).toContain('under');
+    expect(within(elsewhere.container).queryByTestId('chat-receipt-meta')?.textContent ?? '').not.toContain('under');
   });
 
   it('draws a transition line, one-sided when the prior status was never read here', () => {
@@ -128,9 +128,9 @@ describe('a plain tool call draws its ledger line and nothing else', () => {
 
     const row = view.getByTestId('chat-receipt-row');
     expect(row.dataset.mark).toBe('moved');
-    expect(within(row).getByTestId('chat-receipt-state').textContent).toBe('working');
+    expect(within(row).getByTestId('chat-receipt-state').textContent).toBe('In progress');
     // An invented left side would be a lie about history; absence is honest.
-    expect(row.getAttribute('title')).toBe('→ working');
+    expect(row.getAttribute('title')).toBe('Now “In progress”');
   });
 
   it('fills the from-side when the entity was read earlier in the same fold', () => {
@@ -145,7 +145,7 @@ describe('a plain tool call draws its ledger line and nothing else', () => {
       ),
     ];
     const view = render(<TurnParts parts={parts} />);
-    expect(view.getByTestId('chat-receipt-row').getAttribute('title')).toBe('working → done');
+    expect(view.getByTestId('chat-receipt-row').getAttribute('title')).toBe('From “In progress” to “Done”');
   });
 
   it('draws no LEDGER line when the calls touched nothing — only a counted step', () => {

@@ -27,7 +27,6 @@ import {
   formatTokens,
   outcomeTitle,
   sessionDurationMs,
-  tokenShares,
   tokenTotal,
 } from './session-stats';
 
@@ -132,7 +131,7 @@ describe('hollow is not zero — the rule the whole panel turns on', () => {
     expect(getByTestId('session-stats-user-messages').textContent).toContain('0');
     // With no tools the list is REPLACED by a sentence, not by a stray digit.
     expect(queryByTestId('session-stats-tools')).toBeNull();
-    expect(getByTestId('session-stats-tools-empty').textContent).toMatch(/no tool calls/i);
+    expect(getByTestId('session-stats-tools-empty').textContent).toBe('It used no tool.');
     // …and no `0` leaked into the markup on the way. This is the assertion the
     // three above cannot make: every one of them still passes when the gate is
     // written `{tools.length && …}`.
@@ -160,7 +159,7 @@ describe('hollow is not zero — the rule the whole panel turns on', () => {
   it('keeps loading distinct from hollow — a spinner claims nothing at all', () => {
     const loading = render(<SessionStatsPanel state={{ phase: 'loading' }} />);
     expect(loading.getByTestId('session-stats').dataset.phase).toBe('loading');
-    expect(loading.getByTestId('session-stats-loading').textContent).toMatch(/reading/i);
+    expect(loading.getByTestId('session-stats-loading').textContent).toBe('Counting what it used');
     // The third state must not be reachable from the first: a loading panel
     // that rendered dashes would say "the provider reported nothing" while the
     // read was still in flight.
@@ -200,7 +199,7 @@ describe('the derived total tells you when it is only a floor', () => {
   it('says so on screen when the total is a floor, and stays quiet when it is not', () => {
     const floor = ready({ stats: { ...NO_STATS, inputTokens: 100, outputTokens: 20 } });
     expect(floor.getByTestId('session-stats-total').textContent).toBe('120');
-    expect(floor.getByTestId('session-stats-total-partial').textContent).toMatch(/floor, not a spend/i);
+    expect(floor.getByTestId('session-stats-total-partial').textContent).toBe('It is at least this much: the provider did not report what has a —.');
     floor.unmount();
 
     const complete = ready({
@@ -215,14 +214,6 @@ describe('the derived total tells you when it is only a floor', () => {
     expect(complete.queryByTestId('session-stats-total-partial')).toBeNull();
   });
 
-  it('gives a hollow field NO bar segment, rather than a zero-width one', () => {
-    const shares = tokenShares({ ...NO_STATS, inputTokens: 60, outputTokens: 40 });
-    expect(shares.map((s) => s.key)).toEqual(['inputTokens', 'outputTokens']);
-    expect(shares.map((s) => s.pct)).toEqual([60, 40]);
-    // Nothing reported ⇒ no bar at all. An empty track would read as a
-    // measured zero spend.
-    expect(tokenShares(NO_STATS)).toEqual([]);
-  });
 });
 
 describe('the caveats that stop a count reading as a total', () => {
@@ -245,10 +236,10 @@ describe('unavailable says WHICH kind of unavailable', () => {
   // one is unrecoverable, one resolves itself, one is a permissions problem.
   // A single "no data" banner throws that away.
   const REASONS = [
-    ['no_native_session_id', /cannot be identified/i],
-    ['unsupported_agent_tool', /no transcript tm8 can read/i],
-    ['no_transcript_file', /no transcript file exists/i],
-    ['unreadable', /could not be read/i],
+    ['no_native_session_id', /^Its record cannot be found/],
+    ['unsupported_agent_tool', /^This agent keeps no record that tm8 can read/],
+    ['no_transcript_file', /^It has no record/],
+    ['unreadable', /^Its record could not be opened/],
   ] as const;
 
   it.each(REASONS)('%s gets its own sentence', (reason, matcher) => {
@@ -284,13 +275,11 @@ describe('files touched — hollow when the dialect cannot know', () => {
   it('explains the absence instead of rendering an empty list', () => {
     const { getByTestId } = ready({ agentTool: 'codex' });
     const note = getByTestId('session-stats-files-hollow');
-    expect(note.textContent).toContain(HOLLOW);
-    expect(note.textContent).toMatch(/only the claude-code transcript records/i);
-    expect(note.textContent).toMatch(/this session ran codex/i);
+    expect(note.textContent).toBe(`${HOLLOW} known only of Claude Code`);
   });
 
-  it('labels a present accounting as observed tool calls, never as a git diff', () => {
-    const { getByTestId } = ready({
+  it('says that these are its own edits, and not all that changed', () => {
+    const { getByTestId, container } = ready({
       fileChanges: {
         files: [{ path: 'a/b.ts', edits: 1, linesAdded: 4, linesRemoved: 1, hunks: [], hunksTruncated: false }],
         totalAdded: 4,
@@ -300,16 +289,15 @@ describe('files touched — hollow when the dialect cannot know', () => {
       },
     });
     const note = getByTestId('session-stats-files-provenance');
-    expect(note.textContent).toMatch(/not a git diff/i);
-    expect(note.textContent).toContain('+4');
+    expect(note.textContent).toBe('1, +4 −1');
+    expect(container.textContent).toContain('By its own edits. A program that it ran may have changed more.');
   });
 });
 
 describe('models seen', () => {
   it('names each model once, and says so when the transcript names none', () => {
-    const named = ready({ stats: { ...NO_STATS, models: ['claude-opus-4-6', 'claude-haiku-4-5'] } });
-    expect(named.getByTestId('session-stats-models').textContent).toContain('claude-opus-4-6');
-    expect(named.getByTestId('session-stats-models').textContent).toContain('claude-haiku-4-5');
+    const named = ready({ stats: { ...NO_STATS, models: ['claude-opus-4-6', 'claude-haiku-4-5-20251001', 'claude-haiku-4-5'] } });
+    expect(named.getByTestId('session-stats-models').textContent).toBe('ModelsOpus 4.6, Haiku 4.5');
     named.unmount();
 
     // Hollow, not vanished: an empty list on a transcript that WAS read is a
@@ -325,7 +313,7 @@ describe('the exit facts line — D1, which had never rendered', () => {
   const NOW = Date.parse('2026-01-02T12:41:00.000Z');
 
   it('states the duration and the ending, from two recorded timestamps', () => {
-    expect(exitFactsLine({ startedAt: START, exitedAt: END, now: NOW })).toBe('ran 41m 0s · ended 2h ago');
+    expect(exitFactsLine({ startedAt: START, exitedAt: END, now: NOW })).toBe('ran 41m 0s · ended 2 h ago');
   });
 
   it('refuses to invent an ending it does not have', () => {

@@ -196,7 +196,7 @@ function codeOf(row: Record<string, unknown>, normalized: boolean): CodePresenta
     : [];
   return {
     kind: 'code',
-    title: text(row.title, 200) ?? text(row.path, 4_096) ?? 'Illustrative code',
+    title: text(row.title, 200) ?? text(row.path, 4_096) ?? 'An example',
     sourceKind,
     ...(text(row.path, 4_096) ? { path: text(row.path, 4_096)! } : {}),
     language: text(row.language, 80) ?? 'text',

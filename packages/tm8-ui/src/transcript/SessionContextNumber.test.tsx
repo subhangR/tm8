@@ -58,7 +58,7 @@ function snap(p: SessionTranscriptPage | null, over: Partial<TailSnapshot> = {})
 describe('readContext', () => {
   it('reads occupancy, percentage, same-request cache reuse and the sample age', () => {
     const r = readContext(snap(page(ctx())), null, T0 + 8_000);
-    expect([r.used, r.percent, r.cache, r.age]).toEqual(['48k', '24%', '80%', '8s ago']);
+    expect([r.used, r.percent, r.cache, r.age]).toEqual(['48k', '24%', '80%', '8 s ago']);
     expect(r.label).toMatch(/48,000 tokens of 200,000, 24%/);
     const byTerm = Object.fromEntries(r.details.map((d) => [d.term, d.value]));
     expect(byTerm.Capacity).toMatch(/^200,000 tokens \(reported by provider\)/);
@@ -99,7 +99,7 @@ describe('readContext', () => {
     const r = readContext(snap(page(outside)), ctx(), T0 + 3_000);
     expect(r.lastKnown).toBe(true);
     expect(r.used).toBe('48k');
-    expect(r.age).toBe('3s ago');
+    expect(r.age).toBe('3 s ago');
     expect(r.label).toMatch(/^Last known/);
   });
 
@@ -120,14 +120,14 @@ describe('readContext', () => {
   it('separates loading, a failed first read, and an older server', () => {
     expect(readContext(snap(null, { receivedAt: null }), null, T0).used).toBe('…');
     expect(readContext(snap(null, { error: 'boom', errorAt: T0 }), null, T0).used).toBe('—');
-    expect(readContext(snap(page(undefined)), null, T0).label).toMatch(/does not report/);
+    expect(readContext(snap(page(undefined)), null, T0).label).toMatch(/does not say/);
   });
 
-  it('reads a garbled or future sample time as unknown, never as 0s', () => {
+  it('reads a garbled or future sample time as unknown, never as 0 s', () => {
     expect(readContext(snap(page(ctx({ observedAt: 'nope' }))), null, T0).age).toBeNull();
     expect(ageLabel(T0 + 60_000, T0)).toBeNull();
-    expect(ageLabel(T0 + 2_000, T0)).toBe('0s');
-    expect(ageLabel(T0 - 3 * 3_600_000, T0)).toBe('3h');
+    expect(ageLabel(T0 + 2_000, T0)).toBe('0 s');
+    expect(ageLabel(T0 - 3 * 3_600_000, T0)).toBe('3 h');
   });
 
   it('compacts counts without rounding up past what was used', () => {
@@ -153,12 +153,12 @@ describe('SessionContextNumber', () => {
     render(<SessionContextNumber seam={{ transcript }} sessionId={SESSION} live />);
     await settle();
     const button = screen.getByRole('button');
-    expect(button.textContent).toBe('48k · 24% · cache 80% · 8s ago');
+    expect(button.textContent).toBe('48k · 24% · cache 80% · 8 s ago');
 
     await vi.advanceTimersByTimeAsync(5_000);
     await settle();
     expect(transcript.mock.calls.length).toBe(2);
-    expect(button.textContent).toBe('48k · 24% · cache 80% · 13s ago');
+    expect(button.textContent).toBe('48k · 24% · cache 80% · 13 s ago');
   });
 
   it('shares ONE poll with a Transcript reader on the same session', async () => {
@@ -304,6 +304,21 @@ describe('SessionContextNumber', () => {
     await settle();
     expect(transcript).toHaveBeenCalledTimes(2);
     sub.close();
+  });
+
+  it('stands in the strip only while there is a number: a dash there says nothing', async () => {
+    vi.useFakeTimers({ now: T0 + 8_000 });
+    const none = page(ctx({ usedTokens: null, requestInputTokens: null, unavailableReason: 'awaiting_new_sample' }));
+    let answer = none;
+    const transcript = vi.fn(() => Promise.resolve(answer));
+    render(<div className="tws-astrip"><SessionContextNumber seam={{ transcript }} sessionId={SESSION} live /></div>);
+    await settle();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByTestId('session-context').getAttribute('data-reading')).toBe('');
+    answer = page(ctx());
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settle();
+    expect(screen.getByRole('button').textContent).toBe('48k');
   });
 
   it('gives up words on a narrow bar instead of growing', async () => {

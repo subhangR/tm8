@@ -78,8 +78,8 @@ beforeEach(() => window.localStorage.clear());
 describe('§5.3 the session tab row', () => {
   it('draws Running · Interrupted · Completed · Stopped, opens on Running, and the counts add up', () => {
     const view = mount();
-    expect(tabNames(view)).toEqual(['Running', 'Interrupted', 'Completed', 'Stopped']);
-    expect(view.getByRole('tab', { selected: true }).textContent).toContain('Running');
+    expect(tabNames(view)).toEqual(['Working', 'Did not finish', 'Done', 'Stopped']);
+    expect(view.getByRole('tab', { selected: true }).textContent).toContain('Working');
     const counts = view.getAllByRole('tab').map((t) => Number((t.textContent ?? '').match(/(\d+)$/)?.[1]));
     expect(counts).toEqual([3, 3, 1, 1]);
     expect(view.getByTestId('kind-total').textContent).toBe(String(ALL.length));
@@ -91,13 +91,13 @@ describe('§5.3 the session tab row', () => {
     expect(asks.some((f) => f.sessionOutcome?.join() === 'stopped' && f.sessionStatus === undefined)).toBe(true);
   });
 
-  it('the header reads "● 3 running" (the Running tab count) and "⚠ 3 interrupted"; Interrupted carries the red badge', () => {
+  it('the header reads "3 working" (the Running tab count) and raises no alarm; Interrupted carries the red badge', () => {
     const view = mount();
-    expect(view.getByTestId('list-live-count').textContent).toBe('● 3 running');
-    expect(view.getByTestId('list-alert-count').textContent).toBe('⚠ 3 interrupted');
-    const interrupted = view.getByRole('tab', { name: /Interrupted/ });
+    expect(view.getByTestId('list-live-count').textContent).toBe('3 working');
+    expect(view.queryByTestId('list-alert-count')).toBeNull();
+    const interrupted = view.getByRole('tab', { name: /Did not finish/ });
     expect(interrupted.querySelector('[data-alert="true"]')?.textContent).toBe('3');
-    expect(view.getByRole('tab', { name: /Completed/ }).querySelector('[data-alert]')).toBeNull();
+    expect(view.getByRole('tab', { name: /Done/ }).querySelector('[data-alert]')).toBeNull();
   });
 });
 
@@ -106,7 +106,7 @@ describe('§5.3 Running tab layout', () => {
     const onSessionBulk = vi.fn();
     const view = mount({ onSessionBulk });
     const group = view.getByTestId('session-group');
-    expect(group.textContent).toContain('Finished, still open (1)');
+    expect(group.textContent).toContain('Done, not closed yet (1)');
     // The finished row comes after the divider.
     const tiles = view.getAllByTestId('list-tile').map((t) => t.getAttribute('data-session-node'));
     expect(tiles.indexOf(finished.id)).toBeGreaterThan(tiles.indexOf(working.id));
@@ -124,9 +124,9 @@ describe('§5.3 Running tab layout', () => {
        its §5.1 icon. Same derivation, same string — `sessionRowWord` is
        untouched and `session-outcome.test.ts` still holds its 34 cases. */
     const signal = within(tile).getByTestId('session-row-signal');
-    expect(signal.textContent).toContain('Finished, still open');
+    expect(signal.textContent).toContain('Done');
     expect(signal.querySelector('[data-session-icon]')?.getAttribute('data-session-icon')).toBe('check');
-    // #1123 removed the "Completed 12m ago · receipt" line and 01a1469f removed
+    // #1123 removed the "Completed 12 min ago · receipt" line and 01a1469f removed
     // line 2 entirely: the mark and the row's own clock say it.
     expect(within(tile).queryByTestId('session-row-line2')).toBeNull();
     expect(within(tile).getByTestId('session-process-dot').getAttribute('data-dot')).toBe('grey');
@@ -138,7 +138,7 @@ describe('§5.3 Running tab layout', () => {
   it('case 7: a running child under a completed parent sits at the top level with "↳ under <parent> (Completed)" (scenario 27)', () => {
     const view = mount();
     const tile = view.container.querySelector(`[data-session-node="${child.id}"]`) as HTMLElement;
-    expect(within(tile).getByTestId('session-row-crumb').textContent).toBe('↳ under Completed one (Completed)');
+    expect(within(tile).getByTestId('session-row-crumb').textContent).toBe('↳ under Completed one (Done)');
   });
 
   it('the working row says Working with a green dot, and offers Complete and Terminate', () => {
@@ -158,9 +158,9 @@ describe('§5.3 Interrupted tab layout (§5.3.1 cases 4, 5)', () => {
     const onSessionBulk = vi.fn();
     const onSessionVerb = vi.fn();
     const view = mount({ onSessionBulk, onSessionVerb, onResume: vi.fn() });
-    fireEvent.click(view.getByRole('tab', { name: /Interrupted/ }));
+    fireEvent.click(view.getByRole('tab', { name: /Did not finish/ }));
     const groups = view.getAllByTestId('session-group').map((g) => g.textContent ?? '');
-    expect(groups[0]).toContain('Server restart (2)');
+    expect(groups[0]).toContain('Ended by a restart (2)');
     expect(groups[1]).toContain('Crashed (1)');
     fireEvent.click(within(view.getAllByTestId('session-group')[0]!).getByTestId('session-group-bulk'));
     expect(onSessionBulk).toHaveBeenCalledWith('resume-all', [restart1.id, restart2.id]);
@@ -177,13 +177,13 @@ describe('§5.3 Interrupted tab layout (§5.3.1 cases 4, 5)', () => {
          · `word.reason` is the mark's tooltip when the case HAS one (this one
            does not — it is null here, which is why the mark's title is the
            word itself);
-         · `sessionLineTwo` — "Crashed 5m ago: out of memory" — is the §5.2
+         · `sessionLineTwo` — "Crashed 5 min ago: out of memory" — is the §5.2
            sentence, and it rides the ROW's title now that line 2 is gone. */
     expect(crashed.textContent).toContain('Crashed');
-    expect(crashed.querySelector('[data-signal]')?.getAttribute('title')).toBe('Crashed');
+    expect(crashed.querySelector('[data-signal]')?.getAttribute('title')).toBe('This server ran out of memory while it worked.');
     expect(crashed.querySelector('[data-signal]')?.getAttribute('data-signal')).toBe('outcome');
     expect(within(tile).queryByTestId('session-row-line2')).toBeNull();
-    expect(tile.querySelector('.pn-st__title')?.getAttribute('title')).toContain('Crashed 5m ago: out of memory');
+    expect(tile.querySelector('.pn-st__title')?.getAttribute('title')).toContain('Crashed 5 min ago: out of memory');
     expect(within(tile).getByTestId('session-process-dot').getAttribute('data-dot')).toBe('red');
     const verbs = [...tile.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'));
     expect(verbs).toEqual(expect.arrayContaining(['resume', 'complete-session', 'dismiss-session']));
@@ -193,28 +193,28 @@ describe('§5.3 Interrupted tab layout (§5.3.1 cases 4, 5)', () => {
 });
 
 describe('§5.3 Completed and Stopped tabs', () => {
-  it('Stopped rows read "Stopped by Subhang 3h ago" and offer Resume only', () => {
+  it('Stopped rows read "Stopped by Subhang 3 h ago" and offer Resume only', () => {
     const view = mount({ onResume: vi.fn() });
     fireEvent.click(view.getByRole('tab', { name: /Stopped/ }));
     const tile = view.container.querySelector(`[data-session-node="${stopped.id}"]`) as HTMLElement;
     /* §5.2's sentence left the row with line 2 (ruling 2026-10-17) and is
        reachable on the title, where a hover still answers "who stopped it". */
     expect(within(tile).queryByTestId('session-row-line2')).toBeNull();
-    expect(tile.querySelector('.pn-st__title')?.getAttribute('title')).toContain('Stopped by Subhang 3h ago');
+    expect(tile.querySelector('.pn-st__title')?.getAttribute('title')).toContain('Stopped by Subhang 3 h ago');
     const verbs = [...tile.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'));
     expect(verbs).toContain('resume');
     expect(verbs).not.toContain('complete-session');
     expect(within(tile).queryByTestId('session-process-dot')).toBeNull();
   });
 
-  it('Completed rows offer Reopen (resume) and Follow-up (refused with the D4 reason), and a fixed check', () => {
+  it('Completed rows offer Start again (resume) and a fixed check, and no button that can never be pressed', () => {
     const view = mount();
-    fireEvent.click(view.getByRole('tab', { name: /Completed/ }));
+    fireEvent.click(view.getByRole('tab', { name: /Done/ }));
     const tile = view.container.querySelector(`[data-session-node="${completed.id}"]`) as HTMLElement;
     expect(within(tile).getByTestId('session-fixed-check')).toBeTruthy();
-    expect(within(tile).getByLabelText('Follow-up')).toBeTruthy();
-    // Q2 = B: and Reopen (resume), through the outcome verbs' executor.
-    expect(tile.querySelector('[data-action="reopen-session"]') ?? within(tile).queryByLabelText('Reopen (resume)')).toBeTruthy();
+    expect(within(tile).queryByLabelText('Follow-up')).toBeNull();
+    // Q2 = B: Start again (resume), through the outcome verbs' executor.
+    expect(tile.querySelector('[data-action="reopen-session"]') ?? within(tile).queryByLabelText('Start again')).toBeTruthy();
   });
 });
 
@@ -289,8 +289,8 @@ describe('§5.3.1 case 12 — about 10 s of grace before a row leaves Running', 
 
   it('Interrupted → Running in the panel shows only Running rows (the reported bug)', () => {
     const view = mount();
-    fireEvent.click(view.getByRole('tab', { name: /Interrupted/ }));
-    fireEvent.click(view.getByRole('tab', { name: /Running/ }));
+    fireEvent.click(view.getByRole('tab', { name: /Did not finish/ }));
+    fireEvent.click(view.getByRole('tab', { name: /Working/ }));
     const tiles = view.getAllByTestId('list-tile').map((t) => t.getAttribute('data-session-node'));
     expect(tiles).not.toContain(restart1.id);
     expect(tiles).not.toContain(restart2.id);

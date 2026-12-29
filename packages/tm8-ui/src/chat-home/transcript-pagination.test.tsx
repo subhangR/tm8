@@ -90,9 +90,9 @@ describe('paged chat transcript', () => {
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} />);
     // By test id, not role: a role query walks the whole screen's a11y tree.
     const button = await waitFor(() => view.getByTestId('tch-older').querySelector('button')!);
-    expect(button.textContent).toBe('Load earlier messages');
+    expect(button.textContent).toBe('Earlier messages');
     fireEvent.click(button);
-    await waitFor(() => expect(button.textContent).toBe('Loading earlier messages…'));
+    await waitFor(() => expect(button.textContent).toBe('Reading earlier messages'));
     fireEvent.click(button);
     expect(readOlderTurns).toHaveBeenCalledTimes(1);
     await act(async () => { release(); });

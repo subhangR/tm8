@@ -13,7 +13,7 @@
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: var(--pn-space-2);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -22,24 +22,21 @@
 .fa-attachment {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-pill);
-  background: transparent;
-  color: var(--pn-ink-2);
-  font-family: var(--pn-ui);
-  font-size: var(--pn-fs-micro);
+  gap: var(--pn-space-2);
+  min-height: 32px;
+  padding: 0 var(--pn-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-hover);
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-sm) / 1.35 var(--pn-ui);
+  text-align: left;
   cursor: pointer;
 }
 
-.fa-attachment:hover { background: var(--pn-hover); border-color: var(--pn-line); }
+@media (hover: hover) { .fa-attachment:hover { background: var(--pn-active); } }
 
-.fa-attachment__mime {
-  color: var(--pn-ink-4);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-tick);
-}
+.fa-attachment__mime { flex: none; color: var(--pn-ink-3); }
 
 /* The image face. The cap is on the ELEMENT, so the row's height is decided
    before the bytes arrive and a late-loading picture cannot push the rest of
@@ -75,18 +72,32 @@
 .fa-file,
 .fa-attachment { min-width: 0; max-width: 100%; }
 .fa-attachment__name { min-width: 0; overflow-wrap: anywhere; }
-.fa-attachment__mime { overflow-wrap: anywhere; }
 .fa-file__actions {
   display: flex;
-  gap: 8px;
+  gap: var(--pn-space-1) var(--pn-space-4);
   align-items: center;
   flex-wrap: wrap;
 }
-.fa-download { color: var(--pn-ink-2); font-size: var(--pn-fs-fine); }
+/* The two things to do with a file are two words beside it. */
+.fa-file__actions :is(.fa-download, .chat-file-open) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / 1.35 var(--pn-ui);
+  text-decoration: underline;
+  text-decoration-color: var(--pn-line-2);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) { .fa-file__actions :is(.fa-download, .chat-file-open):hover { color: var(--pn-ink); text-decoration-color: currentColor; } }
+.cv2-root[data-shell='mobile'] .fa-file__actions :is(.fa-attachment, .fa-download, .chat-file-open) { min-height: var(--mobile-touch-min, 44px); }
 .fa-file video, .fa-file audio {
   display: block;
   width: min(100%, 420px);
-  margin-block-end: 6px;
+  margin-block-end: var(--pn-space-2);
   border-radius: var(--pn-r-md);
 }
 .fa-file video { aspect-ratio: 16 / 9; object-fit: contain; background: var(--pn-surface); }

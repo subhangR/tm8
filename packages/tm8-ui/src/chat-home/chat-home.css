@@ -34,9 +34,9 @@
 .tch-view-chooser {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
+  gap: calc(var(--pn-space-1) / 2);
   margin: var(--pn-space-2) var(--pn-space-3) 0;
-  padding: 3px;
+  padding: calc(var(--pn-space-1) / 2);
   border-radius: var(--pn-r-md);
   background: var(--pn-hover);
 }
@@ -45,14 +45,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--pn-space-1);
   min-height: 48px;
-  padding: 6px 2px;
+  padding: var(--pn-space-2) calc(var(--pn-space-1) / 2);
   border: 0;
   border-radius: var(--pn-r-sm);
   background: var(--pn-card);
   color: var(--pn-ink);
-  font: 600 var(--pn-fs-label)/1.25 var(--pn-ui);
+  font: 600 var(--pn-fs-sm)/1.25 var(--pn-ui);
   cursor: pointer;
 }
 .tch-view-chooser button[aria-disabled='true'] {
@@ -61,7 +61,7 @@
   color: var(--pn-ink-3);
   font-weight: 400;
 }
-.tch-view-chooser button:hover:not([aria-disabled]) { background: var(--pn-active); }
+@media (hover: hover) { .tch-view-chooser button:hover:not([aria-disabled]) { background: var(--pn-active); } }
 .tch-view-chooser button:focus-visible { outline: 2px solid var(--pn-ink); outline-offset: -2px; }
 
 .tch-conversation__head {
@@ -101,25 +101,21 @@
 
 .tch-title span {
   color: var(--pn-ink-3);
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
 }
 
-.tch-send,
-.tch-stop {
+.tch-send {
   border: 1px solid var(--pn-line-2);
   border-radius: var(--pn-r-sm);
   background: var(--pn-card);
   color: var(--pn-ink-2);
   font: inherit;
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
   font-weight: 600;
-  padding: 5px 9px;
+  padding: var(--pn-space-1) var(--pn-space-2);
   cursor: pointer;
 }
 
-.tch-stop:hover {
-  background: var(--pn-hover);
-}
 
 .tch-thread-list {
   /* GROWS, so the column foot (slots + workspace link) pins to the bottom on
@@ -135,14 +131,14 @@
 .tch-thread {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--pn-space-1) / 2);
   width: 100%;
   min-width: 0;
-  margin: 0 0 2px;
+  margin: 0 0 calc(var(--pn-space-1) / 2);
   /* Two lines, not three, since the duplicate preview line came out — so the
      box is trimmed to match rather than keeping three lines' worth of air
      around two. */
-  padding: 6px 8px;
+  padding: var(--pn-space-2) var(--pn-space-2);
   border: 1px solid transparent;
   border-radius: var(--pn-r-sm);
   background: transparent;
@@ -151,7 +147,7 @@
   cursor: pointer;
 }
 
-.tch-thread:hover { background: var(--pn-hover); }
+@media (hover: hover) { .tch-thread:hover { background: var(--pn-hover); } }
 
 .tch-thread[data-active] {
   border-color: var(--pn-line);
@@ -160,7 +156,7 @@
 
 .tch-thread__title {
   overflow: hidden;
-  font-size: var(--pn-fs-label);
+  font-size: var(--pn-fs-sm);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -168,11 +164,10 @@
 
 .tch-thread__meta {
   display: flex;
-  gap: 4px;
+  gap: var(--pn-space-1);
   margin-top: 1px;
   color: var(--pn-ink-4);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-tick);
+  font-size: var(--pn-fs-sm);
 }
 
 .tch-thread__meta time { margin-left: auto; }
@@ -180,23 +175,23 @@
 /* A Chats-list row that has a SUBJECT (entity chat §3.6): the row button and
    its "about ‹title›" chip are siblings — the chip opens the subject, and a
    button cannot nest a button. The wrapper takes the row's own spacing. */
-.tch-chat-row { min-width: 0; margin: 0 0 2px; }
+.tch-chat-row { min-width: 0; margin: 0 0 calc(var(--pn-space-1) / 2); }
 .tch-chat-row .tch-thread { margin: 0; }
 .tch-thread__about {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--pn-space-1);
   min-width: 0;
-  padding: 0 8px 4px;
+  padding: 0 var(--pn-space-2) var(--pn-space-1);
 }
-.tch-hollow { padding: var(--pn-space-3); color: var(--pn-ink-3); font-size: var(--pn-fs-micro); }
+.tch-hollow { padding: var(--pn-space-3); color: var(--pn-ink-3); font-size: var(--pn-fs-sm); }
 .tch-thread-refusal {
   margin: var(--pn-space-2);
   padding: var(--pn-space-2);
   border: 1px solid var(--pn-line);
   border-radius: var(--pn-r-sm);
   color: var(--pn-wait);
-  font-size: var(--pn-fs-fine);
+  font-size: var(--pn-fs-sm);
 }
 .tch-load { display: grid; place-items: center; flex: 1; color: var(--pn-ink-3); }
 
@@ -212,25 +207,18 @@
 
 .tch-conversation__head { padding-inline: var(--pn-space-4); }
 
-.tch-mode-chip {
-  color: var(--pn-info);
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  padding: 1px 5px;
-  font: var(--pn-fs-tick) var(--pn-mono);
-  text-transform: uppercase;
-  letter-spacing: var(--pn-track-label);
-  white-space: nowrap;
-}
-
-
 .tch-transcript {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--pn-space-6) max(var(--pn-space-4), calc((100% - 760px) / 2));
+  /* One left edge for the whole chat: a face stands where the words in the box start
+     (the box is 840 wide, its words 16 in). In a narrow column the edge is the page's. */
+  padding: var(--pn-space-6) max(
+    clamp(var(--pn-space-4), calc((100% - 560px) / 5 + var(--pn-space-4)), calc(var(--pn-space-3) + var(--pn-space-4))),
+    calc((100% - 840px) / 2 + var(--pn-space-4))
+  );
 }
 
 .tch-welcome {
@@ -251,78 +239,17 @@
   text-align: left;
 }
 
-/* The welcome mark sizes `kit/RibbonMark` (design box 560x700, so the width
-   follows the height at that ratio) and draws nothing else. */
-.tch-welcome__mark {
-  height: 46px;
-  width: calc(46px * 560 / 700);
-  margin-bottom: var(--pn-space-3);
-  color: var(--pn-brand);
-}
-
+.tch-welcome h2,
 .tch-welcome h1 {
   margin: 0;
-  font: 600 var(--pn-fs-h1)/1.2 var(--pn-ui);
-  letter-spacing: -.032em;
+  color: var(--pn-ink);
+  font: 700 var(--pn-fs-h2) / 1.3 var(--pn-ui);
+  letter-spacing: var(--pn-track-tight);
 }
 
-.tch-welcome p {
-  max-width: 480px;
-  margin: var(--pn-space-2) 0 0;
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-sm);
-}
+/* A chat that could not be opened: the notice in the middle of the place it would have. */
+.tch-unread { width: 100%; max-width: 480px; margin: auto; }
 
-.tch-turn { margin-bottom: var(--pn-space-6); }
-
-.tch-turn__byline {
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: var(--pn-space-2);
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-fine);
-}
-
-/* Byline sidedness (user ruling 2026-08-18): the VIEWER's identity block sits
-   RIGHT, everyone else's — other humans, agents, and with them the thinking
-   pulse that follows an agent turn — stays LEFT. Avatar, name, mode chip and
-   timestamp travel as ONE unit. Purely visual: `justify-content`, never
-   `row-reverse`, so DOM order (and with it screen-reader and tab order) is
-   identical on both sides. */
-.tch-turn[data-self='true'] .tch-turn__byline { justify-content: flex-end; }
-
-/* The viewer's bubble follows their byline to the right edge; everyone
-   else's stays in the 26px avatar gutter. Agent parts (`tch-parts`) never
-   move — answers are a reading column, not a bubble. `.cv2-root` qualifies
-   this rule so it stays ahead of the qualified base bubble below. */
-.cv2-root .tch-turn[data-self='true'] .tch-user-body { margin-left: auto; }
-
-.tch-turn__byline strong { color: var(--pn-ink-2); font-size: var(--pn-fs-micro); }
-.tch-turn__byline time { font-family: var(--pn-mono); font-size: var(--pn-fs-tick); }
-
-/* THIRD-PARTY TURNS — written from somewhere that is not this conversation
-   (a work session reporting back, another chat). A chat is a routing target
-   since 176, so these are ordinary traffic here, not an error state.
-
-   CENTRED, not sided. The two sides mean "you" and "the other party", and a
-   worker's report is neither; giving it a side would file it under whichever
-   of the two it is not. It keeps its own indent instead and carries the
-   source chip that names where it came from.
-
-   The left rule is the whole visual difference. Deliberately NOT a colour
-   change: `--pn-block` and friends carry meaning (something is wrong,
-   something is waiting) and nothing here is wrong. */
-.cv2-root .tch-turn[data-third-party='true'] .tch-turn__byline {
-  justify-content: flex-start;
-}
-.cv2-root .tch-turn[data-third-party='true'] .md-root.tch-user-body {
-  margin-left: 26px;
-  border-left: 2px solid var(--pn-ink-3);
-  background: var(--pn-bg);
-}
 /* The `about` relation on the conversation header — the subject this chat is
    about, as an openable chip. Sits at the end of the header row so the title
    keeps the leading edge; wraps rather than truncating, because a subject you
@@ -330,106 +257,25 @@
 .tch-about {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--pn-space-1);
   min-width: 0;
   margin-left: auto;
 }
 .tch-about__word {
   color: var(--pn-ink-3);
-  font-size: var(--pn-fs-tick);
-}
-
-.tch-turn__source {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.tch-turn__source-word {
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-tick);
-}
-
-/* The bubble is a MARKDOWN ROOT since the body render went through
-   kit/Markdown, so the panel trick applies (panels.css:947): the `.md-root`
-   qualifier is what makes the bubble's own voice outrank markdown.css's
-   `.cv2-root .md-root` serif-at-body-size default, whatever order the
-   stylesheets import in. Found by the transcript lane (D-VIS-1): a plain
-   `.tch-user-body` lost that war and typed messages came out serif. */
-.cv2-root .md-root.tch-user-body {
-  max-width: 80%;
-  width: fit-content;
-  margin-left: 26px;
-  padding: 8px 11px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-md);
-  background: var(--pn-card);
-  color: var(--pn-ink-2);
-  font-family: var(--pn-ui);
   font-size: var(--pn-fs-sm);
-  /* No pre-wrap: the body renders as markdown now (chatMarkdownSource keeps
-     a lone newline a line break), and pre-wrap over rendered HTML turns
-     inter-element whitespace into phantom gaps. */
-}
-.cv2-root .md-root.tch-user-body > :first-child { margin-top: 0; }
-.cv2-root .md-root.tch-user-body > :last-child { margin-bottom: 0; }
-
-/* The attachment row under a body. Placement only — the chips and the
-   thumbnail are `files/message-attachments.css`, shared with the channel feed.
-   It takes the bubble's own 26px avatar gutter and its own sidedness, so a
-   file you sent lands under your bubble on your side rather than drifting to
-   the opposite margin. */
-.tch-turn__attachments { margin: 6px 0 0 26px; max-width: 80%; }
-.cv2-root .tch-turn[data-self='true'] .tch-turn__attachments {
-  margin-left: auto;
-  justify-content: flex-end;
 }
 
-.tch-parts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pn-space-2);
-  margin-left: 26px;
-}
-
-/* The agent's own thinking text, as a collapsed <details> inside a turn
-   (TurnParts.tsx). NOT a wait state — that is `.tch-wait`, which used to share
-   this class and imposed a `display: flex` on it; opening this disclosure put
-   the summary and the body side by side. Sole owner of the name now. */
-.tch-thinking {
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-micro);
-}
-
-.tch-thinking summary { cursor: pointer; font: var(--pn-fs-fine) var(--pn-mono); }
-.tch-thinking__text { white-space: pre-wrap; }
-.tch-thinking p { margin: 5px 0 0; padding-left: 10px; border-left: 2px solid var(--pn-line-2); }
-.tch-answer { font-size: var(--pn-fs-sm); }
-
-/* Explain-mode presentation tools. Their structured payload is the secondary
-   disclosure; the diagram/graph/code/asset is the thing the human asked for. */
+/* WHAT AN AGENT SHOWS (ExplanationToolCard): a drawing, a graph, code, a file. The thing
+   itself is the content; its title and one or two words to press stand over it. A quiet
+   ground and no frame: the one frame of the page is the box. */
 .tch-explain {
   overflow: hidden;
-  border: 1px solid var(--pn-line-2);
   border-radius: var(--pn-r-md);
-  background: var(--pn-card);
-  box-shadow: var(--pn-sh-sm);
+  background: var(--pn-surface);
 }
-
-.tch-explain__body { padding: 12px 14px 14px; }
-/* ONE header line: glyph + title, actions at the right (proposal 01a14a8d §3).
-   No uppercase eyebrow — the kind word is the glyph's accessible name. */
-.tch-explain__heading {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-}
-.tch-explain__glyph {
-  flex: none;
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-label)/1 var(--pn-mono);
-}
+.tch-explain__body { padding: var(--pn-space-3); }
+.tch-explain__heading { display: flex; align-items: center; min-width: 0; }
 .tch-explain__kind {
   position: absolute;
   width: 1px;
@@ -441,245 +287,159 @@
 .tch-explain__heading h3 {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--pn-ink);
-  font: 600 var(--pn-fs-body)/1.3 var(--pn-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 600 var(--pn-fs-body) / 1.4 var(--pn-ui);
+  overflow-wrap: anywhere;
 }
-.tch-explain__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.tch-explain__head .tch-explain__heading { flex: 1; }
-.tch-explain__actions { display: flex; align-items: center; gap: 2px; }
+.tch-explain__head { display: flex; align-items: center; gap: var(--pn-space-3); min-height: 32px; }
+:is(.tch-explain__head, .tch-code__head, .tch-asset__head) .tch-explain__heading { flex: 1; }
+.tch-explain__actions { display: flex; flex: none; align-items: center; gap: var(--pn-space-1); }
 .tch-explain__actions button {
-  padding: 2px 6px;
-  border: none;
-  border-radius: var(--pn-r-xs);
+  min-height: 32px;
+  padding: 0 var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
   background: none;
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-micro) var(--pn-ui);
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / 1.2 var(--pn-ui);
+  white-space: nowrap;
   cursor: pointer;
 }
-.tch-explain__actions button:hover { background: var(--pn-hover); color: var(--pn-ink-2); }
-.tch-explain__actions button + button::before {
-  content: '·';
-  margin-right: 6px;
-  color: var(--pn-ink-4);
-}
-/* A tall diagram does not take the transcript: 320px, one press from whole. */
-.tch-explain__frame {
-  max-height: 320px;
-  overflow: hidden;
-}
+@media (hover: hover) { .tch-explain__actions button:hover { background: var(--pn-hover); color: var(--pn-ink); } }
+.cv2-root[data-shell='mobile'] .tch-explain__actions button { min-height: var(--mobile-touch-min, 44px); }
+/* A tall drawing does not take the conversation: 320, one press from the whole. */
+.tch-explain__frame { max-height: 320px; overflow: hidden; }
 .tch-explain__frame[data-expanded] { max-height: none; }
-.tch-explain__caption {
-  margin: 10px 0 0;
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-micro);
-  line-height: 1.5;
-}
-.tch-explain__pending { padding: 18px 14px; color: var(--pn-ink-3); font-size: var(--pn-fs-micro); }
-
+.tch-explain__caption { margin: var(--pn-space-2) 0 0; color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui); }
+.tch-explain__caption:empty { display: none; }
+.tch-explain__pending { padding: var(--pn-space-3); color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui); }
 .tch-explain__source {
+  margin: var(--pn-space-2) 0 0;
+  padding: var(--pn-space-3);
   overflow-x: auto;
-  margin: 10px 0 0;
-  padding: 9px;
-  border: 1px solid var(--pn-line);
   border-radius: var(--pn-r-sm);
   background: var(--pn-surface);
   color: var(--pn-ink-2);
-  font: var(--pn-fs-tick)/1.5 var(--pn-mono);
+  font: 400 var(--pn-fs-mono) / 1.5 var(--pn-mono);
 }
+/* The drawing and the graph have no frame of their own in here either. */
+.cv2-root .tch-explain .md-mermaid:not(.kit-zfig--expanded) { margin: var(--pn-space-2) 0 0; padding: 0; border: 0; background: none; }
+/* On a phone four buttons would cover the drawing. The one that opens it full stands at the
+   end of the title, over nothing, and the others are where it leads. */
+.cv2-root[data-shell='mobile'] .tch-explain__body { position: relative; }
+.cv2-root[data-shell='mobile'] .tch-explain .kit-zfig:not(.kit-zfig--expanded) { position: static; }
+.cv2-root[data-shell='mobile'] .tch-explain .kit-zfig:not(.kit-zfig--expanded) .kit-zfig__controls { top: var(--pn-space-3); right: var(--pn-space-2); padding: 0; border: 0; background: none; box-shadow: none; }
+.cv2-root[data-shell='mobile'] .tch-explain .kit-zfig:not(.kit-zfig--expanded) .kit-zfig__controls > :not(:last-child) { display: none; }
+.cv2-root[data-shell='mobile'] .tch-explain:has(.kit-zfig) .tch-explain__head { min-height: var(--mobile-touch-min, 44px); padding-right: var(--mobile-touch-min, 44px); }
+.cv2-root[data-shell='mobile'] .tch-explain__actions .tch-explain__whole { display: none; }
 
-/* Mermaid already owns its safe lazy renderer; this only tunes its frame in a
-   Chat presentation card instead of a document column. */
-.tch-explain .md-mermaid { margin: 12px 0 0; }
-
-.tch-xgraph__legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-top: 10px;
-  color: var(--pn-ink-4);
-  font: var(--pn-fs-tick) var(--pn-mono);
-}
-.tch-xgraph__legend span::before { content: '—'; margin-right: 4px; }
-.tch-xgraph__legend span[data-basis='inferred']::before { content: '– –'; color: var(--pn-brand-2); }
-.tch-xgraph__legend span[data-basis='persisted']::before { color: var(--pn-info); }
-.tch-xgraph__legend span[data-basis='pending']::before { content: '···'; color: var(--pn-wait); }
-/* The sideways scroll moved INTO `kit/ZoomableFigure`'s viewport (see the
-   GraphCard comment): the same box has to stop scrolling and start being panned
-   by a transform the moment a reader zooms, and one element cannot do both. The
-   frame — margin, border, paper — is still this file's. */
-.tch-xgraph__stage {
-  margin-top: 8px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-surface);
-}
-/* Qualified to the CANVAS, not the stage. The stage is now a `kit-zfig` root,
-   so it also contains the figure's four control buttons — and each of those
-   holds a 13px `kit/VectorIcon` svg, which a bare `.tch-xgraph__stage svg`
-   would stretch to a 620px minimum. The canvas holds the drawing and nothing
-   else, which is exactly the distinction wanted here. */
-.tch-xgraph__stage .kit-zfig__canvas svg { display: block; min-width: 620px; width: 100%; height: auto; }
+/* The sideways scroll is in `kit/ZoomableFigure`'s viewport: the same box has to stop
+   scrolling and start being panned by a transform the moment a reader zooms, and one
+   element cannot do both. The frame is still this file's. */
+.tch-xgraph__stage { margin-top: var(--pn-space-2); }
+/* On a phone the links stand in words, and the drawing opens over the whole screen. */
+.cv2-root[data-shell='mobile'] .tch-xgraph__stage:not(.kit-zfig--expanded) .kit-zfig__viewport { display: none; }
+/* There it is whole at first, under its buttons, and two fingers bring it nearer. */
+.cv2-root[data-shell='mobile'] .tch-xgraph__stage.kit-zfig--expanded .kit-zfig__viewport { margin-top: var(--pn-space-16); }
+.cv2-root[data-shell='mobile'] .tch-xgraph__stage.kit-zfig--expanded .kit-zfig__canvas svg { min-width: 0; }
+.tch-xwords { display: grid; gap: var(--pn-space-3); margin: var(--pn-space-2) 0 0; padding: 0; list-style: none; color: var(--pn-ink-2); font: 400 var(--pn-fs-body) / 1.5 var(--pn-ui); }
+.tch-xwords b { color: var(--pn-ink); font-weight: 600; }
+.tch-xwords p { margin: 0; padding-inline-start: var(--pn-space-4); }
+.tch-xwords .tch-textbtn { color: inherit; font: inherit; text-align: start; }
+/* Qualified to the CANVAS, not the stage: the stage also holds the figure's four
+   buttons, and each of those has an svg of its own. */
+.tch-xgraph__stage .kit-zfig__canvas svg { display: block; width: 100%; min-width: 720px; height: auto; }
 .tch-xgraph__stage marker path { fill: var(--pn-ink-3); }
-.tch-xgraph__edges path { fill: none; stroke-width: 1.5; }
-.tch-xgraph__edges g[data-basis='persisted'] path { stroke: var(--pn-info); }
-.tch-xgraph__edges g[data-basis='inferred'] path { stroke: var(--pn-brand-2); stroke-dasharray: 7 5; }
-.tch-xgraph__edges g[data-basis='pending'] path { stroke: var(--pn-wait); stroke-dasharray: 2 5; }
+.tch-xgraph__edges path { fill: none; stroke: var(--pn-ink-3); stroke-width: 1.5; }
+.tch-xgraph__edges g[data-basis='inferred'] path { stroke-dasharray: 7 5; }
+.tch-xgraph__edges g[data-basis='pending'] path { stroke-dasharray: 2 5; }
 .tch-xgraph__edges text {
-  fill: var(--pn-ink-3);
+  fill: var(--pn-ink-2);
   stroke: var(--pn-surface);
   stroke-width: 5px;
   paint-order: stroke;
   text-anchor: middle;
-  font: var(--pn-fs-tick) var(--pn-mono);
+  font: 400 var(--pn-fs-sm) var(--pn-ui);
 }
+.kit-zfig--expanded .tch-xgraph__edges text { stroke: var(--pn-card); }
 .tch-xgraph__nodes rect { fill: var(--pn-card); stroke: var(--pn-line-2); }
 .tch-xgraph__nodes g[data-entity='true'] { cursor: pointer; }
-.tch-xgraph__nodes g[data-entity='true'] rect { stroke: var(--pn-brand-2); }
-.tch-xgraph__nodes g[data-focus='true'] rect { stroke-width: 2; fill: var(--pn-brand-soft); }
+@media (hover: hover) { .tch-xgraph__nodes g[data-entity='true']:hover rect { fill: var(--pn-hover); } }
+.tch-xgraph__nodes g[data-focus='true'] rect { stroke: var(--pn-ink); stroke-width: 1.5; }
 .tch-xgraph__nodes g:focus { outline: none; }
-.tch-xgraph__nodes g:focus rect { stroke-width: 3; }
-.tch-xgraph__node-label { fill: var(--pn-ink); text-anchor: middle; font: 10px var(--pn-ui); font-weight: 600; }
-.tch-xgraph__node-kind { fill: var(--pn-ink-4); text-anchor: middle; font: 7px var(--pn-mono); text-transform: uppercase; }
+.tch-xgraph__nodes g:focus-visible rect { stroke: var(--pn-brand); stroke-width: 2; }
+.tch-xgraph__node-label { fill: var(--pn-ink); text-anchor: middle; font: 600 var(--pn-fs-sm) var(--pn-ui); }
+.tch-xgraph__node-kind { fill: var(--pn-ink-3); text-anchor: middle; font: 400 var(--pn-fs-sm) var(--pn-ui); }
 
 .tch-code { padding: 0; }
-.tch-code__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-}
-.tch-code__head .tch-explain__heading { flex: 1; }
-.tch-code__actions { display: flex; align-items: center; gap: 5px; }
-.tch-code__actions > span {
-  color: var(--pn-ink-4);
-  font: var(--pn-fs-tick) var(--pn-mono);
-  text-transform: lowercase;
-}
-.tch-code__actions button,
-.tch-asset__head button {
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-xs);
-  background: var(--pn-surface);
-  color: var(--pn-ink-2);
-  padding: 3px 7px;
-  font: var(--pn-fs-tick) var(--pn-ui);
-  cursor: pointer;
-}
-.tch-code__actions button:hover,
-.tch-asset__head button:hover { background: var(--pn-hover); }
-.tch-asset__head button:disabled { cursor: default; opacity: 0.55; }
+.tch-code__head { display: flex; align-items: center; gap: var(--pn-space-3); min-height: 32px; padding: var(--pn-space-2) var(--pn-space-3); }
 .tch-code__path {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 14px;
-  border-top: 1px solid var(--pn-line);
-  background: var(--pn-surface);
-  color: var(--pn-ink-4);
-  font: var(--pn-fs-tick) var(--pn-mono);
+  gap: var(--pn-space-3);
+  padding: 0 var(--pn-space-3) var(--pn-space-2);
+  color: var(--pn-ink-3);
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
 }
-.tch-code__path code { overflow: hidden; color: var(--pn-ink-3); text-overflow: ellipsis; white-space: nowrap; }
-.tch-code__scroll { overflow: auto; max-height: 540px; border-top: 1px solid var(--pn-line); background: var(--pn-paper); }
-.tch-code__scroll pre { min-width: max-content; margin: 0; padding: 8px 0; }
-.tch-code__scroll code { font: var(--pn-fs-fine)/1.65 var(--pn-mono); }
-.tch-code__row {
-  display: grid;
-  grid-template-columns: 48px minmax(520px, 1fr);
-  min-height: 16px;
-}
+.tch-code__path code { min-width: 0; overflow: hidden; font: 400 var(--pn-fs-mono) / 1.5 var(--pn-mono); text-overflow: ellipsis; white-space: nowrap; }
+.tch-code__path span { flex: none; }
+.tch-code__scroll { max-height: 540px; overflow: auto; }
+.tch-code__scroll pre { min-width: max-content; margin: 0; padding: var(--pn-space-2) 0; }
+.tch-code__scroll code { font: 400 var(--pn-fs-mono) / 1.6 var(--pn-mono); }
+.tch-code__row { display: grid; grid-template-columns: 48px minmax(520px, 1fr); min-height: 1.6em; }
 .tch-code__row[data-highlight] { background: var(--pn-brand-soft); }
 .tch-code__row[data-highlight='warning'] { background: var(--pn-block-soft); }
 .tch-code__row[data-highlight='note'] { background: var(--pn-active); }
-.tch-code__line {
-  padding-right: 10px;
-  color: var(--pn-ink-4);
-  text-align: right;
-  user-select: none;
-}
-.tch-code__source { padding-right: 16px; color: var(--pn-ink-2); white-space: pre; }
+.tch-code__line { padding-right: var(--pn-space-2); color: var(--pn-ink-3); text-align: right; user-select: none; }
+.tch-code__source { padding-right: var(--pn-space-4); color: var(--pn-ink-2); white-space: pre; }
 .tch-code__annotation {
   grid-column: 2;
-  margin: 2px 16px 5px 0;
-  padding: 3px 7px;
-  border-radius: var(--pn-r-xs);
-  color: var(--pn-ink-3);
-  background: var(--pn-surface);
+  margin: 0 var(--pn-space-4) var(--pn-space-1) 0;
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
   white-space: normal;
-  font: var(--pn-fs-tick)/1.4 var(--pn-ui);
 }
 .tch-code__annotation[data-tone='warning'] { color: var(--pn-block); }
-.tch-code__tok--keyword { color: var(--pn-brand-2); font-weight: 600; }
+.tch-code__tok--keyword { color: var(--pn-ink); font-weight: 600; }
 .tch-code__tok--string { color: var(--pn-run); }
-.tch-code__tok--comment { color: var(--pn-ink-4); font-style: italic; }
+.tch-code__tok--comment { color: var(--pn-ink-3); font-style: italic; }
 .tch-code__tok--number { color: var(--pn-info); }
 .tch-code__tok--name { color: var(--pn-ink-2); }
 
-.tch-asset__head { display: flex; align-items: center; gap: 10px; }
-.tch-asset__head .tch-explain__heading { flex: 1; }
+.tch-asset__head { display: flex; align-items: center; gap: var(--pn-space-2); }
 .tch-asset > img,
 .tch-asset > video {
   display: block;
   width: auto;
   max-width: 100%;
   max-height: 320px;
-  margin: 12px auto 0;
-  border: 1px solid var(--pn-line);
+  margin: var(--pn-space-3) auto 0;
   border-radius: var(--pn-r-sm);
-  background: var(--pn-surface);
 }
 .tch-asset > video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
-.tch-asset > audio { width: 100%; margin-top: 12px; }
-.tch-asset__file {
+.tch-asset > audio { width: 100%; margin-top: var(--pn-space-3); }
+.tch-asset__file { display: flex; align-items: center; gap: var(--pn-space-3); min-width: 0; min-height: 36px; }
+.tch-asset__file:not(:first-child) { margin-top: var(--pn-space-3); }
+.tch-asset__file > span { display: inline-flex; flex: none; color: var(--pn-ink-3); }
+.tch-asset__name {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
-}
-.tch-asset__file:not(:first-child) { margin-top: 12px; }
-.tch-asset__file > span {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 34px;
-  height: 40px;
-  border-radius: 6px;
-  background: var(--pn-surface);
-  color: var(--pn-ink-2);
-  font: 700 var(--pn-fs-body) var(--pn-ui);
-}
-.tch-asset__file > span[data-format="Word"] { background: var(--pn-info-soft); color: var(--pn-info); }
-.tch-asset__file > span[data-format="Excel"] { background: var(--pn-run-soft); color: var(--pn-run); }
-.tch-asset__file > span[data-format="PowerPoint"] { background: var(--pn-block-soft); color: var(--pn-block); }
-.tch-asset__file > span[data-format="PDF"] { background: var(--pn-block-soft); color: var(--pn-block); font-size: var(--pn-fs-micro); }
-.tch-asset__file > span[data-format="HTML"] { background: var(--pn-wait-soft); color: var(--pn-wait); }
-.tch-asset__file > div { display: flex; min-width: 0; flex: 1; flex-direction: column; }
-.tch-asset__file > div > strong, .tch-asset__file button.tch-asset__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--pn-ink);
+  padding: 0;
   border: 0;
   background: none;
-  padding: 0;
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-sm) / 1.4 var(--pn-ui);
   text-align: left;
-  font: 600 var(--pn-fs-sm)/1.5 var(--pn-ui);
 }
-.tch-asset__name:hover { text-decoration: underline; }
-.tch-asset__file small { color: var(--pn-ink-3); overflow-wrap: anywhere; font: var(--pn-fs-fine)/1.5 var(--pn-ui); }
-.tch-asset__file > a { color: var(--pn-ink-2); font-size: var(--pn-fs-label); padding-block: 12px; }
-@media (max-width: 480px) {
-  .tch-asset__file { gap: 7px; }
-  .tch-asset__file > span { width: 30px; height: 36px; }
-  .tch-asset__file > .chat-file-open { padding-inline: 9px; }
-}
-.tch-asset__file em { color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
+button.tch-asset__name { cursor: pointer; }
+@media (hover: hover) { button.tch-asset__name:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+.tch-asset__name b { max-width: 100%; overflow: hidden; font-size: var(--pn-fs-body); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.tch-asset__file small { color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 1.4 var(--pn-ui); overflow-wrap: anywhere; }
+.tch-asset__file > a { display: inline-flex; align-items: center; min-height: 32px; color: var(--pn-ink-2); font: 400 var(--pn-fs-sm) / 1.2 var(--pn-ui); text-underline-offset: 3px; }
+.cv2-root[data-shell='mobile'] :is(.tch-asset__file > a, .tch-asset__file button) { min-height: var(--mobile-touch-min, 44px); }
 
 /* The ledger lines — what a turn DID to the graph (design ruling 1): one
    counted read line and one line per transition, standing free in the
@@ -688,15 +448,16 @@
 .tch-ledger {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--pn-space-1) / 2);
 }
 
 .tch-ledger__reads {
   display: flex;
   gap: var(--pn-space-2);
-  align-items: baseline;
+  align-items: center;
+  min-height: 24px;
   color: var(--pn-ink-3);
-  font: var(--pn-fs-fine) var(--pn-mono);
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
 }
 
 /* The read line is a BUTTON (S3b): the expansion is its press destination.
@@ -709,14 +470,13 @@ button.tch-ledger__reads {
   text-align: left;
 }
 
-button.tch-ledger__reads:hover { color: var(--pn-ink-2); }
+@media (hover: hover) { button.tch-ledger__reads:hover { color: var(--pn-ink-2); } }
 
-.tch-ledger__caret { color: var(--pn-ink-4); }
 
 /* The expanded tree, inline under its line — indented into the sentence's
    flow, never a card (the box stays gone). */
 .tch-ledger__readtree {
-  margin: 2px 0 4px;
+  margin: calc(var(--pn-space-1) / 2) 0 var(--pn-space-1);
   padding-left: var(--pn-space-4);
 }
 
@@ -724,23 +484,24 @@ button.tch-ledger__reads:hover { color: var(--pn-ink-2); }
   display: inline-flex;
   gap: var(--pn-space-1);
   align-items: center;
-  max-width: 260px;
-  padding: 2px var(--pn-space-2);
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-surface);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-mono);
+  max-width: 320px;
+  padding: 1px var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-xs);
+  background: var(--pn-hover);
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
+  vertical-align: bottom;
   text-align: left;
 }
 
 button.tch-entity-chip { cursor: pointer; }
 
-button.tch-entity-chip:hover {
-  border-color: var(--pn-brand-2);
-  background: var(--pn-brand-soft);
-  color: var(--pn-ink-1);
-}
+@media (hover: hover) { button.tch-entity-chip:hover {
+    border-color: var(--pn-brand-2);
+    background: var(--pn-brand-soft);
+    color: var(--pn-ink);
+  } }
 
 .tch-entity-chip__icon {
   display: inline-flex;
@@ -754,13 +515,6 @@ button.tch-entity-chip:hover {
   text-overflow: ellipsis;
 }
 
-.tch-entity-chip__kind {
-  flex: none;
-  color: var(--pn-ink-4);
-  font-size: var(--pn-fs-tick);
-  letter-spacing: var(--pn-track-label);
-  text-transform: uppercase;
-}
 
 /* An id still resolving (or unresolved) reads quieter than a real title. */
 .tch-entity-chip[data-resolved='pending'] .tch-entity-chip__title,
@@ -768,63 +522,33 @@ button.tch-entity-chip:hover {
   color: var(--pn-ink-3);
 }
 
-.tch-usage {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 9px;
-  align-items: center;
-  color: var(--pn-ink-4);
-  font: var(--pn-fs-tick) var(--pn-mono);
-}
-
-.tch-usage > span:not([hidden]) { display: inline-flex; gap: 8px; flex-wrap: wrap; }
-.tch-usage span + span { padding-left: 8px; border-left: 1px solid var(--pn-line-2); }
-.tch-usage__label {
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-micro) var(--pn-ui);
-  background: transparent;
-  border: none;
-  padding: 4px 0;
-  cursor: pointer;
-}
-.tch-usage__label:hover { color: var(--pn-ink); }
-
-.tch-turn-error,
-.tch-load-error,
-.tch-submit-error {
-  display: flex;
-  gap: 7px;
-  color: var(--pn-block);
-  font-size: var(--pn-fs-micro);
-}
-
-.tch-load-error { flex-direction: column; margin: auto; }
-
 /* The way into older pages of a long chat — also what a scroll to the top
    triggers, so it reads as a status while that page is in flight. */
 .tch-older {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 4px 0 12px;
+  gap: var(--pn-space-1);
+  padding: var(--pn-space-1) 0 var(--pn-space-3);
 }
 .tch-older__button {
-  font: inherit;
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
+  min-height: 32px;
+  padding: 0 var(--pn-space-3);
+  border: 0;
+  border-radius: var(--pn-r-sm);
   background: none;
-  border: 1px solid var(--pn-line-2);
-  border-radius: 999px;
-  padding: 3px 12px;
+  color: var(--pn-ink-3);
   cursor: pointer;
 }
+@media (hover: hover) { .tch-older__button:not(:disabled):hover { background: var(--pn-hover); color: var(--pn-ink); } }
 .tch-older__button:disabled { cursor: progress; opacity: 0.7; }
-.tch-submit-error { margin: 0 4px 5px; }
+
 
 .tch-composer-wrap {
   flex: none;
-  width: min(840px, calc(100% - 32px));
+  /* 840, as long as 12 are left on each side of it. */
+  width: min(840px, calc(100% - 24px));
   margin: 0 auto var(--pn-space-2);
   /* A query container, so the foot degrades by the COMPOSER's width, not the
      viewport's — the pane beside a 380px column and an open aside is far
@@ -832,46 +556,6 @@ button.tch-entity-chip:hover {
      block is .ri-host (position: relative), not this ancestor. */
   container-type: inline-size;
 }
-/* THE FOOT SHEDS COPY BEFORE IT SHEDS CONTROLS, in that order and no other:
-   the phase word, then trigger width, then the teammate's NAME — and never a
-   control, never a second line. Losing a label beats the three thread-setting
-   triggers or Send wrapping. (The keyboard tip and the pinned note are gone
-   for good — user ruling 2026-08-18: the foot carries controls, not copy.)
-
-   NOT ON THE PHONE. `data-shell='mobile'` answers this same squeeze the
-   opposite way and deliberately: the picks scroll sideways so that nothing is
-   hidden and nothing is ellipsized, because a node's roster is variable-length
-   and a layout that must fit all of it in 342px is one that must lie about
-   some of it (see the mobile foot rules at the end of this file). The mobile
-   composer is ~342px wide, so without this guard these desktop rules would
-   land on the phone and undo that ruling. */
-@container (max-width: 480px) {
-  .tch-phase { display: none; }
-  /* The phase word is what carried `margin-left: auto`, so hiding it also took
-     away the thing that pushed Send to the right edge — the button drifted
-     back against the last trigger and left a hole at the end of the row. The
-     free space collects on the picks instead. Send keeps its own 8px margin,
-     so when the row runs out of slack and this `auto` resolves to 0 the two
-     controls still do not touch. */
-  .cv2-root:not([data-shell='mobile']) .tch-picks { margin-right: auto; }
-}
-
-@container (max-width: 420px) {
-  .cv2-root:not([data-shell='mobile']) .tch-picks { gap: 4px; }
-  .cv2-root:not([data-shell='mobile']) .tch-pick__trigger { max-width: 108px; }
-}
-
-/* THE NAME BECOMES THE FACE. Below this the teammate trigger is its avatar and
-   its caret — the face already says which teammate, so the word beside it was
-   the one piece of the foot that could go without costing an answer. The
-   tooltip (`title` on the trigger) keeps the full name one hover away, and the
-   accessible name is unchanged because it was never the value to begin with. */
-@container (max-width: 360px) {
-  .cv2-root:not([data-shell='mobile']) .tch-pick--faced .tch-pick__value { display: none; }
-  .cv2-root:not([data-shell='mobile']) .tch-pick--faced .tch-pick__trigger { padding-inline: 5px; }
-  .cv2-root:not([data-shell='mobile']) .tch-pick__trigger { max-width: 88px; }
-}
-
 /* THE EMPTY STATE CENTRES THE PAIR (ref mockup 02-home-empty): greeting and
    composer read as ONE invitation in the middle of the canvas — a greeting
    floating alone with the box parked at the bottom is a dashboard, not a
@@ -901,7 +585,7 @@ button.tch-entity-chip:hover {
   display: flex;
   align-items: flex-start;
   gap: var(--pn-space-2);
-  margin: 0 4px var(--pn-space-2);
+  margin: 0 var(--pn-space-1) var(--pn-space-2);
 }
 
 .tch-tray__tabs {
@@ -920,7 +604,7 @@ button.tch-entity-chip:hover {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--pn-space-1);
   margin-left: auto;
 }
 
@@ -929,13 +613,13 @@ button.tch-entity-chip:hover {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--pn-space-1);
   border: 1px solid var(--pn-line);
   border-radius: var(--pn-r-pill);
   background: var(--pn-surface);
   color: var(--pn-ink-3);
-  padding: 2px 8px;
-  font: var(--pn-fs-micro, 11px) var(--pn-mono);
+  padding: calc(var(--pn-space-1) / 2) var(--pn-space-2);
+  font: 400 var(--pn-fs-sm) / 1.4 var(--pn-ui);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -944,7 +628,7 @@ button.tch-entity-chip:hover {
   border-color: var(--pn-line-2);
   color: var(--pn-ink);
 }
-.tch-tray__chat:hover { background: var(--pn-hover); color: var(--pn-ink-2); }
+@media (hover: hover) { .tch-tray__chat:hover { background: var(--pn-hover); color: var(--pn-ink-2); } }
 .tch-tray__chat:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 
 /* The chip tabs and the +N overflow left with the tray's chips (S4) —
@@ -954,50 +638,16 @@ button.tch-entity-chip:hover {
    INSIDE the card in muted ink; the full reason is also Send's tooltip. */
 .tch-refusal {
   margin: 0;
-  padding: 2px 2px 0;
+  padding: calc(var(--pn-space-1) / 2) calc(var(--pn-space-1) / 2) 0;
   color: var(--pn-ink-3);
-  font-size: var(--pn-fs-fine);
+  font-size: var(--pn-fs-sm);
 }
-
 
 
 /* The card shell (border, field, foot geometry) is `ComposerCard`'s —
    `.ri-card` in rich-input.css. Only what is genuinely Chat Home's stays. */
 
-/* The two sigil-and-file controls in the footer. Sized to the phase label
-   beside them rather than to the Send button, which is the primary. */
-.tch-attach {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* NOT SHRINKABLE. A 24px square with the default `flex-shrink: 1` is a 24px
-     square right up until the row runs out of room, and then it is a squashed
-     glyph — the box is the affordance here, so it holds its size and the
-     pick triggers do the giving. */
-  flex: none;
-  width: 24px;
-  height: 24px;
-  margin-right: var(--pn-space-1);
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-sm);
-  background: transparent;
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-label) var(--pn-ui);
-  cursor: pointer;
-}
-.tch-attach:hover { border-color: var(--pn-line-2); color: var(--pn-ink); }
-/* Reachable by its accessible name, invisible on screen — see
-   `files/ChooseFilesControl` for why the input is not `display: none`. */
-.tch-attach__input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.tch-phase { margin-left: auto; color: var(--pn-ink-3); font: var(--pn-fs-tick) var(--pn-mono); }
+.tch-phase { margin-left: auto; color: var(--pn-ink-3); font: 400 var(--pn-fs-sm) / 1.35 var(--pn-ui); }
 
 /* SEND NEVER GIVES, AND THIS IS THE RULE THE OVERLAP BUG WAS MISSING.
    Everything else in the foot refused to shrink — `.tch-pick` is a flex item
@@ -1010,8 +660,7 @@ button.tch-entity-chip:hover {
    composer, 151px at 220px.) `flex: none` plus `nowrap` means the primary
    action keeps one line and its full footprint at every width; the triggers
    below are what yields instead. */
-.tch-send,
-.tch-stop {
+.tch-send {
   flex: none;
   margin-left: var(--pn-space-2);
   white-space: nowrap;
@@ -1020,8 +669,6 @@ button.tch-entity-chip:hover {
 /* The primary action and the thread-setting triggers get a real keyboard
    ring — hover styling alone leaves a keyboard user aiming blind. */
 .tch-send:focus-visible,
-.tch-stop:focus-visible,
-.tch-pick__trigger:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 
 .tch-send {
   border-color: transparent;
@@ -1030,7 +677,7 @@ button.tch-entity-chip:hover {
 }
 
 .tch-send[aria-disabled='true'] { opacity: 0.42; cursor: default; }
-.tch-stop { color: var(--pn-block); }
+
 
 /* The send button carrying the agent-running state: same footprint, plus the
    turning mark. Disabled here means "no interrupt on this node", not "inert
@@ -1038,7 +685,7 @@ button.tch-entity-chip:hover {
 .tch-send--working {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--pn-space-2);
 }
 .tch-send--working[aria-disabled='true'] { opacity: 0.72; cursor: default; }
 
@@ -1119,7 +766,7 @@ button.tch-entity-chip:hover {
   gap: var(--pn-space-2);
   padding: var(--pn-space-2) 0;
   color: var(--pn-ink-3);
-  font: var(--pn-fs-micro) var(--pn-mono);
+  font: 400 var(--pn-fs-sm) / 1.4 var(--pn-ui);
 }
 
 /* The read of a whole conversation is ALONE in the transcript — nothing above
@@ -1184,7 +831,7 @@ button.tch-entity-chip:hover {
 .tch-opening__row {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: var(--pn-space-2);
   margin-bottom: var(--pn-space-6);
 }
 
@@ -1193,7 +840,7 @@ button.tch-entity-chip:hover {
    26px avatar gutter. A skeleton that ignored it would re-lay itself the
    instant the turns landed. */
 .tch-opening__row[data-role='user'] { align-items: flex-end; }
-.tch-opening__row[data-role='assistant'] { align-items: flex-start; margin-left: 26px; }
+.tch-opening__row[data-role='assistant'] { align-items: flex-start; margin-left: var(--pn-space-6); }
 
 .tch-opening__line {
   width: min(72%, 420px);
@@ -1228,7 +875,7 @@ button.tch-entity-chip:hover {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 5px;
+  margin-right: var(--pn-space-1);
   border-radius: 50%;
   background: var(--pn-wait);
   animation: tch-dot-pulse 1.1s ease-in-out infinite;
@@ -1242,7 +889,7 @@ button.tch-entity-chip:hover {
 @media (max-width: 760px) {
   .tch-root { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .tch-sidebar { border-right: 0; border-bottom: 1px solid var(--pn-line); }
-  .tch-thread-list { display: flex; gap: 4px; overflow-x: auto; padding: 5px 8px; }
+  .tch-thread-list { display: flex; gap: var(--pn-space-1); overflow-x: auto; padding: var(--pn-space-1) var(--pn-space-2); }
   .tch-thread, .tch-chat-row { flex: 0 0 210px; margin: 0; }
   .tch-conversation__head { align-items: flex-start; flex-direction: column; }
   .tch-transcript { padding: var(--pn-space-4); }
@@ -1263,81 +910,33 @@ button.tch-entity-chip:hover {
    the badge sub-row — PR chips carry real links, which cannot nest inside a
    button). The tile carries the hover/active visuals so all of it reads as
    one row; the inner button's own chrome goes quiet inside it. */
-.tch-tile {
-  display: flex;
-  flex-direction: column;
-  margin: 0 0 3px;
-  border: 1px solid transparent;
-  border-radius: var(--pn-r-sm);
-}
-.tch-tile:hover { background: var(--pn-hover); }
-.tch-tile[data-active] {
-  border-color: var(--pn-line);
-  background: var(--pn-active);
-}
-.tch-tile .tch-thread { margin: 0; }
-.tch-tile .tch-thread:hover { background: transparent; }
-.tch-tile .tch-thread[data-active] {
-  border-color: transparent;
-  background: transparent;
-}
+
 
 /* The workspace tiles' badge sub-row, verbatim components (SessionLaneLine,
    LinkedPullRequestChips, TileCountBadges) in a chat-column coat. */
-.tch-thread__badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 0 9px 7px;
-  font-size: var(--pn-fs-fine);
-}
+
 
 /* A task row and its Run are siblings — Run must not be the row's whole
    surface, and a button cannot nest a button. */
 .tch-task-row {
   display: flex;
   align-items: stretch;
-  gap: 3px;
+  gap: calc(var(--pn-space-1) / 2);
 }
 .tch-task-row .tch-thread { flex: 1; margin: 0; }
-.tch-run {
-  flex: none;
-  align-self: center;
-  padding: 4px 7px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
-  color: var(--pn-run);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-fine);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.tch-run:hover { background: var(--pn-hover); }
+
+
 /* Run appears on hover (user ruling 2026-08-16) — the same reveal the
    workspace tile's action cluster does. Focus keeps it reachable and
    visible for keyboard users. */
-.tch-task-row .tch-run {
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-.tch-tile:hover .tch-task-row .tch-run,
-.tch-task-row .tch-run:focus-visible,
-.tch-task-row .tch-run:focus {
-  opacity: 1;
-}
+
+
 /* The comment above says focus "keeps it reachable and visible for keyboard
    users" — and that is exactly the gap, because a TAP produces neither `:hover`
    nor `:focus-visible`, and it does not produce `:focus` on the row either. So
    Run was invisible on the phone's Home screen, which is the one screen the
    phone actually ships. */
-@media (pointer: coarse) {
-  .tch-task-row .tch-run { opacity: 1; }
-}
 
-.tch-thread--task[aria-disabled='true'] { cursor: not-allowed; opacity: 0.7; }
 
 /* THE WORKSPACE LIST'S HOME COAT (user ruling 2026-08-16): Tasks and
    Sessions tabs mount the real `EntityListPanel` — the exact tree, tiles,
@@ -1358,12 +957,12 @@ button.tch-entity-chip:hover {
   min-height: 0;
 }
 .cv2-root .tch-panel-host .pn-tt {
-  margin: 0 0 3px;
+  margin: 0 0 calc(var(--pn-space-1) / 2);
   border-radius: var(--pn-r-sm);
 }
 .cv2-root .tch-panel-host .pn-tt__main {
-  padding: 7px 6px;
-  gap: 5px;
+  padding: var(--pn-space-2) var(--pn-space-2);
+  gap: var(--pn-space-1);
 }
 .cv2-root .tch-panel-host .pn-tt__title {
   font-size: var(--pn-fs-label);
@@ -1376,8 +975,8 @@ button.tch-entity-chip:hover {
    start there too (27px while the chevron overlaid the status mark). A bare
    `padding: 0 8px 6px` put them at the beginning of the row instead — the
    workspace panel's own rule was already correct, so only Home read as broken. */
-.cv2-root .tch-panel-host .pn-tt__badges { padding: 0 8px 6px 48px; }
-.cv2-root .tch-panel-host .pn-tt__meta { padding: 6px 8px 8px; }
+.cv2-root .tch-panel-host .pn-tt__badges { padding: 0 var(--pn-space-2) var(--pn-space-2) var(--pn-space-12); }
+.cv2-root .tch-panel-host .pn-tt__meta { padding: var(--pn-space-2) var(--pn-space-2) var(--pn-space-2); }
 
 /* REGION B when a task/session is selected (D7): the host's panel takes the
    conversation's grid cell; the conversation itself stays MOUNTED but
@@ -1401,13 +1000,13 @@ button.tch-entity-chip:hover {
 .tch-find {
   flex: none;
   margin: var(--pn-space-2) var(--pn-space-3);
-  padding: 5px 9px;
+  padding: var(--pn-space-1) var(--pn-space-2);
   border: 1px solid var(--pn-line);
   border-radius: var(--pn-r-sm);
   background: var(--pn-card);
   color: var(--pn-ink);
   font: inherit;
-  font-size: var(--pn-fs-micro);
+  font-size: var(--pn-fs-sm);
 }
 
 /* 16px is the iOS focus-zoom threshold, not a type choice: Safari zooms the page
@@ -1416,77 +1015,39 @@ button.tch-entity-chip:hover {
    it — the user taps this box and the app is the wrong size from then on.
    Measured at 11.5px on the phone's Home screen. Desktop keeps 11.5px. */
 .cv2-root .mobile-frame .tch-find {
-  font-size: 16px;
+  font-size: max(16px, var(--pn-fs-body));
   min-height: 44px;
 }
 
 .tch-group__label {
   display: block;
-  padding: 8px 9px 3px;
+  padding: var(--pn-space-2) var(--pn-space-2) calc(var(--pn-space-1) / 2);
   color: var(--pn-ink-4);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-fine);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 var(--pn-fs-sm) / 1.4 var(--pn-ui);
 }
 
-.tch-thread__glyph {
-  color: var(--pn-ink-3);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-fine);
-}
-.tch-thread--session[aria-disabled='true'] { cursor: not-allowed; opacity: 0.7; }
-
-.tch-session-word {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-fine);
-  font-weight: 600;
-}
-.tch-session-word--run { color: var(--pn-run); }
-.tch-session-word--wait { color: var(--pn-wait); }
-.tch-session-word--block { color: var(--pn-block); }
-.tch-session-word--idle { color: var(--pn-ink-3); }
-.tch-session-word--info { color: var(--pn-ink-2); }
-.tch-session-word--brand { color: var(--pn-brand); }
-
-.tch-viewonly {
-  padding: 0 5px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  color: var(--pn-ink-3);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-tick);
-}
 
 .tch-sidebar__foot {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--pn-space-2);
   padding: var(--pn-space-2) var(--pn-space-3);
   border-top: 1px solid var(--pn-line);
 }
 .tch-slots {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--pn-space-2);
 }
 .tch-slots__label {
   color: var(--pn-ink-4);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-fine);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 var(--pn-fs-sm) / 1.4 var(--pn-ui);
 }
 .tch-slots__bar {
   flex: 1;
   height: 4px;
-  border-radius: 2px;
+  border-radius: calc(var(--pn-r-xs) / 3);
   background: var(--pn-active);
   overflow: hidden;
 }
@@ -1497,8 +1058,7 @@ button.tch-entity-chip:hover {
 }
 .tch-slots__nums {
   color: var(--pn-ink-2);
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-fine);
+  font-size: var(--pn-fs-sm);
 }
 
 /* THE THREAD'S CONFIGURATION, INSIDE THE BOX. Three triggers on the composer's
@@ -1508,91 +1068,11 @@ button.tch-entity-chip:hover {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 5px;
+  gap: var(--pn-space-1);
   min-width: 0;
   flex-shrink: 1;
   margin-left: var(--pn-space-1);
 }
-/* THE TRIGGERS ARE THE FOOT'S SHOCK ABSORBER, so every link in the chain has
-   to be allowed to compress. `min-width: 0` on the item AND on the button
-   defeats the automatic minimum size that otherwise pins a flex item at its
-   content width — without both, `.tch-pick__value`'s ellipsis can never
-   engage and the row overflows instead of narrowing. */
-.tch-pick { display: inline-flex; min-width: 0; }
-.tch-pick__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 150px;
-  min-height: 24px;
-  padding: 2px 6px 2px 5px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-card);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-ui);
-  cursor: pointer;
-}
-.tch-pick__trigger:hover:not(:disabled) {
-  background: var(--pn-hover);
-  border-color: var(--pn-line-2);
-}
-/* Pinned, not broken: the thread's write-once facts stay READABLE when they
-   can no longer be edited, so a configured thread still says what it runs as.
-   The hidden caret is the whole signal now — a still trigger reads as a
-   label, a caret promises a menu. */
-.tch-pick__trigger:disabled { cursor: default; opacity: 0.75; }
-.tch-pick__trigger:disabled .tch-pick__caret { visibility: hidden; }
-.tch-pick__value {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* The caret is the promise of a menu, so it is the last thing to be traded
-   away — it holds its size while the value beside it ellipsizes. */
-.tch-pick__caret { flex: none; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-
-/* Portalled by `useMenuAnchor` — positioned inline, sized here. */
-.tch-pickmenu {
-  max-height: 260px;
-  width: 220px;
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
-  box-shadow: var(--pn-sh-md);
-}
-.tch-pickmenu__note { margin: 4px 6px; color: var(--pn-ink-4); font-size: var(--pn-fs-fine); }
-.tch-pickmenu__opt {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 5px 6px;
-  border: 0;
-  border-radius: var(--pn-r-xs);
-  background: transparent;
-  color: var(--pn-ink-2);
-  font: inherit;
-  font-size: var(--pn-fs-micro);
-  text-align: left;
-  cursor: pointer;
-}
-.tch-pickmenu__opt[data-active] { background: var(--pn-hover); }
-.tch-pickmenu__opt[aria-selected='true'] { color: var(--pn-ink); font-weight: 600; }
-.tch-pickmenu__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-.tch-pickmenu__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tch-pickmenu__hint {
-  color: var(--pn-ink-4);
-  font-size: var(--pn-fs-fine);
-  font-weight: 400;
-  line-height: 1.35;
-}
-.tch-pickmenu__mark { color: var(--pn-brand); font-size: var(--pn-fs-fine); }
-
-
 /* ==========================================================================
    THE PHONE — LANE A. DEF-025, DEF-026, DEF-039.
 
@@ -1697,91 +1177,9 @@ button.tch-entity-chip:hover {
 
 /* --- DEF-026 — every composer control was under the bar ------------------- */
 
-/* Attach was `width: 24px; height: 24px` — a hard pin on both axes, so a
-   `min-*` floor alone would have lost to it. Both are restated. */
-.cv2-root[data-shell='mobile'] .tch-attach {
-  width: var(--mobile-touch-min);
-  height: var(--mobile-touch-min);
-}
-
-/* The three thread-setting triggers (mode / teammate / model), 24px tall.
-   `max-width` stays at 150px: these ellipsise their value, and the row this
-   defect is about is the HEIGHT. Widening them as well would put the foot's
-   natural width past 390 and trade a tap-target row for an overflow one.
-
-   AMENDED 2026-08-20 (user report, task 01a01c91: "ask / plan widget … its too
-   height"). 44px on a pill holding one 12px word is mostly empty pill, and the
-   three of them set the visual weight of the whole row. They come down to 36,
-   which is a NARROW AND DELIBERATE DEPARTURE from the ledger's 44 floor rather
-   than an oversight, on three grounds that do not generalise:
-
-     - The floor is about the thumb REACHING a control. These three sit in a
-       full-bleed strip with 36px of clear height and nothing above or below
-       them to hit by mistake — the miss the census guards against is a control
-       crowded by neighbours, and this row has three items in 366px.
-     - They are not the row's actions. Attach and Send keep 44 exactly, and
-       they are what the census's R2 reading is for: the primary action of the
-       primary screen, and the one control a misfire costs a message.
-     - The foot's own height is set by Send, so this buys the pills their
-       proportion back WITHOUT changing what the row costs the transcript. The
-       height reduction is bought separately, below.
-
-   `--mobile-touch-min` is deliberately not used here: a `calc()` off the floor
-   would read as "the floor, adjusted" when the point is that this is a second,
-   smaller number with its own reason.
-
-   AND THE WIDTH CAP COMES DOWN WITH IT, for the "no overflows" half of the
-   same report. The roster is variable-length by construction — a node can
-   publish a model called `claude-opus-4-6-20260101` — and the base rule's
-   150px was written for a 760px desktop pane, where one trigger at 150 is a
-   fifth of the row. On a 366px card it is 41% of it, and three of those cannot
-   fit however hard the strip scrolls. At 112 the three fit the width they are
-   given at 390 and above, and ellipsise honestly below it. */
-.cv2-root[data-shell='mobile'] .tch-pick__trigger {
-  min-block-size: 36px;
-  max-width: 112px;
-  padding-inline: var(--pn-space-2);
-}
-
-/* THE NAME COMES OFF THE TEAMMATE TRIGGER (user report: "the teammate name
-   should not be shown only the icon and drop down").
-
-   The desktop already does exactly this, and has since #442 — it is the
-   `.tch-pick--faced` rule in the container query above, guarded
-   `:not([data-shell='mobile'])` because the phone answered the same squeeze by
-   SCROLLING instead. The scroll is still right for the strip as a whole; what
-   it was not is a reason to keep spending 101px of a 366px row on a word the
-   avatar beside it already says. Measured: the strip's overflow falls from
-   152px to 51px on this change alone.
-
-   `--faced` and not `[data-testid='tch-teammate']` for the reason
-   `ComposerSelect` states — the trigger that carries a FACE is the one that can
-   stand without a label, so a fourth faced setting gets this for free and a
-   mode or model picker can never accidentally lose its subject.
-
-   Nothing is lost to assistive tech: `aria-label` carries the control's name
-   and always did, `title` carries the current selection, and the value span
-   never contributed to either. */
-.cv2-root[data-shell='mobile'] .tch-pick--faced .tch-pick__value { display: none; }
-.cv2-root[data-shell='mobile'] .tch-pick--faced .tch-pick__trigger {
-  padding-inline: var(--pn-space-1);
-  /* WITHOUT THIS IT COLLAPSES TO A 36x36 SQUARE — a 15px avatar and a 6px
-     caret and nothing else, and the one control in this row that is smallest
-     on BOTH axes. The block axis is 36 by the ruling above; the inline axis has
-     no such argument, and the floor's own rule is that it applies to the
-     SMALLER side. 44 wide keeps the thumb's reach where the ledger wants it and
-     costs the strip nothing — it fits its 222px with 30 to spare. */
-  min-inline-size: var(--mobile-touch-min);
-  justify-content: center;
-  /* The cap above is for a trigger that still spends width on a word. This one
-     does not, so there is nothing left to ellipsise and nothing to cap. */
-  max-width: none;
-}
-
 /* SEND — 57x29, and the primary action of the primary screen. `.tch-stop`
    carries the same footprint by construction and moves with it. */
-.cv2-root[data-shell='mobile'] .tch-send,
-.cv2-root[data-shell='mobile'] .tch-stop {
+.cv2-root[data-shell='mobile'] .tch-send {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1797,37 +1195,6 @@ button.tch-entity-chip:hover {
    goes green on a regression: a reader (or a test) that finds the FIRST match
    reads the arrangement that lost. One rule per selector, and the live one is
    in "THE FOOT IS ONE ROW". */
-
-
-/* --- the thread-setting sheet (shell contract §4) ------------------------- */
-
-/* `ComposerSelect` draws its options in a `MobileSheet` on the phone instead
-   of the portalled anchored menu — see the docblock at its render for why the
-   contract requires that. The sheet supplies the panel, the title and the
-   dismiss; this supplies only the list inside it, so the rules below are the
-   ones `.tch-pickmenu` was contributing and NOT its geometry (the max-height,
-   the border and the shadow all belong to the sheet now, and restating them
-   here would draw a card inside a card).
-
-   NOT scoped to the shell marker, and that is deliberate rather than an
-   oversight: `.tch-picksheet` is only ever rendered inside `MobileSheet`,
-   which returns null wherever `sheetHost` is null — so this class cannot
-   appear off the phone and a `[data-shell='mobile']` prefix would be a guard
-   against a state that cannot occur, of the kind this codebase treats as
-   noise rather than safety. */
-.tch-picksheet {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* The rows take the touch floor. They are the whole point of the sheet — a
-   thread setting the writer came here to change — and at 390px they have the
-   full width, so the floor is the block axis. */
-.tch-picksheet .tch-pickmenu__opt {
-  min-block-size: var(--mobile-touch-min);
-  padding: var(--pn-space-2) var(--pn-space-3);
-}
 
 
 /* --- the tray strip — the fourth strip, and the one I missed -------------- */
@@ -1847,7 +1214,6 @@ button.tch-entity-chip:hover {
    strip in this file that carries variable-width children:
 
      .tch-usage, .tch-thread__badges,
-     .tch-xgraph__legend .......... already `flex-wrap: wrap`. Safe.
      (the transcript chip row was in this set until the ledger lines
      replaced it.)
      .ri-card__foot, .tch-picks, .tch-rootbar ... wrapped by this branch.
@@ -2003,15 +1369,6 @@ button.tch-entity-chip:hover {
   width: calc(100% - 2 * var(--pn-space-3));
 }
 
-/* A CARD THAT FLOATS, not a panel welded to the foot. The reference draws one
-   rounded surface standing off the paper; `--pn-r-lg` + the lifted shadow is
-   that, and it is scoped to the phone so the desktop composer — which sits
-   inside a bordered column and would look detached — is untouched. */
-.cv2-root[data-shell='mobile'] .tch-composer {
-  border-radius: var(--pn-r-lg);
-  box-shadow: var(--pn-sh-lg);
-}
-
 /* The mark reads as the screen's subject on a phone, where it is the only
    thing above the fold. */
 
@@ -2022,13 +1379,9 @@ button.tch-entity-chip:hover {
   padding-inline: var(--pn-space-4);
 }
 
-.cv2-root[data-shell='mobile'] .tch-welcome__mark {
-  height: 58px;
-  width: calc(58px * 560 / 700);
-  margin-bottom: var(--pn-space-4);
-}
 
 /* Mockup §1a: h1 22/28, caption 14. */
+.cv2-root[data-shell='mobile'] .tch-welcome h2,
 .cv2-root[data-shell='mobile'] .tch-welcome h1 {
   font-size: var(--pn-fs-h2);
   line-height: 28px;
@@ -2037,29 +1390,10 @@ button.tch-entity-chip:hover {
   font-size: var(--pn-fs-body);
 }
 
-/* THE HERO COLLAPSES WHILE THE KEYBOARD IS UP (mockup §1b, audit A5). The mark
-   and the caption go, and the h1 drops to one muted 17px line just above the
-   card. That gives back ~180px of a ~510px visible frame to the conversation. */
-.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome {
-  justify-content: flex-end;
-  padding-bottom: var(--pn-space-3);
-}
-.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome p {
-  display: none;
-}
-/* `RibbonMark` draws itself with an inline `display: block`, which beats any
-   stylesheet rule but an important one: without it the mark stayed at 58px
-   with the keyboard up (capture-keyboard-geometry, once its frame matched). */
-.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome__mark {
-  display: none !important;
-}
-.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome h1 {
-  font-size: 17px;
-  line-height: 22px;
-  font-weight: 600;
-  color: var(--pn-ink-3);
-}
-
+/* With the keyboard up the question is one line above the box. */
+.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome { justify-content: flex-end; padding-bottom: var(--pn-space-3); }
+.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome h2,
+.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome h1 { font-size: var(--pn-fs-h3); line-height: 1.3; }
 
 /* --- THE FOOT IS ONE ROW, AND IT HAS TO STAY ONE ROW --------------------- */
 
@@ -2098,26 +1432,11 @@ button.tch-entity-chip:hover {
   inline-size: var(--mobile-touch-min);
 }
 
-/* The ROLE/MODE pill (and a Coordinator's team chip) lives in `.tch-picks`.
-   On the phone the strip is just a box that may shrink: no scroller, no snap. */
-.cv2-root[data-shell='mobile'] .tch-picks {
-  flex: 0 1 auto;
-  flex-wrap: nowrap;
-  min-width: 0;
-  gap: 6px;
-  margin-left: 0;
-  overflow: hidden;
-}
-.cv2-root[data-shell='mobile'] .tch-pick {
-  flex: 0 1 auto;
-}
-
 /* The slack sits between the pills and Send, as the mockup draws it, and
    Send stays last. DOM order is the desktop's (slack before the model); on the
    phone `order` moves the slack after the model without forking the markup. */
 .cv2-root[data-shell='mobile'] .ri-card__foot > .ri-foot-gap { order: 1; }
-.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-send,
-.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-stop { order: 2; }
+.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-send { order: 2; }
 
 /* The phase word does not fit the row and the disc already carries it
    (↑ / ■ "Agent is working"). Kept in the tree as a live status for assistive
@@ -2131,52 +1450,15 @@ button.tch-entity-chip:hover {
   white-space: nowrap;
 }
 
-/* THE TWO PILLS: 34px tall, 13px label, mode capped at 96 and model at 120.
-   `min-width: 0` all the way down is what lets the label's ellipsis engage
-   instead of the row overflowing. */
-.cv2-root[data-shell='mobile'] .tch-picks .tch-pop,
-.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.cv2-root[data-shell='mobile'] .tch-picks .tch-pop__trigger,
-.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model .tch-pop__trigger {
-  box-sizing: border-box;
-  min-height: 34px;
-  min-width: 0;
-  padding: 0 11px;
-  gap: 4px;
-  border: 1px solid var(--pn-line);
-  border-radius: 17px;
-  background: var(--pn-hover);
-  color: var(--pn-ink);
-  font-size: var(--pn-fs-sm);
-  white-space: nowrap;
-}
-.cv2-root[data-shell='mobile'] .tch-picks .tch-pop__trigger { max-width: 96px; }
-.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model { max-width: 120px; }
-.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model .tch-pop__trigger { max-width: 100%; }
-.cv2-root[data-shell='mobile'] .ri-card__foot .tch-pop__value { min-width: 0; }
-.cv2-root[data-shell='mobile'] .ri-card__foot .tch-pick__caret { flex: none; }
-
 /* The trigger's own geometry is set once, in the DEF-026 block above — one rule
    per selector, so a guard that reads "the first rule matching this selector"
    cannot be reading a rule that a later one overrides. */
-
-/* ＋ is a 44px ring at the start of the row (mockup `.plus`). */
-.cv2-root[data-shell='mobile'] .tch-attach {
-  flex: none;
-  margin-right: 0;
-  border-color: var(--pn-line);
-  border-radius: var(--pn-r-pill);
-}
 
 /* SEND IS A 34px DISC IN A 44px TARGET. The box keeps the touch floor; the
    5px of padding with a content-box background is what draws the smaller
    disc, so the target and the circle are one element and cannot drift apart.
    ■ Stop wears the same class mid-turn and gets the same footprint. */
-.cv2-root[data-shell='mobile'] .tch-send,
-.cv2-root[data-shell='mobile'] .tch-stop {
+.cv2-root[data-shell='mobile'] .tch-send {
   flex: none;
   margin-left: 0;
   border-radius: var(--pn-r-pill);
@@ -2185,7 +1467,7 @@ button.tch-entity-chip:hover {
   box-sizing: border-box;
   width: var(--mobile-touch-min);
   height: var(--mobile-touch-min);
-  padding: 5px;
+  padding: var(--pn-space-1);
   border-radius: 50%;
   background-clip: content-box;
 }
@@ -2224,27 +1506,28 @@ button.tch-entity-chip:hover {
 
 .tch-ledger-tree__kind {
   padding: 1px var(--pn-space-2);
+  min-height: 32px;
   border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-surface);
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-tick) var(--pn-mono);
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
   cursor: pointer;
 }
 
-.tch-ledger-tree__kind:hover { background: var(--pn-hover); color: var(--pn-ink-2); }
+@media (hover: hover) { .tch-ledger-tree__kind:hover { background: var(--pn-hover); color: var(--pn-ink-2); } }
 .tch-ledger-tree__kind:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 
 .tch-ledger-tree__kind[aria-pressed='true'] {
   border-color: var(--pn-brand-2);
   background: var(--pn-brand-soft);
-  color: var(--pn-ink-1);
+  color: var(--pn-ink);
 }
 
 .tch-ledger-tree__list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--pn-space-1) / 2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2267,19 +1550,20 @@ button.tch-entity-chip:hover {
   align-items: center;
   min-width: 0;
   max-width: 100%;
-  padding: 2px var(--pn-space-1);
+  padding: calc(var(--pn-space-1) / 2) var(--pn-space-1);
+  min-height: 32px;
   border: 0;
   border-radius: var(--pn-r-sm);
   background: none;
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-mono);
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-sm) / 1.5 var(--pn-ui);
   text-align: left;
 }
 
 /* A row is a button only where the press can land (the tray's honesty rule);
    only the button form takes hover affordances. */
 button.tch-ledger-tree__row { cursor: pointer; }
-button.tch-ledger-tree__row:hover { background: var(--pn-hover); color: var(--pn-ink-1); }
+@media (hover: hover) { button.tch-ledger-tree__row:hover { background: var(--pn-hover); color: var(--pn-ink); } }
 button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 
 .tch-ledger-tree__icon {
@@ -2296,30 +1580,7 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   text-overflow: ellipsis;
 }
 
-/* A row's status: the dot alone, the word in its tooltip and accessible name
-   (task 01a15340). `flex: none` so a long title truncates and the dot never
-   squeezes, wraps or slides off the row. */
-.tch-ledger-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--pn-idle);
-}
-
-.tch-ledger-dot[data-tone='run'] { background: var(--pn-run); }
-.tch-ledger-dot[data-tone='wait'] { background: var(--pn-wait); }
-.tch-ledger-dot[data-tone='block'] { background: var(--pn-block); }
-.tch-ledger-dot[data-tone='info'] { background: var(--pn-info); }
-.tch-ledger-dot[data-tone='brand'] { background: var(--pn-brand-2); }
-.tch-ledger-dot[data-pulse] { animation: pnPulse 1.6s infinite; }
-
-@media (prefers-reduced-motion: reduce) {
-  .tch-ledger-dot[data-pulse] { animation: none; }
-}
-
-/* A title still standing in for a name we do not have reads quieter — the
-   same treatment the chips give an unresolved id. */
+.tch-ledger-tree__state { flex: none; color: var(--pn-ink-3); }
 .tch-ledger-tree__title[data-placeholder] { color: var(--pn-ink-3); }
 
 /* --- THE LEDGER PANEL (S4, task 01a023fb-1575) ---------------------------- */
@@ -2328,555 +1589,28 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
    optional capped-height body above it. Same elevated-card language as the
    composer's control panel; the TREE inside keeps its own tch-ledger-tree
    family. */
-.tch-lpanel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pn-space-1);
-  min-width: 0;
-  padding: var(--pn-space-1) var(--pn-space-2);
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-md);
-  background: var(--pn-surface);
-}
 
-.tch-lpanel__bar {
-  display: flex;
-  gap: var(--pn-space-2);
-  align-items: center;
-  min-width: 0;
-}
 
 /* The scope trigger — the `[sessions ⌃]` half of the collapsed row. A real
    drop-up trigger, portalled menu (audit a6: an in-flow menu would clip
    against the body's internal scroll). */
-.tch-lpanel__scope {
-  display: inline-flex;
-  gap: var(--pn-space-1);
-  align-items: center;
-  padding: 1px var(--pn-space-2);
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-surface);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-tick) var(--pn-mono);
-  cursor: pointer;
-}
 
-.tch-lpanel__scope:hover { background: var(--pn-hover); color: var(--pn-ink-1); }
-.tch-lpanel__scope:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 
 /* The scope's summary — `5 live ·` / `3 tasks, 2 docs`. A statement, not a
    control. */
-.tch-lpanel__summary {
-  flex: 1;
-  overflow: hidden;
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-fine) var(--pn-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+
 
 /* ONE persistent expand/collapse toggle — aria-expanded flips in place
    (audit a6: the tray's two-button swap dropped keyboard focus to body). */
-.tch-lpanel__toggle {
-  flex: none;
-  padding: 1px var(--pn-space-1);
-  border: none;
-  border-radius: var(--pn-r-sm);
-  background: none;
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-tick) var(--pn-mono);
-  cursor: pointer;
-}
 
-.tch-lpanel__toggle:hover { background: var(--pn-hover); color: var(--pn-ink-1); }
-.tch-lpanel__toggle:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 
 /* Capped height with internal scroll (§7.5): a tree N deep must not eat the
    transcript it accompanies. */
-.tch-lpanel__body {
-  max-height: 240px;
-  overflow-y: auto;
-}
 
-.tch-lpanel__rows {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tch-lpanel__rowitem { display: flex; min-width: 0; }
 
 /* A session row — view-only navigation (ruling 8): the press opens the
    terminal in the right panel, never retargets the composer. */
-.tch-lpanel__row {
-  display: inline-flex;
-  gap: var(--pn-space-2);
-  align-items: center;
-  min-width: 0;
-  width: 100%;
-  padding: 2px var(--pn-space-1);
-  border: 0;
-  border-radius: var(--pn-r-sm);
-  background: none;
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-mono);
-  text-align: left;
-  cursor: pointer;
-}
 
-.tch-lpanel__row:hover { background: var(--pn-hover); color: var(--pn-ink-1); }
-.tch-lpanel__row:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
-
-.tch-lpanel__title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tch-lpanel__title[data-placeholder] { color: var(--pn-ink-3); }
-
-.tch-lpanel__empty {
-  margin: 0;
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-fine) var(--pn-mono);
-}
-
-/* ==========================================================================
-   THE COMPOSER'S TWO SCOPES (composer/).
-   Inside the box = this message; under the box = this thread. The rail is
-   drawn QUIETER on purpose — no chip border, smaller, on the page — because
-   that difference in weight is how the organising rule is seen at all.
-   ========================================================================== */
-
-/* -- popover shell (＋, ⚙, model+effort, crew gear) ----------------------- */
-.tch-pop { display: inline-flex; min-width: 0; position: relative; }
-.tch-pop__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 170px;
-  min-height: 24px;
-  padding: 2px 6px 2px 5px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-card);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-ui);
-  cursor: pointer;
-  position: relative;
-}
-.tch-pop__trigger:hover:not(:disabled) { background: var(--pn-hover); border-color: var(--pn-line-2); }
-.tch-pop__trigger:disabled { cursor: default; opacity: 0.75; }
-.tch-pop__trigger:disabled .tch-pick__caret { visibility: hidden; }
-.tch-pop__trigger:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
-.tch-pop__value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tch-pop__sub { flex: none; color: var(--pn-ink-4); }
-/* The ⚙ chip's "· Worker": who the chat runs as, quieter than the role, and the part that ellipsizes. */
-.tch-pop__runsas { min-width: 0; color: var(--pn-ink-4); }
-.tch-pop__gear { font: var(--pn-fs-label) var(--pn-ui); line-height: 1; }
-.tch-pop__badge {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--pn-brand);
-  color: var(--pn-paper);
-  font: 600 10px/14px var(--pn-mono);
-  text-align: center;
-}
-.tch-popmenu {
-  box-sizing: border-box;
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
-  box-shadow: var(--pn-sh-md);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-ui);
-}
-.tch-popmenu--sheet { border: 0; box-shadow: none; width: auto; }
-
-/* The ＋ wears `.tch-attach` (the slot's 24px / phone 44px metrics live on
-   that name); its trigger fills the slot and drops its own chip border. */
-.tch-attach.tch-pop { position: relative; }
-.tch-attach .tch-pop__trigger {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-}
-
-/* -- grouped mode menu ---------------------------------------------------- */
-.tch-pickmenu--tall { max-height: 440px; width: 280px; }
-.tch-pickmenu__group {
-  margin: 6px 6px 2px;
-  color: var(--pn-ink-4);
-  font: 600 var(--pn-fs-tick) var(--pn-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.tch-pickmenu__group:first-child { margin-top: 2px; }
-.tch-pickmenu__group[data-emphasis] { color: var(--pn-ink); }
-.tch-pickmenu__opt[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
-.tch-pickmenu__hint--why { color: var(--pn-ink-3); }
-.tch-pick--quiet .tch-pick__trigger {
-  border-color: transparent;
-  background: transparent;
-  padding-inline: 2px 4px;
-  min-height: 20px;
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-tick);
-}
-.tch-pick--quiet .tch-pick__trigger:hover:not(:disabled) { background: var(--pn-hover); border-color: transparent; }
-.tch-pick__glyph { flex: none; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-
-/* Keep search and the selected model in reach as the catalog scrolls.
-   On very short screens the whole panel can scroll too. */
-.tch-popmenu:has(> .tch-modelmenu) {
-  display: flex;
-  flex-direction: column;
-  padding: var(--pn-space-2);
-  max-width: calc(100% - 16px);
-  border-radius: var(--pn-r-lg);
-  box-shadow: var(--pn-sh-pop);
-  font: var(--pn-fs-sm)/1.4 var(--pn-ui);
-  overscroll-behavior: contain;
-}
-.tch-popmenu--sheet:has(> .tch-modelmenu) {
-  max-width: none;
-  border-radius: 0;
-  box-shadow: none;
-}
-.tch-modelmenu {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.tch-modelmenu__search {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 5px;
-  padding: 8px 10px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  color: var(--pn-ink-2);
-}
-.tch-modelmenu__search:focus-within { border-color: var(--pn-ink); }
-.tch-modelmenu__search input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--pn-ink);
-  font: inherit;
-}
-.tch-modelmenu__search input::placeholder { color: var(--pn-ink-3); }
-.tch-modelmenu__list {
-  flex: 1 1 auto;
-  min-height: 76px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scroll-padding-top: 30px;
-}
-.tch-modelmenu__list:empty { flex: none; min-height: 0; }
-.tch-modelmenu__empty {
-  flex: 1 0 auto;
-  padding: 12px 8px;
-  margin: 0;
-  color: var(--pn-ink-2);
-}
-.tch-modelmenu__group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  position: sticky;
-  top: 0;
-  background: var(--pn-card);
-  padding: 8px 10px 4px;
-  font-size: var(--pn-fs-label);
-  font-weight: 600;
-  color: var(--pn-ink-3);
-  overflow-wrap: anywhere;
-}
-.tch-modelmenu__group span::before { content: '/'; margin-right: 6px; font-weight: 400; }
-.tch-modelrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  border-radius: var(--pn-r-sm);
-  color: var(--pn-ink-2);
-  cursor: pointer;
-}
-.tch-modelrow:hover { background: var(--pn-hover); }
-.tch-modelmenu:has(input:focus-visible) .tch-modelrow[data-active]:not([aria-selected='true']) {
-  outline: 1px solid var(--pn-ink-2);
-  outline-offset: -1px;
-}
-.tch-modelrow[aria-selected='true'] {
-  background: color-mix(in srgb, var(--pn-ink) 10%, var(--pn-card));
-  color: var(--pn-ink);
-  font-weight: 600;
-}
-.tch-modelrow[aria-disabled='true'] { cursor: not-allowed; opacity: 0.65; }
-.tch-modelrow__name { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
-.tch-modelrow__why { display: block; font-size: var(--pn-fs-label); font-weight: 400; }
-.tch-modelmenu__selection {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--pn-space-2);
-  flex: none;
-  border-top: 1px solid var(--pn-line);
-  padding: 8px 6px 2px;
-  font-size: var(--pn-fs-label);
-  overflow-wrap: anywhere;
-}
-.tch-modelmenu__selection strong { color: var(--pn-ink); margin-left: 4px; font-size: var(--pn-fs-sm); }
-.tch-modelmenu__selection button {
-  background: var(--pn-ink);
-  color: var(--pn-card);
-  border: 0;
-  border-radius: var(--pn-r-sm);
-  padding: 6px 14px;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.tch-modelmenu__selection button:focus-visible { outline: 2px solid var(--pn-ink); outline-offset: 2px; }
-.tch-effort {
-  display: grid;
-  flex: none;
-  gap: 2px;
-  margin-top: 6px;
-  padding: 10px 8px;
-  border-top: 1px solid var(--pn-line);
-}
-.tch-effort__label { display: flex; justify-content: space-between; font-weight: 600; color: var(--pn-ink); }
-.tch-effort__why, .tch-effort__hint { margin: 0; color: var(--pn-ink-3); font-size: var(--pn-fs-label); }
-.tch-effort__hint { margin-top: 2px; }
-
-.tch-slider {
-  position: relative;
-  height: 24px;
-  cursor: pointer;
-  touch-action: none;
-}
-.tch-slider__rail,
-.tch-slider__fill {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  height: 2px;
-  margin-top: -1px;
-}
-.tch-slider__rail { right: 0; background: var(--pn-line-2); }
-.tch-slider__fill { background: var(--pn-ink); }
-.tch-slider__notch {
-  position: absolute;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
-  border-radius: 50%;
-  background: var(--pn-line-2);
-}
-.tch-slider__notch[data-passed] { background: var(--pn-ink); }
-.tch-slider__thumb {
-  position: absolute;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  border-radius: 50%;
-  background: var(--pn-ink);
-  cursor: grab;
-}
-.tch-slider[data-dragging] .tch-slider__thumb { cursor: grabbing; }
-.tch-slider__thumb:focus-visible { outline: 2px solid var(--pn-ink); outline-offset: 3px; }
-.tch-slider__labels { display: flex; }
-.tch-slider__label {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--pn-r-sm);
-  background: transparent;
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-label) var(--pn-ui);
-  cursor: pointer;
-}
-.tch-slider__label:hover { background: var(--pn-hover); }
-.tch-slider__label[aria-pressed='true'] { background: var(--pn-active); color: var(--pn-ink); font-weight: 600; }
-.tch-effort[aria-disabled='true'] .tch-slider,
-.tch-slider__label:disabled { cursor: not-allowed; opacity: 0.65; }
-/* Honor larger text settings and keep the iOS focus zoom floor. */
-.tch-popmenu--sheet .tch-modelmenu__search input { font-size: max(16px, var(--pn-fs-body)); }
-.tch-popmenu--sheet .tch-modelrow,
-.tch-popmenu--sheet .tch-slider__label { min-height: var(--mobile-touch-min); }
-
-/* -- ⚙ option form / crew gear -------------------------------------------- */
-.tch-optform { display: grid; gap: 6px; }
-.tch-optform__head { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; color: var(--pn-ink-2); }
-.tch-optform__reset { margin-left: auto; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-.tch-optform__row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
-.tch-optform__row--col { grid-template-columns: 1fr; }
-.tch-optform__row[data-changed] .tch-optform__label { color: var(--pn-brand); }
-.tch-optform__label { color: var(--pn-ink-3); }
-.tch-optform__row select, .tch-optform__row input[type='text'], .tch-optform__row textarea {
-  min-width: 0;
-  max-width: 100%;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-xs);
-  background: var(--pn-bg);
-  color: var(--pn-ink);
-  font: var(--pn-fs-fine) var(--pn-ui);
-  padding: 2px 6px;
-}
-.tch-optform__capped { margin: 0; color: var(--pn-ink-3); font-size: var(--pn-fs-tick); }
-.tch-optform__pills { display: flex; flex-wrap: wrap; gap: 4px; }
-.tch-linkbtn { border: 0; background: none; color: var(--pn-brand); font: inherit; cursor: pointer; padding: 0; }
-.tch-linkbtn:disabled { color: var(--pn-ink-4); cursor: default; }
-.tch-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-bg);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-tick) var(--pn-mono);
-  padding: 1px 7px;
-  cursor: pointer;
-}
-.tch-turnpills { display: inline-flex; gap: 4px; min-width: 0; overflow: hidden; }
-
-/* -- ＋ menu --------------------------------------------------------------- */
-.tch-addmenu { display: grid; gap: 2px; }
-.tch-addmenu__head { margin: 2px 6px 4px; color: var(--pn-ink-4); font: 600 var(--pn-fs-tick) var(--pn-ui); letter-spacing: 0.06em; text-transform: uppercase; }
-.tch-addmenu__head--sticky { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--pn-line); }
-.tch-addmenu__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 5px 6px;
-  border: 0;
-  border-radius: var(--pn-r-xs);
-  background: transparent;
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.tch-addmenu__row:hover:not([aria-disabled='true']) { background: var(--pn-hover); }
-.tch-addmenu__row[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
-.tch-addmenu__row { flex-wrap: wrap; }
-.tch-addmenu__why { flex-basis: 100%; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-.tch-addmenu__skills { display: grid; gap: 2px; }
-.tch-addmenu__skill { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--pn-r-xs); cursor: pointer; }
-.tch-addmenu__skill:hover { background: var(--pn-hover); }
-.tch-addmenu__skillname { flex: 1; }
-.tch-addmenu__kind { color: var(--pn-ink-4); font: var(--pn-fs-tick) var(--pn-mono); }
-.tch-addmenu__foot { margin: 6px 6px 2px; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-
-/* -- the thread rail ------------------------------------------------------ */
-.tch-rail {
-  display: grid;
-  gap: 4px;
-  margin: 6px 4px 0;
-  /* Reserved height: the rail compacts after the first send instead of
-     vanishing, so the transcript above never jumps. */
-  min-height: 34px;
-}
-.tch-rail__row { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: flex-start; }
-.tch-rail__cell { display: inline-grid; gap: 0; min-width: 0; }
-.tch-rail__caption { color: var(--pn-ink-4); font: var(--pn-fs-tick) var(--pn-ui); padding-left: 4px; }
-.tch-rail[data-locked] .tch-rail__caption { display: none; }
-.tch-rail[data-locked] { min-height: 22px; }
-.tch-rail[data-locked] .tch-rail__row { gap: 4px 14px; }
-.tch-rail__locked {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
-  color: var(--pn-ink-3);
-  font: var(--pn-fs-tick) var(--pn-ui);
-}
-.tch-conflict {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 8px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-hover);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-ui);
-}
-.tch-conflict__text { flex: 1; min-width: 0; }
-.tch-conflict__raise {
-  flex: none;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  font: var(--pn-fs-fine) var(--pn-ui);
-  padding: 2px 10px;
-  cursor: pointer;
-}
-
-/* -- the crew ------------------------------------------------------------- */
-.tch-crew {
-  margin: 10px 4px 0;
-  padding: 8px 10px;
-  border: 1px dashed var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-ui);
-}
-.tch-crew__head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
-.tch-crew__title { font-weight: 600; color: var(--pn-ink); }
-.tch-crew__sub, .tch-crew__empty, .tch-crew__policyhint { color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-.tch-crew__empty { margin: 0 0 6px; }
-.tch-crew__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.tch-crew__row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.tch-crew__n { flex: none; width: 14px; color: var(--pn-ink-4); font: var(--pn-fs-tick) var(--pn-mono); }
-.tch-crew__remove { flex: none; border: 0; background: none; color: var(--pn-ink-4); font: var(--pn-fs-label) var(--pn-ui); cursor: pointer; padding: 0 4px; }
-.tch-crew__remove:hover { color: var(--pn-ink); }
-.tch-crew__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; }
-.tch-crew__policy { display: inline-flex; flex-wrap: wrap; gap: 10px; margin-left: auto; color: var(--pn-ink-3); font-size: var(--pn-fs-tick); }
-.tch-crew__brief { margin-top: 8px; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-.tch-crew__brief pre { margin: 4px 0 0; white-space: pre-wrap; font: var(--pn-fs-tick) var(--pn-mono); color: var(--pn-ink-3); }
-
-/* ==========================================================================
-   THE COMPOSER TOOLBAR (task 01a14a32): [+][⚙ role][👥 N] … [model·effort ▾][↑/■]
-   ========================================================================== */
 
 /* SEND IS A ROUND ICON. Muted (not brand) until there is something to send;
    the same circle becomes ■ Stop while a turn runs. */
@@ -2892,7 +1626,7 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   border-radius: 50%;
   background: var(--pn-ink);
   color: var(--pn-card);
-  font: 600 16px/1 var(--pn-ui);
+  font: 600 var(--pn-fs-title) / 1 var(--pn-ui);
   cursor: pointer;
 }
 .cv2-root .tch-composer .tch-send[aria-disabled='true'] {
@@ -2903,252 +1637,14 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 }
 .cv2-root .tch-composer .tch-send--working { background: var(--pn-ink); color: var(--pn-card); }
 .cv2-root .tch-composer .tch-send--working[aria-disabled='true'] { background: var(--pn-line-2); }
+/* Beside Send, while words wait in the field: the quieter of the two. */
+.cv2-root .tch-composer .tch-send--working[data-beside] { background: var(--pn-hover); color: var(--pn-ink); }
 .tch-send__stop {
   display: block;
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: calc(var(--pn-r-xs) / 3);
   background: currentColor;
-}
-
-/* The ＋ matches the toolbar's chips: a quiet circle, not a boxed square. */
-.cv2-root:not([data-shell='mobile']) .tch-composer .tch-attach {
-  width: 28px;
-  height: 28px;
-  margin-right: 0;
-  border-color: var(--pn-line);
-  border-radius: 50%;
-}
-
-/* ⚙ Role and 👥 N — chips on the toolbar's left. */
-.tch-settings .tch-pop__trigger,
-.tch-team .tch-pop__trigger { min-height: 28px; padding: 2px 10px 2px 8px; gap: 5px; }
-.tch-team .tch-pop__value { font-variant-numeric: tabular-nums; }
-
-/* Leave room for the model family and variant alongside the effort. */
-.cv2-root:not([data-shell='mobile']) .tch-composer .tch-pick--model { margin-inline-start: auto; }
-.cv2-root:not([data-shell='mobile']) .tch-composer .tch-pick--model .tch-pop__trigger {
-  min-height: 30px;
-  border-color: transparent;
-  background: var(--pn-surface);
-  color: var(--pn-ink);
-  font-size: var(--pn-fs-label);
-  font-weight: 600;
-  padding: 3px 8px 3px 10px;
-  max-width: 268px;
-}
-.tch-pick--model .tch-pop__sub { color: var(--pn-ink-3); font-weight: 400; }
-.tch-pick--model .tch-pop__trigger:focus-visible { outline-color: var(--pn-ink); }
-.cv2-root:not([data-shell='mobile']) .tch-composer .tch-pick--model .tch-pop__trigger:is(:hover, [aria-expanded='true']):not(:disabled) {
-  background: var(--pn-hover);
-}
-.tch-composer .tch-phase { margin-left: 0; margin-right: var(--pn-space-1); }
-
-/* -- the ⚙ panel: one row grammar (MenuRows.tsx) ------------------------ */
-.tch-icon { flex: none; }
-.tch-settings__panel { display: grid; }
-.tch-menu__section { display: grid; padding: 4px 0; }
-.tch-menu__section + .tch-menu__section { border-top: 1px solid var(--pn-line-2); }
-.tch-menu__heading {
-  margin: 4px 8px 2px;
-  color: var(--pn-ink-4);
-  font: 600 10px/16px var(--pn-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.tch-menu__rowwrap { display: grid; }
-.tch-menu__row,
-.tch-menu__mode {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 32px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--pn-r-xs);
-  background: transparent;
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-micro) var(--pn-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.tch-menu__row:hover:not([aria-disabled='true']),
-.tch-menu__row:focus-visible,
-.tch-menu__row[aria-expanded='true'],
-.tch-menu__mode:hover:not([aria-disabled='true']),
-.tch-menu__mode:focus-visible { background: var(--pn-hover); outline: none; }
-.tch-menu__row[aria-disabled='true'],
-.tch-menu__row--static { cursor: default; }
-.tch-menu__row--static:hover { background: transparent; }
-.tch-menu__label { flex: 1 1 auto; min-width: 0; color: var(--pn-ink-2); white-space: nowrap; }
-.tch-menu__value {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 60%;
-  color: var(--pn-ink);
-}
-.tch-menu__valuetext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tch-menu__row[aria-disabled='true'] .tch-menu__value { color: var(--pn-ink-3); }
-.tch-menu__chev { display: inline-flex; flex: none; width: 14px; color: var(--pn-ink-4); }
-.tch-menu__lock { color: var(--pn-ink-4); }
-.tch-menu__avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--pn-r-xs);
-  background: var(--pn-hover);
-  color: var(--pn-ink-2);
-  font: 600 10px/1 var(--pn-ui);
-}
-.tch-menu__input {
-  flex: 0 1 50%;
-  min-width: 0;
-  padding: 3px 6px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-xs);
-  background: transparent;
-  color: var(--pn-ink);
-  font: inherit;
-  text-align: right;
-}
-.tch-menu__input:focus { border-color: var(--pn-line-2); outline: none; }
-.tch-menu__row--text { cursor: default; }
-
-/* Mode rows: icon · name · a few words · ✓ */
-.tch-menu__modeicon { color: var(--pn-ink-3); }
-.tch-menu__mode[aria-checked='true'] .tch-menu__modeicon { color: var(--pn-brand); }
-.tch-menu__modename { flex: none; color: var(--pn-ink); }
-.tch-menu__mode[aria-checked='true'] .tch-menu__modename { font-weight: 600; }
-.tch-menu__modehint { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--pn-ink-4); text-overflow: ellipsis; white-space: nowrap; }
-.tch-menu__mark { display: inline-flex; flex: none; width: 14px; color: var(--pn-brand); }
-.tch-menu__mode[aria-disabled='true'] { cursor: not-allowed; opacity: 0.6; }
-
-/* The switch: a 26×14 pill whose knob slides; brand when on. */
-.tch-switch {
-  position: relative;
-  flex: none;
-  width: 26px;
-  height: 14px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--pn-ink-4) 55%, transparent);
-  transition: background 120ms var(--pn-ease-standard, ease);
-}
-.tch-switch__knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--pn-card);
-  transition: left 120ms var(--pn-ease-standard, ease);
-}
-.tch-switch[data-on] { background: var(--pn-brand); }
-.tch-switch[data-on] .tch-switch__knob { left: 14px; }
-
-/* The composer's project chip (ProjectChip): the project on the row. */
-.tch-project .tch-pop__trigger { max-width: 180px; }
-.tch-project__menu { display: grid; gap: 1px; }
-
-/* The submenu beside the panel (fixed; MenuRows positions it). */
-.tch-submenu {
-  display: grid;
-  min-width: 180px;
-  max-width: 280px;
-  max-height: min(320px, calc(100vh - 16px));
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
-  box-shadow: var(--pn-sh-md);
-}
-.tch-submenu__opt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  padding: 3px 8px;
-  border: 0;
-  border-radius: var(--pn-r-xs);
-  background: transparent;
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-micro) var(--pn-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.tch-submenu__opt:hover,
-.tch-submenu__opt:focus-visible { background: var(--pn-hover); outline: none; }
-.tch-submenu__opt[aria-checked='true'] { color: var(--pn-ink); font-weight: 600; }
-.tch-submenu__opt[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
-.tch-submenu__text { display: grid; flex: 1 1 auto; min-width: 0; }
-.tch-submenu__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tch-submenu__hint { overflow: hidden; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.tch-submenu__hint--why { color: var(--pn-ink-3); }
-.tch-submenu__mark { display: inline-flex; flex: none; width: 14px; color: var(--pn-brand); }
-
-/* -- the 👥 picker: selected owners above the search, the rest below ---- */
-.tch-teampick { display: grid; gap: 6px; }
-.tch-teampick__picked {
-  display: grid;
-  gap: 2px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--pn-line);
-}
-.tch-teampick__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 2px 6px;
-  border-radius: var(--pn-r-sm);
-  cursor: pointer;
-}
-.tch-teampick__row:hover { background: var(--pn-hover); }
-.tch-teampick__row--picked { cursor: default; }
-.tch-teampick__name { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--pn-ink); text-overflow: ellipsis; white-space: nowrap; }
-.tch-teampick__model { flex: none; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-.tch-teampick__selects { display: inline-flex; flex: none; gap: 4px; }
-.tch-teampick__selects select:first-child { width: 128px; }
-.tch-teampick__selects select:last-child { width: 76px; }
-.tch-teampick__remove {
-  flex: none;
-  width: 16px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--pn-ink-3);
-  font: inherit;
-  cursor: pointer;
-}
-.tch-teampick__remove:hover { color: var(--pn-ink); }
-.tch-teampick__add { justify-self: start; margin: 2px 6px 0; }
-.tch-teampick__search {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 5px 8px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-paper);
-  color: var(--pn-ink);
-  font: inherit;
-}
-.tch-teampick__list { display: grid; gap: 1px; max-height: 240px; overflow-y: auto; }
-.tch-teampick select {
-  padding: 2px 4px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-xs);
-  background: var(--pn-paper);
-  color: var(--pn-ink-2);
-  font: inherit;
 }
 
 /* THE COMPACT COMPOSER (Craft's 2nd panel on the pinned rail): two rows at
@@ -3168,133 +1664,22 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 .tch-composer--compact .ri-card__foot {
   flex-wrap: nowrap;
 }
-/* The Coordinator's team, folded into ＋. */
-.tch-addmenu__extra > summary {
-  cursor: pointer;
-}
-/* The connectors picker (or its load failure), drawn in ＋ by the compact composer. */
-.tch-addmenu__connectors {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--pn-line);
-  font-size: var(--pn-fs-label);
-}
-.tch-addmenu__connectors .mcp-error {
-  margin: 0 0 4px;
-}
-
-/* --- THE PHONE'S ＋ SHEET (chat v2 mockup 01a14cba, t-clean-composer) ------
-
-   The card holds only the field and the foot, so what rides with the message
-   is listed here: "Attached to this message · N", one 48px row each with a ✕,
-   then the Add grid of 72px tiles, four to a row. `AddSheet` renders only on
-   the phone, so nothing below can reach the desktop menu. */
-.tch-addsheet { display: grid; gap: 0; padding: 0 2px 8px; }
-.tch-addsheet__label {
-  margin: 6px 4px;
-  color: var(--pn-ink-4);
-  font: 600 var(--pn-fs-label) var(--pn-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.tch-addsheet__attached { display: grid; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
-.tch-addsheet__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 0 0 8px;
-  border-radius: var(--pn-r-md);
-  background: var(--pn-hover);
-  color: var(--pn-ink);
-}
-.tch-addsheet__text { display: grid; flex: 1; min-width: 0; }
-.tch-addsheet__text b {
-  overflow: hidden;
-  font: 550 var(--pn-fs-body) var(--pn-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tch-addsheet__text i {
-  overflow: hidden;
-  color: var(--pn-ink-4);
-  font: var(--pn-fs-label) var(--pn-ui);
-  font-style: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tch-addsheet__item[data-failed] .tch-addsheet__text i { color: var(--pn-block); }
-.tch-addsheet__x,
-.tch-addsheet__retry {
-  flex: none;
-  min-width: var(--mobile-touch-min);
-  height: var(--mobile-touch-min);
-  border: 0;
-  border-radius: var(--pn-r-pill);
-  background: transparent;
-  color: var(--pn-ink-4);
-  font: var(--pn-fs-body) var(--pn-ui);
-}
-.tch-addsheet__retry { min-width: 0; padding: 0 6px; color: var(--pn-brand); }
-.tch-addsheet__grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 4px;
-}
-.tch-addsheet__tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 0;
-  min-height: 72px;
-  padding: 0 2px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-md);
-  background: var(--pn-hover);
-  color: var(--pn-ink);
-  font: var(--pn-fs-label) var(--pn-ui);
-}
-.tch-addsheet__tile[aria-disabled='true'] { opacity: 0.45; }
-.tch-addsheet__icon { flex: none; font-size: var(--pn-fs-h2); line-height: 1; }
-.tch-addsheet__item .tch-addsheet__icon { font-size: var(--pn-fs-h3); }
-.tch-addsheet__back {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--mobile-touch-min);
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--pn-ink-2);
-  font: 600 var(--pn-fs-label) var(--pn-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.tch-addsheet__sub .tch-addmenu__skill { min-height: var(--mobile-touch-min); font-size: var(--pn-fs-body); }
-
-/* The count on ＋: the mockup's 18px brand disc at the ring's top-right. */
-.cv2-root[data-shell='mobile'] .tch-attach .tch-pop__badge {
-  top: 2px;
-  right: 0;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  font: 700 var(--pn-fs-micro) / 18px var(--pn-ui);
-}
-
-/* ✦ ASK JEV IN THE NEW-CHAT FOOT (doc 01a154f2 Phase 1). One small chip
-   beside the model picker, in the foot row that already exists: the badge
-   truncates rather than wrapping, and the panel FLOATS above the chip so
-   opening it moves no other control. */
+/* ASK JEV IN THE NEW-CHAT FOOT (doc 01a154f2 Phase 1). A word in the row that
+   already exists, like the controls beside it: it truncates rather than wrapping,
+   and the panel FLOATS over the box so opening it moves no other control. The
+   panel's own look is `jev/jev.css`. */
 .tch-jev { position: relative; display: inline-flex; align-items: center; min-width: 0; flex: 0 1 auto; }
+.tch-jev--under { display: flex; justify-content: center; margin-top: var(--pn-space-2); }
+/* In a narrow box on a laptop it goes under the row rather than cut the others short. */
+@container (max-width: 460px) {
+  .tch-composer .tch-jev { order: 5; flex: 0 0 100%; }
+}
 .tch-jev .jev-entry { flex-direction: row; gap: 0; }
 .tch-jev .jev-entry__bar { flex-wrap: nowrap; }
-.tch-jev .jev-entry__button { padding: 3px 8px; font-size: var(--pn-fs-micro); max-width: 200px; }
-.tch-jev .jev-link { white-space: nowrap; font-size: var(--pn-fs-micro); }
+.tch-jev .jev-entry__button { max-width: 220px; padding: 0 var(--pn-space-2); border-color: transparent; background: none; }
+.tch-jev .jev-entry__button:not([aria-disabled='true']) { color: var(--pn-ink-2); }
+.tch-jev .jev-entry__button[aria-expanded='true'] { background: var(--pn-hover); color: var(--pn-ink); }
+@media (hover: hover) { .tch-jev .jev-entry__button:hover:not([aria-disabled='true']) { background: var(--pn-hover); color: var(--pn-ink); } }
 /* The panel states what asking cost; the foot chip stays short. */
 .tch-jev .jev-entry__button > .jev-cost { display: none; }
 .tch-jev .jev-entry__pop {
@@ -3307,155 +1692,17 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   background: transparent;
   color: var(--pn-ink);
   overflow: visible;
-  box-shadow: var(--pn-shadow-pop, 0 8px 28px rgba(0, 0, 0, 0.18));
-  border-radius: 14px;
-  container-type: inline-size;
+  box-shadow: var(--pn-sh-pop);
+  border-radius: var(--pn-r-md);
 }
-.tch-jev .jev-panel {
-  display: block;
-  max-height: var(--jev-height, 45dvh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block: 80px 12px;
-  padding: 0 14px 12px;
-  font: 400 13px/1.45 var(--pn-ui);
-  overflow-wrap: anywhere;
-  border-radius: inherit;
-}
-.tch-jev .jev-panel__head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 10px 14px;
-  margin: 0 -14px;
-  background: var(--pn-card);
-  border-bottom: 1px solid var(--pn-line-2);
-}
-.tch-jev .jev-panel__title { font: 600 14px/1.35 var(--pn-ui); }
-.tch-jev .jev-cost--run { order: 5; flex-basis: 100%; }
-.tch-jev .jev-panel__note { padding-block: 10px; color: var(--pn-ink-2); font-size: var(--pn-fs-label); }
-.tch-jev .jev-panel__section { padding: 10px 0; border-top: 1px solid var(--pn-line-2); gap: 5px; }
-.tch-jev .jev-panel__eyebrow { font: 600 13px/1.35 var(--pn-ui); text-transform: none; color: var(--pn-ink); letter-spacing: normal; }
-.tch-jev .jev-panel__value, .tch-jev .jev-prow__title { font-size: var(--pn-fs-mono); white-space: normal; overflow-wrap: anywhere; }
-.tch-jev .jev-panel .jev-cost, .tch-jev .jev-panel .jev-mark { font-size: var(--pn-fs-fine); white-space: normal; }
-.tch-jev .jev-panel button {
-  font: 500 12px/1.3 var(--pn-ui);
-  min-height: 30px;
-  padding: 5px 9px;
-  border-radius: 8px;
-  text-decoration: none;
-  white-space: normal;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.tch-jev .jev-panel .jev-apply { color: var(--pn-ink); border: 1px solid var(--pn-line); background: var(--pn-card); }
-.tch-jev .jev-panel .jev-link { color: var(--pn-ink-2); }
-.tch-jev .jev-panel button:hover, .tch-jev .jev-review summary:hover { background: var(--pn-hover); }
-.tch-jev .jev-panel__head .jev-apply { background: var(--pn-ink); color: var(--pn-paper); }
-.tch-jev .jev-review summary { cursor: pointer; color: var(--pn-ink-2); font: 500 12px/1.45 var(--pn-ui); padding-block: 5px; }
-.tch-jev .jev-review .jev-prow { padding: 9px 8px; gap: 5px; }
-.tch-jev .jev-review .jev-prow + .jev-prow { border-top: 1px solid var(--pn-line-2); }
-.tch-jev .jev-panel :is(button, summary):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
-@container (max-width: 380px) {
-  .tch-jev .jev-panel__title { flex: 1 0 100%; }
-  .tch-jev .jev-panel__head .jev-panel__spacer { display: none; }
-  .tch-jev .jev-panel__section-head .jev-cost { order: 5; flex-basis: 100%; }
-  .tch-jev .jev-panel { scroll-padding-top: 132px; }
-}
-@media (pointer: coarse) {
-  .tch-jev .jev-panel button, .tch-jev .jev-review summary { min-height: 40px; }
-}
-.tch-jev .jev-entry__pop[data-short="true"] .jev-panel__head { position: static; }
-.tch-jev .jev-panel { scrollbar-gutter: stable; scrollbar-width: thin; }
-.tch-jev .jev-entry__pop[data-short="true"] .jev-panel { scroll-padding-top: 8px; }
+.tch-jev .jev-panel { max-height: var(--jev-height, 45dvh); }
+/* Where there is little height, the head goes with the rest. */
+.tch-jev .jev-entry__pop[data-short='true'] .jev-panel { scroll-padding-top: var(--pn-space-2); }
+.tch-jev .jev-entry__pop[data-short='true'] .jev-panel__head { position: static; }
 
-/* What Apply put in the first message: removable, above the field. */
-.tch-jev-refs { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 2px 0; min-width: 0; }
-.tch-jev-ref {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 240px;
-  padding: 2px 4px 2px 8px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-2);
-}
-.tch-jev-ref__mark { color: var(--pn-brand-2); font-weight: 600; }
-.tch-jev-ref__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.tch-jev-ref__remove { border: 0; background: none; color: var(--pn-ink-3); cursor: pointer; padding: 0 4px; font-size: var(--pn-fs-sm); line-height: 1; }
-.tch-jev-ref__remove:hover { color: var(--pn-ink); }
-
-/* -------------------------------------------------------------------------
-   §10.4 CONNECTORS — the ＋ sheet's section and the composer chip.
-   The rows themselves are `mcp-toggles` (mcp/mcp.css), shared with the launch
-   dialogs; these rules only place them and draw the chip.
-   ------------------------------------------------------------------------- */
-.tch-connectors {
-  min-width: 0;
-  padding: 4px 0;
-}
-
-
-.tch-connectors-chip {
-  flex: 0 0 auto;
-}
-
-.tch-connectors-chip__face {
-  display: inline-flex;
-  position: relative;
-  align-items: center;
-  gap: 4px;
-}
-
-.tch-connectors-chip__n {
-  /* THROUGH THE SCALE, not a px literal (`type-scale-ban.test.ts`). 12px IS
-     `--pn-fs-label` exactly, so this is the same rendered size — it is now a
-     size the scale can move. The literal arrived with the chip and left this
-     guard red on main alongside the hex below. */
-  font-size: var(--pn-fs-label);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* `[]` — every connector deliberately off. Struck through, because a plain 0
-   is indistinguishable from a Space that has no connectors at all. */
-.tch-connectors-chip__face[data-off] .tch-connectors-chip__n {
-  text-decoration: line-through;
-}
-
-/* Something switched on needs reconnecting. A dot, not a colour on the count:
-   the count is still true.
-
-   INK, NOT AMBER (S32). Two things were wrong with `var(--pn-warn, #c88a00)`:
-   `--pn-warn` is not a token this app defines — `tokens.css` has the caution
-   ramp as `--pn-wait`/`--pn-wait-soft` — so the raw hex was the value actually
-   painting, not a dead fallback, and it tripped the package hex ban. And the
-   colour it painted is the one thing the composer may not carry: "no yellow
-   shit should be shown in the chat composer" (Subhang, 2026-10-18, enforced by
-   composer-no-warning-tone.test.tsx, which reads this sheet). §10.4 drew this
-   as an amber dot; the standing rule overrides that. The dot's presence and
-   its accessible label carry "needs reconnect" — the colour never had to. */
-.tch-connectors-chip__dot {
-  position: absolute;
-  top: -2px;
-  right: -3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pn-ink-2);
-}
-
-/* INSIDE A POPOVER ONLY. The list scrolls on its own there, so a Space with
-   twenty connectors cannot push the skill checklist above it out of reach —
-   but the same rule applied to every mount CLIPPED the full-width sheet after
-   two rows and silently hid the rest of the Space's connectors, which is the
-   worse failure of the two and is exactly what the screenshot caught. */
-.tch-popmenu .tch-connectors {
-  max-height: 320px;
-  overflow-y: auto;
-}
+/* The connectors stand on a page of their own in ＋ and behind their chip, with the menu's
+   own inset; the menu around them scrolls. */
+.tch-connectors { padding: 0 var(--pn-space-3) var(--pn-space-1); }
 
 /* Center the greeting and editor together on a tall phone. The existing
    keyboard rules own the dock whenever the keyboard needs the space. */
@@ -3469,87 +1716,53 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
     padding-bottom: var(--mobile-safe-bottom, 0px);
   }
 }
-.cv2-root .tch-composer.ri-card {
-  border-radius: 20px;
-  border-color: var(--pn-line-2);
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--pn-ink) 5%, transparent);
+/* THE ONE FRAME ON A PAGE: ink, and only around the box a person writes in, in a
+   chat, on Home and where an agent starts. It is drawn inside the box's size, so the
+   paddings below give back the pixel it takes. The name three times: `.ri-card` has a dark
+   rule of its own, for the boxes that are not this one. */
+.cv2-root .tch-composer.tch-composer.tch-composer.ri-card {
+  /* A step rounder than the largest card. */
+  border: 2px solid var(--pn-ink);
+  border-radius: calc(var(--pn-r-lg) + var(--pn-space-1));
+  box-shadow: none;
 }
-.cv2-root .tch-composer.ri-card:focus-within {
-  border-color: var(--pn-ink-3);
-}
+.cv2-root[data-shell='mobile'] .tch-composer.ri-card > :first-child { margin-top: -1px; }
+.cv2-root[data-shell='mobile'] .tch-composer.ri-card > :last-child { margin-bottom: -1px; }
 /* Give both the greeting and docked composer two lines at rest. Keep the
    shared card's growing field, keyboard cap and compact Craft layout. */
 .cv2-root:not([data-shell='mobile']) .tch-composer.ri-card:not(.tch-composer--compact) {
-  padding: 10px 12px;
+  /* Its size is fixed: 840 by 110 at rest, two lines and one row. */
+  padding: calc(var(--pn-space-5) / 2 - 1px) calc(var(--pn-space-3) - 1px);
 }
+/* Two lines at rest, in pixels: with it the box is 110 high on a laptop and 120 on a phone,
+   its fixed size, whatever the type size of the look. Longer text makes it grow. */
 .cv2-root .tch-composer.ri-card:not(.tch-composer--compact) textarea {
-  min-height: calc(2lh + 10px);
+  min-height: 54px;
 }
 .cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-composer.ri-card textarea {
   min-height: 0;
 }
-.cv2-root .tch-turn .md-root {
-  font-family: var(--pn-ui);
-  line-height: 1.62;
-}
-.cv2-root .tch-turn[data-self='true'] .md-root.tch-user-body {
-  padding: 10px 15px;
-  border: 0;
-  border-radius: 17px 17px 5px 17px;
-  background: color-mix(in srgb, var(--pn-ink) 7%, var(--pn-surface));
-  color: var(--pn-ink);
-}
-
-/* Keep the two primary choices legible in a narrow footer. The full role,
-   assigned teammate, and effort remain in their accessible pickers. */
-.cv2-root[data-shell='mobile'] .ri-card__foot .tch-pop__runsas,
-.cv2-root[data-shell='mobile'] .ri-card__foot .tch-pop__sub { display: none; }
-.cv2-root[data-shell='mobile'] .tch-picks .tch-pop__trigger {
-  max-width: 124px;
-  padding-inline: 8px;
-}
-.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model {
-  max-width: 136px;
-}
-.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model .tch-pop__trigger {
-  padding-inline: 6px;
-  font-size: var(--pn-fs-label);
-}
-.cv2-root[data-shell='mobile'] .tch-pick--model .tch-pop__value {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  white-space: normal;
-  text-wrap: balance;
-  max-width: 84px;
-  line-height: 1.15;
-}
-/* Extend the 34px pill's touch target into the space above and below it. */
-.cv2-root[data-shell='mobile'] .tch-pick--model .tch-pop__trigger::after {
-  content: '';
-  position: absolute;
-  inset: -5px 0;
-}
-@media (max-width: 365px) {
-  /* Keep the two labels when they need the space used by the icons. */
-  .cv2-root[data-shell='mobile'] .tch-picks .tch-pop__trigger > svg,
-  .cv2-root[data-shell='mobile'] .tch-pick--model .tch-pick__caret { display: none; }
-  .cv2-root[data-shell='mobile'] .tch-picks .tch-pop__trigger {
-    max-width: 88px;
-    padding-inline: 5px;
-    font-size: var(--pn-fs-label);
-  }
-  .cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model { flex-shrink: 0; }
-}
-
 .tch-explain:has(.chat-deck) { max-width: 620px; }
-.tch-asset:has(.chat-deck) { padding: 8px; }
-.chat-deck + .tch-asset__file { padding: 0 8px; margin-top: 6px; }
+.tch-asset:has(.chat-deck) { padding: var(--pn-space-2); }
+.chat-deck + .tch-asset__file { padding: 0 var(--pn-space-2); margin-top: var(--pn-space-2); }
 .chat-deck + .tch-asset__file > a {
   border: 1px solid var(--pn-line);
   border-radius: var(--pn-r-sm);
-  padding: 9px 12px;
+  padding: var(--pn-space-2) var(--pn-space-3);
   text-decoration: none;
 }
-.chat-deck + .tch-asset__file > a:hover { background: var(--pn-surface); }
-.tch-asset:has(.chat-deck) .tch-explain__caption { margin: 6px 8px; font-size: var(--pn-fs-sm); }
+@media (hover: hover) { .chat-deck + .tch-asset__file > a:hover { background: var(--pn-surface); } }
+.tch-asset:has(.chat-deck) .tch-explain__caption { margin: var(--pn-space-2) var(--pn-space-2); font-size: var(--pn-fs-sm); }
+
+/* THE BOX ALONE (NewChatBox): it fills the column of the page it stands in. */
+.tch-root.tch-root--box { display: block; overflow: visible; background: none; }
+.cv2-root .tch-root.tch-root--box .tch-composer-wrap { display: flex; flex-direction: column; width: 100%; margin: 0; }
+/* What went wrong stands under it: over it, it would push the box down under the hand. */
+.tch-root--box .tch-above,
+.tch-root--box .tch-note { order: 1; margin: var(--pn-space-2) 0 0; }
+/* Quiet until somebody begins: the choices stand in one low voice, and the two that are
+   only about how to begin are not there yet. */
+.tch-root--box:not([data-begun], :focus-within, :has([aria-expanded='true'])) .tch-composer :is(.tch-pop__trigger, .tch-pop__trigger *, .tch-pick__trigger, .tch-pick__trigger *) { color: var(--pn-ink-3); font-weight: 400; }
+.tch-root--box:not([data-begun], :focus-within, :has([aria-expanded='true'])) :is(.tch-project, .tch-jev) { display: none; }
+/* The keyboard of a phone comes up over the page and not over the box: it keeps its size. */
+.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-root--box .tch-composer.ri-card textarea { min-height: 54px; }

@@ -127,9 +127,18 @@ export { actorName, actorPresentation, LEFT_SUFFIX, type ActorPresentation } fro
 
 export { needsAttentionOf, toRowFacts } from './needs-attention';
 
-/* Spec D1: the session's outcome vs its process — row word, tab, line 2,
-   verbs and the Interrupted grouping, from one pure module. */
+/* How an agent stands: its state, its word, line 2, verbs and grouping, from
+   one pure module over the outcome of its work and its process (Spec D1). */
 export {
+  AGENT_PRESS_WORD,
+  BROKEN_NEEDS_YOU_DAYS,
+  STATE_TONE,
+  atWords,
+  startedAgainAt,
+  accountNameOf,
+  agentListOf,
+  limitEndWords,
+  limitIsOver,
   RUNNING_GRACE_MS,
   SESSION_TABS,
   SESSION_TAB_FILTERS,
@@ -156,11 +165,15 @@ export {
   sessionRowWord,
   sessionTabOf,
   sessionVerbsOf,
+  shortWordOf,
   withGrace,
 } from './session-outcome';
 export { LAUNCHERS_PER_READ, launchedByOf, launchedRowsFilter, treeParentOf } from './launched-by';
 export { tileChildCount } from './tile-children';
 export type {
+  AgentListId,
+  AgentPress,
+  AgentState,
   GroupBulk,
   InterruptedGroup,
   SessionCase,
@@ -285,6 +298,13 @@ export {
   type HomeRoot,
 } from './home-rail';
 export { DRAWER_TREE_KINDS, drawerTreeKinds, isDrawerChatKind } from './drawer-trees';
+
+/* The words every screen uses, and the places: the bar, More, and the door of each screen (28 December 2026). */
+export { AGENT_STATE_WORDS, AGENT_TYPE, TASK_GROUP_WORDS, TASK_STATE_WORDS, taskStateWord, WORDS, WORD_TABLE, oldNamesOf, retiredWordsIn, typeWords } from './words';
+export { idsIn, plainName, plainSentence } from './plain-names';
+export type { ShownState, StateTone, TypeWords, WordRow } from './words';
+export { AGENT_LIST_NAME, BAR_TYPES, TASK_TYPE, MORE_SCREENS, PHONE_BAR_TYPES, PHONE_INSTEAD, PHONE_NEW_TYPES, SCREEN_DOORS, barTypes, isAgentType, moreTypes, placeName } from './places';
+export type { Door, PlaceScreen, ScreenDoor, TypeGroup } from './places';
 
 /**
  * The MenuTarget <-> NavView mapping. Exported from the barrel because the

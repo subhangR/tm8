@@ -24,7 +24,7 @@ describe('the stage exit line (D18)', () => {
   });
 
   it('sets the words in fine `--pn-ink-3`, and the exit in 600 `--pn-ink-2` with the brand focus ring', () => {
-    expect(css).toMatch(/\.tch-stage-exit\s*\{[^}]*font-size:\s*var\(--pn-fs-fine\)/);
+    expect(css).toMatch(/\.tch-stage-exit\s*\{[^}]*font-size:\s*var\(--pn-fs-sm\)/);
     expect(css).toMatch(/\.tch-stage-exit__status\s*\{[^}]*color:\s*var\(--pn-ink-3\)/);
     expect(css).toMatch(/\.tch-stage-exit__back\s*\{[^}]*font-weight:\s*600[^}]*color:\s*var\(--pn-ink-2\)/);
     expect(css).toMatch(/\.tch-stage-exit__back:hover\s*\{\s*color:\s*var\(--pn-ink\)/);

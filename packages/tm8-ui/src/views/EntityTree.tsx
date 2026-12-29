@@ -28,10 +28,11 @@
  */
 import { useMemo, useState } from 'react';
 import type { EntitySummary } from '@tm8/contract';
-import { ancestorPath, useTreeDisclosure } from '../kit';
+import { age, ancestorPath, useTreeDisclosure } from '../kit';
 import { KindIcon } from '../domain/KindIcon';
 import { getKind } from '../domain/registry';
 import type { QueryFilter } from '../domain/types';
+import { taskStateWord } from '../domain/words';
 import type { SessionLiveness } from '../data/seam';
 import './entity-tree.css';
 
@@ -95,10 +96,11 @@ function stateFacts(
     return { word: 'not running', dot: 'dot--ring-idle' };
   }
   if (s.kind === 'task') {
-    if (s.status === 'done') return { word: 'done', dot: 'dot--solid-run' };
-    if (s.status === 'blocked') return { word: 'blocked', dot: 'dot--solid-block' };
-    if (s.status === 'working') return { word: 'working', dot: 'dot--ring-run' };
-    return { word: s.status, dot: 'dot--ring-idle' };
+    const { word } = taskStateWord(s.status);
+    if (s.status === 'done') return { word, dot: 'dot--solid-run' };
+    if (s.status === 'blocked') return { word, dot: 'dot--solid-block' };
+    if (s.status === 'working') return { word, dot: 'dot--ring-run' };
+    return { word, dot: 'dot--ring-idle' };
   }
   return { word: '', dot: 'dot--ring-idle' };
 }
@@ -109,13 +111,7 @@ function priorityFor(row: EntitySummary): string | null {
 
 const relative = (iso: string): string => {
   const then = Date.parse(iso);
-  if (Number.isNaN(then)) return '';
-  const mins = Math.max(0, Math.round((Date.now() - then) / 60000));
-  if (mins < 1) return 'now';
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
+  return Number.isNaN(then) ? '' : age(Date.now() - then);
 };
 
 export function EntityTree(props: EntityTreeProps) {

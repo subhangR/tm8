@@ -300,7 +300,7 @@ describe('the way back — done and archived both reopen', () => {
        must do before it is opened. The WORD is the registry's (`wordFor`), the
        same one the status pill has always shown, so this surface introduces no
        second vocabulary for the same state. */
-    expect(getByTestId('row-state-select').textContent).toContain('done');
+    expect(getByTestId('row-state-select').textContent).toContain('Done');
     // `open` must be OFFERED from done — the registry lists it and nothing
     // filters the list by the current value.
     const menu = openPicker(getByTestId, 'row-state-select');
@@ -406,7 +406,7 @@ describe('the strip is ONE ROW, and it sits UNDER THE TABS', () => {
 
   it('is reachable from every tab, not only from Content', () => {
     const { getByTestId, getByRole } = panel(TASK, host());
-    fireEvent.click(getByRole('tab', { name: /Connections/ }));
+    fireEvent.click(getByRole('tab', { name: /Links/ }));
     expect(getByTestId('panel-controls')).toBeTruthy();
   });
 

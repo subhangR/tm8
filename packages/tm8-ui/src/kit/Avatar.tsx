@@ -11,8 +11,8 @@
  * 404 URL falls back to the same monogram via onError; nothing renders a
  * broken-image glyph or an empty circle.
  *
- * Canvas sizes: 15 (inline mono initials) · 20/22 (rows, tab bar) · 32 (Z4
- * header). Font sizes measured per size; ≤20px initials are mono.
+ * Sizes: 15 (inline) · 20/22 (chrome) · 24 (the front of a row) · 32 (the first
+ * row, a header) · 48. The size of the letter is measured per size.
  *
  * COLOUR IS DISPLAY IDENTITY, derived only from the stable actor id. Display
  * names change and `user_profiles.global_id` is self-asserted display data, so
@@ -23,9 +23,9 @@
 import { useEffect, useState } from 'react';
 
 export type AvatarProvenance = 'human' | 'agent';
-export type AvatarSize = 15 | 20 | 22 | 32 | 48;
+export type AvatarSize = 15 | 20 | 22 | 24 | 32 | 48;
 
-const FONT: Record<AvatarSize, number> = { 15: 9, 20: 9, 22: 10, 32: 14, 48: 20 };
+const FONT: Record<AvatarSize, number> = { 15: 9, 20: 11, 22: 12, 24: 13, 32: 15, 48: 22 };
 const TONE_COUNT = 6;
 
 /** Stable across JS engines because every operation is explicitly 32-bit. */
@@ -64,14 +64,12 @@ export function Avatar({
   // A re-render with a DIFFERENT url gets a fresh attempt; the error state
   // belongs to the url that failed, not to the actor.
   useEffect(() => setBroken(false), [src]);
-  const mono = size <= 20;
   const showImage = !!src && !broken;
   const tone = avatarToneForActor(actorId);
   const cls = [
     'kit-avatar',
     provenance === 'agent' ? 'kit-avatar--agent' : 'kit-avatar--human',
     `kit-avatar--tone-${tone}`,
-    mono ? 'kit-avatar--mono' : '',
     className ?? '',
   ]
     .filter(Boolean)

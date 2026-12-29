@@ -1,0 +1,484 @@
+/*
+ * THE FRAME (28 December 2026): the top, the bar, More, New.
+ *
+ *   ┌ top, 56 ───────────────────────────────────────────────┐
+ *   │ bar, 184 │ list, when one is open │ what is on the screen │
+ *
+ * One grey plate, the top and the bar, and the page on it is white: no line between them. The place a person is in is
+ * marked, a shade over what the pointer is on. The number of what waits is yellow, and on Home, where the yellow plate
+ * itself stands, it does not call twice. Nothing floats but a card that was opened. Every selector starts with `fr-` or is
+ * held under `.fr-root`, so the classic layout beside it is untouched.
+ */
+.fr-root {
+  --fr-top-h: 56px;
+  --fr-bar-w: 184px;
+}
+
+/* The plate's two greys, for all that stands on it, whoever draws it. */
+.fr-root :is(.fr-top, .fr-bar, .tws-browser, .app-frame-panel, .tws-astrip) {
+  --pn-hover: var(--kit-point);
+  --pn-active: var(--kit-here);
+}
+
+/* ---------------------------------------------------------------- the grid */
+.cv2-root .tws-root.fr-root,
+.cv2-root .tws-root.app-frame.fr-root {
+  grid-template-columns: var(--fr-bar-w) auto minmax(0, 1fr) auto;
+  grid-template-rows: var(--fr-top-h) minmax(0, 1fr);
+  grid-template-areas:
+    'top top top top'
+    'rail browser content strip';
+}
+.cv2-root .tws-root.fr-root[data-expanded],
+.cv2-root .tws-root.app-frame.fr-root[data-expanded] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'top top'
+    'content strip';
+}
+/* Its width holds its line: the one pixel is missing from the chat box otherwise. */
+.fr-root .tws-browser,
+.fr-root .app-frame-panel {
+  box-sizing: border-box;
+  width: var(--tws-browser-w, 320px);
+}
+
+/* ----------------------------------------------------------------- the top */
+.fr-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  background: var(--pn-surface);
+}
+.fr-top__space {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--pn-space-1);
+  box-sizing: border-box;
+  min-width: var(--fr-bar-w);
+  max-width: 260px;
+  padding-left: var(--pn-space-5);
+  color: var(--pn-ink);
+  font: 700 var(--pn-fs-h2) / 1 var(--pn-ui);
+}
+.fr-top__space .kit-brandmark__letters { letter-spacing: -0.04em; }
+/* The mark leads Home, as the first place on the bar does. Its room for the pointer moves nothing beside it. */
+.fr-mark {
+  appearance: none;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  margin-inline: calc(-1 * var(--pn-space-1));
+  padding: 0 var(--pn-space-1);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.fr-mark:hover { background: var(--pn-hover); }
+.fr-mark:active { background: var(--pn-active); }
+.fr-top__middle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--pn-space-2);
+  min-width: 0;
+  padding-inline: var(--pn-space-2);
+}
+.fr-top__title {
+  flex: none;
+  margin: 0;
+  padding-inline: var(--pn-space-2);
+  color: var(--pn-ink);
+  font: 700 var(--pn-fs-title) / 1.2 var(--pn-ui);
+  white-space: nowrap;
+}
+.fr-top__tools {
+  display: flex;
+  flex: none;
+  gap: var(--pn-space-1);
+  padding-right: var(--pn-space-5);
+}
+
+/* A button of the top: an icon and its word. Search looks like the field it opens. */
+.fr-tool {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  height: 36px;
+  padding: 0 var(--pn-space-3);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink);
+  font: 600 var(--pn-fs-sm) / 1 var(--pn-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fr-tool:is(:hover, [aria-expanded='true']) { background: var(--pn-hover); }
+.fr-tool:active { background: var(--pn-active); }
+.fr-tool--search,
+.fr-tool--search:hover { min-width: 240px; background: var(--pn-card); color: var(--pn-ink-3); font-weight: 500; }
+.fr-tool--search:hover { color: var(--pn-ink); }
+.fr-tool__word { flex: 1; text-align: left; }
+.fr-keys {
+  flex: none;
+  color: var(--pn-ink-3);
+  font: 400 var(--pn-fs-label) / 1 var(--pn-mono);
+}
+/* A button without a word: it has a name for a screen reader, and a tooltip. */
+.fr-icon {
+  appearance: none;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-2);
+  cursor: pointer;
+}
+.fr-icon:hover { background: var(--pn-hover); color: var(--pn-ink); }
+
+/* The space, as one quiet line with its menu under it. */
+.fr-top__space .shell-switcher { min-width: 0; padding: 0; }
+.fr-top__space .shell-switcher__trigger {
+  gap: var(--pn-space-1);
+  max-width: 170px;
+  height: 32px;
+  padding: 0 var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink);
+  font: 600 var(--pn-fs-body) / 1 var(--pn-ui);
+}
+.fr-top__space .shell-switcher__trigger:hover { background: var(--pn-hover); }
+.fr-top__space .shell-switcher__space {
+  overflow: hidden;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fr-top__space .shell-switcher__caret { color: var(--pn-ink-3); font-size: 10px; }
+.fr-top__space .shell-switcher__pop { top: calc(100% + var(--pn-space-1)); left: 0; right: auto; }
+
+/* Before a space is on the screen the top stands alone, outside the grid that gives it its height. */
+.fr-top--boot { flex: none; height: 56px; }
+.cv2-root[data-shell='mobile'] .fr-top--boot { height: 52px; }
+.cv2-root[data-shell='mobile'] .fr-top--boot .shell-switcher__trigger { height: var(--mobile-touch-min, 44px); font-size: var(--pn-fs-body); }
+
+/* The open tabs, in the middle of the top: plates on the band, 32 high. */
+.fr-root .tws-strip.tws-ts {
+  --tws-header-h: 32px;
+  --tws-band-ctl: 32px;
+  --tws-band: var(--pn-surface);
+  flex: 1 1 auto;
+  align-items: center;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.fr-root .tws-ts-scroll { gap: var(--pn-space-1); }
+.cv2-root .fr-root .tws-ts-tab {
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink-2);
+}
+.fr-root .tws-ts-tab:hover { --tws-ts-bg: var(--pn-hover); background: var(--pn-hover); }
+.cv2-root .fr-root .tws-ts-tab[data-active] { --tws-ts-bg: var(--pn-active); background: var(--pn-active); color: var(--pn-ink); }
+.fr-root .tws-ts-tab-main { font-size: var(--pn-fs-sm); }
+.fr-root .tws-ts-slot { border-radius: 0 var(--pn-r-sm) var(--pn-r-sm) 0; bottom: 0; }
+.fr-root .tws-ts-modes,
+.fr-root .tws-ts-pinned { height: 32px; margin-top: 0; }
+/* No workspaces: no switcher, and no line for it to end in. */
+.fr-root .tws-ts-modes:has(.tws-mode-switcher-slot:empty) { display: none; }
+.fr-root .tws-ts-btn:hover { border-radius: var(--pn-r-sm); background: var(--pn-hover); }
+
+/* The screen's own controls, where it puts any (Observe's page, Craft's crafts). */
+.fr-top .app-frame-top-host { height: 32px; }
+.fr-top .tws-mode-switcher-slot { flex: 0 1 auto; align-items: center; height: 32px; padding-left: 0; }
+.fr-top .tws-mode-switcher-slot::before { content: none; }
+
+/* A list stands open and nothing from it does: one line, where the first line of an entry would be. */
+/* A list is open and nothing from it: as wide as the chat box, and where the box of an open chat stands. */
+.fr-nothing { box-sizing: border-box; height: 100%; overflow-y: auto; padding: var(--pn-space-8) var(--pn-space-4); }
+.fr-nothing__col { display: flex; flex-direction: column; gap: var(--pn-space-8); max-width: 840px; margin: 0 auto; }
+.fr-nothing__new { align-self: flex-start; }
+
+/* ----------------------------------------------------------------- the bar */
+.cv2-root .fr-bar.tws-rail {
+  grid-area: rail;
+  justify-content: space-between;
+  gap: var(--pn-space-4);
+  overflow: visible;
+  padding: var(--pn-space-3);
+  border-right: 0;
+  background: var(--pn-surface);
+}
+.fr-bar__places {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fr-place,
+.cv2-root .fr-bar .tws-rail-btn {
+  appearance: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--kit-row);
+  margin: 0;
+  padding: 0 var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-2);
+  font: 500 var(--pn-fs-body) / 1.2 var(--pn-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.fr-place:hover,
+.cv2-root .fr-bar .tws-rail-btn:is(:hover, [aria-expanded='true']) { background: var(--pn-hover); color: var(--pn-ink); }
+.fr-place[aria-current],
+.cv2-root .fr-bar .tws-rail-btn[aria-current] { background: var(--pn-active); color: var(--pn-ink); }
+.fr-place[aria-current] .fr-place__word,
+.cv2-root .fr-bar .tws-rail-btn[aria-current] .tws-rail-label { font-weight: 700; }
+.fr-place__icon,
+.fr-bar .tws-rail-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+.fr-place__word,
+.fr-bar .tws-rail-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: none;
+}
+.fr-place__count {
+  box-sizing: border-box;
+  flex: none;
+  min-width: 24px;
+  margin-inline-end: -2px;
+  padding: 0 5px;
+  border-radius: var(--pn-r-xs);
+  background: var(--kit-ask);
+  color: var(--kit-ask-ink);
+  font: 700 var(--pn-fs-sm) / 24px var(--pn-ui);
+  text-align: center;
+}
+/* One yellow at a time: while the plate of what waits is on the screen, whichever page it is, the number is only written. */
+.fr-root:has(.kit-plate) .fr-place__count { background: none; color: var(--pn-ink); }
+.fr-bar .tws-rail-pop-anchor { width: 100%; }
+
+/* The person, at the foot. */
+.fr-bar__foot { flex: none; }
+.fr-bar__foot .tws-rail-icon { width: 24px; height: 24px; }
+.fr-bar__foot .tws-rail-disc[data-disc='user'] { width: 24px; height: 24px; box-shadow: none; }
+.fr-bar__foot .tws-rail-disc[data-disc='user'] > :not(svg) { transform: scale(0.75); }
+
+/* A narrow window: the word goes under its icon. It never goes away. */
+@media (max-width: 1179px) {
+  .fr-root { --fr-bar-w: 92px; }
+  .fr-top__space { min-width: 0; }
+  .fr-place,
+  .cv2-root .fr-bar .tws-rail-btn,
+  .cv2-root .fr-bar__foot .tws-rail-btn {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: 52px;
+    padding: 0 2px;
+    font-size: var(--pn-fs-sm);
+    text-align: center;
+  }
+  .cv2-root .fr-bar.tws-rail { padding-inline: var(--pn-space-2); }
+  .fr-place__word,
+  .fr-bar .tws-rail-label { flex: none; max-width: 100%; }
+  .fr-place__count { position: absolute; top: 3px; left: calc(50% + 10px); min-width: 20px; font: 700 var(--pn-fs-label) / 18px var(--pn-ui); }
+  .fr-tool--search,
+  .fr-tool--search:hover { min-width: 0; }
+  .fr-tool--search .fr-keys { display: none; }
+}
+
+/* ---------------------------------------------------------------- the menus */
+.fr-new { position: relative; }
+.fr-menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + var(--pn-space-1));
+  right: 0;
+  box-sizing: border-box;
+  width: 232px;
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  padding: var(--pn-space-1);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-md);
+  background: var(--pn-card);
+  box-shadow: var(--pn-sh-pop);
+}
+.fr-menu__head,
+.fr-more__lead {
+  margin: 0;
+  padding: var(--pn-space-2);
+  color: var(--pn-ink-2);
+  font: 400 var(--pn-fs-sm) / 1.4 var(--pn-ui);
+}
+.fr-menu__rule {
+  height: 0;
+  margin: var(--pn-space-1) var(--pn-space-2);
+  border: 0;
+  border-top: 1px solid var(--pn-line);
+}
+.fr-menu__row,
+.fr-more__row {
+  appearance: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--pn-space-1) var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink);
+  font: 400 var(--pn-fs-sm) / 1.3 var(--pn-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.fr-menu__row .kit-vicon,
+.fr-more__row .kit-vicon { color: var(--pn-ink-3); }
+.fr-menu__row:is(:hover, :focus-visible),
+.fr-more__row:is(:hover, :focus-visible) { background: var(--pn-hover); outline: none; }
+.fr-more__row[aria-current] { background: var(--pn-active); font-weight: 600; }
+.fr-menu__row[aria-disabled],
+.fr-more__row[aria-disabled] { color: var(--pn-ink-4); cursor: not-allowed; }
+.fr-menu__words { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.fr-menu__note {
+  overflow: hidden;
+  color: var(--pn-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------- More */
+.cv2-root .tws-rail-pop[data-pop='places'] {
+  width: 640px;
+  max-width: calc(100vw - var(--fr-bar-w, 184px) - 32px);
+  max-height: calc(100vh - 72px);
+  padding: var(--pn-space-3);
+  border-color: var(--pn-line-2);
+  border-radius: var(--pn-r-md);
+}
+/* Reads down, then across, and a group is never cut in two. */
+.fr-more__columns {
+  columns: 3 180px;
+  column-gap: var(--pn-space-4);
+}
+.fr-more__group { break-inside: avoid; padding-bottom: var(--pn-space-3); }
+.fr-more__group ul,
+.fr-more__choice {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fr-more__label {
+  margin: 0;
+  padding: var(--pn-space-1) var(--pn-space-2);
+  color: var(--pn-ink-3);
+  font: 500 var(--pn-fs-sm) / 1.4 var(--pn-ui);
+}
+.fr-more__row > span:not(.fr-more__check) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fr-more__check { flex: none; width: 16px; }
+.fr-more__choice li { break-inside: avoid; }
+.fr-more__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--pn-space-2);
+  border-top: 1px solid var(--pn-line);
+}
+
+/* ------------------------------------------------- the strip beside a tab */
+/* Its controls come from the panel of the entry, each drawn as an icon that has a name for a screen reader. The name
+   stands under the icon here, so nobody has to point at one to learn what it does. */
+.cv2-root .fr-root .tws-astrip {
+  width: 84px;
+  padding: var(--pn-space-3) 0;
+  gap: var(--pn-space-4);
+}
+.cv2-root .fr-root .tws-astrip :is(.tws-astrip-btn, .pn-btn, .pn-surface-switch__tab, .kit-iconbtn, .de-btn):not(.pn-actions__flow *, .tws-astrip-menu *, .pn-surface-more__menu *) {
+  flex-direction: column;
+  gap: 3px;
+  width: 76px;
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  color: var(--pn-ink-2);
+  font: 500 var(--pn-fs-sm) / 1.2 var(--pn-ui);
+}
+.cv2-root .fr-root .tws-astrip :is(.pn-btn, .pn-surface-switch__tab, .kit-iconbtn)[aria-label]:not(.pn-actions__flow *, .tws-astrip-menu *, .pn-surface-more__menu *)::after {
+  content: attr(aria-label);
+}
+/* A name of two words stands on two lines, and none is cut. */
+.cv2-root .fr-root .tws-astrip :is(.pn-btn, .pn-surface-switch__tab, .kit-iconbtn)[aria-label]:not(.pn-actions__flow *, .tws-astrip-menu *, .pn-surface-more__menu *)::after,
+.tws-astrip-word {
+  max-width: 100%;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-align: center;
+  white-space: normal;
+}
+/* Beside a chat it is as narrow as its longest word there, Messages: with the list open on a screen of 1440 the chat box
+   keeps its 840. `chat-width.test.ts` does the sum. */
+.cv2-root .fr-root .tws-astrip[data-chat] { width: 64px; }
+.cv2-root .fr-root .tws-astrip[data-chat] :is(.tws-astrip-btn, .pn-btn, .kit-iconbtn):not(.pn-actions__flow *, .tws-astrip-menu *) { width: 63px; padding-inline: 0; }
+.fr-root .tws-astrip-badge { top: 2px; right: 16px; }
+/* The phone is there while a test runs on it, or while it is open; the tester of a website while it is open. */
+.fr-root .tws-astrip-phone:not([data-live], [aria-expanded='true']),
+.fr-root .tws-astrip-web:not([aria-expanded='true']) { display: none; }
+
+/* ---------------------------------------------------- done, and the way back */
+/* It stands over the box of an open chat with the line about what was made there, and over the line to an agent. */
+.cv2-root:has(.fr-root .tws-astrip[data-chat]) .att-toast { bottom: calc(140px + var(--pn-space-3)); }
+.cv2-root:has(.fr-root .tr-surface__foot) .att-toast { bottom: calc(104px + var(--pn-space-3)); }
+
+/* ------------------------------------------------------------------- focus */
+.fr-root :is(.fr-place, .fr-tool, .fr-icon):focus-visible {
+  outline: 2px solid var(--pn-brand);
+  outline-offset: 1px;
+}

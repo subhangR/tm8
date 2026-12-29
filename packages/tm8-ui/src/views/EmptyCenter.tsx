@@ -17,7 +17,7 @@
 import { useAttentionOptional } from '../attention';
 import { AttentionQueueSection } from '../attention/AttentionQueueSection';
 import type { SessionLiveness } from '../data/seam';
-import { sessionNeedsAttentionOf, sessionRecordOf, sessionRowWord } from '../domain';
+import { sessionRecordOf, sessionRowWord } from '../domain';
 import type { SessionRow } from '../terminal';
 import { Avatar } from '../kit';
 import { DisabledIconControl, type UnavailableReason } from '../panels';
@@ -124,7 +124,7 @@ function groupOf(session: ImportantSession): RosterGroupId | null {
     if (record.outcome === 'completed') return 'completed';
     if (record.outcome === 'stopped') return 'stopped';
     if (attention || verdict === 'stale' || (verdict === 'unknown' && record.status === 'running')) return 'attention';
-    if (sessionNeedsAttentionOf(row.sessionState)) return 'attention';
+    if (record.status === 'exited' || record.status === 'failed') return 'attention';
     if (record.status === 'spawning') return 'starting';
     if (verdict === 'live') return 'running';
     return null;

@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { LAUNCH_SUGGEST_GROUPS } from '@tm8/contract';
 
+import { Button, VectorIcon } from '../kit';
 import { openJevKeySettings } from './credentials-link';
 import { formatUsd } from './format';
 import { JevPanel, type JevPanelSource } from './JevPanel';
@@ -37,27 +38,29 @@ function failedCount(jev: JevPanelSource): number {
   }).length;
 }
 
-/** The button's tooltip: the badge counts CHANGES, not rows, and says what one is. */
+/** The button's tooltip: what Jev looks at, and that it changes nothing by itself. */
 export const ENTRY_TITLE =
-  'Jev’s recommendations for this launch. A change is the model, the teammate, and each memory, skill or reference added or default removed. Nothing changes until you apply it.';
+  'What Jev suggests here: the model, the teammate, memories, skills and references. Nothing changes until you apply it.';
 
-/** The button's words for the run's state: `✦ 12 suggested · 3 changes applied`. */
+/** The button's words for the run's state: `Jev: 12 suggestions, 3 applied`. It counts CHANGES as applied, not rows. */
 export function entryBadge(jev: JevPanelSource): string {
-  if (jev.state === 'idle') return '✦ Ask Jev';
-  if (jev.state === 'asking') return '✦ Asking Jev…';
-  if (jev.state === 'unavailable') return '✦ Jev unavailable';
+  if (jev.state === 'idle') return 'Ask Jev';
+  if (jev.state === 'asking') return 'Asking Jev';
+  if (jev.state === 'unavailable') return 'Jev has no key';
   const failed = failedCount(jev);
   const touched = LAUNCH_SUGGEST_GROUPS.filter((group) => jev.groups[group].status !== 'idle').length;
-  if (failed > 0 && failed === touched) return '✦ Jev failed';
+  if (failed > 0 && failed === touched) return 'Jev did not answer';
+  const suggested = suggestedCount(jev);
   const changes = appliedCount(jev);
-  const parts = [`✦ ${String(suggestedCount(jev))} suggested`, `${String(changes)} ${changes === 1 ? 'change' : 'changes'} applied`];
-  if (failed > 0) parts.push(`${String(failed)} failed`);
-  if (jev.state === 'stale') parts.push('stale');
-  return parts.join(' · ');
+  const parts = [suggested === 0 ? 'no suggestions' : suggested === 1 ? '1 suggestion' : `${String(suggested)} suggestions`];
+  if (changes > 0) parts.push(`${String(changes)} applied`);
+  if (failed > 0) parts.push(`${String(failed)} without an answer`);
+  if (jev.state === 'stale') parts.push('out of date');
+  return `Jev: ${parts.join(', ')}`;
 }
 
 /**
- * THE ONE JEV ENTRY POINT on a launch config (Subhang's I9b note): a small ✦
+ * THE ONE JEV ENTRY POINT on a launch config (Subhang's I9b note): a small
  * button, collapsed by default, whose badge says how much Jev suggested and how
  * much of it is applied, plus what asking cost. The first press asks Jev and
  * opens the panel; after that the button only opens and closes it.
@@ -203,17 +206,17 @@ export function JevEntryPoint({ jev, modelLabel, open: controlledOpen, onOpenCha
           <span className="jev-entry__badge" data-testid="jev-entry-badge">{entryBadge(jev)}</span>
           {asking ? <span className="jev-spin" aria-hidden="true" /> : null}
           {cost ? <span className="jev-cost" data-testid="jev-entry-cost">{cost}</span> : null}
-          <span className="jev-entry__chevron" aria-hidden="true">{open ? '▴' : '▾'}</span>
+          <VectorIcon paths={[open ? 'M4.5 9.5L8 6l3.5 3.5' : 'M4.5 6.5L8 10l3.5-3.5']} size={14} className="jev-entry__chevron" />
         </button>
         {jev.state === 'unavailable' ? (
-          <button
-            type="button"
-            className="jev-link"
+          <Button
+            look="quiet"
             data-testid="jev-add-key"
+            title={JEV_ADD_KEY_COPY}
             onClick={(event) => { event.stopPropagation(); openJevKeySettings(); }}
           >
-            {JEV_ADD_KEY_COPY}
-          </button>
+            Add a key
+          </Button>
         ) : null}
       </div>
       {open ? (
