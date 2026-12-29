@@ -66,6 +66,33 @@ describe('private details never use chat capture', () => {
     const f = { sender: { externalId: 'member-1', bot: false }, body: value, kind: 'text', media: [] } as unknown as InboundFrame;
     expect(guardPrivateInbound(f).frame.body).toBe(PRIVATE_INPUT_HIDDEN);
   });
+  // WhatsApp writes a tagged person as "@" and an id of 14 or 15 digits: the length of a card number.
+  const TAG = '258420431134809', PERSON = '69106644611197';
+  const said = (body: string, mentions: string[] = [], media: unknown[] = []) => guardPrivateInbound({
+    sender: { externalId: 'member-1', bot: false }, body, kind: 'text', media, mentions } as unknown as InboundFrame);
+  it('lets a message that tags somebody through, unchanged', () => {
+    for (const body of [`@${TAG} please check this`, `ask @${PERSON} and @${TAG}`, `@${TAG}`, `https://example.com/work @${TAG}`]) {
+      const r = said(body, [`${TAG}@lid`, `${PERSON}:12@lid`]);
+      expect(r.hidden, body).toBe(false); expect(r.frame.body).toBe(body);
+    }
+    expect(said('', [`${TAG}@lid`], [{ fileName: 'a.png', caption: `@${TAG} look`, handle: 'h' }]).hidden).toBe(false);
+  });
+  it('still refuses a private value next to a tag', () => {
+    for (const body of [`@${TAG} 4111 1111 1111 1111`, `@${TAG} 482913`, `@${TAG} OTP: 482913`, `@${TAG} password: correcthorse`, `@${TAG} Z7654321`]) {
+      expect(said(body, [`${TAG}@lid`]).hidden, body).toBe(true);
+    }
+  });
+  it('takes only the ids the provider lists as tags for tags', () => {
+    expect(said('@4111111111111111').hidden).toBe(true);
+    expect(said('@4111111111111111', [`${TAG}@lid`]).hidden).toBe(true);
+    expect(said(`@${TAG}4 hello`, [`${TAG}@lid`]).hidden).toBe(true);
+    expect(said(TAG, [`${TAG}@lid`]).hidden).toBe(true); // the bare number, not a tag
+  });
+  it('lets a link with a long number through, but not a labelled value in it or a card number beside it', () => {
+    for (const body of ['https://www.linkedin.com/posts/x-activity-7412345678901234567-abc', 'see https://shop.example/p?id=7412345678901234 please']) expect(said(body).hidden, body).toBe(false);
+    for (const body of ['https://shop.example/pay?card=4111111111111111', 'https://a.example/v?otp=482913', 'https://a.example/?password=correcthorse',
+      'https://shop.example/p 4111 1111 1111 1111', 'https://shop.example/p my card number is 4111 1111 1111 1111']) expect(said(body).hidden, body).toBe(true);
+  });
   it('drops private media handle and caption before storage/fetch', () => {
     const f = { sender: { externalId: 'member-1', bot: false }, body: 'attached', kind: 'document', media: [{ fileName: 'passport-synthetic.png', caption: '', handle: 'synthetic-private-handle' }] } as unknown as InboundFrame;
     const guarded=guardPrivateInbound(f); expect(guarded.hidden).toBe(true); expect(guarded.frame.media).toEqual([]); expect(JSON.stringify(guarded.frame)).not.toContain('synthetic-private-handle');
