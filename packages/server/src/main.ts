@@ -78,6 +78,7 @@ import { createBridgeFixSweepJob } from './scheduler/jobs/bridge-fix-sweep.js';
 import { createBridgeMemoryProposalExpiryJob } from './scheduler/jobs/bridge-memory-proposal-expiry.js';
 import { DbSpaceCredentialStore } from './credentials/space-credential-store.js';
 import { createEventSubjectBackfillJob } from './scheduler/jobs/event-subject-backfill.js';
+import { createSkillScanCleanupJob } from './scheduler/jobs/skill-scan-cleanup.js';
 import { createClipboardStore } from './files/clipboard-store.js';
 import { createLoopbackOwnerResolver } from './identity/loopback.js';
 import { sessionIssuedHere } from './identity/pg-auth.js';
@@ -1582,6 +1583,16 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         claims: async () => {
           const o = await owner();
           return { identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId: 'event-subject-backfill' };
+        },
+      }),
+    );
+    // 498: what skill scans wrote while nothing had changed.
+    scheduler.register(
+      createSkillScanCleanupJob({
+        db,
+        claims: async () => {
+          const o = await owner();
+          return { identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId: 'skill-scan-cleanup' };
         },
       }),
     );
