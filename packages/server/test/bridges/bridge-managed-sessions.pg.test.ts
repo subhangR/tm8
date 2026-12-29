@@ -210,4 +210,26 @@ describe('425: bridges manage their session', () => {
     await db.rpc(human(), 'retarget_bridge', [bridge, version, next, null, randomUUID()]);
     expect(await targetOf()).toBe(next);
   });
+
+  it('512: the session target is told which messages name it (an @mention of the number, @tm8, a reply to tm8)', async () => {
+    // Every message reaches the target; only these say directed="true", so the agent knows it is being asked.
+    await setPolicy({ trigger: 'every' });
+    await setStatus(await targetOf(), 'running');
+    await owner(`update public.bridge_connections set self_ids = $2 where id = $1`,
+      [connection, ['919494000000@s.whatsapp.net', '69106644611197@lid']]);
+    const directedOf = async (body: string) => {
+      const { port, sent } = capturingPort();
+      const stored = await inbound(body);
+      expect(stored.routed).toBe(true);
+      await createBridgeSessionDelivery({ db, delivery: port })(stored.messageId);
+      expect(sent).toHaveLength(1);
+      return /directed="true"/.test(sent[0]!.content);
+    };
+    expect(await directedOf('okay')).toBe(false);
+    expect(await directedOf('@69106644611197  Hi')).toBe(true);
+    expect(await directedOf('@919494000000 can you check?')).toBe(true);
+    expect(await directedOf('@tm8 status?')).toBe(true);
+    // A longer id that only starts with the number's is someone else.
+    expect(await directedOf('@6910664461119700 Hi')).toBe(false);
+  });
 });
