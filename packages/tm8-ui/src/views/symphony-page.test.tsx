@@ -11,6 +11,7 @@ import { SHELL_OVERRIDE_KEY } from '../mobile';
 import { telemetryPort } from '../observability/telemetry.testkit';
 import { createMemoryTarget } from '../routes';
 import { resetNav } from '../stores/navStore';
+import { forgetTabs } from '../symphony/tabs';
 import { resetPhoneHistory } from '../stores/phoneHistory';
 import { screenStackStore } from '../stores/screenStackStore';
 import { GateApp } from './GateApp';
@@ -20,7 +21,7 @@ const AT = `#/s/${SPACE}`;
 beforeEach(() => {
   // The answers are of one moment, and what is a day old is not called ready.
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
-  window.localStorage.clear(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll();
+  window.localStorage.clear(); forgetTabs(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -137,6 +138,37 @@ describe('TM8 Symphony', () => {
     expect(within(view).queryByTestId('symphony-reply')).toBeNull();
     fireEvent.click(within(view).getByTestId('symphony-timeline'));
     expect(await within(view).findByTestId('symphony-reply')).toBeTruthy();
+  });
+
+  it('has tabs: a task pressed with ⌘ opens beside the one that is there, and closing it leads back', async () => {
+    const { target } = mount('/symphony');
+    const [one, two] = (await rows()).filter((row, n, all) => all.findIndex((r) => r.dataset['task'] === row.dataset['task']) === n);
+    press(one!);
+    await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/tasks/${one!.dataset['task']}`));
+    fireEvent.click(rowOf(two!.dataset['task']!).querySelector('.dk-row__main')!, { metaKey: true });
+    await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/tasks/${two!.dataset['task']}`));
+    const tabs = () => screen.getAllByTestId('symphony-tab');
+    expect(tabs()).toHaveLength(2);
+    fireEvent.click(within(tabs().find((tab) => tab.dataset['active'] !== undefined)!).getByRole('button', { name: /^Close/ }));
+    await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/tasks/${one!.dataset['task']}`));
+    expect(tabs()).toHaveLength(1);
+  });
+
+  it('a doc opens in a dialog over the task, which stays, and in a tab when it is asked for', async () => {
+    const { target } = mount('/symphony');
+    const row = (await rows())[0]!;
+    press(row);
+    await screen.findByTestId('symphony-task');
+    const at = target.getHash();
+    fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-shelf="docs"] button`)!);
+    fireEvent.click((await screen.findAllByTestId('symphony-bar-output', {}, { timeout: 5_000 }))[0]!);
+    expect((await screen.findByTestId('symphony-dialog')).dataset['kind']).toBe('doc');
+    expect(target.getHash()).toBe(at);
+    expect(screen.getByTestId('symphony-task')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('symphony-to-tab'));
+    await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^${AT}/symphony/items/`)));
+    expect(screen.queryByTestId('symphony-dialog')).toBeNull();
+    expect(screen.getAllByTestId('symphony-tab')).toHaveLength(2);
   });
 
   it('Chat talks it through without a task, and opens the chat in the panel', async () => {

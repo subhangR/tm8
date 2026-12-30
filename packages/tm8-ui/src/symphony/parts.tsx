@@ -71,7 +71,7 @@ const SHOWN = 6;
 
 /** Boxes with a look inside. `small`: in the bar, two beside each other. */
 export function Outputs({ all, data, small, shown = SHOWN, current, onOpen }: {
-  all: readonly EntitySummary[]; data: HostedColumnBundle['data']; small?: boolean; shown?: number; current?: EntityId | undefined; onOpen(e: EntitySummary): void;
+  all: readonly EntitySummary[]; data: HostedColumnBundle['data']; small?: boolean; shown?: number; current?: EntityId | undefined; /** `apart`: pressed to have it in a tab. */ onOpen(e: EntitySummary, apart: boolean): void;
 }) {
   const [limit, setLimit] = useState(shown);
   if (all.length === 0) return null;
@@ -80,7 +80,7 @@ export function Outputs({ all, data, small, shown = SHOWN, current, onOpen }: {
       <ul>
         {all.slice(0, limit).map((e, n) => (
           <li key={e.id}>
-            <button type="button" className="dk-output" aria-current={e.id === current ? 'page' : undefined} title={small ? `${e.title} (${labelOf(e.kind)})` : undefined} onClick={() => onOpen(e)} data-testid={small ? 'symphony-bar-output' : 'symphony-output'} data-kind={e.kind}>
+            <button type="button" className="dk-output" aria-current={e.id === current ? 'page' : undefined} title={small ? `${e.title} (${labelOf(e.kind)})` : undefined} onClick={(event) => onOpen(e, event.metaKey || event.ctrlKey)} data-testid={small ? 'symphony-bar-output' : 'symphony-output'} data-kind={e.kind}>
               <span className="dk-look">{e.kind === 'pull_request' ? null : <span className="dk-look__icon"><KindIcon kind={e.kind} size={small ? 18 : 26} /></span>}{n < shown || e.kind === 'pull_request' ? <Look of={e} data={data} /> : null}</span>
               <span className="dk-output__name">{e.title}</span>
               {small ? null : <span className="dk-quiet">{labelOf(e.kind)}</span>}
@@ -122,7 +122,7 @@ export function EntityDialog({ opened, host, onOpen, onTab, onClose }: {
       <div ref={box} className="dk-dialog" role="dialog" aria-modal="true" aria-label={labelOf(opened.kind)} tabIndex={-1} data-testid="symphony-dialog" data-kind={opened.kind}>
         <div className="dk-dialog__bar">
           <span className="dk-quiet">{labelOf(opened.kind)}</span>
-          <button type="button" className="dk-link" onClick={() => onTab(opened)}>Open as a tab</button>
+          <button type="button" className="dk-link" onClick={() => onTab(opened)} data-testid="symphony-to-tab">Open in a new tab</button>
           <IconButton art="close" label="Close" onPress={onClose} />
         </div>
         <div className="dk-dialog__body"><HostedEntityColumn {...host} key={opened.id} entityId={opened.id} omitConnectors onOpenEntity={onOpen} onClose={onClose} /></div>

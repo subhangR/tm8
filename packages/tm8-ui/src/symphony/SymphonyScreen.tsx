@@ -1,10 +1,12 @@
 /**
  * TM8 SYMPHONY: an interface of its own over the whole app, for what a person does many times a day. ONE bar on the left
  * holds every Space with its tasks and chats (`Bar`). ONE panel holds the rest of the window and shows what is chosen
- * there: a task as its timeline, a chat, the teammates, or the field that starts something new. The app itself is as it
+ * there: a task as its timeline, a chat, the teammates, or the field that starts something new, side by side in tabs. What was made
+ * on a task opens in a dialog over it, and in a tab when the person wants it there. The app itself is as it
  * was, and is one press away for every Space.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useStore } from 'zustand';
 import type { AttentionRequest, BoardSession, EntityId, SpaceId } from '@tm8/contract';
 import { isOver } from '../agents-board/agents';
 import { useWork, type WorkReads } from '../agents-board/reads';
@@ -13,14 +15,17 @@ import { PanelResizer, usePanelWidth } from '../kit/PanelResizer';
 import { useMobileSurface } from '../mobile';
 import type { NavView } from '../routes';
 import type { SymphonyPlace } from '../routes/types';
+import { navStore } from '../stores/navStore';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 import { Bar } from './Bar';
 import { useBarMemory } from './bar-memory';
 import { sessionsInOrder, type SymphonyTask } from './symphony-model';
 import { LaunchDialog } from './LaunchDialog';
-import { EntityDialog, Icon } from './parts';
+import { EntityDialog, Icon, type Opened } from './parts';
 import { useSpaceTasks } from './space-tasks';
 import { StartBox } from './StartBox';
+import { add, close, follow, named, pageOfKind, tabsOf, type Place } from './tabs';
+import { TabStrip } from './TabStrip';
 import { TaskView } from './TaskView';
 import { Teammates } from './Teammates';
 import './symphony.css';
@@ -60,7 +65,10 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   const memory = useBarMemory(data.nodeKey);
   const bar = usePanelWidth('symphony.bar', BAR.width, BAR.min);
   const [mate, setMate] = useState<string | null>(null);
-  const [profile, setProfile] = useState<EntityId | null>(null);
+  /* A doc, an artifact, a pull request, a teammate: over what is on the screen, which stays as it is. */
+  const [peek, setPeek] = useState<(Opened & { spaceId: SpaceId }) | null>(null);
+  const store = tabsOf(data.nodeKey);
+  const tabs = useStore(store);
   const shown = id && page !== 'chats' && page !== 'items' ? tasks.get(id) ?? null : null;
 
   /* A Space that was just entered is read a moment later than its address says so. */
@@ -94,6 +102,32 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
     memory.set(spaceId, memory.isOpen(spaceId) ?? true);
     onEnter(space, { view: 'symphony', page: to, ...(one ? { id: one } : {}) });
   }, [spaceId, onGo, onEnter, memory]);
+  const onPeek = useCallback((one: EntityId, kind?: string, space?: SpaceId) => setPeek({ id: one, kind: kind ?? data.detailOf(one)?.kind ?? 'entity', spaceId: space ?? spaceId }), [data, spaceId]);
+
+  /* THE TABS follow the address. On the way into another Space the address is ahead of the page, and then nobody writes. */
+  const place = useMemo<Place>(() => ({ spaceId, page, ...(id ? { id } : {}) }), [spaceId, page, id]);
+  useEffect(() => {
+    if (navStore.getState().spaceId !== spaceId) return;
+    const next = follow(store.getState(), place);
+    if (next) store.setState(next);
+  }, [store, place, spaceId]);
+  const known = id ? (shown ? { title: shown.title, kind: 'task' } : data.detailOf(id) ?? null) : null;
+  useEffect(() => {
+    if (!known) return;
+    const next = named(store.getState(), place, known.title, known.kind);
+    if (next) store.setState(next);
+  }, [store, place, tabs, known?.title, known?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const show = useCallback((to: Place) => goIn(to.spaceId, to.page, to.id), [goIn]);
+  const inTab = useCallback((to: Place, title: string | null = null, kind: string | null = null) => {
+    store.setState(add(store.getState(), to, title, kind));
+    show(to);
+  }, [store, show]);
+  const closeTab = useCallback((key: string) => {
+    const { tabs: left, next } = close(store.getState(), key);
+    const last = left.tabs.length === 0;
+    store.setState(left);
+    if (next) show(next); else if (last) onGo('tasks');
+  }, [store, show, onGo]);
   const openSpace = useCallback((space: SpaceId) => { if (space === spaceId) doors.openView({ view: 'tabs' }); else onEnter(space, { view: 'tabs' }); }, [spaceId, doors, onEnter]);
 
   const running = useMemo(() => {
@@ -111,17 +145,18 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
     <div className="dk" data-testid="symphony" data-page={page} data-chosen={chosen || undefined} data-phone={oneSurface || undefined}>
       <div className="dk-in">
       <div className="dk-side" style={{ width: Math.min(bar.width, BAR.max) }}>
-        <Bar phone={oneSurface} data={data} here={here} memory={memory} page={page} id={id} onGo={goIn} onOpenSpace={openSpace} />
+        <Bar phone={oneSurface} data={data} here={here} memory={memory} page={page} id={id} onGo={goIn} onTab={inTab} onPeek={onPeek} onOpenSpace={openSpace} />
         <div className="dk-side__edge"><PanelResizer side="left" label="Spaces and tasks" width={Math.min(bar.width, BAR.max)} minWidth={BAR.min} maxWidth={BAR.max} onResize={bar.setWidth} onReset={bar.reset} /></div>
       </div>
       <main className="dk-panel">
+        {oneSurface ? null : <TabStrip tabs={tabs.tabs} active={tabs.active} spaces={data.spaces} here={spaceId} onShow={show} onClose={closeTab} onNew={() => inTab({ spaceId, page: 'new' })} />}
         {page === 'teammates' ? (
-          <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={setProfile} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
+          <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={(who) => onPeek(who, 'team_member')} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
         ) : (page === 'chats' || page === 'items') && id ? (
-          <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => doors.openEntity(e)} onClose={() => onGo('tasks')} /></div>
+          <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => onPeek(e)} onClose={() => onGo('tasks')} /></div>
         ) : (page === 'tasks' || page === 'launch') && id ? (
           shown ? (
-            <TaskView key={shown.id} task={shown} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)}
+            <TaskView key={shown.id} task={shown} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek}
               onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} />
           ) : <div className="dk-page"><p className="dk-note" role="status">{here.ready && looked ? 'This task is not in this Space, or it was deleted.' : 'Reading the task.'}</p></div>
         ) : (
@@ -139,7 +174,10 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
         <LaunchDialog key={shown.id} data={data} lastProject={lastProject} taskId={shown.id} reportsTo={above && !isOver(above) ? above.id as EntityId : null}
           onLaunched={() => { changed(); onGo('tasks', shown.id, { replace: true }); }} onDismiss={() => onGo('tasks', shown.id, { replace: true })} />
       ) : null}
-      {profile ? <EntityDialog opened={{ id: profile, kind: 'team_member' }} host={host} onOpen={setProfile} onTab={(e) => { setProfile(null); doors.openEntity(e.id, e.kind); }} onClose={() => setProfile(null)} /> : null}
+      {peek ? (
+        <EntityDialog opened={peek} host={host} onOpen={(one) => onPeek(one, undefined, peek.spaceId)} onClose={() => setPeek(null)}
+          onTab={(e) => { setPeek(null); inTab({ spaceId: peek.spaceId, page: pageOfKind(e.kind), id: e.id }, data.detailOf(e.id)?.title ?? null, e.kind); }} />
+      ) : null}
     </div>
   );
 }

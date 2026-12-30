@@ -16,7 +16,7 @@ import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask } from './symphony-model';
 import { readOutputs } from './outputs';
-import { EntityDialog, Icon, IconButton, Long, Outputs, type Opened } from './parts';
+import { Icon, IconButton, Long, Outputs } from './parts';
 
 interface Page { messages: readonly MessageView[]; subtasks: readonly EntitySummary[]; made: readonly EntitySummary[]; last: SessionTranscriptEntry | null }
 const NOTHING: Page = { messages: [], subtasks: [], made: [], last: null };
@@ -92,16 +92,17 @@ export interface TaskViewProps {
   place: { at: number; of: number };
   onStep(by: 1 | -1): void;
   onOpenTask(id: EntityId): void;
+  /** Shows something of it in a dialog, over the task. */
+  onPeek(id: EntityId, kind?: string): void;
   onSubTask(): void;
   onBringBack(sessionId: string): Promise<unknown>;
   onChanged(): void;
 }
 
-export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, onSubTask, onBringBack, onChanged }: TaskViewProps) {
+export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged }: TaskViewProps) {
   const { data } = host;
   const { session } = task;
   const { page, ready, failed, again } = useTaskPage(host, task.id, session?.id as EntityId ?? null);
-  const [opened, setOpened] = useState<Opened | null>(null);
   /* One task, three ways to look at it. What matters of it comes first. */
   const [look, setLook] = useState<'timeline' | 'session' | 'details'>('timeline');
   const [problem, setProblem] = useState<string | null>(null);
@@ -115,8 +116,7 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
   }, [attention, task.id, session?.id]);
   const moments = useMemo(() => momentsOf(page.messages, page.subtasks, session), [page, session]);
 
-  const open = useCallback((id: EntityId, kind?: string) => { setOpened({ id, kind: kind ?? data.detailOf(id)?.kind ?? 'entity' }); }, [data]);
-  const inDialog = useMemo<NeedsYouDoors>(() => ({ ...doors, openEntity: open }), [doors, open]);
+  const inDialog = useMemo<NeedsYouDoors>(() => ({ ...doors, openEntity: onPeek }), [doors, onPeek]);
 
   /* It opens at its end, where the newest stands, and stays there while the reader is there. */
   const scroller = useRef<HTMLDivElement>(null);
@@ -163,16 +163,16 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
 
       {look !== 'timeline' ? (
         <div className="dk-hosted" data-testid="symphony-look" data-look={look}>
-          <HostedEntityColumn {...host} key={look} entityId={look === 'session' && session ? session.id as EntityId : task.id} omitConnectors onOpenEntity={(id) => open(id)} onClose={() => setLook('timeline')} />
+          <HostedEntityColumn {...host} key={look} entityId={look === 'session' && session ? session.id as EntityId : task.id} omitConnectors onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />
         </div>
       ) : null}
       <div className="dk-task__scroll" hidden={look !== 'timeline'} ref={scroller} onScroll={(event) => { const b = event.currentTarget; atEnd.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}>
-        <Outputs all={page.made} data={data} onOpen={(e) => open(e.id, e.kind)} />
+        <Outputs all={page.made} data={data} onOpen={(e) => onPeek(e.id, e.kind)} />
         {!ready ? <p className="dk-note" role="status">{failed ? <>tm8 could not read this task. <button type="button" className="dk-link" onClick={again}>Try again</button></> : 'Reading the task.'}</p> : null}
         <ol className="dk-moments">
           {moments.map((m) => (m.type === 'session' ? <li key={m.id} className="dk-event"><span>{m.words}</span><Ago at={m.at} now={now} /></li>
             : m.type === 'task' ? <SubTask key={m.id} task={m.task} now={now} onOpen={() => onOpenTask(m.task.id)} />
-            : <Said key={m.id} message={m.message} mine={m.message.createdBy.id === host.viewerMemberId} now={now} onOpen={open} />))}
+            : <Said key={m.id} message={m.message} mine={m.message.createdBy.id === host.viewerMemberId} now={now} onOpen={onPeek} />))}
         </ol>
         {ready && moments.length === 0 && !page.last ? <p className="dk-note">Nothing has happened here yet.</p> : null}
         {page.last ? (
@@ -188,9 +188,6 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
 
       {look !== 'timeline' ? null : <Reply key={task.id} data={data} taskId={task.id} hears={live ? session.teammate?.title ?? 'the session' : null}
         onBringBack={session && over && session.outcome !== 'completed' ? () => act(() => onBringBack(session.id)) : undefined} onSent={() => { atEnd.current = true; again(); }} />}
-      {opened ? (
-        <EntityDialog opened={opened} host={host} onOpen={(id) => open(id)} onTab={(e) => { setOpened(null); doors.openEntity(e.id, e.kind); }} onClose={() => setOpened(null)} />
-      ) : null}
     </section>
   );
 }

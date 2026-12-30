@@ -2,7 +2,7 @@
  * THE ONE BAR: every Space, and under each its tasks as a tree, and its chats. A press on a row shows it in the panel. The
  * plus takes the title of a new task in place, and then its launch is set up. The arrow beside a Space opens the whole app.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import { isOver } from '../agents-board/agents';
 import { createdIdOf, newEntityInput } from '../authoring';
@@ -14,6 +14,7 @@ import type { useBarMemory } from './bar-memory';
 import { readOutputs, useKept } from './outputs';
 import { Icon, IconButton, Outputs } from './parts';
 import { useTasksElsewhere, type SpaceTasks } from './space-tasks';
+import type { Place } from './tabs';
 
 /** How many trees of a group stand there before "more". What waits for a person is never cut. */
 const SHOWN: Readonly<Record<Group, number>> = { needs: 100, working: 100, look: 6, resting: 5, done: 0 };
@@ -28,6 +29,10 @@ export interface BarProps {
   phone: boolean;
   /** Shows something in the panel. Of another Space it enters that one first. */
   onGo(spaceId: SpaceId, page: SymphonyPlace, id?: EntityId): void;
+  /** In a tab of its own: with ⌘ or Ctrl held, or the middle button. */
+  onTab(place: Place, title: string, kind: string): void;
+  /** A doc, an artifact or a pull request opens in a dialog, over what is on the screen. */
+  onPeek(id: EntityId, kind: string, spaceId: SpaceId): void;
   /** The whole app, in that Space. */
   onOpenSpace(spaceId: SpaceId): void;
 }
@@ -67,6 +72,13 @@ export function Bar(props: BarProps) {
     </nav>
   );
 }
+
+/** A press goes there. With ⌘ or Ctrl held, and with the middle button, it opens in a tab, as a link would. */
+const apart = (go: () => void, tab: () => void) => ({
+  onClick: (event: MouseEvent) => (event.metaKey || event.ctrlKey ? tab() : go()),
+  onAuxClick: (event: MouseEvent) => { if (event.button === 1) tab(); },
+  onMouseDown: (event: MouseEvent) => { if (event.button === 1) event.preventDefault(); },
+});
 
 interface Naming { naming: { spaceId: SpaceId; under: EntityId | null } | null; onName(where: { spaceId: SpaceId; under: EntityId | null } | null): void }
 
@@ -147,7 +159,7 @@ function lively(task: SymphonyTask, { all, id }: Pick<RowsProps, 'all' | 'id'>, 
 }
 
 function Row({ task, depth, ...props }: RowsProps & { task: SymphonyTask; depth: number }) {
-  const { all, memory, page, id, spaceId, naming, onName, onGo } = props;
+  const { all, memory, page, id, spaceId, naming, onName, onGo, onTab } = props;
   const kids = all.tree.kids.get(task.id) ?? [];
   const current = id === task.id && (page === 'tasks' || page === 'launch');
   const open = memory.isOpen(task.id) ?? (current || lively(task, props));
@@ -160,7 +172,7 @@ function Row({ task, depth, ...props }: RowsProps & { task: SymphonyTask; depth:
     <li data-testid="symphony-row" data-task={task.id}>
       <div className="dk-row" data-current={current || undefined} style={{ paddingInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step))` }}>
         <button type="button" className="dk-turn" data-open={open || undefined} aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} what is in ${task.title}`} hidden={!opens} onClick={() => memory.set(task.id, !open)}><Icon art="turn" size={12} /></button>
-        <button type="button" className="dk-row__main" aria-current={current ? 'page' : undefined} title={`${task.title}: ${task.word}`} onClick={() => onGo(spaceId, 'tasks', task.id)}>
+        <button type="button" className="dk-row__main" aria-current={current ? 'page' : undefined} title={`${task.title}: ${task.word}`} {...apart(() => onGo(spaceId, 'tasks', task.id), () => onTab({ spaceId, page: 'tasks', id: task.id }, task.title, 'task'))}>
           <Mark task={task} /><span className="dk-row__title">{task.title}</span><span className="dk-sr">{task.word}</span>
         </button>
         <IconButton art="plus" label={`Add a sub-task to ${task.title}`} onPress={() => onName(named ? null : { spaceId, under: task.id })} tag="symphony-add" />
@@ -188,13 +200,13 @@ function Mark({ task }: { task: SymphonyTask }): ReactNode {
 }
 
 /** What was made on a task, with a look inside. */
-function MadeOn({ task, depth, data, spaceId, id, onGo }: RowsProps & { task: SymphonyTask; depth: number }) {
+function MadeOn({ task, depth, data, spaceId, id, onTab, onPeek }: RowsProps & { task: SymphonyTask; depth: number }) {
   const { seam } = data;
   const sessionId = (task.session?.id ?? null) as EntityId | null;
   const read = useCallback(() => readOutputs(seam, spaceId, task.id, sessionId), [seam, spaceId, task.id, sessionId]);
   const all = useKept(seam, read, [task.id, sessionId].filter(Boolean).join(' '));
   if (!all || all.length === 0) return null;
-  return <div style={{ marginInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step) + 24px)` }}><Outputs small shown={4} all={all} data={data} current={id} onOpen={(e) => onGo(spaceId, 'items', e.id)} /></div>;
+  return <div style={{ marginInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step) + 24px)` }}><Outputs small shown={4} all={all} data={data} current={id} onOpen={(e, inTab) => (inTab ? onTab({ spaceId, page: 'items', id: e.id }, e.title, e.kind) : onPeek(e.id, e.kind, spaceId))} /></div>;
 }
 
 /** Below its tasks, what a Space holds beside them: the last ones, read when the shelf is opened. */
@@ -217,21 +229,21 @@ function Shelf({ shelf, ...props }: Omit<RowsProps, 'all'> & { shelf: ShelfOf })
 }
 
 const ROWS = 5;
-function OnShelf({ shelf, data, spaceId, id, onGo }: Omit<RowsProps, 'all'> & { shelf: ShelfOf }) {
+function OnShelf({ shelf, data, spaceId, id, onGo, onTab, onPeek }: Omit<RowsProps, 'all'> & { shelf: ShelfOf }) {
   const { seam } = data;
   const [limit, setLimit] = useState(ROWS);
   const read = useCallback(() => seam.query({ spaceId, kinds: [shelf.kind], sort: 'activityAt_desc', limit: 50 }).then((r) => r.page.items), [seam, spaceId, shelf.kind]);
   const all = useKept(seam, read, '');
   if (!all) return <p className="dk-bar__note" role="status">Reading.</p>;
   if (all.length === 0) return <p className="dk-bar__note">None yet.</p>;
-  if (shelf.boxes) return <div className="dk-shelf__boxes"><Outputs small shown={4} all={all} data={data} current={id} onOpen={(e) => onGo(spaceId, 'items', e.id)} /></div>;
+  if (shelf.boxes) return <div className="dk-shelf__boxes"><Outputs small shown={4} all={all} data={data} current={id} onOpen={(e, inTab) => (inTab ? onTab({ spaceId, page: 'items', id: e.id }, e.title, e.kind) : onPeek(e.id, e.kind, spaceId))} /></div>;
   return (
     <ul>
       {all.slice(0, limit).map((chat) => (
         <li key={chat.id}>
           <div className="dk-row" data-current={id === chat.id || undefined}>
             <span className="dk-turn" aria-hidden="true" />
-            <button type="button" className="dk-row__main" aria-current={id === chat.id ? 'page' : undefined} title={chat.title} onClick={() => onGo(spaceId, 'chats', chat.id)}><Icon art="chat" size={14} /><span className="dk-row__title">{chat.title}</span></button>
+            <button type="button" className="dk-row__main" aria-current={id === chat.id ? 'page' : undefined} title={chat.title} {...apart(() => onGo(spaceId, 'chats', chat.id), () => onTab({ spaceId, page: 'chats', id: chat.id }, chat.title, 'chat'))}><Icon art="chat" size={14} /><span className="dk-row__title">{chat.title}</span></button>
           </div>
         </li>
       ))}
