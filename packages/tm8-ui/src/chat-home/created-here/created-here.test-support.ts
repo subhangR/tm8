@@ -78,8 +78,9 @@ export function fakeCreatedHereReader(input: {
     async message(id, body) {
       calls.message.push([id, body]);
     },
-    async peek() {
-      return [{ source: 'assistant' as const, text: 'Running the focused tests now.' }];
+    peek(_id, _live, show) {
+      show([{ source: 'assistant', text: 'Running the focused tests now.', key: 'a' }]);
+      return () => undefined;
     },
     async outputs(id: EntityId) {
       return [...(input.outputs?.[id] ?? [])];

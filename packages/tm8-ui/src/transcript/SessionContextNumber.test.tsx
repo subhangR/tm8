@@ -289,19 +289,17 @@ describe('SessionContextNumber', () => {
     expect(screen.getByRole('button').textContent).toMatch(/^~48k/);
   });
 
-  it('a pause stops polling without a final read; an exit takes one', async () => {
+  it('reads once more when polling stops, for the last words of a session', async () => {
     vi.useFakeTimers({ now: T0 });
     const transcript = vi.fn(() => Promise.resolve(page(ctx())));
     const seam = { transcript };
     const sub = subscribeTail(seam, SESSION, () => {}, 5_000);
     await settle();
     expect(transcript).toHaveBeenCalledTimes(1);
-    sub.setInterval(null, { finalRead: false });
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(transcript).toHaveBeenCalledTimes(1);
-    sub.setInterval(5_000);
     sub.setInterval(null);
     await settle();
+    expect(transcript).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(transcript).toHaveBeenCalledTimes(2);
     sub.close();
   });

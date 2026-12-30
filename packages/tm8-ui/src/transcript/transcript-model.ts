@@ -16,6 +16,9 @@
  */
 import type { SessionTranscriptPage } from '@tm8/contract';
 
+/** So often a session that can go on is read, by every surface: they share one list, and the fastest sets the pace. */
+export const TRANSCRIPT_POLL_MS = 2_000;
+
 /** Independent of the journal and the launch record: three reads, three fates. */
 export type TranscriptState =
   | { phase: 'loading' }

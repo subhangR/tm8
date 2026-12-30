@@ -5,6 +5,12 @@
  */
 import type { DurableWorkspaceEvent, EntityId, EntitySummary, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
+import { subscribeTail } from '../../transcript/tail-resource';
+import { TRANSCRIPT_POLL_MS } from '../../transcript/transcript-model';
+
+/** The last few messages of a session, oldest first. */
+export type PeekLines = readonly { source: 'user' | 'assistant'; text: string; key: string }[];
+const PEEK_LINES = 6;
 
 export interface CreatedHereReader {
   /** The roots made in `chatId` (any kind). Children come from `children`. */
@@ -17,7 +23,8 @@ export interface CreatedHereReader {
   /** Session verbs, hover-only. Absent ⇒ the action is not drawn. */
   stop?(sessionId: EntityId): Promise<void>;
   message?(sessionId: EntityId, body: string): Promise<void>;
-  peek?(sessionId: EntityId): Promise<readonly { source: 'user' | 'assistant'; text: string }[]>;
+  /** Shows what a session said last, and goes on while it is `live`. The answer ends it. */
+  peek?(sessionId: EntityId, live: boolean, show: (lines: PeekLines | 'failed') => void): () => void;
   /** What a session made (`authored_from` into it), so its outputs hang under
    *  it and a rolled-up root can say which session it came from. */
   outputs?(sessionId: EntityId): Promise<readonly EntitySummary[]>;
@@ -108,9 +115,12 @@ export function createdHereReaderFromSeam(seam: Seam): CreatedHereReader {
       const result = await seam.query({ spaceId: spaceId as SpaceId, filters: { words: text }, limit: SEARCH_LIMIT });
       return result.page.items;
     },
-    async peek(sessionId) {
-      const page = await seam.transcript(sessionId, { last: 6 });
-      return page.available ? page.entries.map((entry) => ({ source: entry.source, text: entry.text })) : [];
+    peek(sessionId, live, show) {
+      const sub = subscribeTail(seam, sessionId, ({ page, entries, error, older }) => {
+        if (page && older.phase !== 'loading') show(entries.slice(-PEEK_LINES).map(({ source, text, key }) => ({ source, text, key })));
+        else if (!page && error !== null) show('failed');
+      }, live ? TRANSCRIPT_POLL_MS : null);
+      return () => sub.close();
     },
   };
 }

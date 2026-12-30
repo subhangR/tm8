@@ -50,8 +50,22 @@ import {
   type MadeMemory,
   type MadeStatus,
 } from './created-here-model';
-import type { ChatTag, CreatedHereReader } from './reader';
+import type { ChatTag, CreatedHereReader, PeekLines } from './reader';
 import './created-here.css';
+
+/** What a session said last. It goes on while it is open. */
+function Peek({ read, id, live, depth }: { read: NonNullable<CreatedHereReader['peek']>; id: EntityId; live: boolean; depth: number }) {
+  const [lines, setLines] = useState<PeekLines | 'loading' | 'failed'>('loading');
+  useEffect(() => read(id, live, setLines), [read, id, live]);
+  return (
+    <div className="tch-made__peek" style={{ marginLeft: `calc(${depth + 1} * var(--tch-made-indent))` }} data-testid="created-here-peek">
+      {lines === 'loading' ? <span className="tch-made__quiet">Reading…</span>
+        : lines === 'failed' ? <span className="tch-made__quiet">The transcript could not be read.</span>
+        : lines.length === 0 ? <span className="tch-made__quiet">Nothing written yet.</span>
+        : lines.map((line) => <p key={line.key} className="tch-made__peekline" data-source={line.source}>{line.text}</p>)}
+    </div>
+  );
+}
 
 /** Ids the transcript says this chat created, read one by one — capped. */
 const LEDGER_READ_CAP = 40;
@@ -116,7 +130,7 @@ export function CreatedHereStrip({
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<MadeFilter>('all');
-  const [peek, setPeek] = useState<{ id: string; lines: readonly { source: string; text: string }[] | 'loading' | 'failed' } | null>(null);
+  const [peek, setPeek] = useState<string | null>(null);
   const [compose, setCompose] = useState<{ id: string; draft: string; state: 'idle' | 'sending' | 'failed' } | null>(null);
   const [tags, setTags] = useState<readonly ChatTag[]>([]);
   const [outputs, setOutputs] = useState<ReadonlyMap<string, readonly EntitySummary[]>>(new Map());
@@ -430,24 +444,10 @@ export function CreatedHereStrip({
     [loadChildren],
   );
 
-  const openPeek = useCallback(
-    async (id: string) => {
-      if (!reader?.peek) return;
-      if (peek?.id === id) {
-        setPeek(null);
-        return;
-      }
-      setCompose(null);
-      setPeek({ id, lines: 'loading' });
-      try {
-        const lines = await reader.peek(id as EntityId);
-        setPeek((prev) => (prev?.id === id ? { id, lines } : prev));
-      } catch {
-        setPeek((prev) => (prev?.id === id ? { id, lines: 'failed' } : prev));
-      }
-    },
-    [reader, peek],
-  );
+  const openPeek = useCallback((id: string) => {
+    setPeek((now) => (now === id ? null : id));
+    setCompose(null);
+  }, []);
 
   const send = useCallback(async () => {
     if (!reader?.message || !compose || !compose.draft.trim() || compose.state === 'sending') return;
@@ -597,7 +597,7 @@ export function CreatedHereStrip({
             {isSession ? (
               <span className="tch-made__acts">
                 {reader.peek ? (
-                  <button type="button" className="tch-made__act" onClick={() => void openPeek(item.id)} aria-pressed={peek?.id === item.id}>
+                  <button type="button" className="tch-made__act" onClick={() => openPeek(item.id)} aria-pressed={peek === item.id}>
                     Peek
                   </button>
                 ) : null}
@@ -631,16 +631,7 @@ export function CreatedHereStrip({
               </span>
             ) : null}
           </div>
-          {peek?.id === item.id ? (
-            <div className="tch-made__peek" style={{ marginLeft: `calc(${depth + 1} * var(--tch-made-indent))` }} data-testid="created-here-peek">
-              {peek.lines === 'loading' ? <span className="tch-made__quiet">Reading…</span>
-                : peek.lines === 'failed' ? <span className="tch-made__quiet">The transcript could not be read.</span>
-                : peek.lines.length === 0 ? <span className="tch-made__quiet">Nothing written yet.</span>
-                : peek.lines.map((line, index) => (
-                  <p key={index} className="tch-made__peekline" data-source={line.source}>{line.text}</p>
-                ))}
-            </div>
-          ) : null}
+          {peek === item.id && reader.peek ? <Peek read={reader.peek} id={item.id as EntityId} live={!status.closed} depth={depth} /> : null}
           {compose?.id === item.id ? (
             <form
               className="tch-made__compose"
