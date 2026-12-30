@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import type { EntityId, SpaceId } from '@tm8/contract';
-import { HOUSE_TEAMMATE_NAMES } from '@tm8/contract';
+import { FORMER_HOUSE_TEAMMATE_NAMES } from '@tm8/contract';
 
 /* The chat pane and the session's terminal body are the app's own, tested
    where they live; here they are stand-ins so the panel's flow is the subject. */
@@ -41,7 +41,7 @@ function mount() {
       spawn,
       launch: {
         teammates: [
-          { id: 'tm-arch', name: HOUSE_TEAMMATE_NAMES.graphArchitect, initial: 'G', model: 'opus', agentTool: 'claude-code', owner: 'me' },
+          { id: 'tm-arch', name: FORMER_HOUSE_TEAMMATE_NAMES.graphArchitect, initial: 'G', model: 'opus', agentTool: 'claude-code', owner: 'me' },
         ],
         projects: [],
       },
