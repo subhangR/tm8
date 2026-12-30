@@ -4,7 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   ContextBudgets,
+  CredentialProviderName,
   CredentialsServiceKeysStatusView,
+  CredentialsSpacePolicyView,
+  SpaceCredentialView,
   EntityId,
   ExecutionDispatchResult,
   ProjectId,
@@ -17,7 +20,6 @@ import {
   buildSpawnInput,
   canLaunch,
   continuesSubject,
-  describeProfile,
   effortLabel,
   launchTitleFor,
   newLaunchMutationId,
@@ -26,10 +28,17 @@ import {
   type LaunchProject,
   type LaunchProjectOption,
   type LaunchTeammate,
+  personalModelLogin,
   type LoadInstalledPlugins,
   type ProfileResolution,
 } from '../domain/launch';
 import { modelCatalog } from '../domain/model-catalog';
+import { launchSourceOptions, parseLaunchSourceChoice, type LaunchSourceChoice } from '../domain/launch-sources';
+import { ConnectorsLink } from '../mcp/ConnectorsLink';
+import { ClaudeConnectors, rememberConnectors, useClaudeConnectors } from './ClaudeConnectors';
+import { ChoiceList, type LaunchGroupDef } from './LaunchGroups';
+import { useLaunchOptions } from './launch-options';
+import { readLastProject, writeLastProject } from './launch-projects';
 import { currentNodeKey } from '../domain/launch';
 import { CRAFT_KIND } from '../domain/craft';
 import {
@@ -224,11 +233,6 @@ function keyLedger(mint: () => string) {
   };
 }
 
-const IN_FULL_REFUSAL =
-  'Sending more in full needs a node change that isn’t built yet (an in-full channel separate from the task). Add it to the strip instead — it goes in as a context index entry.';
-
-const TEAMMATES_UNSENT = 'Not sent yet — the node can’t take teammates in a launch’s selection (coming with selection.teammateIds).';
-
 const NO_KEY_WORDS = 'Jev is off — no key. Add your TypeSafe key in Settings → Agent logins.';
 
 const groupOf = (row: { kind: string }): SpawnSelectionGroup => (
@@ -242,11 +246,11 @@ const groupOf = (row: { kind: string }): SpawnSelectionGroup => (
  * what its graph pages describe); anything else keeps its own text.
  */
 export function notesPlaceholderFor(subjectKind: string | undefined, continuing: boolean): string {
-  if (continuing) return 'Notes for the new session (optional) — it reads this session’s transcript first…';
+  if (continuing) return 'Notes for the new session. It reads what happened in this one first.';
   if (subjectKind === CRAFT_KIND) {
     return 'Run this craft: the agent creates what its graph pages describe. Notes or extra context (optional)…';
   }
-  return 'Notes or extra context for this launch — the task stays as written.';
+  return 'Notes for this launch. The task stays as written.';
 }
 
 export function LaunchComposerPopup({
@@ -296,7 +300,7 @@ export function LaunchComposerPopup({
       id: p.projectId,
       name: p.name,
       trusted: p.trusted,
-      detail: '',
+      detail: p.detail ?? '',
       ...(p.untrustedReason ? { reason: p.untrustedReason } : {}),
     })),
     [projects],
@@ -309,7 +313,20 @@ export function LaunchComposerPopup({
      Plugins row is drawn — never at open (lane E). */
   const [pluginsWanted, setPluginsWanted] = useState(false);
   const wantPlugins = useCallback(() => setPluginsWanted(true), []);
+  const options = useLaunchOptions();
+  /* THE PROJECT USED LAST IN THIS SPACE: by this person, else by the newest
+     session here. */
+  const [lastProjectId, setLastProjectId] = useState(() => readLastProject(spaceId));
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    const ask = optionsRef.current.lastProject;
+    if (lastProjectId !== null || !ask) return;
+    let live = true;
+    ask().then((id) => { if (live && id) setLastProjectId(id); }, () => { /* the order the host gave stands */ });
+    return () => { live = false; };
+  }, [lastProjectId]);
   const { config, projectOptions, bind, more } = useLaunchComposerState({
+    lastProjectId,
     teammates: teammateRows,
     projects: projectRows,
     launchMode: mode,
@@ -373,7 +390,8 @@ export function LaunchComposerPopup({
   /* THE NOTES — `promptExtra`, never the task — and their per-subject draft. */
   const [draft] = useState(() => readDraft(subject.id));
   const [notes, setNotes] = useState(draft?.notes ?? '');
-  const defaultTitle = launchTitleFor(subject);
+  const [sessionName, setSessionName] = useState('');
+  const defaultTitle = sessionName.trim() || launchTitleFor(subject);
 
   /* THE LAUNCH'S CONTEXT (I9). */
   const selection = useLaunchSelection({
@@ -552,8 +570,16 @@ export function LaunchComposerPopup({
   /* A pick is part of the draft: closing the card keeps it, like the notes. */
   const [mcpSelections, setMcpSelections] = useState<McpSelection[] | undefined>(draft?.mcpSelections);
   const [mcpGate, onMcpGate] = usePickerGate();
-  /* How many connectors the picker offers (its `onCount`): the slot hides at 0. */
   const [mcpCount, setMcpCount] = useState(0);
+  const [mcpNames, setMcpNames] = useState<readonly string[]>([]);
+  /* The person's OWN Claude connectors, for the login this launch runs on. */
+  const claude = useClaudeConnectors({
+    read: options.claudeConnectors,
+    teammateId: config.teamMemberId,
+    agentTool: personalModelLogin(config.model) ? null : config.agentToolId,
+    model: config.model,
+    source: parseLaunchSourceChoice(more.login)?.source ?? null,
+  });
   const spawnKey = useRef(keyLedger(() => newClientMutationId?.() ?? clientMutationId ?? newLaunchMutationId()));
   const dispatchKey = useRef(keyLedger(newLaunchMutationId));
 
@@ -572,7 +598,7 @@ export function LaunchComposerPopup({
     : !verdict.ok ? verdict.reason
       /* The connector picker's sentence: a pick `bind` would refuse, or an
          explicit pick still waiting on this mount's own catalog read. */
-      : (mcpWait ? null : mcpGate.problem) ?? more.pluginsBlock ?? selection.launchBlock
+      : (mcpWait ? null : mcpGate.problem) ?? claude.block ?? more.pluginsBlock ?? selection.launchBlock
         ?? (uploading > 0 ? `Waiting for ${String(uploading)} upload${uploading === 1 ? '' : 's'} to finish before launching.` : null);
 
   /* DRAFT: kept while the card is open, cleared by a successful commit. */
@@ -677,8 +703,14 @@ export function LaunchComposerPopup({
        exact set. No group edited ⇒ no `selection`. */
     const jevFields = jev.toSpawnFields();
     const promptExtra = notes.trim();
+    const composed = composeLaunchSelection(selection.outcomes(), jevFields.defaultReasons);
     const launchFields = {
-      ...composeLaunchSelection(selection.outcomes(), jevFields.defaultReasons),
+      ...composed,
+      /* Teammates to ask are an exact set too, so it starts from the ones the
+         task links. A dispatcher has the whole roster and takes none. */
+      ...(tickedTeammates.length > 0
+        ? { selection: { ...composed.selection, teammateIds: [...new Set([...selection.linkedTeammates, ...tickedTeammates])] } } : {}),
+      ...(claude.on.length > 0 ? { claudeConnectors: claude.on } : {}),
       ...(jevFields.jevRunId ? { jevRunId: jevFields.jevRunId } : {}),
       ...(Object.keys(contextBudgets).length > 0 ? { contextBudgets } : {}),
       ...(promptExtra ? { promptExtra } : {}),
@@ -704,6 +736,8 @@ export function LaunchComposerPopup({
        second one; any change to what is launched mints a fresh key. */
     const input = inputWith(spawnKey.current.keyFor(JSON.stringify(inputWith(''))));
     const keepPicks = () => {
+      if (launched.target.kind === 'project') writeLastProject(spaceId, launched.target.projectId);
+      if (launched.teamMemberId && !claude.none) rememberConnectors(launched.teamMemberId, claude.remember ? claude.on : null);
       if (remember && launched.teamMemberId) {
         writePicks(launched.teamMemberId, {
           model: launched.model,
@@ -865,7 +899,9 @@ export function LaunchComposerPopup({
   /* JEV'S TEAMMATES (Decision 7): its top pick is the launch teammate while
      the person hasn't picked one (else a click-to-apply row in the menu);
      the other suggested teammates land in the strip's Teammates group —
-     drawn, but not sent until the node takes `selection.teammateIds`. */
+     ticked, and ride `selection.teammateIds`. */
+  const [askTeammates, setAskTeammates] = useState<readonly LaunchContextRow[]>([]);
+  const [teammatesOff, setTeammatesOff] = useState<readonly string[]>([]);
   const jevTeamPick = jev.teammatePick;
   const jevTeammate = jevTeamPick && verb !== 'dispatcher' ? {
     label: jevTeamPick.title,
@@ -879,12 +915,17 @@ export function LaunchComposerPopup({
     ? jev.groups.teammates.value.items
       .filter((i) => i.suggested && i.entityId !== jevTeamPick?.entityId && i.entityId !== config.teamMemberId)
       .map((i) => ({
-        id: i.entityId as StripRow['id'], kind: 'team_member', title: i.title, group: 'teammates' as const, ticked: true,
+        id: i.entityId as StripRow['id'], kind: 'team_member', title: i.title, group: 'teammates' as const, ticked: !teammatesOff.includes(i.entityId),
         source: 'jev' as const, via: null, jev: 'picked' as const, jevWhy: `${i.level} · ${i.score.toFixed(1)}`,
-        unsent: TEAMMATES_UNSENT,
       }))
     : [];
-  const jevOtherTeammates = jevTeammateRows.length;
+  const teammateRowsInStrip: StripRow[] = [
+    ...jevTeammateRows,
+    ...(verb === 'dispatcher' ? [] : askTeammates.filter((r) => r.id !== config.teamMemberId && !jevTeammateRows.some((j) => j.id === r.id)).map((r) => ({
+      id: r.id, kind: 'team_member', title: r.title, group: 'teammates' as const, ticked: true, source: 'added' as const, via: null, jev: null, jevWhy: null,
+    }))),
+  ];
+  const tickedTeammates = teammateRowsInStrip.filter((r) => r.ticked).map((r) => r.id);
   const jevModelValue = jev.groups.model.status === 'ok' ? jev.groups.model.value : null;
   const jevModel = jevModelValue ? {
     label: modelLabel(jevModelValue, catalog),
@@ -914,7 +955,6 @@ export function LaunchComposerPopup({
     teammate: jev.applied.teammate && !jev.replaced.teammate
       ? teammates.find((t) => t.id === jev.applied.teammate?.teamMemberId)?.label ?? null
       : null,
-    otherTeammates: jevOtherTeammates,
     failures: jevFailures,
     onAsk: askJev,
     onAskAgain: () => { undoJev(); askJev(); },
@@ -942,18 +982,26 @@ export function LaunchComposerPopup({
     },
     why: jevWhy,
   };
-  const strip = buildStrip({ defaults: selection.defaults, edits: selection.edits, added: selection.added, jev: stripJev, teammates: jevTeammateRows });
+  const strip = buildStrip({ defaults: selection.defaults, edits: selection.edits, added: selection.added, jev: stripJev, teammates: teammateRowsInStrip });
   const stripRows = strip.flatMap((g) => g.rows);
   const stripLoading = JEV_ENTITY_GROUPS.some((g) => selection.defaults[g].status === 'loading');
   const stripLock = stripLoading ? null : JEV_ENTITY_GROUPS.map((g) => selection.lock(g)).find(Boolean) ?? null;
   const [stripNotice, setStripNotice] = useState<string | null>(null);
   const tickRow = (row: StripRow) => {
-    if (row.group === 'teammates') { setStripNotice(row.unsent ?? TEAMMATES_UNSENT); return; }
+    if (row.group === 'teammates') {
+      if (row.source === 'added') setAskTeammates((now) => now.filter((r) => r.id !== row.id));
+      else setTeammatesOff((now) => (now.includes(row.id) ? now.filter((id) => id !== row.id) : [...now, row.id]));
+      return;
+    }
     setStripNotice(selection.toggle(row.group, { id: row.id, kind: row.kind, title: row.title, text: null, derived: false, via: null }));
   };
   const addRows = (rows: readonly LaunchContextRow[]): string | null => {
-    if (rows.some((r) => r.kind === 'team_member')) return TEAMMATES_UNSENT;
-    const byGroup = addToEdits(selection.defaults, selection.edits, rows, groupOf);
+    const mates = rows.filter((r) => r.kind === 'team_member');
+    if (mates.length > 0) {
+      setAskTeammates((now) => [...now, ...mates.filter((r) => !now.some((n) => n.id === r.id))]);
+      setTeammatesOff((now) => now.filter((id) => !mates.some((r) => r.id === id)));
+    }
+    const byGroup = addToEdits(selection.defaults, selection.edits, rows.filter((r) => r.kind !== 'team_member'), groupOf);
     for (const [group, change] of Object.entries(byGroup)) {
       if (!change) continue;
       const refused = selection.setEdit(group as SpawnSelectionGroup, change.edit, change.rows);
@@ -962,18 +1010,14 @@ export function LaunchComposerPopup({
     return null;
   };
 
-  /* ---- SENT IN FULL: drawn, refused until the node has a channel ---- */
-  const [inFull, setInFull] = useState<readonly LaunchContextRow[]>([]);
-
   /* ---- THE + AND ATTACH POOL: memories, skills and references read in,
      plus every strip row (an unticked default picked again is ticked back).
      The task itself and sessions are never offered. ---- */
   const pools = selectionSources?.candidates;
   const poolsKnown = Boolean(pools && (pools.memories || pools.skills || pools.references));
   const tickedIds = new Set<string>(stripRows.filter((r) => r.ticked).map((r) => r.id));
-  const fullIds = new Set<string>(inFull.map((r) => r.id));
   const byId = new Map<string, { row: LaunchContextRow; group: StripRow['group'] }>();
-  /* Attach's Teammates type: the roster minus the launch teammate — not sendable yet. */
+  /* Attach's Teammates type: the roster minus the launch teammate. */
   for (const t of verb === 'dispatcher' ? [] : teammates) {
     if (t.id !== config.teamMemberId) byId.set(t.id, { row: { id: t.id as StripRow['id'], kind: 'team_member', title: t.label, text: null, derived: false, via: null }, group: 'teammates' });
   }
@@ -987,8 +1031,7 @@ export function LaunchComposerPopup({
       .map(({ row, group }) => ({
         row,
         kind: stripKindOf(group, row.kind),
-        inLaunch: fullIds.has(row.id) ? 'full' as const : tickedIds.has(row.id) ? 'strip' as const : null,
-        ...(group === 'teammates' ? { unsent: TEAMMATES_UNSENT } : {}),
+        inLaunch: tickedIds.has(row.id),
       }))
       /* In the strip's order — files first — so "All" reads like the strip. */
       .sort((a, b) => STRIP_KINDS.findIndex((d) => d.kind === a.kind) - STRIP_KINDS.findIndex((d) => d.kind === b.kind))
@@ -1039,11 +1082,91 @@ export function LaunchComposerPopup({
     ? describePicks(restored, { model: modelWord, access: accessModeLabel }) || null
     : null;
   const profile = profileFor?.(config.teamMemberId);
-  const advancedEdited = bind.credential !== null
-    || more.githubCredential !== null
-    || bind.harnessSurface !== null
-    || bind.plugins !== null
-    || Object.keys(contextBudgets).length > 0;
+  const [logins, setLogins] = useState<{ space: readonly SpaceCredentialView[] | null; policy: CredentialsSpacePolicyView | null }>({ space: null, policy: null });
+  /* What only the ··· rows show is read when they first open. */
+  const readLogins = useCallback(() => {
+    const { spaceLogins, loginPolicy } = optionsRef.current;
+    void spaceLogins?.().then((view) => setLogins((now) => ({ ...now, space: view.credentials })), () => undefined);
+    void loginPolicy?.().then((policy) => setLogins((now) => ({ ...now, policy })), () => undefined);
+  }, []);
+  const loginRow = (provider: CredentialProviderName, choice: LaunchSourceChoice, onChange: (next: LaunchSourceChoice) => void, id: string, title: string): LaunchGroupDef => {
+    const choices = launchSourceOptions({
+      provider, memberText: 'Mine', nodeText: 'This server’s', autoText: 'Automatic',
+      spaceCredentials: logins.space, spaceUnavailable: 'not known here', policy: logins.policy,
+    }).map((o) => ({
+      value: o.value,
+      name: o.reason ? o.text.replace(` · ${o.reason}`, '') : o.text,
+      off: o.reason,
+      sub: o.value === '' ? 'Mine if connected, else the space’s, else this server’s' : o.value === 'member' ? 'Does not start if I have not connected one' : undefined,
+    }));
+    return {
+      id, title, value: choices.find((c) => c.value === choice)?.name ?? 'Automatic', changed: choice !== '',
+      body: <ChoiceList label={title} choices={choices} value={choice} onChange={onChange} testId={id === 'login' ? 'lcd-credential' : 'lcd-github-credential'} />,
+    };
+  };
+  const personalLogin = personalModelLogin(config.model);
+  const plugins = bind.plugins ?? null;
+  const togglePlugin = (id: string) => {
+    const now = plugins ?? [];
+    bind.onPluginsChange?.(now.includes(id) ? now.filter((p) => p !== id) : [...now, id].sort());
+  };
+  const profileRows = (options.profiles ?? []).filter((p) => p.status === 'active');
+  const profileName = more.interactionProfileId ? profileRows.find((p) => p.id === more.interactionProfileId)?.name ?? 'Chosen' : profile?.profileId ? profile.label : 'Automatic';
+  const claudeCode = bind.harnessApplies === true;
+  const full = bind.harnessSurface === 'inherit';
+  const optionRows: LaunchGroupDef[] = [
+    ...(personalLogin
+      ? [{ id: 'login', title: 'Model login', value: `My ${personalLogin}`, body: <p className="lcd-p" data-testid="lcd-personal-login">This model runs on your personal {personalLogin} login.</p> }]
+      : more.loginProvider ? [loginRow(more.loginProvider, more.login, more.onLoginChange, 'login', 'Model login')] : []),
+    loginRow('github', more.githubLogin, more.onGithubLoginChange, 'github', 'GitHub login'),
+    ...(claudeCode ? [{
+      id: 'harness', title: 'Harness', value: bind.harnessSurface === 'minimal' ? 'Lean' : full ? 'Full' : 'Default', changed: bind.harnessSurface !== null,
+      body: <ChoiceList label="Harness" testId="lcd-harness" value={bind.harnessSurface ?? ''} onChange={(next) => bind.onHarnessChange?.(next === '' ? null : next)}
+        choices={[
+          { value: '', name: 'Default', sub: 'As this teammate is set up. Lean, if nothing is' },
+          { value: 'minimal', name: 'Lean', sub: 'Only the skills and plugins chosen for this launch' },
+          { value: 'inherit', name: 'Full', sub: 'Also every skill and plugin installed on the login. Costs more on each turn' },
+        ]} />,
+    }, {
+      id: 'plugins', title: 'Plugins', value: full ? 'All installed' : plugins === null ? 'Default' : plugins.length === 0 ? 'None' : `${String(plugins.length)} on`, changed: !full && plugins !== null,
+      body: full ? <p className="lcd-p">The full harness loads all of them.</p> : (
+        <div data-testid="lcd-plugins">
+          <label className="lcd-r">
+            <input type="checkbox" checked={plugins === null} onChange={() => bind.onPluginsChange?.(plugins === null ? [] : null)} />
+            <span className="lcd-r__n">As this teammate is set up</span>
+          </label>
+          {(bind.installedPlugins ?? []).map((id) => {
+            const skills = bind.pluginSkillCounts?.[id] ?? 0;
+            return (
+              <label key={id} className="lcd-r" title={id}>
+                <input type="checkbox" checked={plugins?.includes(id) === true} onChange={() => togglePlugin(id)} />
+                <span className="lcd-r__n">{id.split('@')[0]}</span>
+                {skills > 0 ? <span className="lcd-r__s">{skills} skill{skills === 1 ? '' : 's'}</span> : null}
+              </label>
+            );
+          })}
+          {bind.installedPluginsNote ? <p className="lcd-p">{bind.installedPluginsNote}</p> : null}
+        </div>
+      ),
+    }] : []),
+    {
+      id: 'profile', title: 'Interaction profile', value: profileName, changed: more.interactionProfileId !== null,
+      body: profileRows.length > 0
+        ? <ChoiceList label="Interaction profile" testId="lcd-profile" value={more.interactionProfileId ?? ''} onChange={(next) => more.onInteractionProfileChange(next || null)}
+          choices={[{ value: '', name: 'Automatic', sub: 'The teammate’s, else the space’s' }, ...profileRows.map((p) => ({ value: p.id as string, name: p.name }))]} />
+        : <p className="lcd-p" data-testid="lcd-profile">The teammate’s, else the space’s. This space has no other to choose.</p>,
+    },
+    {
+      id: 'name', title: 'Session name', value: sessionName.trim() || 'As the task', changed: sessionName.trim() !== '',
+      body: <input className="lcd-search" aria-label="Session name" data-testid="lcd-session-name" placeholder={launchTitleFor(subject)} value={sessionName} onChange={(event) => setSessionName(event.target.value)} />,
+    },
+    {
+      id: 'budget', title: 'Reading limits', value: Object.keys(contextBudgets).length > 0 ? 'Changed' : 'Default', changed: Object.keys(contextBudgets).length > 0,
+      body: <BudgetOverride value={contextBudgets} onChange={setContextBudgets} defaultOpen />,
+    },
+  ];
+  const advancedEdited = optionRows.some((row) => row.changed);
+  const connectorsOn = [...mcpNames, ...claude.on.map((pick) => pick.name.replace(/^claude\.ai /, ''))];
 
   const activeVerb = verb === (mode ?? 'worker') && verbLabel
     ? verbLabel
@@ -1065,38 +1188,41 @@ export function LaunchComposerPopup({
     >
       <LaunchCardV3
         scrim
-        onAdvancedOpen={wantPlugins}
-        /* The defaults' Retry line rides in this slot (lane E), so it counts
-           as something drawn: the slot hides at 0. */
-        connectors={{ count: mcpCount + (selection.defaultsLine?.retry ? 1 : 0), node: (<>
-          {/* THE DEFAULTS COULD NOT BE READ: what the card asks for, it offers
-              here (lane E). */}
-          {selection.defaultsLine?.retry ? (
-            <p className="lcd-note" role="status" data-testid="launch-defaults-retry-line">
-              {selection.defaultsLine.text}{' '}
-              <button type="button" className="lcd-btn" data-testid="launch-defaults-retry" onClick={selection.defaultsLine.retry}>Retry</button>
-            </p>
-          ) : null}
-          {/* §10.5 in one line: the compact chips, seeded from the scope's
-              last-known catalog so a reopened card is its final height on the
-              first frame, with the full list one press away and D4's note in
-              it — `Full` restores plugins and skills, never the launcher's
-              personal Claude connectors. The picker stays mounted at count 0:
-              it reports its own count. */}
-          <McpPicker
-            teamMemberId={config.teamMemberId ?? undefined}
-            targetId={subject.id}
-            value={mcpSelections}
-            onChange={setMcpSelections}
-            onReady={onMcpGate}
-            onCount={setMcpCount}
-            disabled={pending}
-            layout="compact"
-            notice={bind.harnessSurface === 'inherit'
-              ? 'Full restores plugins and skills, not your Claude connectors. Connectors come from this list.'
-              : 'Personal Claude app connectors aren’t loaded, whatever the harness.'}
-          />
-        </>) }}
+        onAdvancedOpen={() => { wantPlugins(); readLogins(); }}
+        bodyNote={selection.defaultsLine?.retry ? (
+          <p className="lcd-note" role="status" data-testid="launch-defaults-retry-line">
+            {selection.defaultsLine.text}{' '}
+            <button type="button" className="lcd-btn" data-testid="launch-defaults-retry" onClick={selection.defaultsLine.retry}>Retry</button>
+          </p>
+        ) : null}
+        connectors={{
+          on: connectorsOn,
+          attention: claude.lost.length > 0 || Boolean(mcpGate.problem && !mcpWait),
+          onOpen: claude.look,
+          node: (
+            <>
+              {options.claudeConnectors || claude.on.length > 0 ? (
+                <>
+                  <div className="lcd-grp">My Claude account</div>
+                  <ClaudeConnectors state={claude} teammateName={teammates.find((t) => t.id === config.teamMemberId)?.label ?? null} disabled={pending} />
+                </>
+              ) : null}
+              <div className="lcd-grp">This space <ConnectorsLink>Manage</ConnectorsLink></div>
+              {mcpCount === 0 ? <p className="lcd-p" data-testid="lcd3-connectors-empty">No connectors here yet.</p> : null}
+              <McpPicker
+                teamMemberId={config.teamMemberId ?? undefined}
+                targetId={subject.id}
+                value={mcpSelections}
+                onChange={setMcpSelections}
+                onReady={onMcpGate}
+                onCount={setMcpCount}
+                onNames={setMcpNames}
+                disabled={pending}
+                layout="open"
+              />
+            </>
+          ),
+        }}
         verbLabel={verbLabel ?? 'Run'}
         verb={verb}
         onVerbChange={(next) => bind.onModeChange(next)}
@@ -1122,13 +1248,6 @@ export function LaunchComposerPopup({
         continuing={continuing}
         description={description}
         {...(canEditSubject && onDismiss && !continuing ? { onEditSubject: dismiss } : {})}
-        inFull={{
-          items: inFull.map((r) => ({ id: r.id, kind: r.kind, title: r.title, bytes: null, over: false })),
-          refusal: IN_FULL_REFUSAL,
-          onAdd: (row) => setInFull((now) => (now.some((r) => r.id === row.id) ? now : [...now, row])),
-          onRemove: (id) => setInFull((now) => now.filter((r) => r.id !== id)),
-          onToIndex: (id) => setInFull((now) => now.filter((r) => r.id !== id)),
-        }}
         notes={notes}
         onNotesChange={setNotes}
         notesPlaceholder={notesPlaceholderFor(subject.kind, continuing)}
@@ -1173,23 +1292,7 @@ export function LaunchComposerPopup({
         notice={nodeRefusal ?? (selection.defaultsLine?.retry ? null : selection.defaultsLine?.text ?? null)}
         shaking={shaking}
         onShakeEnd={() => setShaking(false)}
-        mode={bind.mode}
-        onModeChange={bind.onModeChange}
-        profileLine={profile ? describeProfile(profile) : null}
-        credentialProviderLabel={bind.credentialProviderLabel}
-        credential={bind.credential}
-        onCredentialChange={bind.onCredentialChange}
-        githubCredential={more.githubCredential}
-        onGithubCredentialChange={more.onGithubCredentialChange}
-        harnessApplies={bind.harnessApplies ?? false}
-        harnessSurface={bind.harnessSurface ?? null}
-        {...(bind.onHarnessChange ? { onHarnessChange: bind.onHarnessChange } : {})}
-        installedPlugins={bind.installedPlugins ?? null}
-        installedPluginsNote={bind.installedPluginsNote ?? null}
-        pluginSkillCounts={bind.pluginSkillCounts ?? null}
-        plugins={bind.plugins ?? null}
-        {...(bind.onPluginsChange ? { onPluginsChange: bind.onPluginsChange } : {})}
-        budget={<BudgetOverride value={contextBudgets} onChange={setContextBudgets} />}
+        options={optionRows}
         advancedEdited={advancedEdited}
         jevModel={jevModel}
         jevTeammate={jevTeammate}

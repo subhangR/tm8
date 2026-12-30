@@ -3,8 +3,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import type { LaunchContextRow } from '../domain/launch-selection';
 import { Caret, LaunchCardShell, useLaunchCardMenu, type LaunchCardShellProps } from './LaunchCard';
 import {
-  IN_FULL_KINDS,
-  NOT_IN_FULL_REASON,
   STRIP_KIND,
   STRIP_KINDS,
   stripChipTitle,
@@ -56,25 +54,12 @@ export function aKind(verb: LaunchVerb): string {
   return `a ${verb}`;
 }
 
-/** One entity sent in full on the title row. */
-export interface InFullItem {
-  id: string;
-  kind: string;
-  title: string;
-  /** Bytes it adds whole; null: the node didn't say. */
-  bytes: number | null;
-  /** This chip is what pushes the row over its budget. */
-  over: boolean;
-}
-
-/** Something the + or Attach search may offer. */
+/** Something the Attach search may offer. */
 export interface LaunchCandidate {
   row: LaunchContextRow;
   kind: StripKind;
-  /** Already in the launch — ticked in the strip or sent in full. */
-  inLaunch: 'strip' | 'full' | null;
-  /** Why it can't be added yet (teammates: no `selection.teammateIds`). */
-  unsent?: string;
+  /** Already in the launch. */
+  inLaunch: boolean;
 }
 
 export interface LaunchUploadChip {
@@ -98,8 +83,6 @@ export interface JevButton {
   suggests: string | null;
   /** The teammate Jev applied (Undo reverts it); null when it didn't change it. */
   teammate: string | null;
-  /** Other teammates Jev ranked for the context index — not sendable yet. */
-  otherTeammates: number;
   /** The last run's cost, e.g. "1 call · $0.0004"; null before one. */
   cost: string | null;
   /** Groups that failed on the last ask, with Retry. */
@@ -135,11 +118,13 @@ export interface DispatchControl {
 
 export interface LaunchCardV3Props extends LaunchCardShellProps {
   /**
-   * The connectors picker and how many connectors it offers. The block is
-   * drawn only when `count > 0`, but the node stays MOUNTED at 0: the picker
-   * reads its catalog and readiness while hidden and reports a later count.
+   * The Connectors button beside Attach: how many are on, their names, and the
+   * list it opens. The list stays MOUNTED while closed, because the picker in
+   * it reads its catalog and reports readiness.
    */
-  connectors?: { node: ReactNode; count: number };
+  connectors: { on: readonly string[]; attention: boolean; node: ReactNode; onOpen(): void };
+  /** One line over the strip: something could not be read, with its Retry. */
+  bodyNote?: ReactNode;
   /**
    * A wait that holds Launch without being a refusal ("Checking connectors…"):
    * Launch is disabled with it as its title, and nothing else draws it here —
@@ -157,14 +142,6 @@ export interface LaunchCardV3Props extends LaunchCardShellProps {
   description: string | null;
   /** "Edit on the task ↗": the card closes onto the task underneath. */
   onEditSubject?(): void;
-  inFull: {
-    items: readonly InFullItem[];
-    /** Why nothing can be sent in full yet; the + and every "↑ in full" say it. */
-    refusal: string | null;
-    onAdd(row: LaunchContextRow): void;
-    onRemove(id: string): void;
-    onToIndex(id: string): void;
-  };
 
   /* ---- notes ---- */
   notes: string;
@@ -213,7 +190,7 @@ export interface LaunchCardV3Props extends LaunchCardShellProps {
 const NO_UPLOAD_REASON = 'This surface has no upload path, so files cannot be attached here.';
 
 export function LaunchCardV3(props: LaunchCardV3Props) {
-  const { verb, onVerbChange, launching = null, connectors } = props;
+  const { verb, onVerbChange, launching = null } = props;
   return (
     <LaunchCardShell
       {...props}
@@ -230,9 +207,7 @@ export function LaunchCardV3(props: LaunchCardV3Props) {
               anchored — stay outside the scroller, so no menu is clipped. */}
           <div className="lcd3-body">
             <Notes {...props} />
-            {connectors ? (
-              <div className="mcp-launch-slot" hidden={connectors.count <= 0} data-testid="lcd3-connectors">{connectors.node}</div>
-            ) : null}
+            {props.bodyNote}
           </div>
           <Strip {...props} />
         </div>
@@ -497,65 +472,12 @@ function FloatAnchor({ lane, itemId, children, up }: {
 }
 
 function TitleRow(props: LaunchCardV3Props) {
-  const { subject, continuing, description, onEditSubject, inFull, candidates } = props;
-  const { open, toggle, close, menuProps, stop } = useLaunchCardMenu();
-  const lane = useRef<HTMLDivElement | null>(null);
-  const counts = useLaneCounts(lane, [inFull.items.length > 0, inFull.items]);
-  const search = useTypedSearch();
-  const openChip = open?.startsWith('full:') ? open.slice(5) : null;
-  const chip = openChip ? inFull.items.find((i) => i.id === openChip) ?? null : null;
-
-  const pool = (candidates ?? []).filter((c) => c.inLaunch !== 'full');
-  const shown = filterCandidates(pool, search, IN_FULL_KINDS);
+  const { subject, continuing, description, onEditSubject } = props;
+  const { open, toggle, menuProps, stop } = useLaunchCardMenu();
 
   return (
     <div className="lcd3-titlerow" onClick={(event) => event.stopPropagation()}>
       <div className="lcd3-titleline">
-        <div className="lcd-anchor">
-          <button
-            type="button"
-            className="lcd3-addfull"
-            data-testid="lcd3-add-full"
-            aria-haspopup="menu"
-            aria-expanded={open === 'fulladd'}
-            aria-disabled={Boolean(inFull.refusal) || undefined}
-            title={inFull.refusal ?? 'Add something to send in full'}
-            onClick={stop(() => { search.reset(); toggle('fulladd'); })}
-          >
-            +
-          </button>
-          {open === 'fulladd' ? (
-            <div {...menuProps('fulladd', 'lcd-menu--down lcd3-menu')} role="menu" data-testid="lcd3-full-menu">
-              {inFull.refusal ? <div className="lcd-note lcd3-refused" role="status">{inFull.refusal}</div> : null}
-              <SearchBox search={search} types={typeCounts(pool, IN_FULL_KINDS)} testId="lcd3-full" allPlaceholder="Search tasks, docs, memories, skills…" />
-              {search.typeOpen ? null : (
-                <div className="lcd3-list">
-                  {candidates === undefined ? (
-                    <div className="lcd-note" role="status">Nothing has been read into this client to offer. This is unknown, not empty.</div>
-                  ) : shown.length === 0 ? (
-                    <div className="lcd-note">{search.query.trim() ? `Nothing matches “${search.query.trim()}”.` : 'Nothing left to add.'}</div>
-                  ) : shown.slice(0, 60).map((c) => (
-                    <button
-                      key={c.row.id}
-                      type="button"
-                      role="menuitem"
-                      className="lcd-mi"
-                      aria-disabled={Boolean(inFull.refusal) || undefined}
-                      data-testid={`lcd3-full-add-${c.row.id}`}
-                      onClick={stop(() => { if (!inFull.refusal) { inFull.onAdd(c.row); close(); } })}
-                    >
-                      <span className="lcd-kind" aria-hidden="true">{STRIP_KIND[c.kind].glyph}</span>
-                      <span className="lcd-mi__body lcd-mi__body--plain">{c.row.title}</span>
-                      <span className="lcd-mi__r">{c.inLaunch === 'strip' ? 'moves up from the strip' : STRIP_KIND[c.kind].one}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="lcd-foot">Sent in full, read only. Files, artifacts and drawings can’t be inlined — they stay in the strip.</div>
-            </div>
-          ) : null}
-        </div>
-
         <div className="lcd-anchor lcd3-subject-slot">
           <button
             type="button"
@@ -563,7 +485,7 @@ function TitleRow(props: LaunchCardV3Props) {
             data-testid="lcd3-subject"
             aria-haspopup="dialog"
             aria-expanded={open === 'subject'}
-            title={continuing ? 'The session this launch continues' : 'The task this session works on — sent in full'}
+            title={continuing ? 'The session this launch continues' : 'Read the task'}
             onClick={stop(() => toggle('subject'))}
           >
             <span className="lcd3-subject__k" aria-hidden="true">{continuing ? '◉' : '▣'}</span>
@@ -584,8 +506,7 @@ function TitleRow(props: LaunchCardV3Props) {
                 </div>
               ) : (
                 <>
-                  <div className="lcd-grp">Task description <span>read-only here · sent in full</span></div>
-                  <p className="lcd3-peek__body" data-testid="lcd3-description">
+                                    <p className="lcd3-peek__body" data-testid="lcd3-description">
                     {description === null ? 'Reading the task…' : description.trim() || 'No description yet.'}
                   </p>
                   {onEditSubject ? (
@@ -599,70 +520,7 @@ function TitleRow(props: LaunchCardV3Props) {
           ) : null}
         </div>
 
-        {counts.left > 0 ? (
-          <button
-            type="button"
-            className="lcd-more"
-            data-testid="lcd3-full-less"
-            title="Show the earlier ones"
-            onClick={stop(() => lane.current?.scrollTo({ left: 0, behavior: 'smooth' }))}
-          >
-            ‹ {counts.left}
-          </button>
-        ) : null}
-        {inFull.items.length === 0 ? null : <div
-          className="lcd3-lane"
-          ref={lane}
-          onScroll={counts.sync}
-          data-more={counts.right > 0 || undefined}
-          data-less={counts.left > 0 || undefined}
-          data-testid="lcd3-full-lane"
-        >
-          {inFull.items.map((item) => {
-            const kind = STRIP_KIND[item.kind as StripKind] ?? STRIP_KIND.doc;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className="lcd3-fullchip"
-                data-item={item.id}
-                data-over={item.over || undefined}
-                data-testid={`lcd3-full-chip-${item.id}`}
-                aria-expanded={openChip === item.id}
-                title={item.over ? 'Over the in-full budget — move it to the index' : 'Sent in full · click for options'}
-                onClick={stop(() => toggle(`full:${item.id}`))}
-              >
-                <span className="lcd-kind" aria-hidden="true">{kind.glyph}</span>
-                <span className="lcd3-fullchip__t">{item.title}</span>
-                {item.bytes !== null ? <span className="lcd3-fullchip__kb">{kb(item.bytes)}</span> : null}
-              </button>
-            );
-          })}
-        </div>}
-        {counts.right > 0 ? (
-          <button
-            type="button"
-            className="lcd-more"
-            data-testid="lcd3-full-more"
-            title="Show the rest"
-            onClick={stop(() => lane.current?.scrollTo({ left: lane.current.scrollWidth, behavior: 'smooth' }))}
-          >
-            +{counts.right} more ›
-          </button>
-        ) : null}
       </div>
-      {chip ? (
-        <FloatAnchor lane={lane} itemId={chip.id}>
-          <div {...menuProps(`full:${chip.id}`, 'lcd-menu--down lcd-menu--narrow')} role="menu" data-testid="lcd3-full-chip-menu">
-            <button type="button" role="menuitem" className="lcd-mi" data-testid="lcd3-to-index" onClick={stop(() => { inFull.onToIndex(chip.id); close(); })}>
-              <span className="lcd-mi__body lcd-mi__body--plain">↓ Move to index</span>
-            </button>
-            <button type="button" role="menuitem" className="lcd-mi" data-testid="lcd3-unfull" onClick={stop(() => { inFull.onRemove(chip.id); close(); })}>
-              <span className="lcd-mi__body lcd-mi__body--plain">Remove from this launch</span>
-            </button>
-          </div>
-        </FloatAnchor>
-      ) : null}
     </div>
   );
 }
@@ -689,10 +547,9 @@ function Strip(props: LaunchCardV3Props) {
      is every default that is unticked for ANY reason — Jev leaving it out
      included (its reason is the row's tooltip), or its group would vanish
      with no way back — plus Jev's own picks that are unticked. Only a row
-     the person attached and then unticked is not a suggestion; teammates
-     can't be sent yet. */
+     the person attached and then unticked is not a suggestion. */
   const suggested = strip.flatMap((g) => g.rows)
-    .filter((r) => !r.ticked && !r.unsent && (r.source === 'default' || r.jev === 'picked'));
+    .filter((r) => !r.ticked && (r.source === 'default' || r.jev === 'picked'));
   const suggestedIds = new Set<string>(suggested.map((r) => r.id));
 
   const pool = candidates ?? [];
@@ -797,20 +654,19 @@ function Strip(props: LaunchCardV3Props) {
                         type="button"
                         role="menuitemcheckbox"
                         aria-checked={Boolean(c.inLaunch) || on}
-                        aria-disabled={Boolean(c.inLaunch) || Boolean(stripRefusal) || Boolean(c.unsent) || undefined}
+                        aria-disabled={Boolean(c.inLaunch) || Boolean(stripRefusal) || undefined}
                         className="lcd-mi"
                         data-testid={`lcd3-attach-row-${c.row.id}`}
-                        title={c.inLaunch ? 'Already in this launch' : c.unsent}
+                        title={c.inLaunch ? 'Already in this launch' : undefined}
                         onClick={stop(() => {
                           if (c.inLaunch || stripRefusal) return;
-                          if (c.unsent) { setNotice(c.unsent); return; }
                           setPicked((now) => (now.includes(c.row.id) ? now.filter((id) => id !== c.row.id) : [...now, c.row.id]));
                         })}
                       >
                         <span className="lcd3-box" data-on={Boolean(c.inLaunch) || on || undefined} aria-hidden="true">{c.inLaunch || on ? '✓' : ''}</span>
                         <span className="lcd-kind" aria-hidden="true">{STRIP_KIND[c.kind].glyph}</span>
                         <span className="lcd-mi__body lcd-mi__body--plain">{c.row.title}</span>
-                        <span className="lcd-mi__r">{c.inLaunch === 'full' ? 'in full' : c.inLaunch ? 'in launch' : c.unsent ? 'not sent yet' : STRIP_KIND[c.kind].one}</span>
+                        <span className="lcd-mi__r">{c.inLaunch ? 'in launch' : STRIP_KIND[c.kind].one}</span>
                       </button>
                     );
                   })}
@@ -849,6 +705,8 @@ function Strip(props: LaunchCardV3Props) {
         />
       </div>
 
+      <ConnectorsButton {...props.connectors} />
+
       <div className="lcd3-lane lcd3-lane--strip" ref={lane} onScroll={counts.sync} data-more={counts.right > 0 || undefined} data-testid="lcd3-strip">
         {uploads.map((u) => (
           <span
@@ -878,7 +736,6 @@ function Strip(props: LaunchCardV3Props) {
             data-item={g.def.kind}
             data-edited={g.edited || undefined}
             data-jev={(!g.edited && g.jev > 0) || undefined}
-            data-unsent={g.rows.some((r) => r.unsent) || undefined}
             data-testid={`lcd3-group-${g.def.kind}`}
             aria-expanded={openGroup === g.def.kind}
             title={stripChipTitle(g)}
@@ -916,8 +773,25 @@ function Strip(props: LaunchCardV3Props) {
   );
 }
 
+/** One button, whatever is behind it: "Connectors", or how many are on. */
+function ConnectorsButton({ on, attention, node, onOpen }: LaunchCardV3Props['connectors']) {
+  const { open, toggle, menuProps, stop } = useLaunchCardMenu();
+  const shown = open === 'connectors';
+  const { ref, ...rest } = menuProps('connectors', 'lcd-menu--up lcd-menu--wide lcd3-menu lcd3-connmenu');
+  return (
+    <div className="lcd-anchor">
+      <button type="button" className="lcd-attbtn lcd3-attach" data-testid="lcd3-connectors-button" data-on={on.length > 0 || undefined} data-attention={attention || undefined}
+        aria-haspopup="dialog" aria-expanded={shown} title={on.length > 0 ? `On: ${on.join(', ')}` : 'Connectors this agent may use'}
+        onClick={stop(() => { if (!shown) onOpen(); toggle('connectors'); })}>
+        {on.length > 0 ? <><b>{on.length}</b> {on.length === 1 ? 'connector' : 'connectors'}</> : 'Connectors'}<Caret up />
+      </button>
+      <div {...rest} ref={shown ? ref : undefined} role="dialog" aria-label="Connectors" hidden={!shown} data-testid="lcd3-connectors">{node}</div>
+    </div>
+  );
+}
+
 function GroupMenu(props: LaunchCardV3Props & { group: StripGroup; menuProps: ReturnType<ReturnType<typeof useLaunchCardMenu>['menuProps']> }) {
-  const { group, menuProps, candidates, onTick, onAddRows, stripRefusal, inFull, onFiles } = props;
+  const { group, menuProps, candidates, onTick, onAddRows, stripRefusal, onFiles } = props;
   const { stop } = useLaunchCardMenu();
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -927,7 +801,6 @@ function GroupMenu(props: LaunchCardV3Props & { group: StripGroup; menuProps: Re
   const needle = query.trim().toLowerCase();
   const addable = (candidates ?? []).filter((c) => c.kind === kind && !c.inLaunch && !known.has(c.row.id)
     && (!needle || c.row.title.toLowerCase().includes(needle)));
-  const fullWhy = NOT_IN_FULL_REASON[kind] ?? inFull.refusal;
 
   return (
     <div {...menuProps} role="menu" data-testid="lcd3-group-menu">
@@ -936,7 +809,6 @@ function GroupMenu(props: LaunchCardV3Props & { group: StripGroup; menuProps: Re
         <span>{kind === 'file' ? 'go in as file references' : kind === 'teammate' ? 'roster entries the agent can ask' : 'go in as context index entries'}</span>
       </div>
       {stripRefusal ? <div className="lcd-note lcd3-refused" role="status">{stripRefusal}</div> : null}
-      {group.rows[0]?.unsent ? <div className="lcd-note lcd3-refused" role="status" data-testid="lcd3-group-unsent">{group.rows[0].unsent}</div> : null}
       <div className="lcd3-list">
         {group.rows.map((r) => (
           <div key={r.id} className="lcd-mi lcd3-row" data-testid={`lcd3-row-${r.id}`}>
@@ -953,19 +825,6 @@ function GroupMenu(props: LaunchCardV3Props & { group: StripGroup; menuProps: Re
               <span className="lcd-mi__body lcd-mi__body--plain" data-off={!r.ticked || undefined}>{r.title}</span>
             </button>
             <SourceTag row={r} />
-            <button
-              type="button"
-              className="lcd3-rowact"
-              data-testid={`lcd3-row-full-${r.id}`}
-              aria-disabled={Boolean(fullWhy) || undefined}
-              title={fullWhy ?? 'Send in full'}
-              onClick={stop(() => {
-                if (fullWhy) { setNotice(fullWhy); return; }
-                inFull.onAdd({ id: r.id, kind: r.kind, title: r.title, text: null, derived: false, via: null });
-              })}
-            >
-              ↑ in full
-            </button>
           </div>
         ))}
       </div>
@@ -1050,11 +909,6 @@ function JevControl({ jev }: { jev: JevButton }) {
           <div className="lcd-grp">Jev <span>{jev.picked} selected · {jev.leftOut} left out{jev.cost ? ` · ${jev.cost}` : ''}</span></div>
           {jev.teammate ? <div className="lcd-note" data-testid="lcd3-jev-teammate-applied">Picked the teammate: {jev.teammate}.</div> : null}
           {jev.suggests ? <div className="lcd-note" data-testid="lcd3-jev-suggests">Suggests {jev.suggests} — in its menu.</div> : null}
-          {jev.otherTeammates > 0 ? (
-            <div className="lcd-note lcd3-refused" data-testid="lcd3-jev-teammates-unsent">
-              Also ranked {jev.otherTeammates} other teammate{jev.otherTeammates === 1 ? '' : 's'} for the context index — not sent: the node can’t take teammates in a launch’s selection yet.
-            </div>
-          ) : null}
           {jev.failures.map((f) => (
             <button key={f.group} type="button" role="menuitem" className="lcd-mi" data-testid={`lcd3-jev-retry-${f.group}`} onClick={stop(() => { close(); f.onRetry(); })}>
               <span className="lcd-mi__body lcd-mi__body--plain">{f.group}: <span className="lcd3-bad">{f.reason}</span></span>
@@ -1160,5 +1014,3 @@ function Actions(props: LaunchCardV3Props) {
     </>
   );
 }
-
-export const kb = (n: number) => (n < 1024 ? `${String(n)} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);

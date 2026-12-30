@@ -13,8 +13,6 @@ import type { LaunchModelEffort } from '@tm8/contract';
 
 import {
   ACCESS_MODE_CYCLE,
-  personalModelLogin,
-  ADDITIONAL_PROJECTS_UNAVAILABLE_REASON,
   agentTool,
   describeAccessMode,
   capacitySlots,
@@ -23,12 +21,12 @@ import {
   effortLabel,
   type LaunchAccessMode,
   type LaunchCapacity,
-  type LaunchCredentialSource,
-  type LaunchMode,
   type LaunchTeammate,
   type WorkdirMode,
 } from '../domain/launch';
 import { AgentToolIcon, Avatar } from '../kit';
+import { LaunchGroups, type LaunchGroupDef } from './LaunchGroups';
+import { projectWords } from './launch-projects';
 import type { ComposerWorkdir } from './NewSessionComposer';
 import './launch-card.css';
 
@@ -144,26 +142,9 @@ export interface LaunchCardShellProps {
   shaking: boolean;
   onShakeEnd(): void;
 
-  /* ---- advanced drawer ---- */
-  mode: LaunchMode;
-  onModeChange(next: LaunchMode): void;
-  /** The resolved Interaction Profile and where it came from, when known. */
-  profileLine: string | null;
-  credentialProviderLabel: string | null;
-  credential: LaunchCredentialSource | null;
-  onCredentialChange(next: LaunchCredentialSource | null): void;
-  githubCredential: LaunchCredentialSource | null;
-  onGithubCredentialChange(next: LaunchCredentialSource | null): void;
-  harnessApplies: boolean;
-  harnessSurface: 'minimal' | 'inherit' | null;
-  onHarnessChange?(next: 'minimal' | 'inherit' | null): void;
-  installedPlugins: readonly string[] | null;
-  installedPluginsNote: string | null;
-  pluginSkillCounts: Readonly<Record<string, number>> | null;
-  plugins: readonly string[] | null;
-  onPluginsChange?(next: readonly string[] | null): void;
-  /** The per-launch budget override. */
-  budget: ReactNode;
+  /* ---- the ··· drawer ---- */
+  /** Its rows: closed, each with its value beside it. */
+  options: readonly LaunchGroupDef[];
   /** A dot on ⋯: something in the drawer is not its default. */
   advancedEdited: boolean;
   /**
@@ -207,22 +188,6 @@ function JevSuggestRow({ s, testId, onDone }: { s: JevMenuSuggestion; testId: st
 
 /** The five postures, most permissive first — the mock's order. */
 const ACCESS_OPTIONS = ACCESS_MODE_CYCLE.filter((m): m is LaunchAccessMode => m !== null).slice().reverse();
-
-const CREDENTIAL_OPTIONS: readonly { value: LaunchCredentialSource | null; label: string }[] = [
-  { value: null, label: 'Auto · mine if connected, else the space’s, else the node’s' },
-  { value: 'member', label: 'Mine · refuse if I have not connected it' },
-  { value: 'node', label: 'Node’s · this server’s account' },
-];
-
-const HARNESS_OPTIONS: readonly { value: 'minimal' | 'inherit' | null; label: string; hint: string }[] = [
-  { value: null, label: 'Teammate default', hint: 'Whatever this teammate is configured for' },
-  { value: 'minimal', label: 'Lean', hint: 'Repo skills, equipped skills and chosen plugins only' },
-  // D4: the surface decides plugins and skills, NEVER connectors. Both surfaces
-  // run `--strict-mcp-config` with the session's own tm8 connectors, so `Full`
-  // does not load the operator's MCP servers and `Lean` does not strip the ones
-  // a launch selected. Saying otherwise sent people to the wrong control.
-  { value: 'inherit', label: 'Full', hint: 'Every plugin and skill the account has installed · connectors come from the Connectors picker, not the harness' },
-];
 
 const PROVIDER_WORD: Readonly<Record<string, string>> = {
   anthropic: 'Anthropic',
@@ -378,9 +343,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
     worktreeBaseRef, onWorktreeBaseRefChange, projectFacts, capacity, onClose, onFiles,
     models, model, onPickModel, effortStops, effort, onEffortChange, accessMode, onAccessModeChange,
     onSubmit, busy, refusal, notice, shaking, onShakeEnd,
-    mode, onModeChange, profileLine, credentialProviderLabel, credential, onCredentialChange,
-    githubCredential, onGithubCredentialChange, harnessApplies, harnessSurface, onHarnessChange,
-    installedPlugins, installedPluginsNote, pluginSkillCounts, plugins, onPluginsChange, budget, advancedEdited,
+    options, advancedEdited,
     onAdvancedOpen,
     jevTeammate = null, jevModel = null,
     verb, center, actions, className, accessLock = null, trapFocus = false, collapsed = null, scrim = false,
@@ -500,16 +463,16 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
 
   const teammate = (teammateId ? teammates.find((t) => t.id === teammateId) : null) ?? teammates[0] ?? null;
   const workdir = workdirs.find((w) => w.id === workdirId) ?? null;
+  const place = workdir ? projectWords(workdir.name, workdir.detail) : null;
   const scratch = workdirId === 'scratch';
   const current = models.find((m) => m.id === model) ?? null;
   const modelName = current?.label ?? model ?? 'Model';
   const vendor = VENDOR_PREFIX.exec(modelName)?.[0] ?? '';
-  const personalLogin = personalModelLogin(model);
   const toolWord = current?.agentTool ? agentTool(current.agentTool)?.label ?? current.agentTool : '';
   const shownAccess = accessLock ? 'fullAccess' : accessMode;
   const access = accessWords(shownAccess);
   const uncommitted = projectFacts?.uncommitted ?? null;
-  const baseWord = worktreeBaseRef ? worktreeBaseRef : 'node’s base';
+  const baseWord = worktreeBaseRef ? worktreeBaseRef : 'the default branch';
 
   /* The model menu's groups: provider order as the catalog lists it. */
   const groups: { provider: string; rows: LaunchCardModel[] }[] = [];
@@ -535,13 +498,6 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
     if (!list_ || list_.length === 0 || !onFiles || !takesFiles) return;
     onFiles([...list_]);
   };
-
-  const togglePlugin = (id: string) => {
-    const now = plugins ?? [];
-    onPluginsChange?.(now.includes(id) ? now.filter((p) => p !== id) : [...now, id].sort());
-  };
-  const harnessEnabled = harnessApplies && Boolean(onHarnessChange);
-  const pluginsEnabled = harnessEnabled && harnessSurface !== 'inherit' && Boolean(onPluginsChange);
 
   return (
     <LaunchCardMenuContext.Provider value={menu}>
@@ -685,12 +641,12 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
             data-testid="nsx-workdir"
             aria-haspopup="menu"
             aria-expanded={open === 'project'}
-            aria-label={`Working directory: ${workdir?.name ?? 'not chosen'}`}
-            title={[workdir?.name, projectFacts?.branch, uncommitted ? `${String(uncommitted)} uncommitted` : null].filter(Boolean).join(' · ')}
+            aria-label={`Working directory: ${place ?? 'not chosen'}`}
+            title={[place, projectFacts?.branch, uncommitted ? `${String(uncommitted)} uncommitted` : null].filter(Boolean).join(' · ')}
             onClick={stop(() => toggle('project'))}
           >
-            <span className="lcd-pjbadge" aria-hidden="true">{(workdir?.name ?? '?').charAt(0).toLowerCase()}</span>
-            <b>{workdir?.name ?? 'Working directory'}</b>
+            <span className="lcd-pjbadge" aria-hidden="true">{(place ?? '?').charAt(0).toLowerCase()}</span>
+            <b>{place ?? 'Working directory'}</b>
             {projectFacts?.branch && !scratch ? <span className="lcd-branch">⎇ {projectFacts.branch}</span> : null}
             {uncommitted && !scratch && workdirMode !== 'worktree' ? (
               <span className="lcd-dirty">{uncommitted}<span className="lcd-dirty__word"> uncommitted</span></span>
@@ -717,7 +673,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
                 >
                   <span className="lcd-ck" aria-hidden="true">{w.id === workdirId ? '✓' : ''}</span>
                   <span className="lcd-mi__body">
-                    {w.name}
+                    {projectWords(w.name, w.detail)}
                     {w.disabledReason
                       ? <span className="lcd-mi__why">{w.disabledReason}</span>
                       : w.detail ? <span className="lcd-mi__sub lcd-mono">{w.detail}</span> : null}
@@ -757,7 +713,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
               onClick={stop(() => toggle('checkout'))}
             >
               <span aria-hidden="true">{workdirMode === 'worktree' ? '⑂' : '⌂'}</span>
-              <span className="lcd-wt-name">{workdirMode === 'worktree' ? `Worktree · ${baseWord}` : 'Shared checkout'}</span>
+              <span className="lcd-wt-name">{workdirMode === 'worktree' ? (worktreeBaseRef ? `Worktree · ${worktreeBaseRef}` : 'Worktree') : 'Shared checkout'}</span>
               <Caret />
             </button>
             {open === 'checkout' ? (
@@ -796,7 +752,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
                       data-testid="lcd-base-ref"
                       /* No list of refs is readable here, so the field is typed
                          and empty means the node picks — never a guessed name. */
-                      placeholder="the node’s default base"
+                      placeholder="the default branch"
                       value={worktreeBaseRef ?? ''}
                       onChange={(event) => onWorktreeBaseRefChange(event.target.value.trim() || null)}
                     />
@@ -809,7 +765,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
 
         <span className="lcd-spacer" />
         <span className="lcd-brk" aria-hidden="true" />
-        {capacity ? (
+        {capacity && capacity.slotsFree <= 0 ? (
           <span className="lcd-node" data-testid="lcd-slots" title={describeCapacity(capacity)}>
             <span className="lcd-dot" data-full={capacity.slotsFree <= 0 || undefined} />
             <span className="lcd-nodename">slots · </span>
@@ -821,8 +777,8 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
           className="lcd-icon lcd-i-adv"
           data-testid="lcd-advanced-toggle"
           aria-pressed={drawer}
-          aria-label="Advanced settings (⌘.)"
-          title="Advanced · ⌘."
+          aria-label="More options (⌘.)"
+          title="More options · ⌘."
           onClick={stop(() => { close(); setDrawer((d) => !d); })}
         >
           ⋯{advancedEdited ? <span className="lcd-badge" aria-label="changed" /> : null}
@@ -853,7 +809,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
         <aside
           className="lcd-drawer"
           data-open={drawer || undefined}
-          aria-label="Advanced settings"
+          aria-label="More options"
           aria-hidden={!drawer}
           data-testid="lcd-drawer"
           onClick={(event) => event.stopPropagation()}
@@ -861,99 +817,11 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
           {drawer ? (
             <>
               <div className="lcd-drawer__head">
-                <b>Advanced</b><span className="lcd-hint">⌘.</span>
+                <b>More options</b><span className="lcd-hint">⌘.</span>
                 <span className="lcd-spacer" />
-                <button type="button" className="lcd-icon" aria-label="Close advanced" onClick={() => setDrawer(false)}>✕</button>
+                <button type="button" className="lcd-icon" aria-label="Close more options" onClick={() => setDrawer(false)}>✕</button>
               </div>
-              <div className="lcd-drawer__body">
-                <div className="lcd-field">
-                  <h4>Interaction profile</h4>
-                  <div className="lcd-s lcd-s--first" data-testid="lcd-profile">
-                    {profileLine ?? 'resolved by the node at launch — the teammate’s, else the space’s, else the node’s'}
-                  </div>
-                  <div className="lcd-s">pinned at launch — kept for the session’s whole life, including resumes</div>
-                </div>
-                <div className="lcd-field">
-                  {personalLogin ? <><h4>{personalLogin} credential</h4>
-                    <div className="lcd-s" data-testid="lcd-personal-login">Uses your personal {personalLogin} login.</div></> : <>
-                  <h4>{credentialProviderLabel ? `${credentialProviderLabel} credential` : 'Agent credential'}</h4>
-                  <select
-                    data-testid="lcd-credential"
-                    aria-label={credentialProviderLabel ? `${credentialProviderLabel} credential` : 'Agent credential'}
-                    disabled={credentialProviderLabel === null}
-                    title={credentialProviderLabel === null
-                      ? 'This agent tool has no personal credential provider, so there is nothing to choose.'
-                      : undefined}
-                    value={credential ?? ''}
-                    onChange={(event) => onCredentialChange((event.target.value || null) as LaunchCredentialSource | null)}
-                  >
-                    {CREDENTIAL_OPTIONS.map((o) => <option key={o.label} value={o.value ?? ''}>{o.label}</option>)}
-                  </select>
-                  </>}
-                </div>
-                <div className="lcd-field">
-                  <h4>GitHub credential</h4>
-                  <select
-                    data-testid="lcd-github-credential"
-                    aria-label="GitHub credential"
-                    value={githubCredential ?? ''}
-                    onChange={(event) => onGithubCredentialChange((event.target.value || null) as LaunchCredentialSource | null)}
-                  >
-                    {CREDENTIAL_OPTIONS.map((o) => <option key={o.label} value={o.value ?? ''}>{o.label}</option>)}
-                  </select>
-                </div>
-                <div className="lcd-field">
-                  <h4>Harness</h4>
-                  <div className="lcd-seg" role="radiogroup" aria-label="Harness">
-                    {HARNESS_OPTIONS.map((o) => (
-                      <button
-                        key={o.label}
-                        type="button"
-                        role="radio"
-                        aria-checked={harnessSurface === o.value}
-                        aria-disabled={!harnessEnabled || undefined}
-                        title={harnessEnabled ? o.hint : 'Only Claude Code lanes have a harness to choose; this agent tool ignores it.'}
-                        onClick={() => { if (harnessEnabled) onHarnessChange?.(o.value); }}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                  {pluginsEnabled ? (
-                    <div className="lcd-plugins" data-testid="lcd-plugins">
-                      <label className="lcd-check">
-                        <input type="checkbox" checked={plugins === null} onChange={() => onPluginsChange?.(plugins === null ? [] : null)} />
-                        the teammate’s plugins
-                      </label>
-                      {(installedPlugins ?? []).map((id) => {
-                        const [name, marketplace] = id.split('@');
-                        const skills = pluginSkillCounts?.[id] ?? 0;
-                        return (
-                          <label key={id} className="lcd-check" title={marketplace}>
-                            <input type="checkbox" checked={plugins?.includes(id) === true} onChange={() => togglePlugin(id)} />
-                            {name}{skills > 0 ? <span className="lcd-hint"> · {skills} skill{skills === 1 ? '' : 's'}</span> : null}
-                          </label>
-                        );
-                      })}
-                      {installedPluginsNote ? <div className="lcd-s">{installedPluginsNote}</div> : null}
-                    </div>
-                  ) : (
-                    <div className="lcd-s">
-                      {!harnessEnabled
-                        ? 'Only Claude Code lanes have a harness to choose.'
-                        : 'Full already loads every plugin the account has installed.'}
-                    </div>
-                  )}
-                </div>
-                <div className="lcd-field">
-                  <h4>Also attach projects</h4>
-                  <div className="lcd-s lcd-s--first">{ADDITIONAL_PROJECTS_UNAVAILABLE_REASON}</div>
-                </div>
-                <div className="lcd-field lcd-field--budget">
-                  <h4>Context budget for this launch</h4>
-                  {budget}
-                </div>
-              </div>
+              <LaunchGroups groups={options} />
             </>
           ) : null}
         </aside>

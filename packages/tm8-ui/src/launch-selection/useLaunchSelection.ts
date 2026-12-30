@@ -37,6 +37,8 @@ import {
 } from '../domain/launch-defaults-read';
 import type { LoadLaunchDefaults } from './port';
 
+const NONE: readonly EntityId[] = [];
+
 /**
  * What `launch.defaults` says a group's defaults COST (lane E, I7): each
  * default's prompt bytes and the group's budget, as the node measured them.
@@ -89,6 +91,8 @@ export interface LaunchSelection {
   bytes: Readonly<Record<SpawnSelectionGroup, LaunchGroupBytes>>;
   /** Whether the launch renders `<context_index>`, as `launch.defaults` stated it; null: not read yet. */
   contextIndex: 'on' | 'off' | null;
+  /** The teammates the launch's tasks link: a pick of teammates replaces them, so it starts from these. */
+  linkedTeammates: readonly EntityId[];
   refusal: { group: SpawnSelectionGroup; id: EntityId; reason: string } | null;
   diff(group: SpawnSelectionGroup): GroupDiff;
   lock(group: SpawnSelectionGroup): string | null;
@@ -265,6 +269,7 @@ export function useLaunchSelection(args: {
     setEdit,
     bytes,
     contextIndex: answer?.contextIndex ?? null,
+    linkedTeammates: answer?.teammates?.items.map((item) => item.entityId) ?? NONE,
     refusal,
     diff: (group) => groupDiff(defaults[group], edits[group]),
     lock: (group) => groupLock(defaults[group]),

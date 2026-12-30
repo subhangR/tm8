@@ -90,16 +90,15 @@ describe('asking', () => {
     expect(input.jevRunId).toBeTruthy();
   });
 
-  it('its top teammate is applied while the teammate is untouched; the others are drawn but not sent', async () => {
+  it('its top teammate is applied while the teammate is untouched; the others ride as teammates to ask', async () => {
     const view = setup();
     await view.ask();
     expect(view.getByTestId('nsx-team').getAttribute('aria-label')).toBe('Teammate: scout');
-    const group = view.getByTestId('lcd3-group-teammate');
-    expect(group.getAttribute('data-unsent')).toBe('true');
-    fireEvent.click(group);
-    expect(view.getByTestId('lcd3-group-unsent').textContent).toMatch(/can’t take teammates/);
+    expect(view.getByTestId('lcd3-group-teammate')).toBeTruthy();
     const input = await view.spawn();
     expect(input.teamMemberId).toBe('tm-scout');
+    expect(input.selection?.teammateIds?.length).toBeGreaterThan(0);
+    expect(input.selection?.teammateIds).not.toContain('tm-scout');
   });
 
   it('after a hand-picked teammate, Jev’s pick waits in the teammate menu instead', async () => {

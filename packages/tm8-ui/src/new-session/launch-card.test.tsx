@@ -45,23 +45,6 @@ describe('the title row', () => {
     expect(view.queryByTestId('lcd3-edit-subject')).toBeNull();
   });
 
-  it('+ says why nothing more can be sent in full, and the search still filters by type', async () => {
-    const view = renderPopup();
-    await view.ready();
-    const plus = view.getByTestId('lcd3-add-full');
-    expect(plus.getAttribute('aria-disabled')).toBe('true');
-    expect(plus.getAttribute('title')).toMatch(/in-full channel/);
-    fireEvent.click(plus);
-    const menu = view.getByTestId('lcd3-full-menu');
-    expect(menu.textContent).toMatch(/in-full channel/);
-    fireEvent.click(within(menu).getByTestId('lcd3-full-type'));
-    expect(within(menu).getByTestId('lcd3-full-types').textContent).toMatch(/Memories/);
-    expect(within(menu).queryByTestId('lcd3-full-type-file')).toBeNull();
-    fireEvent.click(within(menu).getByTestId('lcd3-full-type-task'));
-    expect(within(menu).getByTestId('lcd3-full-type').textContent).toContain('Tasks');
-    expect(within(menu).getByTestId('lcd3-full-add-ent-task-2')).toBeTruthy();
-    expect(within(menu).queryByTestId('lcd3-full-add-ent-doc-other')).toBeNull();
-  });
 });
 
 describe('the notes', () => {
@@ -111,15 +94,6 @@ describe('the strip', () => {
     await view.ready();
     const input = await view.spawn();
     expect(input.selection).toBeUndefined();
-  });
-
-  it('"↑ in full" says why a file never can, and why nothing can yet', async () => {
-    const view = renderPopup();
-    const files = await view.openGroup('file');
-    expect(within(files).getByTestId('lcd3-row-full-ent-file-log').getAttribute('title')).toMatch(/file references/);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    const docs = await view.openGroup('doc');
-    expect(within(docs).getByTestId('lcd3-row-full-ent-doc-spec').getAttribute('title')).toMatch(/in-full channel/);
   });
 
   it('+ Add in a group adds from that type only', async () => {
@@ -179,14 +153,17 @@ describe('Attach', () => {
     expect(within(menu).getByTestId('lcd3-attach-add').textContent).toBe('Add 1');
   });
 
-  it('offers teammates as a type, drawn but not sendable yet, with the reason', async () => {
+  it('offers the other teammates, and one that is picked is sent as someone to ask', async () => {
     const view = renderPopup();
     await view.ready();
     fireEvent.click(view.getByTestId('lcd3-attach'));
-    const row = within(view.getByTestId('lcd3-attach-menu')).getByTestId('lcd3-attach-row-tm-scout');
-    expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(row.getAttribute('title')).toMatch(/can’t take teammates/);
-    expect(within(view.getByTestId('lcd3-attach-menu')).queryByTestId('lcd3-attach-row-tm-forge')).toBeNull();
+    const menu = view.getByTestId('lcd3-attach-menu');
+    expect(within(menu).queryByTestId('lcd3-attach-row-tm-forge')).toBeNull(); // it runs the launch
+    fireEvent.click(within(menu).getByTestId('lcd3-attach-row-tm-scout'));
+    fireEvent.click(within(menu).getByTestId('lcd3-attach-add'));
+    expect(view.getByTestId('lcd3-group-teammate').textContent).toContain('1 teammate');
+    const input = await view.spawn();
+    expect(input.selection).toEqual({ teammateIds: ['tm-scout'] });
   });
 });
 
@@ -604,13 +581,7 @@ describe('present-only: the card draws what this launch carries', () => {
     expect(view.queryByTestId('lcd3-attach-suggested-count')).toBeNull();
   });
 
-  it('the in-full lane is not drawn while nothing is in full; + stays', () => {
-    const view = renderPopup();
-    expect(view.queryByTestId('lcd3-full-lane')).toBeNull();
-    expect(view.getByTestId('lcd3-add-full')).toBeTruthy();
-  });
-
-  it('connectors: the block is hidden at count 0 but the picker stays mounted', () => {
+  it('connectors: one button; the list behind it stays mounted while it is closed', () => {
     const view = renderPopup();
     const slot = view.getByTestId('lcd3-connectors');
     expect(slot.hidden).toBe(true);
@@ -800,12 +771,14 @@ describe('round 3: a press and what is still on the card', () => {
 describe('round 3: connectors', () => {
   const portWith = (catalog: () => Promise<never>) => ({ catalog }) as unknown as McpPort;
 
-  it('a connector read that FAILED shows its line and Retry — the block is not hidden', async () => {
+  it('a connector read that FAILED says so in the list, with Retry', async () => {
     const port = portWith(() => Promise.reject(new Error('down')));
     const view = renderPopup({}, (card) => <McpProvider port={port}>{card}</McpProvider>);
-    const slot = view.getByTestId('lcd3-connectors');
-    await waitFor(() => expect(slot.hidden).toBe(false));
-    expect(within(slot).getByRole('alert').textContent).toContain('Retry connectors');
+    fireEvent.click(view.getByTestId('lcd3-connectors-button'));
+    const list = view.getByTestId('lcd3-connectors');
+    expect(list.hidden).toBe(false);
+    await waitFor(() => expect(within(list).getByRole('alert').textContent).toContain('Retry connectors'));
+    expect(view.queryByTestId('lcd3-connectors-empty')).toBeNull();
   });
 
   it('while connectors are still read, an untouched pick never holds Launch, and the block stays hidden', async () => {

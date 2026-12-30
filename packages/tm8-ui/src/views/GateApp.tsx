@@ -9,6 +9,7 @@
  * The three lanes keep their authority: geometry sizes, navStore owns panel
  * state and the URL, the panels own anatomy. This file is composition only.
  */
+import { LaunchOptionsProvider, useLaunchOptionsPort } from '../new-session/launch-options';
 import { EntitySeenProvider } from '../seen-entities/EntitySeen';
 import { DetailFreshnessProvider } from '../panels/detail/freshness';
 import { McpProvider } from '../mcp/context';
@@ -615,6 +616,7 @@ export function GateApp(props: GateAppProps = {}) {
      desktop and the phone trees, so every chip, count and list reads the same
      rows and a Resolve anywhere settles everywhere. */
   const mcpPort = useMemo(() => data.spaceId ? data.seam.mcp?.(data.spaceId) ?? null : null, [data.seam, data.spaceId]);
+  const launchOptions = useLaunchOptionsPort(data.seam, data.spaceId ?? '', data.launch.profiles);
   const withPendingForms = (node: ReactNode) => (
     <PendingFormsProvider store={pendingFormsStore}>
       <AttentionProvider seam={data.seam} spaceId={data.spaceId} viewerId={data.viewerActor?.id ?? null}>
@@ -629,7 +631,9 @@ export function GateApp(props: GateAppProps = {}) {
             staleDetails={data.staleDetails}
             freshenDetail={data.freshenDetail}
           >
-            <McpProvider key={data.spaceId} port={mcpPort}>{node}</McpProvider>
+            <McpProvider key={data.spaceId} port={mcpPort}>
+              <LaunchOptionsProvider port={launchOptions}>{node}</LaunchOptionsProvider>
+            </McpProvider>
           </DetailFreshnessProvider>
         </EntitySeenProvider>
       </AttentionProvider>

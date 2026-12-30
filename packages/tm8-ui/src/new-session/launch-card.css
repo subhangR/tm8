@@ -317,48 +317,69 @@
 }
 .lcd-drawer__head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px 18px; }
 .lcd-drawer__head b { font-size: 13.5px; }
-.lcd-drawer__body { overflow: auto; padding: 4px 18px 18px; }
+.lcd-drawer__body { overflow: auto; padding: 0 0 12px; }
 .lcd-hint { color: var(--pn-ink-3); font-size: 12px; }
 
-.lcd-field { padding: 10px 0; border-bottom: 1px solid var(--pn-line); }
-.lcd-field:last-child { border-bottom: 0; }
-.lcd-field h4 {
-  margin: 0 0 6px;
-  color: var(--pn-ink-3);
-  font: 600 10.5px/1 var(--pn-ui);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-.lcd-field select {
+/* THE ROWS: a name and its value on one line. One opens at a time. */
+.lcd-g__h {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
   width: 100%;
-  padding: 5px 6px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: 6px;
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  font: 13px var(--pn-ui);
-}
-.lcd-field select:disabled { opacity: 0.55; }
-.lcd-s { margin-top: 4px; color: var(--pn-ink-3); font-size: 12px; }
-.lcd-s--first { margin-top: 0; color: var(--pn-ink-2); }
-/* The budget override's own disclosure, quieted to the drawer's register. */
-.lcd-field--budget .lsel-budget { margin: 0; }
-.lcd-field--budget .lsel__head .ls__eyebrow { display: none; }
-
-.lcd-seg { display: inline-flex; overflow: hidden; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); }
-.lcd-seg button {
-  padding: 5px 10px;
+  padding: 9px 18px;
   border: 0;
-  border-right: 1px solid var(--pn-line);
-  background: var(--pn-card);
+  background: none;
   cursor: pointer;
-  font-size: 12.5px !important;
+  text-align: left;
+  font-size: 13px !important;
 }
-.lcd-seg button:last-child { border-right: 0; }
-.lcd-seg button[aria-checked='true'] { background: var(--pn-ink); color: var(--pn-card) !important; }
-.lcd-seg button[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
-.lcd-plugins { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 180px; overflow-y: auto; }
-.lcd-check { display: flex; align-items: center; gap: 6px; color: var(--pn-ink-2); font-size: 12.5px; cursor: pointer; }
+.lcd-g__h:hover, .lcd-g[data-open] .lcd-g__h { background: var(--pn-hover); }
+.lcd-g__h:focus-visible { outline: 2px solid var(--pn-info); outline-offset: -2px; }
+.lcd-g__t { flex: none; }
+.lcd-g__v { flex: 1; min-width: 0; overflow: hidden; color: var(--pn-ink-3); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.lcd-g__v[data-changed] { color: var(--pn-ink); font-weight: 600; }
+.lcd-g__b { padding: 6px 18px 12px; }
+/* The budget's own disclosure is this row, so its head is not drawn again. */
+.lcd-g__b .lsel-budget { margin: 0; padding: 0; border: 0; }
+.lcd-g__b .lsel__head { display: none; }
+
+/* A line to pick or tick: the control, the name, and at the end a word about it. */
+.lcd-r { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 5px 0; cursor: pointer; font-size: 13px; }
+.lcd-r[data-off] { cursor: not-allowed; }
+.lcd-r[data-off] .lcd-r__n { color: var(--pn-ink-3); }
+.lcd-r > input { flex: none; margin: 0; accent-color: var(--pn-info); }
+.lcd-r__n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lcd-r__n small { display: block; color: var(--pn-ink-3); font-size: 12px; }
+.lcd-r__s { flex: none; color: var(--pn-ink-3); font-size: 12px; }
+.lcd-p { margin: 0 0 6px; color: var(--pn-ink-3); font-size: 12px; line-height: 1.5; }
+.lcd-p--warn { color: var(--pn-wait); }
+.lcd-p a, .lcd-grp a, .lcd-link { color: var(--pn-info) !important; }
+.lcd-link { padding: 0; border: 0; background: none; cursor: pointer; font-size: 12px !important; text-align: left; }
+.lcd-link:hover, .lcd-p a:hover, .lcd-grp a:hover { text-decoration: underline; }
+
+.lcd-switch {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--pn-line-2);
+  appearance: none;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.lcd-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pn-card);
+  transition: transform 120ms ease;
+}
+.lcd-switch:checked { background: var(--pn-info); }
+.lcd-switch:checked::after { transform: translateX(12px); }
 
 /* ------------------------------------------------------------ the footer */
 
@@ -414,6 +435,8 @@
   text-align: left;
   white-space: normal;
 }
+/* The Connectors list stays mounted while it is closed. */
+.lcd-menu[hidden] { display: none; }
 .lcd-menu--down { top: calc(100% + 6px); }
 .lcd-menu--up { bottom: calc(100% + 6px); }
 .lcd-menu--wide { min-width: 360px; }
@@ -527,7 +550,7 @@
 }
 
 @container card (max-width: 820px) {
-  .lcd-wt-name, .lcd-dirty__word, .lcd-btn__label, .lcd-vendor { display: none; }
+  .lcd-dirty__word, .lcd-btn__label, .lcd-vendor { display: none; }
   .lcd-tool b { max-width: 180px; }
 }
 
@@ -567,7 +590,7 @@
      took half the row and cut the name to "AO …". */
   .lcd-band--top .lcd-spacer { flex: 0 0 0; }
   .lcd-wt-name { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .lcd-node { display: none; }
+  .lcd-node, .lcd-drawer__head .lcd-hint { display: none; }
   .lcd-band--bot .lcd-spacer { flex-basis: 100%; height: 0; }
   .lcd-band--bot .lcd-btn--go { flex: 1; justify-content: center; }
   .lcd-menu { min-width: 0; width: calc(100cqw - 28px); max-width: 360px; }
@@ -602,5 +625,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lcd[data-shake] { animation: none; }
-  .lcd-drawer, .lcd-drawer[data-open] { transition: none; }
+  .lcd-drawer, .lcd-drawer[data-open], .lcd-switch, .lcd-switch::after { transition: none; }
 }

@@ -19,7 +19,9 @@ import {
   type LoadInstalledPlugins,
   type WorkdirMode,
 } from '../domain/launch';
+import { parseLaunchSourceChoice, type LaunchSourceChoice } from '../domain/launch-sources';
 import { modelCatalog } from '../domain/model-catalog';
+import { hasOnlyAnId, inLaunchOrder } from './launch-projects';
 import type { ComposerWorkdir, NewSessionComposerProps } from './NewSessionComposer';
 
 /**
@@ -41,7 +43,9 @@ import type { ComposerWorkdir, NewSessionComposerProps } from './NewSessionCompo
  *    whose card survives a verb change (the detail panel's Run/Coordinate bar)
  *    commits what the pressed button said. An explicit pick in the ··· menu
  *    overrides it for the life of the mount.
- *  - workdir: the first trusted project, else scratch; working copy `worktree`.
+ *  - workdir: the trusted project used last here (`lastProjectId`), else the
+ *    first one with a name, else any trusted one, else scratch; working copy
+ *    `worktree`.
  */
 export interface LaunchComposerState {
   /** The spawn config as currently drawn on the card. */
@@ -69,9 +73,17 @@ export interface LaunchComposerState {
     /** Null lets the node choose the base — the honest default. */
     worktreeBaseRef: string | null;
     onWorktreeBaseRefChange(next: string | null): void;
-    /** Null is Auto; GitHub's credential is chosen independently of the tool's. */
-    githubCredential: LaunchCredentialSource | null;
-    onGithubCredentialChange(next: LaunchCredentialSource | null): void;
+    /** '' is automatic. Which login the model runs on, one space login by id included. */
+    login: LaunchSourceChoice;
+    onLoginChange(next: LaunchSourceChoice): void;
+    /** The provider that login is for; null when the tool has nothing to choose. */
+    loginProvider: 'anthropic' | 'openai' | null;
+    /** GitHub's login is chosen independently of the tool's. */
+    githubLogin: LaunchSourceChoice;
+    onGithubLoginChange(next: LaunchSourceChoice): void;
+    /** Null keeps the teammate's, else the space's. */
+    interactionProfileId: string | null;
+    onInteractionProfileChange(next: string | null): void;
     /**
      * Why Launch must wait: a plugin is ticked and its facts (which route the
      * pick through its skills, F3) are still being read. Null otherwise — an
@@ -107,8 +119,12 @@ export function useLaunchComposerState(args: {
    * screen draws the row from the start.
    */
   pluginsWanted?: boolean;
+  /** The project work went to last in this Space; it comes first. */
+  lastProjectId?: string | null;
 }): LaunchComposerState {
-  const { teammates, projects, launchMode, loadInstalledPlugins } = args;
+  const { teammates, launchMode, loadInstalledPlugins } = args;
+  const lastProjectId = args.lastProjectId ?? null;
+  const projects = useMemo(() => inLaunchOrder(args.projects, lastProjectId), [args.projects, lastProjectId]);
   const pluginsWanted = args.pluginsWanted ?? true;
   const taskKey = (args.taskIds ?? []).join(',');
 
@@ -118,7 +134,8 @@ export function useLaunchComposerState(args: {
   const [accessMode, setAccessMode] = useState<LaunchAccessMode | null>(
     args.initialAccessMode === undefined ? 'auto' : args.initialAccessMode,
   );
-  const [credential, setCredential] = useState<LaunchCredentialSource | null>(null);
+  const [login, setLogin] = useState<LaunchSourceChoice>('');
+  const [interactionProfileId, setInteractionProfileId] = useState<string | null>(null);
   const [modeOverride, setModeOverride] = useState<LaunchMode | null>(null);
   const [workdirPick, setWorkdirPick] = useState<string | null>(null);
   const [workdirMode, setWorkdirMode] = useState<WorkdirMode>('worktree');
@@ -128,7 +145,7 @@ export function useLaunchComposerState(args: {
   const [harnessSurface, setHarnessSurface] = useState<'minimal' | 'inherit' | null>(null);
   const [plugins, setPlugins] = useState<readonly string[] | null>(null);
   const [worktreeBaseRef, setWorktreeBaseRef] = useState<string | null>(null);
-  const [githubCredential, setGithubCredential] = useState<LaunchCredentialSource | null>(null);
+  const [githubLogin, setGithubLogin] = useState<LaunchSourceChoice>('');
 
   const mode: LaunchMode = modeOverride ?? launchMode ?? 'worker';
 
@@ -170,7 +187,9 @@ export function useLaunchComposerState(args: {
      nothing trusted is linked. A pick whose project has vanished or lost trust
      falls back to that default rather than launching somewhere the menu no
      longer offers. */
-  const defaultWorkdirId: string = projectOptions.find((p) => p.trusted)?.projectId ?? SCRATCH_OPTION.id;
+  const usable = projects.filter((p) => p.trusted && !p.scratch);
+  const defaultWorkdirId: string = (usable.find((p) => p.id === lastProjectId)
+    ?? usable.find((p) => !hasOnlyAnId(p.name)) ?? usable[0])?.id ?? SCRATCH_OPTION.id;
   const workdirId = workdirPick !== null
     && workdirs.some((w) => w.id === workdirPick && !w.disabledReason)
     ? workdirPick
@@ -308,13 +327,23 @@ export function useLaunchComposerState(args: {
 
   /* The tool's provider and GitHub, each only when picked: an absent key is
      Auto, and an empty object is not sent at all. */
-  const credentialSources = useMemo(() => {
+  const chosenLogins = useMemo(() => {
+    const own = credentialKey ? parseLaunchSourceChoice(login) : null;
+    const github = parseLaunchSourceChoice(githubLogin);
     const sources: NonNullable<LaunchConfig['credentialSources']> = {
-      ...(credential && credentialKey ? { [credentialKey]: credential } : {}),
-      ...(githubCredential ? { github: githubCredential } : {}),
+      ...(own && credentialKey ? { [credentialKey]: own.source } : {}),
+      ...(github ? { github: github.source } : {}),
     };
-    return Object.keys(sources).length > 0 ? sources : null;
-  }, [credential, credentialKey, githubCredential]);
+    /* The one space login that was picked by name; its source alone means the space's default. */
+    const ids = {
+      ...(own?.spaceCredentialId && credentialKey ? { [credentialKey]: own.spaceCredentialId as EntityId } : {}),
+      ...(github?.spaceCredentialId ? { github: github.spaceCredentialId as EntityId } : {}),
+    };
+    return {
+      ...(Object.keys(sources).length > 0 ? { credentialSources: sources } : {}),
+      ...(Object.keys(ids).length > 0 ? { spaceCredentialIds: ids } : {}),
+    };
+  }, [login, credentialKey, githubLogin]);
 
   const config: LaunchConfig = useMemo(() => ({
     teamMemberId: (teammate?.id ?? null) as EntityId | null,
@@ -322,7 +351,8 @@ export function useLaunchComposerState(args: {
     model,
     reasoningEffort: effortPinned,
     accessMode,
-    ...(credentialSources ? { credentialSources } : {}),
+    ...chosenLogins,
+    ...(interactionProfileId ? { interactionProfileId: interactionProfileId as EntityId } : {}),
     ...(harnessApplies && harnessSurface ? { harnessSurface } : {}),
     ...(harnessApplies && plugins !== null && harnessSurface !== 'inherit'
       ? { plugins, ...(pluginSkills ? { pluginSkills } : {}) }
@@ -333,7 +363,7 @@ export function useLaunchComposerState(args: {
       : { kind: 'project' as const, projectId: workdirId as ProjectId },
     workdirMode,
     ...(workdirMode === 'worktree' && worktreeBaseRef ? { worktreeBaseRef } : {}),
-  }), [teammate, toolId, model, effortPinned, accessMode, credentialSources, worktreeBaseRef, harnessApplies, harnessSurface, plugins, pluginSkills, mode, workdirId, workdirMode]);
+  }), [teammate, toolId, model, effortPinned, accessMode, chosenLogins, interactionProfileId, worktreeBaseRef, harnessApplies, harnessSurface, plugins, pluginSkills, mode, workdirId, workdirMode]);
 
   return {
     config,
@@ -357,8 +387,8 @@ export function useLaunchComposerState(args: {
       accessMode,
       onAccessModeChange: setAccessMode,
       credentialProviderLabel,
-      credential: credentialKey ? credential : null,
-      onCredentialChange: setCredential,
+      credential: credentialKey ? parseLaunchSourceChoice(login)?.source ?? null : null,
+      onCredentialChange: (next: LaunchCredentialSource | null) => setLogin(next ?? ''),
       harnessApplies,
       harnessSurface,
       onHarnessChange: setHarnessSurface,
@@ -373,8 +403,13 @@ export function useLaunchComposerState(args: {
     more: {
       worktreeBaseRef,
       onWorktreeBaseRefChange: setWorktreeBaseRef,
-      githubCredential,
-      onGithubCredentialChange: setGithubCredential,
+      login: credentialKey ? login : '',
+      onLoginChange: setLogin,
+      loginProvider: credentialKey,
+      githubLogin,
+      onGithubLoginChange: setGithubLogin,
+      interactionProfileId,
+      onInteractionProfileChange: setInteractionProfileId,
       pluginsBlock,
     },
   };

@@ -53,13 +53,12 @@
 .lcd--v3 .lcd-refusal { position: static; margin: 0 var(--g) 8px; box-shadow: none; }
 .lcd--v3 button:focus-visible { outline: 2px solid var(--pn-info); outline-offset: 1px; }
 .lcd--v3 .lcd-mi[aria-checked='true'],
-.lcd--v3 .lcd-tool[aria-expanded='true'],
-.lcd--v3 .lcd-seg button[aria-checked='true'] {
+.lcd--v3 .lcd-tool[aria-expanded='true'] {
   background: var(--pn-info-soft);
   color: var(--lcd3-selection) !important;
 }
 .lcd--v3 .lcd-ck { color: var(--lcd3-selection); }
-.lcd--v3 .lcd-field h4, .lcd--v3 .lcd-grp {
+.lcd--v3 .lcd-grp {
   color: var(--pn-ink-2);
   font: 600 var(--pn-fs-label)/1.4 var(--pn-ui);
   letter-spacing: normal;
@@ -132,22 +131,6 @@
 }
 .lcd3-titleline { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
-.lcd3-addfull {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px dashed var(--pn-line-2);
-  border-radius: var(--pn-r-xs);
-  background: none;
-  cursor: pointer;
-  color: var(--pn-ink-3) !important;
-  font-size: 16px !important;
-}
-.lcd3-addfull:hover { border-color: var(--pn-ink-3); color: var(--pn-ink) !important; }
-.lcd3-addfull[aria-disabled='true'] { opacity: 0.6; }
-
 /* The subject takes the row's free space unless an in-full lane shares it
    (the lane then gets it). The hover pad's -6px sits on the slot, not the
    button: a negative margin inside a content-sized slot made the button's
@@ -199,23 +182,6 @@
 .lcd3-lane[data-less] { mask-image: linear-gradient(90deg, transparent, black 36px); }
 .lcd3-lane[data-less][data-more] { mask-image: linear-gradient(90deg, transparent, black 36px, black calc(100% - 44px), transparent); }
 
-.lcd3-fullchip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 240px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-surface);
-  cursor: pointer;
-  font-size: 13px !important;
-}
-.lcd3-fullchip__t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lcd3-fullchip__kb { color: var(--pn-ink-3); font: 11px var(--pn-mono); }
-.lcd3-fullchip[data-over] { border-color: var(--pn-block); background: color-mix(in srgb, var(--pn-block) 9%, var(--pn-card)); }
-
 /* A menu for an item inside a scrolling lane, placed by layout offsets. */
 .lcd3-float { position: absolute; z-index: 21; width: 0; height: 0; }
 .lcd3-float > .lcd-menu--down { top: 6px; }
@@ -262,12 +228,6 @@
   background: var(--pn-card);
   box-shadow: inset 0 0 0 1px var(--pn-info);
 }
-/* The chips line up with the notes and the title: one gutter, not mcp.css's
-   padding on top of it — 2px kept inside the scroller so a chip's focus ring
-   is not clipped. */
-.lcd--v3 .mcp-launch-slot { margin: 0 calc(var(--g) - 2px) 4px; padding: 2px; }
-.lcd--v3 .mcp-launch-slot[hidden] { display: none; }
-
 /* ------------------------------------------------------------- the strip */
 
 .lcd3-strip {
@@ -280,6 +240,13 @@
   padding: 4px var(--g) 12px;
 }
 .lcd3-attach { flex: none; height: 30px; padding: 0 12px; border-style: solid; border-radius: var(--pn-r-md); }
+.lcd3-attach[data-on] { border-color: transparent; background: var(--pn-hover); }
+.lcd3-attach[data-on] b { color: var(--pn-ink); font-weight: 600; }
+.lcd3-attach[data-attention] { border-color: var(--pn-wait); }
+.lcd3-connmenu { width: min(340px, calc(100cqw - 32px)); min-width: 0; padding: 4px 14px 10px; }
+.lcd3-connmenu .lcd-grp { padding: 10px 0 4px; }
+.lcd3-connmenu ul { margin: 6px 0; padding: 0; list-style: none; }
+.lcd3-connmenu .lcd-other li { display: flex; justify-content: space-between; padding: 3px 0; font-size: 13px; }
 .lcd3-suggestn { color: var(--pn-ink-3); }
 .lcd3-lane--strip { gap: 6px; }
 
@@ -302,7 +269,6 @@
 .lcd3-grp:hover, .lcd3-grp[aria-expanded='true'] { border-color: var(--pn-ink-3); }
 .lcd3-grp[data-edited] { border-color: color-mix(in srgb, var(--pn-wait) 55%, transparent); background: var(--pn-wait-soft); }
 .lcd3-grp[data-jev] { border-color: color-mix(in srgb, var(--lcd3-jev) 45%, transparent); background: var(--lcd3-jev-soft); }
-.lcd3-grp[data-unsent] { border-style: dashed; opacity: 0.8; }
 .lcd3-jevn { color: var(--lcd3-jev); font-weight: 600; }
 .lcd3-grp--upload { cursor: default; }
 .lcd3-grp__name { overflow: hidden; max-width: 140px; text-overflow: ellipsis; }
@@ -374,18 +340,6 @@
 .lcd3-tag { flex: none; color: var(--pn-ink-3); font-size: 11px; white-space: nowrap; }
 .lcd3-tag--jev { color: var(--lcd3-jev); }
 .lcd3-tag--added { color: var(--pn-wait); }
-.lcd3-rowact {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--pn-line);
-  border-radius: 5px;
-  background: none;
-  cursor: pointer;
-  white-space: nowrap;
-  color: var(--pn-ink-3) !important;
-  font-size: 11px !important;
-}
-.lcd3-rowact[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
 .lcd3-groupfoot { margin-top: 6px; padding: 6px 2px 2px; border-top: 1px solid var(--pn-line); }
 .lcd3-small { height: 28px; padding: 0 12px; }
 
@@ -457,7 +411,6 @@
 
 @container card (max-width: 680px) {
   .lcd3-subject { font-size: var(--pn-fs-title) !important; }
-  .lcd3-fullchip { max-width: 180px; }
   .lcd3-grp { padding: 0 9px; }
 }
 @container card (max-width: 560px) {
