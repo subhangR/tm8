@@ -12,7 +12,9 @@ import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { BLUEPRINT_NODE_URI, CollabError, confirmOnlyNodeKinds, type ChatMode } from '@tm8/contract';
+import {
+  BLUEPRINT_NODE_URI, CollabError, confirmOnlyNodeKinds, toolSwitchRefusal, toolsOffOf, type ChatMode, type ToolSwitch,
+} from '@tm8/contract';
 import {
   AntigravityHarnessAdapter,
   DeepSeekHarnessAdapter,
@@ -81,7 +83,50 @@ export interface ChatProviderToolPolicy {
  * path-confined to the cwd, `Bash` is not confined at all and reaches whatever
  * the node's OS user reaches.
  */
-export function chatProviderToolPolicy(mode: ChatMode): ChatProviderToolPolicy {
+export function chatProviderToolPolicy(mode: ChatMode, toolsOff: readonly ToolSwitch[] = []): ChatProviderToolPolicy {
+  const policy = modeToolPolicy(mode);
+  const gone = new Set(toolsOff.flatMap((tool) => CHAT_SWITCH_TOOLS[tool].native));
+  const kept = (rule: string) => !gone.has(rule.split('(')[0]!);
+  const goneHere = new Set(chatToolsSwitchedOff(toolsOff).map((name) => `mcp__tm8__${name}`));
+  return {
+    availableTools: policy.availableTools.filter(kept),
+    allowedTools: policy.allowedTools.filter((rule) => kept(rule) && !goneHere.has(rule)),
+  };
+}
+
+/**
+ * What each of a teammate's tool switches takes out of a chat: the agent
+ * program's own tools, and tm8's tools that do the same. A chat has no in-process
+ * helpers to take away (`modeToolPolicy`), so `helpers` is already so.
+ */
+const CHAT_SWITCH_TOOLS: Readonly<Record<ToolSwitch, { native: readonly string[]; tm8: readonly string[] }>> = {
+  edit: { native: ['Edit', 'Write'], tm8: ['repo_write', 'repo_edit', 'repo_multi_edit'] },
+  web: { native: ['WebFetch', 'WebSearch'], tm8: ['web_fetch', 'web_search'] },
+  helpers: { native: [], tm8: [] },
+};
+
+/** tm8's own tools a teammate's switches take away, whatever program runs the chat. */
+export function chatToolsSwitchedOff(toolsOff: readonly ToolSwitch[]): string[] {
+  return toolsOff.flatMap((tool) => [...CHAT_SWITCH_TOOLS[tool].tm8]);
+}
+
+/**
+ * The tools this chat's teammate goes without (`capabilities.launch.toolsOff`),
+ * read at each start. Refuses the chat where its program cannot hold one, as a
+ * session's launch does (`resolveLaunchConfig`).
+ */
+export async function chatToolsOff(
+  db: Db, claims: DbClaims, input: { teammateId: string; agentTool: string }, directApi = false,
+): Promise<ToolSwitch[]> {
+  const rows = await db.query<{ capabilities: Record<string, unknown> | null }>(
+    claims, 'select capabilities from public.team_members where entity_id = $1::uuid', [input.teammateId]);
+  const off = toolsOffOf(rows[0]?.capabilities);
+  const refusal = toolSwitchRefusal(off, input.agentTool, directApi ? [] : undefined);
+  if (refusal) throw new CollabError('invalid_input', refusal, { details: { reason: 'tool_switch_not_held', toolsOff: off } });
+  return off;
+}
+
+function modeToolPolicy(mode: ChatMode): ChatProviderToolPolicy {
   // Plan is read-only (packages/mcp/src/modes.ts): no Bash, Edit or Write, so
   // nothing a plan turn runs can change the checkout or reach the network.
   if (isReadOnlyMode(mode)) {
@@ -330,6 +375,7 @@ export function createChatLaunchConfigResolver(
     const mintClaims: DbClaims = input.requesterAuthKind
       ? { identityId: input.requesterIdentityId, authKind: input.requesterAuthKind }
       : { identityId: input.requesterIdentityId };
+    const toolsOff = await chatToolsOff(options.db, mintClaims, input);
     const minted = await issueAgentRuntimeSession(options.db, mintClaims, {
       chatId: input.chatId,
       teamMemberId: input.teammateId,
@@ -363,7 +409,7 @@ export function createChatLaunchConfigResolver(
             TM8_CHAT_ID: input.chatId,
             TM8_CHAT_MODE: input.chatMode,
             TM8_CHAT_SPACE_ID: input.spaceId,
-            TM8_CHAT_HIDDEN_TOOLS: [...CLAUDE_NATIVE_REPLACEMENTS].join(','),
+            TM8_CHAT_HIDDEN_TOOLS: [...new Set([...CLAUDE_NATIVE_REPLACEMENTS, ...chatToolsSwitchedOff(toolsOff)])].join(','),
             // Always set, and always the thread's own cwd. This used to be
             // conditional on a clone existing, which is why every MCP repo tool
             // on the production node answered `project_unavailable` — the
@@ -379,7 +425,7 @@ export function createChatLaunchConfigResolver(
     // mint (atomic per-thread replacement in 105's SQL), so a stale file can
     // never hold the only live secret.
     await writeFile(mcpConfigPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-    const tools = chatProviderToolPolicy(input.chatMode);
+    const tools = chatProviderToolPolicy(input.chatMode, toolsOff);
     return {
       // No `cwd` override: the thread's directory is bound at start and the
       // orchestrator already passes it as `input.cwd`. Returning one here was

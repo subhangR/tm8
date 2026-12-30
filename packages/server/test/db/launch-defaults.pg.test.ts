@@ -115,6 +115,10 @@ beforeAll(async () => {
     ids.mNew = await memory(c, s, 'current claim');
     await edge(c, s, ids.mNew, ids.mOld, 'supersedes');
     ids.mSpace = await memory(c, s, 'space memory, nobody remembers it');
+    // Suggested by an agent and not kept (513): no launch loads it, Draco's or one that builds on Draco.
+    ids.mSuggested = await memory(c, s, 'suggested memory, nobody kept it');
+    await edge(c, s, ids.teammate, ids.mSuggested, 'may_remember');
+    await edge(c, s, ids.parent, ids.mSuggested, 'may_remember');
     // Draco builds on Lead, and Lead on Chief: their memories come down the line.
     ids.mChief = await memory(c, s, 'chief memory');
     await edge(c, s, ids.chief, ids.mChief, 'remembers');

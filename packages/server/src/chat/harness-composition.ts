@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { CollabError, type McpSelection } from '@tm8/contract';
+import { CollabError, type McpSelection, type ToolSwitch } from '@tm8/contract';
 import {
   ANTIGRAVITY_BINARY, DIRECT_API_KEY_ENV, HarnessRegistry, apiKeyBackendKeyVar, codexApiKeyProviderConfig,
   isApiKeyCredentialProvider, connectorBridgeConfig, generalBrowserSurface,
@@ -22,7 +22,7 @@ import {
   type ChatCredentialPreparationPort,
 } from './credential-boundary.js';
 import { chatCredentialRoute, type ChatCredentialBinding, type ChatCredentialResolverOptions } from './credentials.js';
-import { chatProviderToolPolicy, chatSystemPrompt } from './compose.js';
+import { chatProviderToolPolicy, chatSystemPrompt, chatToolsOff, chatToolsSwitchedOff } from './compose.js';
 import type { ChatLaunchConfigInput } from './runtime.js';
 
 export interface ChatPreparedLaunchInput extends ChatLaunchConfigInput {
@@ -109,6 +109,14 @@ export function chatCodexMcpSettings(servers: readonly McpDescriptor[]): Json {
   }])) };
 }
 
+/** Codex's settings for a teammate's switches, as its `-c` flags say them for a session. */
+function codexToolSwitchSettings(toolsOff: readonly ToolSwitch[]): Record<string, Json> {
+  return {
+    ...(toolsOff.includes('web') ? { web_search: 'disabled' } : {}),
+    ...(toolsOff.includes('helpers') ? { features: { multi_agent: false, multi_agent_v2: false } } : {}),
+  };
+}
+
 function claimsForLaunch(input: ChatPreparedLaunchInput): DbClaims {
   return {
     identityId: input.requesterIdentityId,
@@ -140,6 +148,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
     };
     // Admission precedes every resource write or runtime grant mint.
     await options.registry.admit(target, options.requiredCapabilities);
+    const toolsOff = await chatToolsOff(options.db, claimsForLaunch(input), input, route.harness === 'api');
       const credential = await credentials.prepare(input, owner);
     let root: ChatLaunchDirectory | undefined;
     let grant: IssuedAgentRuntimeSession | undefined;
@@ -178,6 +187,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
         if (!modelMaterial.env[config.env_key]) throw new Error(`${config.name} route unavailable`);
         codexSettings.model_providers = { [provider]: config };
       }
+      if (route.harness === 'codex') Object.assign(codexSettings, codexToolSwitchSettings(toolsOff));
       root = await ChatLaunchDirectory.create(options.dataDir, owner);
       grant = await issueAgentRuntimeSession(options.db, claims, {
         chatId: input.chatId, teamMemberId: input.teammateId, fence,
@@ -197,11 +207,14 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
         ...browserLease.config, sessionId:input.chatId, taskIds:browserLease.config.binding ? [browserLease.config.binding.taskId] : [],
         ownerId:input.requesterIdentityId, cwd:input.cwd,
       }) : null;
-      const tools = chatProviderToolPolicy(input.chatMode);
+      const tools = chatProviderToolPolicy(input.chatMode, toolsOff);
       const readOnly = isReadOnlyMode(input.chatMode);
       const nativeTools = route.harness === 'claude' ? tools.availableTools : [];
-      const tm8Tools = exposedToolNames(input.chatMode, MCP_TOOL_NAMES);
-      const hiddenTools = route.harness === 'claude' ? tm8Tools.filter(name => !tools.allowedTools.includes(`mcp__tm8__${name}`)) : [];
+      const switchedOff = chatToolsSwitchedOff(toolsOff);
+      const everyTool = exposedToolNames(input.chatMode, MCP_TOOL_NAMES);
+      const tm8Tools = everyTool.filter(name => !switchedOff.includes(name));
+      const hiddenTools = route.harness === 'claude'
+        ? everyTool.filter(name => !tools.allowedTools.includes(`mcp__tm8__${name}`)) : switchedOff;
       const connectorEnv = { TM8_BASE_URL: options.baseUrl, TM8_AGENT_RUNTIME_TOKEN: grant.token, TM8_CHAT_ID: input.chatId };
       const connectors = connectorBridgeConfig(selections);
       const descriptors: McpDescriptor[] = [
@@ -227,6 +240,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       const capabilityDescriptor = {
         harness: route.harness, nativeTools, allowedTools, readOnly,
         browser: browserSurface ? {mode:simpleBrowser?'simple':'approved',binding:browserLease?.config.binding,configSha256:browserLease?.config.configSha256} : null,
+        ...(toolsOff.length > 0 ? { toolsOff } : {}),
         selections: selections.map((s: McpSelection) => ({ serverId: s.serverId, credentialId: s.credentialId ?? null })),
         // This existing node plugin is a Claude plugin; do not claim Codex loaded it.
         skillsPluginDir: route.harness === 'claude' ? options.skillsPluginDir ?? null : null,

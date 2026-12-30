@@ -40,7 +40,7 @@ async function rig() {
   const dataDir = await mkdtemp(join(tmpdir(), 'tm8-chat-compose-'));
   dirs.push(dataDir);
   const sessions = new Map<string, ResolvedAuthSession>();
-  const state = { revoked: false, denied: false, connectorCredential: CREDENTIAL, failRevoke: false };
+  const state = { revoked: false, denied: false, connectorCredential: CREDENTIAL, failRevoke: false, toolsOff: [] as string[] };
   const rpc = vi.fn(async (_claims, name: string, args: unknown[]) => {
     if (name === 'issue_agent_runtime_session') {
       for (const id of sessions.keys()) sessions.delete(id);
@@ -62,7 +62,8 @@ async function rig() {
     }
     throw new Error(`Unexpected RPC ${name}`);
   });
-  const db = { rpc } as unknown as Db;
+  const query = vi.fn(async () => [{ capabilities: { launch: { toolsOff: state.toolsOff } } }]);
+  const db = { rpc, query } as unknown as Db;
   const bind = vi.fn(async () => [{ serverId: CONNECTOR, credentialId: CREDENTIAL }]);
   const authorize = vi.fn(async () => ({
     sessionId: CHAT, spaceId: SPACE, identityId: input.requesterIdentityId, serverId: CONNECTOR,
@@ -121,6 +122,24 @@ describe('private generation launch composition', () => {
       .toEqual([CHAT, fence.leaseEpoch, fence.generation, prepared.launch.runtimeGrantId]);
     await expect(stat(material.modelConfigDir)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(stat(material.mcpConfigPath)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('holds a teammate\u2019s tool switches in Codex, and refuses the one Codex cannot hold', async () => {
+    const { resolve, state, rpc } = await rig();
+    const before = await resolve(input, owner, fence);
+    state.toolsOff = ['web', 'helpers'];
+    const prepared = await resolve(input, owner, fence);
+    const material = await prepared.launch.materialize();
+    expect(material.providerConfig).toMatchObject({ web_search: 'disabled', features: { multi_agent: false, multi_agent_v2: false } });
+    expect(material.mcpServers[0]!.env.TM8_CHAT_HIDDEN_TOOLS).toBe('web_fetch,web_search');
+    expect(material.allowedTools).not.toContain('mcp__tm8__web_search');
+    // A running chat notices: its next turn does not carry on in the old process.
+    expect(prepared.toolPolicyHash).not.toBe(before.toolPolicyHash);
+
+    state.toolsOff = ['edit'];
+    rpc.mockClear();
+    await expect(resolve(input, owner, fence)).rejects.toMatchObject({ code: 'invalid_input', message: expect.stringContaining('changing files') });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('preserves Claude native policy and hides only replaced tm8 tools', async () => {
