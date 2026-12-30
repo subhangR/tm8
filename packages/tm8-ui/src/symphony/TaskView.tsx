@@ -18,6 +18,7 @@ import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask } from './symphony-model';
 import { readOutputs } from './outputs';
+import { Robot, RobotOf } from './Robot';
 import { Icon, IconButton, Long, Outputs } from './parts';
 
 interface Page { messages: readonly MessageView[]; subtasks: readonly EntitySummary[]; made: readonly EntitySummary[]; last: SessionTranscriptEntry | null }
@@ -156,6 +157,7 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
       <header className="dk-task__head" data-look={look}>
         <IconButton art="back" label="Previous session (←)" off={place.of < 2} onPress={() => onStep(-1)} tag="symphony-previous" />
         <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="symphony-next" />
+        <RobotOf session={session} size={22} />
         <h2 title={task.title}>{task.title}</h2>
         <span className="dk-word" data-group={task.group}>{task.word}</span>
         <span className="dk-gap" />
@@ -213,9 +215,10 @@ function SubTask({ task, now, onOpen }: { task: EntitySummary; now: number; onOp
 
 function Said({ message, mine, now, onOpen }: { message: MessageView; mine: boolean; now: number; onOpen(id: EntityId, kind?: string): void }) {
   const { body, attachments } = message.content;
+  const author = message.createdBy;
   return (
     <li className="dk-said" data-mine={mine || undefined} data-testid="symphony-message">
-      <p className="dk-said__who"><strong>{mine ? 'You' : message.createdBy.displayName}</strong><Ago at={message.createdAt} now={now} />{message.replyCount > 0 ? <span className="dk-quiet">{message.replyCount === 1 ? '1 reply' : `${message.replyCount} replies`}</span> : null}</p>
+      <p className="dk-said__who">{author.isAgent || author.kind === 'team_member' ? <Robot id={author.id} name={author.displayName} size={22} /> : null}<strong>{mine ? 'You' : message.createdBy.displayName}</strong><Ago at={message.createdAt} now={now} />{message.replyCount > 0 ? <span className="dk-quiet">{message.replyCount === 1 ? '1 reply' : `${message.replyCount} replies`}</span> : null}</p>
       <Long text={body}><Markdown source={body} onOpenEntity={(id) => onOpen(id as EntityId)} /></Long>
       {attachments.length > 0 ? <p>{attachments.map((file) => <button key={file.fileEntityId} type="button" className="dk-link" onClick={() => onOpen(file.fileEntityId, 'file')}>{file.name}</button>)}</p> : null}
     </li>

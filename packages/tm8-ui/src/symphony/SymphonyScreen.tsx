@@ -23,6 +23,7 @@ import { sessionsInOrder, type SymphonyTask } from './symphony-model';
 import { LaunchDialog } from './LaunchDialog';
 import { EntityDialog, Icon, type Opened } from './parts';
 import { useSpaceTasks } from './space-tasks';
+import { RobotOf } from './Robot';
 import { StartBox } from './StartBox';
 import { add, close, follow, named, pageOfKind, tabsOf, type Place } from './tabs';
 import { TabStrip } from './TabStrip';
@@ -202,7 +203,7 @@ function Waits({ title, all, onPick }: { title: string; all: readonly SymphonyTa
   return (
     <section className="dk-waits" aria-label={title}>
       <h2>{title} <span className="dk-quiet">{all.length}</span></h2>
-      <ul>{all.slice(0, 5).map((task) => <li key={task.id}><button type="button" onClick={() => onPick(task.id)}><span className="dk-row__title">{task.title}</span><span className="dk-quiet">{[task.session?.teammate?.title, task.word].filter(Boolean).join(' · ')}</span><Icon art="turn" size={12} /></button></li>)}</ul>
+      <ul>{all.slice(0, 5).map((task) => <li key={task.id}><button type="button" onClick={() => onPick(task.id)}><RobotOf session={task.session} size={22} /><span className="dk-row__title">{task.title}</span><span className="dk-quiet">{[task.session?.teammate?.title, task.word].filter(Boolean).join(' · ')}</span><Icon art="turn" size={12} /></button></li>)}</ul>
     </section>
   );
 }

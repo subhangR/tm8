@@ -7,6 +7,7 @@ import type { EntityId, SpaceId } from '@tm8/contract';
 import { createdIdOf, newEntityInput } from '../authoring';
 import { canLaunch } from '../domain/launch';
 import { launchPrompt, useLaunchComposerState } from '../new-session';
+import { Robot } from './Robot';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import { named } from '../views/HomeScreen';
 import type { GateData } from '../views/useGateData';
@@ -125,6 +126,7 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
   const submit = (event: FormEvent) => { event.preventDefault(); void make(true); };
 
   const teammate = bind.teammateId ?? launch.teammates.find((one) => one.id === config.teamMemberId)?.id ?? '';
+  const who = launch.teammates.find(({ id }) => id === teammate);
   return (
     <form className="dk-box" onSubmit={submit} data-testid={under ? 'symphony-box-under' : 'symphony-box'}>
       <textarea ref={field} rows={1} data-keeps-draft className="dk-box__words" value={words} enterKeyHint={sends ? 'send' : 'enter'}
@@ -137,6 +139,7 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
           event.currentTarget.form?.requestSubmit();
         }} />
       <div className="dk-box__row">
+        {who ? <Robot id={who.id} name={who.name} size={32} model={config.model} effort={config.reasoningEffort} /> : null}
         <select aria-label="Teammate" value={teammate} onChange={(event) => bind.onPickTeammate(event.target.value)}>
           {launch.teammates.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>

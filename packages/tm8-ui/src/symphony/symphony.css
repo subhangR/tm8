@@ -217,3 +217,15 @@
 .dk-hosted[data-look='details'] [data-testid='panel-header'] { display: none; }
 .dk-bar__head { justify-content: space-between; }
 .dk .dk-bar__head .dk-icon { width: 28px; height: 28px; opacity: 1; }
+
+/* ---- the robots ---- */
+.dk-robot { flex: none; display: inline-flex; }
+.dk-said__who { align-items: center; }
+.dk-row__main .dk-robot { margin-inline: auto 2px; }
+.dk-task__head > .dk-robot { margin-inline-start: 6px; }
+.dk-mates__list li { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.dk-mates__list li > .dk-mate__face { grid-row: 1 / span 2; }
+.dk-mates__list li > .dk-mate__name { align-self: end; }
+.dk-mates__list li > .dk-quiet { align-self: start; }
+.dk-mates__list li > .dk-mate__acts { grid-column: 1 / -1; }
+.dk .dk-mates__list { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }

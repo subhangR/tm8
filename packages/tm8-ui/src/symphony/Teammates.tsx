@@ -2,6 +2,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import { createdIdOf, newEntityInput } from '../authoring';
+import { Robot } from './Robot';
 import { LAUNCH_MODES, launchModelLabel } from './teammate-words';
 import type { GateData } from '../views/useGateData';
 
@@ -80,6 +81,7 @@ export function Teammates({ data, busyWith, onGive, onOpen }: {
           const at = busyWith.get(one.id) ?? 0;
           return (
             <li key={one.id} data-testid="symphony-teammate">
+              <button type="button" className="dk-mate__face" aria-label={`Open ${one.name}`} onClick={() => onOpen(one.id as EntityId)}><Robot id={one.id} name={one.name} size={64} model={one.model} /></button>
               <button type="button" className="dk-mate__name" onClick={() => onOpen(one.id as EntityId)}>{one.name}</button>
               <p className="dk-quiet">{[LAUNCH_MODES.find(({ id }) => id === one.mode)?.label, launchModelLabel(one.model), at ? `${at} running` : ''].filter(Boolean).join(' · ')}</p>
               <p className="dk-mate__acts">
