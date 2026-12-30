@@ -1,15 +1,15 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:5afe44106e10bd51662d17644ea5edd46c49930d8439c86df85df5a697d10da7",
+  "catalogDigest": "sha256:cc09190f26ba85fe3c37df176181287d3c3f1d745e365909058529eb59a211ca",
   "catalog": {
-    "total": 464,
-    "v1": 463,
+    "total": 465,
+    "v1": 464,
     "reserved": 1,
-    "http": 462,
+    "http": 463,
     "ws": 1,
-    "registerableV1Http": 461,
+    "registerableV1Http": 462,
     "methods": {
-      "GET": 166,
+      "GET": 167,
       "POST": 224,
       "PATCH": 25,
       "DELETE": 23,
@@ -17,12 +17,12 @@
       "WS": 2
     },
     "kinds": {
-      "read": 173,
+      "read": 174,
       "command": 289,
       "stream": 2
     },
-    "uniqueNames": 464,
-    "uniqueBindings": 463
+    "uniqueNames": 465,
+    "uniqueBindings": 464
   },
   "reservedOperations": [
     "bridge.fetchBlob"
@@ -959,6 +959,13 @@
         "operation": "launch.defaults",
         "method": "GET",
         "path": "/v2/spaces/:spaceId/launch/defaults",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "launch.claudeConnectors",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/launch/claude-connectors",
         "status": "registered",
         "source": "server-router"
       },
@@ -3651,7 +3658,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 433
+    "unimplementedV1Http": 434
   },
   "schemas": {
     "additive": {
@@ -5633,6 +5640,23 @@
         "intentTags": [
           "launch",
           "defaults"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "launch.claudeConnectors",
+        "noun": "session",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/launch.claudeConnectors",
+        "intentTags": [
+          "launch",
+          "claude",
+          "connectors"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

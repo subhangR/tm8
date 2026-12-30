@@ -1,3 +1,5 @@
+import { registerClaudeConnectorsHandler } from '../launch/claude-connectors.js';
+import { isConnectorPick } from '@tm8/execution';
 import { McpSessionBindings, type McpBindingClaims } from '../mcp/session-bindings.js';
 import { resolveHeaders } from '../headers/resolve.js';
 import { loadDispatcherRoster } from '../launch/roster.js';
@@ -453,6 +455,12 @@ export class DbGraphPort implements GraphPort {
     const claims = this.claims(auth);
     if (claims.authKind === 'link' || claims.viaLinkId) return true;
     return Boolean((await resolveBearerIdentity(this.db, agentToken)).viaLinkId);
+  }
+
+  launcher(auth: GraphAuth): { identityId: string | null; nodeAdmin: boolean } {
+    const claims = this.claims(auth);
+    // Through a link nobody is an admin of this server, whoever made the link.
+    return { identityId: claims.identityId ?? null, nodeAdmin: claims.nodeAdmin === true && !claims.viaLinkId };
   }
 
   /**
@@ -4103,6 +4111,7 @@ function registerHandlers(
   const checkouts = sessionCheckoutHandlers({ db, resolveOwner, ...(dataDir === undefined ? {} : { dataDir }) });
   registry.register('execution.gitCheckouts', checkouts.gitCheckouts);
   registry.register('execution.gitCheckoutDiff', checkouts.gitCheckoutDiff);
+  registerClaudeConnectorsHandler(registry, { spawnService, owner: resolveOwner });
   registry.register('execution.spawn', (ctx) =>
     singleFlight(inFlightKey('execution.spawn', ctx, commandEnvelope(ctx).clientMutationId), () =>
       executionSpawn(ctx)));
@@ -4128,6 +4137,15 @@ function registerHandlers(
     if (input.aboutEntityId !== undefined && ctx.identity.kind === 'bearer'
       && !isHumanAuthKind(ctx.identity.authKind) && runtimeChatIdOf(ctx) === null) {
       throw fail('forbidden', 'only a person, or a chat for its own sessions, sets aboutEntityId', { reason: 'about_not_allowed' });
+    }
+    // The agent acts with the person's own mail and files, so a person says so.
+    // An agent's bearer carries its launcher's identity and must not decide it.
+    if (input.claudeConnectors?.length) {
+      if (ctx.identity.kind === 'bearer' && !isHumanAuthKind(ctx.identity.authKind)) {
+        throw fail('forbidden', 'only a person can give a session connectors from their own Claude account', { reason: 'claude_connectors_not_allowed' });
+      }
+      const odd = input.claudeConnectors.find((pick) => !isConnectorPick(pick));
+      if (odd) throw fail('invalid_input', `claudeConnectors names something that is not a connector of a claude.ai account: ${odd.name}`, { reason: 'claude_connectors_invalid' });
     }
     if (input.storyId !== undefined && (input.taskIds !== undefined || input.newTask !== undefined || input.forceNewTask !== undefined)) {
       throw fail('invalid_input', 'storyId cannot be combined with taskIds, newTask or forceNewTask', { reason: 'story_spawn_conflict' });
@@ -4242,6 +4260,8 @@ function registerHandlers(
       ...(input.jevRunId ? { jevRunId: input.jevRunId } : {}),
       ...(input.harnessSurface ? { harnessSurface: input.harnessSurface } : {}),
       ...(input.plugins ? { plugins: input.plugins } : {}),
+      ...(input.claudeConnectors?.length && claims.identityId
+        ? { claudeConnectors: { by: claims.identityId, picks: input.claudeConnectors } } : {}),
       // Spread rather than `?? undefined` so an absent geometry stays ABSENT:
       // PtyHostService's clampDim falls back to 80x24 on any falsy value, and
       // an explicit `cols: undefined` would read the same way — but only the
