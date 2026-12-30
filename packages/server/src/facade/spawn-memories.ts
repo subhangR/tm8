@@ -16,8 +16,11 @@ export interface MemoryRow {
   entity_id: string;
   statement: string;
   version: number;
-  /** In the teammate's `remembers` working set (vs. only requested by id). */
-  remembered: boolean;
+  /**
+   * Hops from the launch teammate to the nearest one in its line that
+   * `remembers` it: 0 its own, above 0 a teammate it builds on, null neither.
+   */
+  depth: number | null;
   /** In some spawn task's `remembers` working set (D9: remembers(task → memory)). */
   task_remembered: boolean;
   superseded: boolean;
@@ -43,7 +46,7 @@ export function renderMemoryText(r: Pick<MemoryRow, 'statement' | 'superseded' |
 export async function loadMemoriesById(q: Querier, spaceId: string, ids: readonly string[]): Promise<MemoryRow[]> {
   return q.query<MemoryRow>(
     `select m.entity_id, m.statement, e.version,
-            false as remembered, false as task_remembered,
+            null::int as depth, false as task_remembered,
             exists (select 1 from public.edges s
                      where s.type = 'supersedes' and s.dst_id = m.entity_id) as superseded,
             exists (select 1 from public.edges d

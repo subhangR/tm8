@@ -18,33 +18,56 @@ import type { Querier } from '../db/types.js';
 import { loadSkillEquipment, loadTaskSkillEquipment } from '../skills/equipment.js';
 
 /**
- * The memories defaults: the teammate's and the spawn tasks' `remembers`,
- * minus superseded (a superseded memory is known-replaced context), in
+ * The teammate, then the teammates it builds on (`parent_id`), nearest first.
+ * Memories come down this line the way skills already do (`loadSkillEquipment`:
+ * same kind, same space, live, at most 16 hops up). A teammate that cannot be
+ * read or is gone gives an empty line, and with it no memories.
+ */
+export async function loadTeammateLineage(q: Querier, spaceId: string, teamMemberId: string): Promise<string[]> {
+  const rows = await q.query<{ id: string }>(
+    `with recursive chain as (
+       select e.id, e.parent_id, 0 as depth from public.entities e
+        where e.id = $1 and e.space_id = $2 and e.kind = 'team_member' and e.deleted_at is null
+       union all
+       select p.id, p.parent_id, c.depth + 1 from chain c join public.entities p on p.id = c.parent_id
+        where p.space_id = $2 and p.kind = 'team_member' and p.deleted_at is null and c.depth < 16
+     ) select id::text as id from chain order by depth`,
+    [teamMemberId, spaceId],
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * The memories defaults: what the teammate `remembers`, then what the
+ * teammates it builds on remember (nearest first), then the spawn tasks',
+ * minus superseded (a superseded memory is known-replaced context), each in
  * creation order — exactly the working set the no-selection path injects.
- * `fromTeammate` says which holder brought it (the teammate wins a tie).
+ * `depth` is hops from the launch teammate to the nearest one that remembers
+ * it (0 = its own), or null when only a task does (a teammate wins a tie).
  */
 export async function loadMemoryDefaults(
   q: Querier,
   spaceId: string,
   teamMemberId: string,
   taskIds: readonly string[],
-): Promise<Array<{ entityId: string; fromTeammate: boolean }>> {
-  const rows = await q.query<{ entity_id: string; from_teammate: boolean }>(
+): Promise<Array<{ entityId: string; depth: number | null }>> {
+  const lineage = await loadTeammateLineage(q, spaceId, teamMemberId);
+  const rows = await q.query<{ entity_id: string; depth: number | null }>(
     `select m.entity_id,
-            exists (select 1 from public.edges rt
-                     where rt.type = 'remembers' and rt.src_id = $1 and rt.dst_id = m.entity_id) as from_teammate
+            (select min(array_position($1::uuid[], rt.src_id)) - 1 from public.edges rt
+              where rt.type = 'remembers' and rt.src_id = any($1::uuid[]) and rt.dst_id = m.entity_id) as depth
        from public.memories m
        join public.entities e on e.id = m.entity_id and e.deleted_at is null
       where e.space_id = $2
         and exists (select 1 from public.edges r
                      where r.type = 'remembers' and r.dst_id = m.entity_id
-                       and (r.src_id = $1 or r.src_id = any($3::uuid[])))
+                       and (r.src_id = any($1::uuid[]) or r.src_id = any($3::uuid[])))
         and not exists (select 1 from public.edges s
                          where s.type = 'supersedes' and s.dst_id = m.entity_id)
-      order by m.created_at, m.entity_id`,
-    [teamMemberId, spaceId, [...taskIds]],
+      order by depth nulls last, m.created_at, m.entity_id`,
+    [lineage, spaceId, [...taskIds]],
   );
-  return rows.map((row) => ({ entityId: row.entity_id, fromTeammate: row.from_teammate }));
+  return rows.map((row) => ({ entityId: row.entity_id, depth: row.depth === null ? null : Number(row.depth) }));
 }
 
 /**

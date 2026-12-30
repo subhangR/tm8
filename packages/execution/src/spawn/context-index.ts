@@ -223,14 +223,15 @@ export interface MemoryCollapseResult {
 }
 
 /** The §10 Q1 rank of an entry path when there is no Jev rank: first to collapse → last. */
-const VIA_ORDER: Record<string, number> = { teammate: 0, inherited: 0, task: 1, requested: 2, selection: 2 };
+const VIA_ORDER: Record<string, number> = { inherited: 0, teammate: 1, task: 2, requested: 3, selection: 3 };
 
 /**
  * Whole memories up to the cap; beyond it the lowest-ranked collapse (§10
  * Q1). With Jev scores: lowest score first, a later pick before an earlier
  * one on a tie, and a critical memory never. Without: the stated order —
- * teammate-remembered, then task-remembered, then requested; within each,
- * unverified before verified; then oldest (earliest rendered) first.
+ * remembered by a teammate this one builds on, then teammate-remembered, then
+ * task-remembered, then requested; within each, unverified before verified;
+ * then oldest (earliest rendered) first.
  */
 export function collapseMemories(input: MemoryCollapseInput): MemoryCollapseResult {
   const bytes = input.texts.map((text) => utf8Bytes(serializeMemoryEntry(text)));

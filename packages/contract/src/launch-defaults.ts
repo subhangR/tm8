@@ -28,7 +28,7 @@ import type { SelectionHeaderSource } from './selection-header.js';
 export type LaunchDefaultVia =
   /** The teammate `remembers` / `equips` it. */
   | 'teammate'
-  /** One of the teammate's ancestors equips it. */
+  /** One of the teammates it builds on (its parent chain) `remembers` / `equips` it. */
   | 'inherited'
   /** The launch's task `remembers` / `equips` it. */
   | 'task'
