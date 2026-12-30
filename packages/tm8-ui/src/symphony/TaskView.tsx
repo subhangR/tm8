@@ -4,7 +4,7 @@
  * session itself and all details of the task are one press away, over this page.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { AttentionRequest, DurableWorkspaceEvent, EntityId, EntitySummary, MessageView, SessionTranscriptEntry } from '@tm8/contract';
+import type { AttentionRequest, DurableWorkspaceEvent, EntityId, EntitySummary, MessageView } from '@tm8/contract';
 import { doing, isOver, past, whoOf } from '../agents-board/agents';
 import { useWork, type WorkReads } from '../agents-board/reads';
 import { RequestCard, useAttentionOptional, type NeedsYouDoors } from '../attention';
@@ -13,7 +13,7 @@ import { useMobileSurface } from '../mobile';
 import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
 import { absTime, useNow } from '../kit/time';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
-import type { Seam } from '../data/seam';
+import { useLastWords } from '../transcript/last-words';
 import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask, type Tree } from './symphony-model';
@@ -22,8 +22,8 @@ import { readOutputs } from './outputs';
 import { Robot, RobotOf } from './Robot';
 import { Icon, IconButton, Long, Outputs } from './parts';
 
-interface Page { messages: readonly MessageView[]; subtasks: readonly EntitySummary[]; made: readonly EntitySummary[]; last: SessionTranscriptEntry | null }
-const NOTHING: Page = { messages: [], subtasks: [], made: [], last: null };
+interface Page { messages: readonly MessageView[]; subtasks: readonly EntitySummary[]; made: readonly EntitySummary[] }
+const NOTHING: Page = { messages: [], subtasks: [], made: [] };
 const MESSAGES = 60;
 
 /** Something that can change what stands here. */
@@ -38,33 +38,18 @@ function touches(event: DurableWorkspaceEvent, taskId: string, sessionId: string
   }
 }
 
-/** The server reads the end of a transcript, a window at a time. One that is full of what tools printed has no words in it, and then the one before it is read. */
-const WINDOWS = 6;
-async function lastWords(seam: Seam, sessionId: EntityId): Promise<SessionTranscriptEntry | null> {
-  let before: number | undefined;
-  for (let n = 0; n < WINDOWS; n += 1) {
-    const page = await seam.transcript(sessionId, { last: 30, ...(before === undefined ? {} : { before }) });
-    const said = [...page.entries].reverse().find((e) => e.source === 'assistant' && e.text.trim() !== '');
-    if (said) return said;
-    if (!page.hasOlder || typeof page.windowStart !== 'number') return null;
-    before = page.windowStart;
-  }
-  return null;
-}
-
 function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: EntityId | null): { page: Page; ready: boolean; failed: boolean; again(): void } {
   const { seam, spaceId } = host.data;
   const [state, setState] = useState<{ page: Page; ready: boolean; failed: boolean }>({ page: NOTHING, ready: false, failed: false });
   const read = useCallback(async () => {
     const quiet = <T,>(ask: Promise<T>, none: T): Promise<T> => ask.catch(() => none);
     /* The conversation is the page. The rest is beside it: when one of these cannot be read, the others still stand. */
-    const [messages, subtasks, made, said] = await Promise.all([
+    const [messages, subtasks, made] = await Promise.all([
       seam.messages(taskId, { order: 'newest', limit: MESSAGES }),
       quiet(seam.children(taskId, { limit: 100 }).then((p) => p.items), []),
       readOutputs(seam, spaceId, taskId, sessionId),
-      sessionId ? quiet(lastWords(seam, sessionId), null) : null,
     ]);
-    return { messages: messages.items, subtasks, made, last: said };
+    return { messages: messages.items, subtasks, made };
   }, [seam, spaceId, taskId, sessionId]);
 
   const run = useRef<() => void>(() => undefined);
@@ -131,13 +116,18 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
 
   const inDialog = useMemo<NeedsYouDoors>(() => ({ ...doors, openEntity: onPeek }), [doors, onPeek]);
 
+  const over = session ? isOver(session) : false;
+  const live = session && !over;
+  /* What the session says goes on while the task itself stands still, so it is read by itself. */
+  const { words, known } = useLastWords(data.seam, session?.id as EntityId ?? null, live === true);
+
   /* It opens at its end, where the newest stands, and stays there while the reader is there. */
   const scroller = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   useLayoutEffect(() => {
     const box = scroller.current;
     if (box && atEnd.current) box.scrollTop = box.scrollHeight;
-  }, [moments, asks.length, page.last, ready]);
+  }, [moments, asks.length, words, ready]);
 
   const act = async (what: () => Promise<unknown>) => {
     setProblem(null);
@@ -150,8 +140,6 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
       ? await data.seam.commands.complete(task.id, { clientMutationId: crypto.randomUUID(), expectedVersion: fresh.version, completerIds: [by as EntityId] })
       : await data.seam.commands.work(task.id, { clientMutationId: crypto.randomUUID(), status: 'done' }));
   });
-  const over = session ? isOver(session) : false;
-  const live = session && !over;
 
   return (
     <section className="dk-task" aria-label={task.title} data-testid="symphony-task" data-task={task.id}>
@@ -191,11 +179,11 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
             : m.type === 'task' ? <SubTask key={m.id} task={m.task} now={now} onOpen={() => onOpenTask(m.task.id)} />
             : <Said key={m.id} message={m.message} mine={m.message.createdBy.id === host.viewerMemberId} now={now} runsOn={session && m.message.createdBy.id === session.teammate?.id ? session.model : null} onOpen={onPeek} />))}
         </ol>
-        {ready && moments.length === 0 && !page.last ? <p className="dk-note">Nothing has happened here yet.</p> : null}
-        {page.last ? (
+        {ready && known && moments.length === 0 && !words ? <p className="dk-note">Nothing has happened here yet.</p> : null}
+        {words ? (
           <section className="dk-last" aria-label="Last words of the session">
-            <p className="dk-quiet">{live ? 'Last said in the session' : 'The last words of the session'}{page.last.at ? <>, <Ago at={page.last.at} now={now} /></> : null}</p>
-            <Long text={page.last.text}><Markdown source={page.last.text} /></Long>
+            <p className="dk-quiet">{live ? 'Last said in the session' : 'The last words of the session'}{words.at ? <>, <Ago at={words.at} now={now} /></> : null}</p>
+            <Long text={words.text}><Markdown source={words.text} /></Long>
           </section>
         ) : null}
         {asks.map((request, n) => (

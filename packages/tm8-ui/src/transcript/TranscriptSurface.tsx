@@ -44,7 +44,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
 import type React from 'react';
 import type { ReactNode, RefObject } from 'react';
-import type { EntityId, SessionTranscriptEntry } from '@tm8/contract';
+import type { EntityId } from '@tm8/contract';
 import type { Seam, SessionLiveness } from '../data/seam';
 import { DisabledAction } from '../panels/honesty/DisabledWithReason';
 /* THE DEEP PATH ABOVE DOES NOT BRING THIS SHEET, and every refusal on this
@@ -55,6 +55,7 @@ import { DisabledAction } from '../panels/honesty/DisabledWithReason';
    tap-to-disclose reason. Same fix `ChatHomeScreen` and `ChannelScreen` both
    carry, for the same reason. */
 import '../panels/honesty/honesty.css';
+import { useNowSeconds } from '../kit/time';
 import { nextMutationId } from '../authoring/commands';
 import { ChooseFilesControl } from '../files/ChooseFilesControl';
 import { uploadClipboardFile } from '../terminal/clipboardUpload';
@@ -77,12 +78,9 @@ import {
 import { TranscriptDock } from '../chat-home/LiveTurnStatus';
 import { useTranscriptFollow } from '../chat-home/live-turn-status-follow';
 import { TranscriptTurns } from './TranscriptTurns';
-import { useSessionTranscript, type OlderRead } from './useSessionTranscript';
-import { transcriptUnavailableReason, type TranscriptState } from './transcript-model';
+import { useSessionTranscript, type HeldEntry, type OlderRead } from './useSessionTranscript';
+import { TRANSCRIPT_POLL_MS, transcriptUnavailableReason, type TranscriptState } from './transcript-model';
 import './transcript.css';
-
-/** Matches the Debug surface's cadence — the same file, read the same way. */
-const POLL_MS = 5_000;
 
 /** How far above the first turn the sentinel starts asking for the next window,
  *  so the turns are usually there by the time the reader arrives at them. */
@@ -117,25 +115,21 @@ export function TranscriptSurface({
   liveness,
   onSwitchToTerminal,
 }: TranscriptSurfaceProps) {
-  // A transcript only grows while something is running. Polling an exited
-  // session re-reads an immutable file forever, so liveness — not a mount —
-  // decides the interval.
-  const isLive = liveness === 'live';
+  // A transcript only grows while something is running, so liveness — not a
+  // mount — decides the interval.
+  // Only a session that is known to have ended stands still: while its state is
+  // unknown or out of date, the agent can very well be writing.
+  const mayGrow = liveness !== 'not-running';
   const {
-    state, entries, hasOlder, olderCount, pagedBack, older, loadOlder, resumeLive, refresh,
-  } = useSessionTranscript(seam, sessionId, { intervalMs: isLive ? POLL_MS : null });
+    state, entries, hasOlder, olderEntries, older, behindSince, loadOlder, refresh,
+  } = useSessionTranscript(seam, sessionId, { intervalMs: mayGrow ? TRANSCRIPT_POLL_MS : null });
 
   const { scrollRef, onScroll, sentinelRef, follow } = useTranscriptScroll({
-    sessionId, entries, olderCount, pagedBack, hasOlder, loadOlder,
+    sessionId, entries, olderEntries, hasOlder, loadOlder,
     // A stalled walk disables the sentinel for the same reason it disables the
     // button: asking again asks for identical bytes.
     busy: older.phase === 'loading' || older.phase === 'stalled',
   });
-
-  const backToNewest = useCallback(() => {
-    resumeLive();
-    follow.jumpToLatest();
-  }, [follow, resumeLive]);
 
   return (
     <div className="tr-surface" data-testid="transcript-surface">
@@ -152,6 +146,7 @@ export function TranscriptSurface({
         <TranscriptBody
           state={state}
           entries={entries}
+          hasOlder={hasOlder}
           onRetry={refresh}
           onSwitchToTerminal={onSwitchToTerminal}
           head={
@@ -160,8 +155,6 @@ export function TranscriptSurface({
               hasOlder={hasOlder}
               older={older}
               onLoadOlder={loadOlder}
-              paused={pagedBack && isLive}
-              onResume={backToNewest}
             />
           }
         />
@@ -173,7 +166,7 @@ export function TranscriptSurface({
           parts={null}
           away={follow.away}
           unseen={follow.unseen}
-          onJump={backToNewest}
+          onJump={follow.jumpToLatest}
         />
       </div>
       {/* THE CARD IS THE FRAME. This region owns PLACEMENT and SPACING and
@@ -184,6 +177,7 @@ export function TranscriptSurface({
           box outside the composer not needed". Same ruling as the artifact
           panel's "the panel is the frame".) */}
       <div className="tch-composer-wrap tr-surface__foot">
+        {mayGrow ? <Behind since={behindSince} onRetry={refresh} /> : null}
         <TranscriptComposer seam={seam} sessionId={sessionId} liveness={liveness} />
       </div>
     </div>
@@ -205,9 +199,8 @@ export function TranscriptSurface({
  * from the end, so chat's follow leaves that commit alone and the two never
  * write the same frame.
  *
- * `unseen` COUNTS THE TAIL, not the accumulation: older windows are not "new",
- * and while the reader holds them the poll is paused, so the count is frozen at
- * the tail it had when the walk began.
+ * `unseen` COUNTS WHAT CAME AT THE END: older messages are not "new", however
+ * late they are loaded.
  *
  * NOTHING HERE IS PROVABLE IN VITEST. jsdom has no layout — every element
  * reports `scrollHeight: 0` — so these rules are verified in a real browser
@@ -217,30 +210,25 @@ export function TranscriptSurface({
 function useTranscriptScroll({
   sessionId,
   entries,
-  olderCount,
-  pagedBack,
+  olderEntries,
   hasOlder,
   loadOlder,
   busy,
 }: {
   sessionId: EntityId;
-  entries: readonly SessionTranscriptEntry[];
-  olderCount: number;
-  pagedBack: boolean;
+  entries: readonly HeldEntry[];
+  olderEntries: number;
   hasOlder: boolean;
   loadOlder: () => void;
   busy: boolean;
 }) {
   const elementRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const tailCount = useRef(entries.length);
-  if (!pagedBack) tailCount.current = entries.length;
-
   const follow = useTranscriptFollow({
     threadKey: sessionId,
     content: entries,
     tail: null,
-    itemCount: tailCount.current,
+    itemCount: entries.length - olderEntries,
     visible: true,
   });
 
@@ -250,7 +238,7 @@ function useTranscriptScroll({
     followRef(element);
   }, [followRef]);
 
-  const prevOlder = useRef(olderCount);
+  const prevOlder = useRef(olderEntries);
   const prevHeight = useRef(0);
   const prevTop = useRef(0);
 
@@ -264,16 +252,16 @@ function useTranscriptScroll({
   useLayoutEffect(() => {
     const el = elementRef.current;
     if (!el) return;
-    if (olderCount > prevOlder.current) {
+    if (olderEntries > prevOlder.current) {
       // A PREPEND. Hold the distance from the bottom: everything that was on
       // screen stays exactly where the reader left it, and the new turns fill
       // the space above.
       el.scrollTop = prevTop.current + (el.scrollHeight - prevHeight.current);
     }
-    prevOlder.current = olderCount;
+    prevOlder.current = olderEntries;
     prevHeight.current = el.scrollHeight;
     prevTop.current = el.scrollTop;
-  }, [entries, olderCount]);
+  }, [entries, olderEntries]);
 
   /*
    * THE SENTINEL. It asks for the next window as the reader approaches the top,
@@ -325,8 +313,6 @@ function TranscriptTop({
   hasOlder,
   older,
   onLoadOlder,
-  paused,
-  onResume,
 }: {
   /* React 19 widened `useRef<T>(null)` to `RefObject<T | null>`; a prop typed
      `RefObject<T>` can no longer receive one. The null is real — the ref is
@@ -336,20 +322,10 @@ function TranscriptTop({
   hasOlder: boolean;
   older: OlderRead;
   onLoadOlder: () => void;
-  paused: boolean;
-  onResume: () => void;
 }) {
   return (
     <div className="tr-turns__top">
       <div ref={sentinelRef} className="tr-turns__sentinel" aria-hidden="true" />
-      {paused ? (
-        <p className="tr-turns__paused" data-testid="transcript-poll-paused">
-          New turns are not being loaded while you read earlier ones.{' '}
-          <button type="button" className="tr-linkbtn" onClick={onResume}>
-            Back to the newest turns
-          </button>
-        </p>
-      ) : null}
       {/* ⚠ THE BOUNDARY'S CONTENT IS ONE `<span>`, and it has to be.
           `.tr-turns__boundary` is a flex row whose `::before`/`::after` draw
           the two hair rules, and a flex container makes EVERY child a flex
@@ -401,15 +377,36 @@ function TranscriptTop({
   );
 }
 
+/** One read that fails is the network, and the next one heals it. */
+const BEHIND_AFTER_MS = 10_000;
+
+/**
+ * IT SAYS SO WHEN IT IS BEHIND. The messages stay where they are when a read
+ * fails, so nothing on the screen would tell a reader that the newest ones are
+ * missing. It stands at the END of the list, where they are looked for.
+ */
+function Behind({ since, onRetry }: { since: number | null; onRetry: () => void }) {
+  const now = useNowSeconds();
+  if (since === null || now - since < BEHIND_AFTER_MS) return null;
+  return (
+    <p className="tr-behind" role="status" data-testid="transcript-behind">
+      Not up to date: nothing could be read for {Math.round((now - since) / 1000)} seconds. It goes on trying.{' '}
+      <button type="button" className="tr-linkbtn" onClick={onRetry}>Try now</button>
+    </p>
+  );
+}
+
 function TranscriptBody({
   state,
   entries,
+  hasOlder,
   head,
   onRetry,
   onSwitchToTerminal,
 }: {
   state: TranscriptState;
-  entries: readonly SessionTranscriptEntry[];
+  entries: readonly HeldEntry[];
+  hasOlder: boolean;
   head: ReactNode;
   onRetry: () => void;
   onSwitchToTerminal?: () => void;
@@ -467,7 +464,8 @@ function TranscriptBody({
     );
   }
 
-  if (entries.length === 0) {
+  // While older ones can still be loaded, "none yet" is not known: the boundary says that there are more.
+  if (entries.length === 0 && !hasOlder) {
     return (
       <div className="tr-surface__state" data-testid="transcript-no-turns">
         <p>The transcript exists but carries no prose turns yet — the agent has only run tools.</p>

@@ -12,8 +12,8 @@ import { absTime, clockTime } from '../../kit/time';
 import { ConnectorsSection } from './SessionConnectorsSection';
 import { DisabledAction } from '../honesty/DisabledWithReason';
 import { TranscriptTurns } from '../../transcript/TranscriptTurns';
-import { useSessionTranscript } from '../../transcript/useSessionTranscript';
-import { transcriptUnavailableReason, type TranscriptState } from '../../transcript/transcript-model';
+import { useSessionTranscript, type HeldEntry } from '../../transcript/useSessionTranscript';
+import { TRANSCRIPT_POLL_MS, transcriptUnavailableReason, type TranscriptState } from '../../transcript/transcript-model';
 import './session-debug.css';
 
 /**
@@ -84,8 +84,8 @@ export function SessionDebugBody({ seam, sessionId, live }: SessionDebugBodyProp
   // same hook, same failure behaviour, one place to fix either. It owns its own
   // poll, so `live` reaches it as an interval rather than through the journal's
   // timer below.
-  const { state: transcript } = useSessionTranscript(seam, sessionId, {
-    intervalMs: live ? POLL_MS : null,
+  const { state: transcript, entries: said } = useSessionTranscript(seam, sessionId, {
+    intervalMs: live ? TRANSCRIPT_POLL_MS : null,
   });
   // Kept across polls so a refresh does not throw the surface back to a spinner.
   const hasLoaded = useRef(false);
@@ -168,7 +168,7 @@ export function SessionDebugBody({ seam, sessionId, live }: SessionDebugBodyProp
       <div className="pn-debug" data-testid="session-debug-body">
         <LaunchSection state={launch} credentialLabels={credentialLabels} />
         <ConnectorsSection sessionId={sessionId} manifest={manifest} />
-        <TranscriptSection state={transcript} />
+        <TranscriptSection state={transcript} entries={said} />
         <div className="pn-debug__empty" data-testid="session-debug-error">
           <DisabledAction
             label="Session journal"
@@ -189,7 +189,7 @@ export function SessionDebugBody({ seam, sessionId, live }: SessionDebugBodyProp
           it. Its own read, so a provenance refusal blanks neither the manifest
           above nor the journal below. */}
       <ConnectorsSection sessionId={sessionId} manifest={manifest} />
-      <TranscriptSection state={transcript} />
+      <TranscriptSection state={transcript} entries={said} />
       <DebugHeader page={page} />
       {page.available ? (
         <DebugTable records={page.records} hasMore={page.hasMore} />
@@ -453,7 +453,7 @@ function formatStamp(iso: string): string {
  *     ran, and its name. Saying so here stops their absence from reading as a
  *     display choice someone could ask to have turned on.
  */
-function TranscriptSection({ state }: { state: TranscriptState }) {
+function TranscriptSection({ state, entries }: { state: TranscriptState; entries: readonly HeldEntry[] }) {
   if (state.phase === 'loading') {
     return (
       <section className="pn-debug__launch" data-testid="session-debug-transcript">
@@ -553,7 +553,7 @@ function TranscriptSection({ state }: { state: TranscriptState }) {
           </LaunchBlock>
         )}
 
-        {page.entries.length === 0 ? (
+        {entries.length === 0 ? (
           <p className="pn-debug__note">
             The transcript exists but carries no prose turns yet — the agent has only run tools.
           </p>
@@ -563,7 +563,7 @@ function TranscriptSection({ state }: { state: TranscriptState }) {
           // what the agent said. The tail boundary is NOT passed here: this
           // section states it in prose already, above, alongside the stats it
           // qualifies.
-          <TranscriptTurns entries={page.entries} testId="session-debug-turns" />
+          <TranscriptTurns entries={entries} testId="session-debug-turns" />
         )}
       </details>
     </section>
