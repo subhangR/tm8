@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HOUSE_TEAMMATE_NAMES } from '@tm8/contract';
+import { FORMER_HOUSE_TEAMMATE_NAMES, HOUSE_TEAMMATE_NAMES } from '@tm8/contract';
 import { ensureLaunchResources } from '../src/bootstrap/launch-resources.js';
 import type { Db, DbClaims, Querier } from '../src/db/types.js';
 
@@ -196,6 +196,31 @@ describe('launch resource bootstrap', () => {
 
     expect(again.teammatesCreated).toBe(0);
     expect(createdNames(db).filter((name) => name === 'Worker' || name === 'Reviewer')).toHaveLength(2);
+  });
+
+  it('adds the new roles to a space seeded with the old nine, and leaves its own teammates alone', async () => {
+    const db = new SeedDb();
+    await ensureLaunchResources(bootArgs(db));
+    // Back to the old roster: no Planner, Researcher or Tester, and the two merged roles still there.
+    const added = ['Planner', 'Researcher', 'Tester'];
+    db.teammates = db.teammates.filter((row) => !added.includes(row.name));
+    for (const name of Object.values(FORMER_HOUSE_TEAMMATE_NAMES)) {
+      db.legacy(name, name, name);
+    }
+    // Crafter and Helper as the old seed wrote them, then renamed by their owner.
+    for (const [name, renamed] of [['Crafter', 'My maker'], ['TM8 Helper', 'Ask me']] as const) {
+      const row = db.row(name);
+      const old = row.identity!.split('\n\n')[0]!;
+      expect(old).not.toBe(row.identity);
+      Object.assign(row, { name: renamed, identity: old });
+    }
+    db.calls = [];
+
+    const next = await ensureLaunchResources(bootArgs(db));
+
+    expect(createdNames(db)).toEqual(added);
+    expect(next).toMatchObject({ teammatesCreated: 3, teammatesUpdated: 0, teammatesRetired: 0 });
+    for (const name of Object.values(FORMER_HOUSE_TEAMMATE_NAMES)) expect(db.row(name).deleted).toBe(false);
   });
 
   it('never rewrites a model the owner chose on a seeded teammate', async () => {

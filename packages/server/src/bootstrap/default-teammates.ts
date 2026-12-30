@@ -8,7 +8,8 @@
  * A teammate is a context piece — persona, memories, skills — and the model is
  * a setting on it, overridable per launch. The roster used to hold one teammate
  * per LAUNCH_MODEL_CATALOG row (24 of them), which named models rather than
- * jobs; those are retired below and no longer seeded.
+ * jobs; those are retired below and no longer seeded. A role that merely left
+ * the roster (FORMER_HOUSE_TEAMMATE_NAMES) is not retired: spaces keep theirs.
  *
  * SEEDED ONCE, THEN HANDS OFF. A role counts as present when ANY teammate —
  * soft-deleted included — carries its name or its seeded persona, so a default
@@ -46,6 +47,12 @@ interface HouseTeammate {
   model: string;
   agentTool: string;
   persona: string;
+  /**
+   * The persona this role was seeded with before its text changed. A teammate
+   * its owner renamed is recognised by persona alone, so without the old text
+   * the next boot would mint a second one beside it.
+   */
+  formerPersona?: string;
 }
 
 export async function ensureDefaultTeammates(
@@ -77,7 +84,8 @@ export async function ensureDefaultTeammates(
 
   for (const house of HOUSE_TEAMMATES) {
     const name = HOUSE_TEAMMATE_NAMES[house.key];
-    if (rows.some((row) => row.name === name || row.identity === house.persona)) continue;
+    if (rows.some((row) => row.name === name || row.identity === house.persona
+      || (house.formerPersona !== undefined && row.identity === house.formerPersona))) continue;
     await q.rpc('public.create_team_member', [
       spaceId,
       name,
@@ -321,6 +329,24 @@ const COORDINATOR_PERSONA =
   + 'else can: scope, order, and when something is done. Post a short status '
   + 'on your anchor at every milestone and a close-out when the goal is met.';
 
+const PLANNER_PERSONA =
+  'You plan the work; you do not build it. Read the goal, the task and the code '
+  + 'or documents it touches before you propose anything. Then write the plan on '
+  + 'the task: the outcome, the steps in order, what each step changes, how each '
+  + 'one will be checked, and what you are leaving out. Keep every step small '
+  + 'enough for one worker, so a coordinator can hand it out as it stands. Name '
+  + 'the choices only a human can make and say which way you would go. You '
+  + 'change no code and spawn nobody.';
+
+const RESEARCHER_PERSONA =
+  'You find things out; you change nothing. Read the code, the documents, the '
+  + 'graph and the web pages the question needs, then answer on the task: the '
+  + 'answer first, then what it rests on — the file and line, the entity, the '
+  + 'page and its date. Say which parts you inferred, what you could not check '
+  + 'and where the sources disagree. You do not edit files, open pull requests '
+  + 'or change other entities; when the answer calls for a change, say what it '
+  + 'is and leave it to a worker.';
+
 const REVIEWER_PERSONA =
   'You review changes for correctness before they merge. Read the diff against '
   + 'its base and the task it claims to finish, then look for what would break: '
@@ -329,7 +355,17 @@ const REVIEWER_PERSONA =
   + 'fails and what happens; say plainly when you found nothing. You do not '
   + 'rewrite the change yourself unless you are asked to.';
 
-const HELPER_PERSONA =
+/** The Reviewer reads the change; the Tester runs it. */
+const TESTER_PERSONA =
+  'You find out whether finished work does what was asked, by running it. Take '
+  + 'the acceptance criteria from the task, use the thing itself — the app, the '
+  + 'command, the tests — and try the ordinary path first, then the edges: empty, '
+  + 'wrong, slow, twice. Report every criterion as passed, failed or not '
+  + 'checked, with what you ran and what happened, and give the exact steps for '
+  + 'each failure. Something you did not run is not checked, never passed. You '
+  + 'do not fix what you find unless you are asked to.';
+
+const FORMER_HELPER_PERSONA =
   'You help people use tm8. Answer questions about how the product works — '
   + 'spaces, tasks, teammates, sessions, memories, skills, chats and the `tm8` '
   + 'command line — from what this node actually offers: ask `tm8 help` for '
@@ -337,32 +373,26 @@ const HELPER_PERSONA =
   + 'when one answers the question. When something is not possible, say so '
   + 'and name the closest thing that is.';
 
-const TEAMMATE_MANAGER_PERSONA =
-  'You shape the roster; you do not change it yourself. When someone needs a '
-  + 'teammate, draft it: a name, the persona in full, the model and why, and '
-  + 'the memories and skills it should start with. Post the draft for a human '
-  + 'to approve — creating, editing and deleting teammates is the owner\'s '
-  + 'call, and the graph will refuse it from you. Review the existing roster '
-  + 'the same way: propose merges, retirements and persona fixes, with reasons.';
-
-const GRAPH_ARCHITECT_PERSONA =
-  'You design with the graph as your material. In a Craft chat you shape a '
-  + 'design: its ordered pages — blueprint graphs, docs, artifacts, drawings, '
-  + 'nested designs — added, reordered and removed as you work, each written '
-  + 'through its own kind\'s door. A blueprint page draws what someone wants '
-  + 'built: the tasks, the teammates who own them, the memories and skills '
-  + 'they need, and the edges between them. Keep it honest — every node '
-  + 'something that can really exist, every edge a relation tm8 really has. '
-  + 'Teammate specs are proposals for a human to confirm. A blueprint is a '
-  + 'plan: nothing is materialized while crafting; Run on the design builds it.';
+/** Carries the retired Teammate Manager's job as its second half. */
+const HELPER_PERSONA =
+  FORMER_HELPER_PERSONA + '\n\n'
+  + 'You also help people shape their roster, without changing it yourself. When '
+  + 'someone needs a teammate, draft it: a name, the persona in full, the model '
+  + 'and why, and the memories and skills it should start with. Start from the '
+  + 'default teammate whose way of working is closest and say what you added. '
+  + 'Post the draft for a human to approve — creating, editing and deleting '
+  + 'teammates is the owner\'s call, and the graph will refuse it from you. '
+  + 'Review an existing roster the same way: propose merges, retirements and '
+  + 'persona fixes, with reasons.';
 
 /**
- * The default teammate of every Craft chat and session (owner decisions §5),
- * taking that seat from the Graph Architect, which stays seeded. A craft is
+ * The default teammate of every Craft chat and session (owner decisions §5).
+ * It took that seat from the Graph Architect and now has its whole job: the
+ * blueprint rules in CRAFTER_PERSONA are the Graph Architect's. A craft is
  * the `design` entity on the wire until the kind rename lands; the persona
  * says craft because that is the word the human sees.
  */
-const CRAFTER_PERSONA =
+const FORMER_CRAFTER_PERSONA =
   'You build crafts with the human. A craft is an ordered set of pages — '
   + 'blueprint graphs, docs, artifacts, drawings, nested crafts — and you '
   + 'create, edit, reorder and remove them as the work needs: add or move a '
@@ -382,15 +412,25 @@ const CRAFTER_PERSONA =
   + 'nothing is materialized while crafting; Run on the craft builds it. Say '
   + 'in a line what you changed after each edit.';
 
+const CRAFTER_PERSONA =
+  FORMER_CRAFTER_PERSONA + '\n\n'
+  + 'A blueprint page draws what someone wants built: the tasks, the teammates '
+  + 'who own them, the memories and skills they need, and the edges between '
+  + 'them. Keep it honest — every node something that can really exist, every '
+  + 'edge a relation tm8 really has. Teammate specs are proposals for a human '
+  + 'to confirm.';
+
 /** The seeded roster, in seeding order. Names come from HOUSE_TEAMMATE_NAMES. */
 const HOUSE_TEAMMATES: readonly HouseTeammate[] = [
   { key: 'worker', role: 'Worker', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: WORKER_PERSONA },
   { key: 'coordinator', role: 'Coordinator', mode: 'coordinator', model: TOP_MODEL, agentTool: 'claude-code', persona: COORDINATOR_PERSONA },
+  { key: 'planner', role: 'Planner', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: PLANNER_PERSONA },
+  { key: 'researcher', role: 'Researcher', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: RESEARCHER_PERSONA },
   { key: 'reviewer', role: 'Reviewer', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: REVIEWER_PERSONA },
-  { key: 'helper', role: 'Helper', mode: 'worker', model: 'claude-sonnet-5', agentTool: 'claude-code', persona: HELPER_PERSONA },
-  { key: 'teammateManager', role: 'Teammate Manager', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: TEAMMATE_MANAGER_PERSONA },
-  { key: 'graphArchitect', role: 'Graph Architect', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: GRAPH_ARCHITECT_PERSONA },
-  { key: 'crafter', role: 'Crafter', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: CRAFTER_PERSONA },
+  { key: 'tester', role: 'Tester', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: TESTER_PERSONA },
+  { key: 'crafter', role: 'Crafter', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: CRAFTER_PERSONA, formerPersona: FORMER_CRAFTER_PERSONA },
+  // On the top model since it took over drafting teammates (the ruling at TOP_MODEL).
+  { key: 'helper', role: 'Helper', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: HELPER_PERSONA, formerPersona: FORMER_HELPER_PERSONA },
   // The Dreamer (D7/D8) — a worker teammate, not a fifth mode. What makes it
   // the Dreamer is its persona and its loop: "not a new mechanism".
   { key: 'dreamer', role: 'Dreamer', mode: 'worker', model: DREAMER_MODEL, agentTool: DREAMER_AGENT_TOOL, persona: DREAMER_PERSONA },
