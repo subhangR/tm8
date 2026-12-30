@@ -106,6 +106,7 @@
 .dk-task__scroll[hidden] { display: none; }
 .dk-looks { display: flex; margin-inline-end: 6px; border: 1px solid var(--pn-line); border-radius: 8px; overflow: hidden; }
 .dk .dk-looks button { width: 34px; height: 30px; display: grid; place-items: center; color: var(--dk-mute); }
+.dk .dk-looks button:focus-visible { outline-offset: -3px; }
 .dk .dk-looks button:hover { background: var(--pn-hover); }
 .dk .dk-looks button[aria-pressed='true'] { background: color-mix(in srgb, var(--pn-ink) 11%, transparent); color: var(--pn-ink); }
 .dk-task__scroll > * { flex: none; }
@@ -209,8 +210,6 @@
 @media (hover: none) { .dk .dk-tab__close { opacity: 1; } }
 @container dk (max-width: 760px) { .dk-tabs { display: none; } }
 
-/* The task's own row names it already. */
-.dk-hosted[data-look='details'] [data-testid='panel-header'] { display: none; }
 .dk-bar__head { justify-content: space-between; }
 .dk .dk-bar__head .dk-icon { width: 28px; height: 28px; opacity: 1; }
 
@@ -244,3 +243,41 @@
    it, and anything that scrolls to a row slides the whole page up. `clip` cannot be scrolled at all. */
 .dk-row__main { position: relative; }
 .dk, .dk-in, .dk-panel { overflow: hidden; overflow: clip; }
+
+/* ---- the task itself ---- */
+.dk-tp { flex: 1; min-height: 0; overflow-y: auto; padding: 22px var(--dk-gutter) 48px; }
+.dk-tp > * + * { margin-top: 18px; }
+.dk-tp__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dk-tp__who { display: inline-flex; align-items: center; gap: 6px; }
+.dk-tp__text { font-size: var(--pn-fs-body, 15px); line-height: 1.55; }
+.dk-tp__text > .dk-link { margin-top: 6px; margin-inline-end: 14px; color: var(--dk-mute); }
+.dk-tp__edit textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--pn-line-2); border-radius: 10px; background: none; font-size: max(16px, var(--pn-fs-body, 16px)); line-height: 1.5; resize: vertical; }
+.dk-tp__edit p { display: flex; gap: 8px; margin-top: 8px; }
+.dk-part > header { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.dk-part h3 { font-size: var(--pn-fs-title); font-weight: 600; }
+.dk-tp > .dk-part { margin-top: 26px; }
+.dk-points__bar { height: 3px; margin: 2px 0 8px; border-radius: 2px; background: var(--pn-line); overflow: hidden; }
+.dk-points__bar span { display: block; height: 100%; background: var(--dk-run); transition: width .2s; }
+.dk-points li { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; }
+.dk .dk-point__box { flex: none; width: 18px; height: 18px; margin-top: 1px; display: grid; place-items: center; border: 1.5px solid var(--pn-ink-3); border-radius: 5px; }
+.dk .dk-point__box:hover { border-color: var(--pn-ink); }
+.dk .dk-point__box[aria-checked='true'] { border-color: var(--dk-run); background: var(--dk-run); color: var(--pn-x-page-bg); }
+.dk-point__text { flex: 1; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.dk-points li[data-done] .dk-point__text { color: var(--dk-mute); }
+.dk-points li > .dk-quiet { flex: none; font-size: var(--pn-fs-label); line-height: 20px; }
+.dk .dk-point__off { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; color: var(--dk-mute); opacity: 0; }
+.dk-points li:hover .dk-point__off, .dk .dk-point__off:focus-visible { opacity: 1; }
+.dk .dk-point__off:hover { background: var(--pn-hover); color: var(--pn-ink); }
+.dk-points__add { display: flex; align-items: center; gap: 12px; padding: 4px 0 4px 2px; color: var(--dk-mute); }
+.dk .dk-points__add input { flex: 1; min-width: 0; height: 32px; border: 0; outline: 0; background: none; color: var(--pn-ink); font-size: max(var(--pn-fs-sm), 14px); }
+.dk-tp__kids li + li { border-top: 1px solid var(--pn-line); }
+.dk-tp__kids button { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px; border-radius: 8px; }
+.dk-tp__kids button:hover { background: var(--pn-hover); }
+.dk-tp__kids .dk-row__title { flex: 1; }
+.dk-tp__rest { padding-top: 14px; border-top: 1px solid var(--pn-line); }
+.dk-tp__rest .dk-link { color: var(--dk-mute); }
+.dk .dk-head-points { margin-inline-start: 8px; font-size: var(--pn-fs-label); font-variant-numeric: tabular-nums; }
+.dk .dk-head-points:hover { color: var(--pn-ink); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: none) { .dk .dk-point__off { opacity: 1; } }
+@container dk (max-width: 760px) { .dk .dk-point__box { width: 24px; height: 24px; } .dk-points li { padding: 10px 0; } .dk .dk-points__add input { height: 44px; font-size: 16px; } }
+.dk .dk-points__rest { margin-top: 4px; color: var(--dk-mute); }

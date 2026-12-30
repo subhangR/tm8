@@ -16,7 +16,8 @@ import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import type { Seam } from '../data/seam';
 import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
-import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask } from './symphony-model';
+import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask, type Tree } from './symphony-model';
+import { TaskPage } from './TaskPage';
 import { readOutputs } from './outputs';
 import { Robot, RobotOf } from './Robot';
 import { Icon, IconButton, Long, Outputs } from './parts';
@@ -88,6 +89,8 @@ function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: Enti
 
 export interface TaskViewProps {
   task: SymphonyTask;
+  /** For its sub-tasks. */
+  tree: Tree;
   host: HostedColumnBundle;
   reads: WorkReads;
   doors: NeedsYouDoors;
@@ -102,7 +105,7 @@ export interface TaskViewProps {
   onChanged(): void;
 }
 
-export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged }: TaskViewProps) {
+export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged }: TaskViewProps) {
   const { data } = host;
   const { session } = task;
   const { oneSurface } = useMobileSurface();
@@ -160,21 +163,23 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
         <RobotOf session={session} size={22} />
         <h2 title={task.title}>{task.title}</h2>
         <span className="dk-word" data-group={task.group}>{task.word}</span>
+        {task.points.of > 0 ? <button type="button" className="dk-quiet dk-head-points" title="Points done" onClick={() => setLook('details')} data-testid="symphony-points">{task.points.done} of {task.points.of}</button> : null}
         <span className="dk-gap" />
         {slotted ? <><div className="dk-slot dk-slot--stats" ref={setStats} /><div className="dk-slot dk-slot--kind" ref={setKind} /><div className="dk-slot dk-slot--verbs" ref={setVerbs} /></> : null}
         <div className="dk-looks" role="group" aria-label="How to see this task">
           <button type="button" aria-pressed={look === 'timeline'} title="Timeline" aria-label="Timeline" onClick={() => setLook('timeline')} data-testid="symphony-timeline"><Icon art="time" /></button>
           {session ? <button type="button" aria-pressed={look === 'session'} title="Session" aria-label="Session" onClick={() => setLook('session')} data-testid="symphony-session"><Icon art="terminal" /></button> : null}
-          <button type="button" aria-pressed={look === 'details'} title="Task details" aria-label="Task details" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
+          <button type="button" aria-pressed={look === 'details'} title="The task" aria-label="The task" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
         </div>
         <IconButton art="plus" label="Add a sub-task" onPress={onSubTask} tag="symphony-subtask-new" />
         {task.group !== 'done' ? <button type="button" className="dk-btn" onClick={() => void markDone()} data-testid="symphony-done">Mark done</button> : null}
       </header>
       {problem ? <p className="dk-told dk-task__told" role="alert">{problem}</p> : null}
 
-      {look !== 'timeline' ? (
+      {look === 'details' ? <TaskPage task={task} tree={tree} host={host} made={page.made} now={now} onOpenTask={onOpenTask} onPeek={onPeek} onSubTask={onSubTask} onChanged={onChanged} /> : null}
+      {look === 'session' && session ? (
         <div className="dk-hosted" data-testid="symphony-look" data-look={look}>
-          <HostedEntityColumn {...host} key={look} entityId={look === 'session' && session ? session.id as EntityId : task.id} omitConnectors embeddedChrome={slotted ? chrome : null} onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />
+          <HostedEntityColumn {...host} key={look} entityId={session.id as EntityId} omitConnectors embeddedChrome={slotted ? chrome : null} onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />
         </div>
       ) : null}
       <div className="dk-task__scroll" hidden={look !== 'timeline'} ref={scroller} onScroll={(event) => { const b = event.currentTarget; atEnd.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}>
