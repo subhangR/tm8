@@ -50,7 +50,14 @@
 // (`connectorBridgeConfig`). `buildAgentCommand` pushes those two flags BEFORE
 // it branches on the surface, so `inherit` is not an escape hatch to the
 // operator's MCP servers and `minimal` does not strip connectors a launch
-// chose. Under strict mode no claude.ai connector and no `~/.claude.json` or
+// chose.
+//
+// ONE EXCEPTION, chosen by a person for one launch: connectors of their own
+// claude.ai account (`claude-connectors.ts`). Such a session runs without
+// strict mode, on a closed allowlist of the same bridges plus exactly the
+// chosen connectors, again on both surfaces alike.
+//
+// Otherwise: under strict mode no claude.ai connector and no `~/.claude.json` or
 // `.mcp.json` entry is loaded on EITHER surface; the way to give a lane an MCP
 // server is to register a connector in tm8 and select it (D3).
 //

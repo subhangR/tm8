@@ -1095,8 +1095,8 @@ export function LaunchComposerPopup({
       spaceCredentials: logins.space, spaceUnavailable: 'not known here', policy: logins.policy,
     }).map((o) => ({
       value: o.value,
-      name: o.reason ? o.text.replace(` · ${o.reason}`, '') : o.text,
-      off: o.reason,
+      name: o.value === 'space' && o.disabled ? 'The space’s' : o.reason ? o.text.replace(` · ${o.reason}`, '') : o.text,
+      off: o.reason === 'this space holds none for this provider' ? 'This space has none' : o.reason,
       sub: o.value === '' ? 'Mine if connected, else the space’s, else this server’s' : o.value === 'member' ? 'Does not start if I have not connected one' : undefined,
     }));
     return {

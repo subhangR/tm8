@@ -79,6 +79,8 @@ export function useClaudeConnectors({ read, teammateId, agentTool, model, source
   const [wanted, setWanted] = useState(false);
   const [view, setView] = useState<ClaudeConnectorsView | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  /* A server from before this read says it knows no such operation. */
+  const [tooOld, setTooOld] = useState(false);
 
   /* Another teammate: what is remembered for that one, else nothing. */
   const seen = useRef(teammateId);
@@ -107,7 +109,12 @@ export function useClaudeConnectors({ read, teammateId, agentTool, model, source
         setView(next);
         setFailed(null);
         if (next.checking) timer = setTimeout(ask, POLL_MS);
-      }, (error: unknown) => { if (live) setFailed(String((error as { message?: string })?.message ?? error)); });
+      }, (error: unknown) => {
+        if (!live) return;
+        const e = error as { code?: string; message?: string } | null;
+        if (e?.code === 'not_found' || e?.code === 'not_implemented') setTooOld(true);
+        else setFailed(String(e?.message ?? error));
+      });
     };
     setView(null);
     ask();
@@ -116,7 +123,7 @@ export function useClaudeConnectors({ read, teammateId, agentTool, model, source
 
   const none = !claude
     ? 'They work in Claude Code sessions only. This launch uses another tool, so it does not get them.'
-    : !read ? 'This server cannot list them.' : view?.unavailable ?? null;
+    : !read || tooOld ? 'This server cannot list them yet. It needs the newer version of tm8.' : view?.unavailable ?? null;
   const known = view !== null && view.checkedAt !== null;
   const problem = failed ?? view?.problem ?? null;
   const usable = useMemo(() => new Set((view?.connectors ?? []).filter((c) => c.state === 'ready').map((c) => c.url)), [view]);

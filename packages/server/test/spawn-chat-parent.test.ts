@@ -345,6 +345,22 @@ describe('execution.spawn — the parent a chat runtime cannot name (176)', () =
     expect(db).toBeUndefined();
   });
 
+  /** An agent's bearer carries its launcher's identity; it must not hand itself, or a child, their mailbox. */
+  it.each([
+    ['a worker agent token', { kind: 'bearer', identityId: 'owner-identity', authKind: 'agent', workSessionId: PARENT_SESSION }],
+    ['a chat', { kind: 'bearer', identityId: 'chat-identity', authKind: 'agent_runtime' }],
+  ] as const)('refuses claudeConnectors from %s', async (_label, identity) => {
+    await expect(runSpawn(identity as RequestIdentity, {
+      claudeConnectors: [{ name: 'claude.ai Gmail', url: 'https://gmailmcp.googleapis.com/mcp/v1' }], parentSessionId: PARENT_SESSION,
+    }, 'work_session')).rejects.toMatchObject({ code: 'forbidden', details: { reason: 'claude_connectors_not_allowed' } });
+  });
+
+  it('refuses a pattern in place of an address, from a person too', async () => {
+    await expect(runSpawn({ kind: 'bearer', identityId: 'owner-identity', authKind: 'cli' }, {
+      claudeConnectors: [{ name: 'claude.ai Gmail', url: 'https://*' }], parentSessionId: PARENT_SESSION,
+    }, 'work_session')).rejects.toMatchObject({ code: 'invalid_input', details: { reason: 'claude_connectors_invalid' } });
+  });
+
   it('binds a person\'s aboutEntityId in the spawn transaction, with no chat', async () => {
     const db = await runSpawn(
       { kind: 'bearer', identityId: 'owner-identity', authKind: 'cli' },

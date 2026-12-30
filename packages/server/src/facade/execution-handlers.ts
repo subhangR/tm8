@@ -1,4 +1,5 @@
-import { registerClaudeConnectorsHandler } from '../launch/claude-connectors.js';
+import { requireHumanSession } from './handlers/w2/credentials.js';
+import { claudeConnectorsHandler } from '../launch/claude-connectors.js';
 import { isConnectorPick } from '@tm8/execution';
 import { McpSessionBindings, type McpBindingClaims } from '../mcp/session-bindings.js';
 import { resolveHeaders } from '../headers/resolve.js';
@@ -4111,7 +4112,10 @@ function registerHandlers(
   const checkouts = sessionCheckoutHandlers({ db, resolveOwner, ...(dataDir === undefined ? {} : { dataDir }) });
   registry.register('execution.gitCheckouts', checkouts.gitCheckouts);
   registry.register('execution.gitCheckoutDiff', checkouts.gitCheckoutDiff);
-  registerClaudeConnectorsHandler(registry, { spawnService, owner: resolveOwner });
+  registry.registerAll({
+    'launch.claudeConnectors': requireHumanSession(claudeConnectorsHandler({ spawnService, owner: resolveOwner }),
+      'your Claude connectors are shown to you only, in a session you signed in to'),
+  });
   registry.register('execution.spawn', (ctx) =>
     singleFlight(inFlightKey('execution.spawn', ctx, commandEnvelope(ctx).clientMutationId), () =>
       executionSpawn(ctx)));

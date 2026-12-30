@@ -83,6 +83,13 @@ describe('the connectors of the person’s own Claude account', () => {
     expect((await dialog.spawn()).claudeConnectors).toBeUndefined();
   });
 
+  it('a server that does not know the question yet says so, and Launch still works', async () => {
+    const dialog = open({ claudeConnectors: async () => { throw Object.assign(new Error('no operation bound to GET /v2/…'), { code: 'not_found' }); } });
+    fireEvent.click(dialog.getByTestId('lcd3-connectors-button'));
+    await waitFor(() => expect(dialog.getByTestId('claude-connectors-none').textContent).toContain('needs the newer version'));
+    expect((await dialog.spawn()).claudeConnectors).toBeUndefined();
+  });
+
   it('another tool has none, and the node is not asked', async () => {
     const claudeConnectors = vi.fn(async () => view());
     const dialog = open({ claudeConnectors }, { teammates: [{ id: 'tm-c', label: 'coder', agentTool: 'codex', model: 'gpt-5.6-sol' }] });

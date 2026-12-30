@@ -27,8 +27,7 @@ import { CLAUDE_CONNECTOR_NAME_PREFIX, CLAUDE_CONNECTORS_UNAVAILABLE_WORDS, isCo
 import type { DbClaims } from '../db/types.js';
 import { claimsFor, requireUuidParam } from '../facade/context.js';
 import type { FacadeDeps } from '../facade/deps.js';
-import { requireHumanSession } from '../facade/handlers/w2/credentials.js';
-import type { HandlerRegistry } from '../facade/registry.js';
+import type { RequestContext } from '../http/types.js';
 
 export type ClaudeConnectorRow = ClaudeConnectorsView['connectors'][number];
 /** Asks the login of one config home; null is Claude Code's own default home. */
@@ -148,12 +147,12 @@ export const readClaudeConnectors: ReadClaudeConnectors = async (configDir, pare
   });
 };
 
-export function registerClaudeConnectorsHandler(
-  registry: HandlerRegistry,
+/** The answer for one caller. Registered in `execution-handlers.ts`, behind `requireHumanSession`. */
+export function claudeConnectorsHandler(
   deps: { spawnService: Pick<SpawnService, 'claudeConnectorLogin'>; owner: FacadeDeps['owner']; memory?: ClaudeConnectorsMemory },
-): void {
+): (ctx: RequestContext) => Promise<ClaudeConnectorsView> {
   const memory = deps.memory ?? new ClaudeConnectorsMemory(readClaudeConnectors);
-  registry.register('launch.claudeConnectors', requireHumanSession(async (ctx): Promise<ClaudeConnectorsView> => {
+  return async (ctx) => {
     const spaceId = requireUuidParam(ctx, 'spaceId');
     const claims: DbClaims = claimsFor(await deps.owner(), ctx);
     const source = ctx.query.get('source');
@@ -165,11 +164,14 @@ export function registerClaudeConnectorsHandler(
     try {
       login = await deps.spawnService.claudeConnectorLogin(claims, { spaceId, model: ctx.query.get('model'), source });
     } catch (error) {
-      // No usable login at all: Launch says so in its own words, and there is nothing to list here.
-      if (error instanceof SpawnError) return { ...none, login: null, unavailable: error.message };
+      if (error instanceof SpawnError) {
+        return { ...none, login: null, unavailable: source === 'member'
+          ? 'You have not connected a Claude login of your own. Connect one under Settings → Agent logins.'
+          : 'This launch has no Claude login it may use, so there are no connectors.' };
+      }
       throw error;
     }
     if ('unavailable' in login) return { ...none, login: null, unavailable: CLAUDE_CONNECTORS_UNAVAILABLE_WORDS[login.unavailable] };
     return { ...memory.view(login, ctx.query.get('again') === 'true'), login: login.source, unavailable: null };
-  }, 'your Claude connectors are shown to you only, in a session you signed in to'));
+  };
 }
