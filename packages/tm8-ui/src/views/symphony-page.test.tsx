@@ -134,7 +134,7 @@ describe('TM8 Symphony', () => {
     fireEvent.submit(reply.closest('form')!);
     await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({ anchorIds: [id], body: 'Use the blue one' })));
     fireEvent.click(within(view).getByTestId('symphony-details'));
-    expect((await screen.findByTestId('symphony-look')).dataset['look']).toBe('details');
+    expect(await screen.findByTestId('symphony-task-page')).toBeTruthy();
     expect(within(view).queryByTestId('symphony-reply')).toBeNull();
     fireEvent.click(within(view).getByTestId('symphony-timeline'));
     expect(await within(view).findByTestId('symphony-reply')).toBeTruthy();
@@ -180,6 +180,27 @@ describe('TM8 Symphony', () => {
     await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^${AT}/symphony/items/`)));
     expect(screen.queryByTestId('symphony-dialog')).toBeNull();
     expect(screen.getAllByTestId('symphony-tab')).toHaveLength(2);
+  });
+
+  it('a task has points: one is added, ticked and taken away, on what the task says at that moment', async () => {
+    const { seam } = mount('/symphony');
+    const row = (await rows())[0]!;
+    const id = row.dataset['task']!;
+    press(row);
+    fireEvent.click(await screen.findByTestId('symphony-details'));
+    const field = await screen.findByTestId('symphony-point-add', {}, { timeout: 5_000 });
+    const was = screen.queryAllByTestId('symphony-point').length;
+    const patch = vi.spyOn(seam.commands, 'patchTask');
+    fireEvent.change(field, { target: { value: 'Colour the coast' } });
+    fireEvent.submit(field.closest('form')!);
+    await waitFor(() => expect(screen.getAllByTestId('symphony-point')).toHaveLength(was + 1));
+    expect(patch.mock.calls[0]![0]).toBe(id);
+    const box = () => screen.getByRole('checkbox', { name: 'Colour the coast' });
+    fireEvent.click(box());
+    await waitFor(() => expect(patch.mock.calls.at(-1)![1].acceptanceCriteria?.find((one) => one.text === 'Colour the coast')?.done).toBe(true));
+    await waitFor(() => expect(box().getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove: Colour the coast' }));
+    await waitFor(() => expect(screen.getAllByTestId('symphony-point').length).toBe(was), { timeout: 3_000 }).catch(() => expect(screen.queryAllByTestId('symphony-point')).toHaveLength(was));
   });
 
   it('Chat talks it through without a task, and opens the chat in the panel', async () => {

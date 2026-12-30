@@ -210,7 +210,7 @@ function MadeOn({ task, depth, data, spaceId, id, onTab, onPeek }: RowsProps & {
   const read = useCallback(() => readOutputs(seam, spaceId, task.id, sessionId), [seam, spaceId, task.id, sessionId]);
   const all = useKept(seam, read, [task.id, sessionId].filter(Boolean).join(' '));
   if (!all || all.length === 0) return null;
-  return <div style={{ marginInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step) + 24px)` }}><Outputs small shown={4} all={all} data={data} current={id} onOpen={(e, inTab) => (inTab ? onTab({ spaceId, page: 'items', id: e.id }, e.title, e.kind) : onPeek(e.id, e.kind, spaceId))} /></div>;
+  return <div style={{ marginInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step) + 24px)` }}><Outputs small all={all} data={data} current={id} onOpen={(e, inTab) => (inTab ? onTab({ spaceId, page: 'items', id: e.id }, e.title, e.kind) : onPeek(e.id, e.kind, spaceId))} /></div>;
 }
 
 /** Below its tasks, what a Space holds beside them: the last ones, read when the shelf is opened. */
@@ -240,7 +240,7 @@ function OnShelf({ shelf, data, spaceId, id, onGo, onTab, onPeek }: Omit<RowsPro
   const all = useKept(seam, read, '');
   if (!all) return <p className="dk-bar__note" role="status">Reading.</p>;
   if (all.length === 0) return <p className="dk-bar__note">None yet.</p>;
-  if (shelf.boxes) return <div className="dk-shelf__boxes"><Outputs small shown={4} all={all} data={data} current={id} onOpen={(e, inTab) => (inTab ? onTab({ spaceId, page: 'items', id: e.id }, e.title, e.kind) : onPeek(e.id, e.kind, spaceId))} /></div>;
+  if (shelf.boxes) return <div className="dk-shelf__boxes"><Outputs small all={all} data={data} current={id} onOpen={(e, inTab) => (inTab ? onTab({ spaceId, page: 'items', id: e.id }, e.title, e.kind) : onPeek(e.id, e.kind, spaceId))} /></div>;
   return (
     <ul>
       {all.slice(0, limit).map((chat) => (

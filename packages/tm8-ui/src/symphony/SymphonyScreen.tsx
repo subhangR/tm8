@@ -172,7 +172,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
           <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => onPeek(e)} onClose={() => onGo('tasks')} /></div>
         ) : (page === 'tasks' || page === 'launch') && id ? (
           shown ? (
-            <TaskView key={shown.id} task={shown} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek}
+            <TaskView key={shown.id} task={shown} tree={tree} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek}
               onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} />
           ) : <div className="dk-page"><p className="dk-note" role="status">{here.ready && looked ? 'This task is not in this Space, or it was deleted.' : 'Reading the task.'}</p></div>
         ) : (

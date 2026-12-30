@@ -25,6 +25,8 @@ export interface SymphonyTask {
   word: string;
   /** How many docs, artifacts, drawings and pull requests the server counts on it. What only its session knows is not in it. */
   made: number;
+  /** Its points: the pieces of work inside it. */
+  points: { done: number; of: number };
 }
 
 const statusOf = (task: EntitySummary): string => (task.state.kind === 'task' ? task.state.status : 'open');
@@ -67,6 +69,7 @@ export function symphonyTasks(tasks: readonly EntitySummary[], sessions: readonl
     const asks = asksOf(requests, task.id, session?.id).length > 0 || Boolean(session?.ask);
     all.set(task.id, {
       id: task.id, title: task.title, parentId: task.parentId, status: statusOf(task), activityAt: task.activityAt, session,
+      points: task.state.kind === 'task' ? { done: task.state.acceptance?.completed ?? 0, of: task.state.acceptance?.total ?? 0 } : { done: 0, of: 0 },
       made: (task.counters?.docs ?? 0) + (task.counters?.artifacts ?? 0) + (task.counters?.drawings ?? 0) + (task.counters?.prs ?? 0),
       ...standing(statusOf(task), session, asks),
     });

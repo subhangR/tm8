@@ -1,5 +1,5 @@
 /** SMALL PARTS OF THE SYMPHONY: its icons, and what was made on a task, as boxes with a look inside and as a dialog that opens it whole. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { EntityId, EntitySummary } from '@tm8/contract';
 import { getKind } from '../domain';
 import { KindIcon } from '../domain/KindIcon';
@@ -66,29 +66,47 @@ function Look({ of, data }: { of: EntitySummary; data: HostedColumnBundle['data'
   return null;
 }
 
-/** More than these are one press away, and only these look inside: each frame is a page that runs. */
-const SHOWN = 6;
+/** How many stand in the line. The rest join it on a press at its end. */
+const LINE = 12;
 
-/** Boxes with a look inside. `small`: in the bar, two beside each other. */
-export function Outputs({ all, data, small, shown = SHOWN, current, onOpen }: {
-  all: readonly EntitySummary[]; data: HostedColumnBundle['data']; small?: boolean; shown?: number; current?: EntityId | undefined; /** `apart`: pressed to have it in a tab. */ onOpen(e: EntitySummary, apart: boolean): void;
+/** True once the box has been in sight. Each look is a page that runs, so what nobody scrolled to is not started. */
+function useSeen(box: RefObject<HTMLElement | null>): boolean {
+  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (seen || !box.current) return;
+    const watch = new IntersectionObserver((all) => { if (all.some((one) => one.isIntersecting)) setSeen(true); }, { rootMargin: '0px 80px' });
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [seen, box]);
+  return seen;
+}
+
+function Output({ e, data, small, current, onOpen }: { e: EntitySummary; data: HostedColumnBundle['data']; small: boolean; current: boolean; onOpen(e: EntitySummary, apart: boolean): void }) {
+  const box = useRef<HTMLLIElement>(null);
+  const seen = useSeen(box);
+  return (
+    <li ref={box}>
+      <button type="button" className="dk-output" aria-current={current ? 'page' : undefined} title={`${e.title} (${labelOf(e.kind)})`} onClick={(event) => onOpen(e, event.metaKey || event.ctrlKey)} data-testid={small ? 'symphony-bar-output' : 'symphony-output'} data-kind={e.kind}>
+        <span className="dk-look">{e.kind === 'pull_request' ? null : <span className="dk-look__icon"><KindIcon kind={e.kind} size={small ? 18 : 26} /></span>}{seen ? <Look of={e} data={data} /> : null}</span>
+        <span className="dk-output__name">{e.title}</span>
+        {small ? null : <span className="dk-quiet">{labelOf(e.kind)}</span>}
+      </button>
+    </li>
+  );
+}
+
+/** What was made, in ONE line that scrolls sideways, however much it is. `small`: in the bar. */
+export function Outputs({ all, data, small = false, current, onOpen }: {
+  all: readonly EntitySummary[]; data: HostedColumnBundle['data']; small?: boolean; current?: EntityId | undefined; /** `apart`: pressed to have it in a tab. */ onOpen(e: EntitySummary, apart: boolean): void;
 }) {
-  const [limit, setLimit] = useState(shown);
+  const [limit, setLimit] = useState(LINE);
   if (all.length === 0) return null;
   return (
     <section className="dk-outputs" data-small={small || undefined} aria-label="What was made">
       <ul>
-        {all.slice(0, limit).map((e, n) => (
-          <li key={e.id}>
-            <button type="button" className="dk-output" aria-current={e.id === current ? 'page' : undefined} title={small ? `${e.title} (${labelOf(e.kind)})` : undefined} onClick={(event) => onOpen(e, event.metaKey || event.ctrlKey)} data-testid={small ? 'symphony-bar-output' : 'symphony-output'} data-kind={e.kind}>
-              <span className="dk-look">{e.kind === 'pull_request' ? null : <span className="dk-look__icon"><KindIcon kind={e.kind} size={small ? 18 : 26} /></span>}{n < shown || e.kind === 'pull_request' ? <Look of={e} data={data} /> : null}</span>
-              <span className="dk-output__name">{e.title}</span>
-              {small ? null : <span className="dk-quiet">{labelOf(e.kind)}</span>}
-            </button>
-          </li>
-        ))}
+        {all.slice(0, limit).map((e) => <Output key={e.id} e={e} data={data} small={small} current={e.id === current} onOpen={onOpen} />)}
+        {all.length > limit ? <li className="dk-outputs__more"><button type="button" onClick={() => setLimit(limit + LINE)}>{`${all.length - limit} more`}</button></li> : null}
       </ul>
-      {all.length > limit ? <button type="button" className={small ? 'dk-more' : 'dk-link'} onClick={() => setLimit(limit + 12)}>{`${all.length - limit} more`}</button> : null}
     </section>
   );
 }
