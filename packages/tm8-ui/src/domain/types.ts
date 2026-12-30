@@ -825,6 +825,12 @@ export interface ListConfig {
      * (`panels/list/TileSignal.tsx`) knows the four SHAPES and no kinds.
      */
     signal?: TileSignalSpec;
+    /**
+     * The row IS an agent, so it leads with its own face (its bot) where other
+     * kinds lead with the kind's icon. A list of teammates drew the same icon on
+     * every row, which told no two of them apart.
+     */
+    face?: boolean;
   };
   /** '● N live'. The count is rows ∩ the seam liveness snapshot, never a derivation. */
   liveCount?: {
@@ -1319,6 +1325,8 @@ export type ContentBlockKind =
   | 'field-grid'
   | 'live-work'
   | 'session-rows'
+  // The teammate's bot in 3D, what it stands for, and the picker (src/bots).
+  | 'bot'
   // The `equips` edge as editable rows + picker (skills/SkillEquipment); the
   // view supplies it, ProfileBody only places it.
   | 'skill-equipment'

@@ -3745,6 +3745,8 @@
 .cv2-root .lp__statusmark--block { color: var(--pn-block); }
 .cv2-root .lp__statusmark--info { color: var(--pn-info); }
 .cv2-root .lp__statusmark--brand { color: var(--pn-brand); }
+/* A teammate row's own bot, in the slot other kinds give their icon. */
+.cv2-root .lp__face { display: inline-flex; margin: -2px 0; }
 .cv2-root .lp__kindmark { font-size: 10px; font-weight: 700; line-height: 1; }
 
 /* Nested branches own the guide line; the card itself stays a complete object. */

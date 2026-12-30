@@ -23,7 +23,7 @@ import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from 
 
 interface Summary {
   id: string;
-  state: { kind: string; mode?: string | null; permissionMode?: string | null };
+  state: { kind: string; mode?: string | null; permissionMode?: string | null; avatar?: string | null };
 }
 
 const CAN_PG = process.env['TM8_SKIP_PG'] !== '1';
@@ -118,5 +118,17 @@ describeDb('team_member rows carry mode and permissionMode', () => {
     expect(detail.state.kind).toBe('team_member');
     expect(detail.state.mode).toBe('coordinator');
     expect(detail.state.permissionMode).toBe('acceptEdits');
+  });
+
+  it('a picked bot rides the row, so a list can draw it', async () => {
+    const before = await call<{ version: number; state: Summary['state'] }>('GET', `/v2/entities/${worker}`);
+    expect(before.state).toHaveProperty('avatar', null);
+    await call('PATCH', `/v2/entities/${worker}`, {
+      clientMutationId: `cmid-bot-${process.pid}`,
+      expectedVersion: before.version,
+      content: { avatar: 'bot:designer' },
+    });
+    const res = await call<{ page: { items: Summary[] } }>('POST', '/v2/collections/query', { spaceId, kinds: ['team_member'] });
+    expect(res.page.items.find((row) => row.id === worker)?.state.avatar).toBe('bot:designer');
   });
 });

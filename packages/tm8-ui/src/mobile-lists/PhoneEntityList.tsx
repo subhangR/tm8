@@ -28,8 +28,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { EntityCapabilities, EntitySummary, SpaceId } from '@tm8/contract';
-import { KindIcon, type KindConfig, type ListPageState, type SortKey } from '../domain';
-import { VectorIcon } from '../kit';
+import { KindIcon, getKind, type KindConfig, type ListPageState, type SortKey } from '../domain';
+import { Avatar, VectorIcon } from '../kit';
 import { MobileSheet } from '../mobile';
 import { entityLinkUrl } from '../share';
 import { useOpenAfterClose } from '../stores/overlayHistory';
@@ -771,7 +771,9 @@ function RowButton(props: {
       onKeyDown={props.onKeyDown}
     >
       <span className={`pl-g pl-g--${view.tint}${view.pill && view.kind === 'work_session' ? ` pl-tone--${view.pill.tone}` : ''}`} aria-hidden>
-        <KindIcon kind={view.kind} size={18} />
+        {getKind(view.kind).list.tile.face
+          ? <Avatar actorId={view.id} provenance="agent" label={view.title} size={32} />
+          : <KindIcon kind={view.kind} size={18} />}
       </span>
       <span className="pl-b">
         <span className="pl-l1">

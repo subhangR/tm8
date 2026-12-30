@@ -376,3 +376,49 @@
   --pn-x-deck-blue: #587cb5;
   --pn-x-deck-mist: #c9dbe7;
 }
+
+/* The teammate bots (src/bots): the same colours in 2D, in 3D and in either app theme. */
+:root {
+  --pn-bot-cream: #f6f0e2;
+  --pn-bot-ink: #47454f;
+  --pn-bot-red: #e4523f;
+  --pn-bot-yellow: #f7c23c;
+  --pn-bot-blue: #3f8fe8;
+  --pn-bot-green: #3fa968;
+  --pn-bot-pink: #f59bb0;
+  --pn-bot-wood: #c98b52;
+  --pn-bot-steel: #b9c0cb;
+  --pn-bot-glass: #bfe4f5;
+  --pn-bot-gold: #e9b23b;
+  --pn-bot-shade: #d9cfb9;
+  --pn-bot-sky: #a5d8fa;
+  --pn-bot-mint: #56c281;
+  --pn-bot-leaf: #5cc47f;
+  --pn-bot-air: #8fd0ff;
+  --pn-bot-outline: #2b2a2e;
+  --pn-bot-visor: #1d1c24;
+  --pn-bot-ring-top: #f0b429;
+  --pn-bot-light: #ffc20a;
+  --pn-bot-light-off: #6b6972;
+  --pn-bot-claude: #e07b53;
+  --pn-bot-claude-deep: #a94e2c;
+  --pn-bot-claude-glow: #ffe9d6;
+  --pn-bot-chatgpt: #22a88a;
+  --pn-bot-chatgpt-deep: #0f6b58;
+  --pn-bot-chatgpt-glow: #d6fff3;
+  --pn-bot-gemini: #62b4f7;
+  --pn-bot-gemini-deep: #2573b8;
+  --pn-bot-gemini-glow: #e2f3ff;
+  --pn-bot-grok: #dadde5;
+  --pn-bot-grok-deep: #8a909e;
+  --pn-bot-grok-glow: #ffffff;
+  --pn-bot-kimi: #9a6fe0;
+  --pn-bot-kimi-deep: #5f3aa3;
+  --pn-bot-kimi-glow: #f1e5ff;
+  --pn-bot-deepseek: #3557c9;
+  --pn-bot-deepseek-deep: #1c317f;
+  --pn-bot-deepseek-glow: #dde6ff;
+  --pn-bot-other: #cdbfa3;
+  --pn-bot-other-deep: #8f8265;
+  --pn-bot-other-glow: #fff6e0;
+}

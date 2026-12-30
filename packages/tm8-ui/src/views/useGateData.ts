@@ -83,6 +83,7 @@ import {
   readLaunchCache,
   writeLaunchCache,
 } from '../data/launch-cache';
+import { publishTeammateLooks } from '../bots/directory';
 import { readLaunchRecents, rememberLaunchPick } from '../data/launch-recents';
 import { launchDefaultsLoader } from '../data/launch-defaults-cache';
 import { DEFAULT_WINDOW, windowSpec } from '../graph/model';
@@ -2539,6 +2540,15 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
       ...(skills ? { loadSkillPreview: (input: Parameters<SkillPort['preview']>[1]) => skills.preview(spaceId, input) } : {}),
     };
   }, [seam, spaceId, launchNodeKey]);
+
+  /* The avatars' roster (src/bots/directory). Every teammate, launchable or not. */
+  useEffect(() => {
+    publishTeammateLooks(new Map(Object.values(entities).flatMap((row) => (
+      row.spaceId === spaceId && row.state.kind === 'team_member'
+        ? [[row.id as string, { name: row.title, model: row.state.model ?? null, avatar: row.state.avatar ?? null }] as const]
+        : []
+    ))));
+  }, [entities, spaceId]);
 
   const launch = useMemo<GateData['launch']>(() => {
     const summaries = Object.values(entities).filter((row) => row.spaceId === spaceId && row.deletedAt === null);

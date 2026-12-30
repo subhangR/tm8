@@ -15,6 +15,7 @@ import type {
 } from '@tm8/contract';
 import type { TriggerOption } from '../rich-input';
 import type { FileUploadTask } from '../files/upload';
+import { Avatar } from '../kit';
 import { NewSessionComposer } from './NewSessionComposer';
 import { useLaunchComposerState } from './useLaunchComposerState';
 import { launchPrompt } from './launch-prompt';
@@ -262,6 +263,8 @@ export function NewSessionScreen({
       : phase === step ? 'active'
         : 'pending';
 
+  const runsAs = bind.teammates.find((t) => t.id === bind.teammateId) ?? bind.teammates[0];
+
   const transitioning = phase === 'minting' || phase === 'spawning' || phase === 'attaching';
 
   useEffect(() => {
@@ -272,10 +275,16 @@ export function NewSessionScreen({
     <div className="nsx-root" data-phase={phase} data-testid="new-session-root">
       <div className="nsx-stage">
         <div className="nsx-greeting">
-          New session
-          <p className="nsx-greeting__sub">
-            Describe what you want done. Enter creates the task and starts an agent on it.
-          </p>
+          {/* Who is about to start, wearing the model and the effort picked below. */}
+          {runsAs ? (
+            <Avatar actorId={runsAs.id} provenance="agent" label={runsAs.name} size={64} model={bind.model} effort={bind.effort} />
+          ) : null}
+          <div>
+            New session
+            <p className="nsx-greeting__sub">
+              Describe what you want done. Enter creates the task and starts an agent on it.
+            </p>
+          </div>
         </div>
         <NewSessionComposer
           {...bind}
