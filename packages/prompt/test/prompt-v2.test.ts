@@ -285,8 +285,9 @@ describe('v2 sizes, measured on doc 01a0d456\'s own fixture', () => {
     // `tm8 search query` sentence. Rule 5 is unchanged, because the v1 prompt
     // shares its text and is frozen. And +31 B more on the dispatcher, which searches the memories for the task
     // instead of listing them all. MEASURED; each ceiling keeps its margin.
-    worker: { bytes: 4928, ceiling: 4937, graph: true },
-    'coordinated-worker': { bytes: 5270, ceiling: 5279, graph: true },
+    // Workers +106 B: each new thing the person asks for becomes a point of the task (Subhang, 31 Dec 2026).
+    worker: { bytes: 5034, ceiling: 5043, graph: true },
+    'coordinated-worker': { bytes: 5376, ceiling: 5385, graph: true },
     coordinator: { bytes: 5775, ceiling: 5784, graph: true },
     'coordinated-coordinator': { bytes: 6117, ceiling: 6126, graph: true },
     dispatcher: { bytes: 4687, ceiling: 4727, graph: false },

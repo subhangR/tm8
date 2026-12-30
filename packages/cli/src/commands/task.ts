@@ -34,6 +34,8 @@
  * Until this module is registered, that pointer names a command that answers
  * exit 8 — the CLI telling an agent to run something it does not have.
  */
+import { randomUUID } from 'node:crypto';
+
 import {
   CliError,
   EXIT_FORBIDDEN,
@@ -175,9 +177,11 @@ async function taskComplete(cmd: CommandContext): Promise<ExitCode> {
  * the complete refusal's `next` both print this command filled in.
  */
 async function taskTick(cmd: CommandContext): Promise<ExitCode> {
-  assertKnownOptions(cmd, ['expect-version', 'untick', 'mutation-id']);
+  assertKnownOptions(cmd, ['expect-version', 'untick', 'add', 'mutation-id']);
   const id = requireArg(cmd, 0, '<task-id>');
   const criterionIds = cmd.args.slice(1);
+  const added = cmd.options.values('add').map((text) => text.trim()).filter(Boolean);
+  if (added.length > 0) return taskAddPoints(cmd, id, criterionIds, added);
   if (criterionIds.length === 0) {
     throw new CliError('`tm8 task tick` needs at least one <criterion-id>', EXIT_USAGE, {
       hint: `the ids are in the acceptance section of \`tm8 entity context ${id}\``,
@@ -210,6 +214,50 @@ async function taskTick(cmd: CommandContext): Promise<ExitCode> {
   return EXIT_OK;
 }
 
+
+/** How often an add reads again after somebody else wrote first. */
+const ADD_TRIES = 4;
+
+/**
+ * `tm8 task tick <task-id> --add "<text>"...` — new points at the end of the
+ * list: what the person asks for while the work is going on.
+ *
+ * A COMPOSITION over `entities.get` and `entities.patch`. The patch replaces the
+ * whole array, so it is written against the version it was read at, and read
+ * again when somebody wrote in between: a point that another session ticked or
+ * added a moment ago is never lost. That is why it takes no --expect-version.
+ */
+async function taskAddPoints(cmd: CommandContext, id: string, criterionIds: readonly string[], added: readonly string[]): Promise<ExitCode> {
+  if (criterionIds.length > 0 || cmd.options.bool('untick') || cmd.options.value('expect-version') !== undefined) {
+    throw new CliError('`--add` adds points and does nothing else', EXIT_USAGE, {
+      hint: `add with \`tm8 task tick ${id} --add "<text>"\`, and tick with \`tm8 task tick ${id} <criterion-id>... --expect-version <n>\``,
+    });
+  }
+  const mutationId = resolveMutationId(cmd.options.value('mutation-id'));
+  const points = added.map((text) => ({ id: randomUUID(), text, done: false }));
+  const client = clientFor(cmd.ctx);
+  for (let tries = 1; ; tries += 1) {
+    const task = await observedInvoke<{ version?: number; content?: { kind?: string; acceptanceCriteria?: unknown } }>(client, 'entities.get', { params: { id } });
+    if (task.content?.kind !== 'task' || typeof task.version !== 'number') {
+      throw new CliError(`${id} is not a task, and only a task has points`, EXIT_USAGE);
+    }
+    const expectedVersion = task.version;
+    const stored = Array.isArray(task.content.acceptanceCriteria) ? task.content.acceptanceCriteria : [];
+    try {
+      const data = await observedInvoke<unknown>(client, 'entities.patch', {
+        params: { id },
+        query: receiptQuery('task.tick', cmd.out.receipts),
+        body: withActor(cmd, { clientMutationId: tries === 1 ? mutationId : randomUUID(), expectedVersion, content: { acceptanceCriteria: [...stored, ...points] } }),
+      });
+      const actorId = cmd.ctx.actor?.value ?? (process.env.TM8_TEAM_MEMBER_ID?.trim() || undefined);
+      cmd.out.mutation('task.tick', data, renderCommandResult, () =>
+        successReceipt('task.tick', data, { expectedVersion, actorId, ...callerMutationId(cmd.options) }));
+      return EXIT_OK;
+    } catch (error) {
+      if (tries >= ADD_TRIES || !(error instanceof ApiError) || error.code !== 'version_conflict') throw error;
+    }
+  }
+}
 
 /** `link-pr` and `link-commit` differ only in the operation they bind. */
 function linker(

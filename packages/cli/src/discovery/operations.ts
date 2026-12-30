@@ -2133,14 +2133,15 @@ const ROWS: Record<OperationName, Row> = {
   },
   'entities.commands.tick': {
     cmd: ['task', 'tick'],
-    syn: 'tm8 task tick <task-id> <criterion-id>... --expect-version <n> [--untick] [--mutation-id <id>]',
-    sum: 'Tick (or --untick) acceptance criteria by id — the write the task complete criteria gate asks for',
+    syn: 'tm8 task tick <task-id> <criterion-id>... --expect-version <n> [--untick] | --add <text>... [--mutation-id <id>]',
+    sum: 'Tick (or --untick) criteria by id, or --add new points — what the task complete gate asks for',
     authz: 'entity',
     input: 'bound',
     ver: 'expectedVersion',
-    tags: ['tick', 'untick', 'acceptance', 'criteria', 'criterion', 'checklist', 'check'],
+    tags: ['tick', 'untick', 'acceptance', 'criteria', 'criterion', 'checklist', 'check', 'point', 'points', 'add'],
     notes: [
       'merges by criterion id on the Server: criteria not named are left as stored, so the whole acceptanceCriteria list is never restated',
+      '`--add "<text>"` (repeatable) puts new points at the end: one for each thing the person asks for while you work on the task. It reads the version itself and takes no --expect-version',
       'an id the task does not carry is refused with the ids it does carry',
       'ids and the version are in `tm8 entity context <task-id>` (acceptance, acceptanceWrite)',
       'tick each criterion the moment it is met, not all at the end: the receipt shows acceptance done/total and the ids still open',
@@ -2149,6 +2150,7 @@ const ROWS: Record<OperationName, Row> = {
     examples: [
       'tm8 task tick <task-id> f1 f2 --expect-version <n>',
       'tm8 task tick <task-id> f2 --untick --expect-version <n>',
+      'tm8 task tick <task-id> --add "<what you were asked for>"',
     ],
   },
   'entities.commands.work': {

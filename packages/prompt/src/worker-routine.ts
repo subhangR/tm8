@@ -58,9 +58,19 @@ export const WORKER_ROUTINE_STEPS: readonly WorkerRoutineStep[] = [
   },
   {
     name: 'Tick as you go',
-    short: 'when a task has criteria, `tm8 task tick <task-id> <criterion-id>... --expect-version <n>` as each is met, not at the end',
+    short: 'each new thing asked of you on a task is a point: `tm8 task tick <task-id> --add "<it>"` (a sub-task when it gets its own session); `tm8 task tick <task-id> <criterion-id>... --expect-version <n>` as each is met, not at the end',
     rule:
       'When a task has acceptance criteria, tick each one the moment it is met, not in a ' +
+      'batch at the end: `tm8 task tick <task-id> <criterion-id> --expect-version <n>`. When ' +
+      'the last one is ticked, the tick receipt\'s `next` names the step. Add criteria and an ' +
+      'estimate when they help: `tm8 entity create task "<title>" --criterion "<testable outcome>" ' +
+      '--estimate 3`.',
+    // The v1 prompt is frozen, so what is new stands here and in `short`.
+    guide:
+      'The points of a task (its acceptance criteria) are what people see of the work inside ' +
+      'it. When the person asks for something new while you work on a task, add it at once, in ' +
+      'a few plain words: `tm8 task tick <task-id> --add "<what was asked>"`. When it gets a ' +
+      'session of its own, make it a sub-task instead. Tick each point the moment it is met, not in a ' +
       'batch at the end: `tm8 task tick <task-id> <criterion-id> --expect-version <n>`. When ' +
       'the last one is ticked, the tick receipt\'s `next` names the step. Add criteria and an ' +
       'estimate when they help: `tm8 entity create task "<title>" --criterion "<testable outcome>" ' +
