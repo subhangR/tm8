@@ -108,7 +108,7 @@ export function MemoryRuleBlock(props: RulesProps) {
 }
 
 const TOOLS: Readonly<Record<ToolSwitch, { label: string; says: string }>> = {
-  edit: { label: 'Change files', says: 'Its file editor. It keeps running commands, which is how it reaches tm8, and a command can still write a file.' },
+  edit: { label: 'Change files', says: 'Its tools for editing and writing files.' },
   web: { label: 'Use the web', says: 'Search the web and read pages.' },
   helpers: { label: 'Start helpers', says: 'Helper agents inside its own session. Sessions it hands out through tm8 are not affected.' },
 };
@@ -163,7 +163,7 @@ export function ToolSwitchBlock(props: RulesProps) {
       {problem ? <p role="alert" className="em-problem">{problem}</p> : null}
       <p className="em-note">
         {canEdit
-          ? 'A change counts from its next session or chat. These are its own and don’t come down to others.'
+          ? 'A switch takes the tool away from its next session or chat on. It still runs commands, which is how it reaches tm8, and a command can write a file or fetch a page. These don’t come down to others.'
           : `You can’t change this ${props.noun}.`}
       </p>
     </>

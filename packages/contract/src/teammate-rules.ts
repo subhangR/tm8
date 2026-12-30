@@ -40,8 +40,11 @@ export function memoryRuleOf(capabilities: Capabilities): MemoryRule {
 }
 
 /**
- * - `edit`: the tools that change files. Commands stay on, because an agent
- *   reaches tm8 itself through them, so this takes away the editor, not the disk.
+ * What a switch takes away is the tool. Commands stay on, because an agent
+ * reaches tm8 itself through them, and a command can still write a file or fetch
+ * a page: this narrows what an agent reaches for, it does not confine it.
+ *
+ * - `edit`: the tools that change files.
  * - `web`: searching the web and reading pages.
  * - `helpers`: helper agents it starts inside its own session, unseen by tm8.
  */
