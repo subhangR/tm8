@@ -387,7 +387,10 @@ export type CoreEntityState =
          round trip. `null` means the row has no value; ABSENT means an older
          node that does not project the column, and a consumer must treat the
          teammate as unfiltered rather than as a non-coordinator. */
-      mode?: TeamMemberMode | null; permissionMode?: string | null }
+      mode?: TeamMemberMode | null; permissionMode?: string | null;
+      /** ADDITIVE and OPTIONAL: `team_members.avatar`. An image URL, or `bot:<job>` for a
+          picked bot. The row carries it so a list can draw the pick; absent = older node. */
+      avatar?: string | null }
   // `ciStatus`/`mergeState` are ADDITIVE and OPTIONAL (forge observer).
   // `null` means this node has no verdict — nothing has observed the pull
   // request yet, or the observer runs unauthenticated — and a consumer renders

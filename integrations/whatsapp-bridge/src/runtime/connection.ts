@@ -326,6 +326,7 @@ export class RuntimeConnection {
         ...base, externalMessageId: pm.key.id, body: textOf(pm.editedMessage), kind: 'text',
         replyTo: eci?.stanzaId ? { externalMessageId: eci.stanzaId, senderExternalId: eci.participant ? jidNormalizedUser(eci.participant) : null, media: null } : null,
         edit: { editedAt: Math.floor(Number(pm.timestampMs ?? 0) / 1000) || base.ts },
+        mentions: (eci?.mentionedJid ?? []).map((j) => jidNormalizedUser(j)),
       }
     }
     if (isPlumbing(msg.message)) return null

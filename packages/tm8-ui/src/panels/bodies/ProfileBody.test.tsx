@@ -347,7 +347,9 @@ describe('the registry rows carry the block lists these tests assert', () => {
     // which is exactly the claim the registry comment makes.
     // …except EQUIPPED, which became the editable `skill-equipment` block in
     // the same slot (task 01a0faff: SKILLS after identity/stats, before memories).
+    // Above them all, the bot: what the teammate looks like everywhere else.
     expect(rowFor('team_member').panel.blocks).toEqual([
+      { block: 'bot' },
       ...AGENT_BLOCKS.map((b) => (b.block === 'items' ? { block: 'skill-equipment' } : b)),
       { block: 'org-tree', label: 'TEAM' },
     ]);

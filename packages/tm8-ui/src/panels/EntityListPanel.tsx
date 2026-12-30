@@ -5223,7 +5223,13 @@ export function Tile({
   /* A task leaf only needs its status. Keep the larger kind icon as the
      disclosure target wherever there are children to open. */
   const leadMode = props.rowLead === 'icon';
-  const leadIcon = controlCard && childCount === 0 ? (
+  /* `tile.face`: the row's own bot. The title beside it already says the name. */
+  const ownFace = list.tile.face ? (
+    <span className="lp__face" aria-hidden>
+      <Avatar actorId={row.id} provenance="agent" label={row.title} size={22} />
+    </span>
+  ) : null;
+  const leadIcon = ownFace ?? (controlCard && childCount === 0 ? (
     <MaestroStatusGlyph tone={statusTone} hollow={statusHollow} streaming={streaming} />
   ) : (
     <ToneKindIcon
@@ -5232,7 +5238,7 @@ export function Tile({
       hollow={Boolean(statusWord) && statusHollow}
       streaming={streaming}
     />
-  );
+  ));
   const lead = leadMode ? (
     <RowLead
       icon={leadIcon}
@@ -5737,7 +5743,7 @@ export function Tile({
                   .join(' ')}
               />
             ) : (
-              <span className="lp__kindmark" aria-hidden><KindIcon kind={config.kind} /></span>
+              ownFace ?? <span className="lp__kindmark" aria-hidden><KindIcon kind={config.kind} /></span>
             )}
             {/* THE WORD, FOR A READER WHO CANNOT SEE THE COLOUR. The mark used
                 to be `aria-hidden` wholesale, which was honest while a status

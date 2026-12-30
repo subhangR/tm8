@@ -11,6 +11,11 @@
  * 404 URL falls back to the same monogram via onError; nothing renders a
  * broken-image glyph or an empty circle.
  *
+ * AN AGENT IS A BOT (src/bots). Its tile shows a small robot over the monogram:
+ * the thing on its head is its job, the shell colour and eyes are the company whose
+ * model it runs on. The letter stays in the DOM underneath, painted transparent. A
+ * real image still wins over both.
+ *
  * Canvas sizes: 15 (inline mono initials) · 20/22 (rows, tab bar) · 32 (Z4
  * header). Font sizes measured per size; ≤20px initials are mono.
  *
@@ -21,11 +26,14 @@
  * one actor change colour between surfaces or sessions.
  */
 import { useEffect, useState } from 'react';
+import type { LaunchModelEffort } from '@tm8/contract';
+import { BotAvatar } from '../bots/BotAvatar';
+import { isBotAvatar } from '../bots/resolve';
 
 export type AvatarProvenance = 'human' | 'agent';
-export type AvatarSize = 15 | 20 | 22 | 32 | 48;
+export type AvatarSize = 15 | 20 | 22 | 32 | 48 | 64;
 
-const FONT: Record<AvatarSize, number> = { 15: 9, 20: 9, 22: 10, 32: 14, 48: 20 };
+const FONT: Record<AvatarSize, number> = { 15: 9, 20: 9, 22: 10, 32: 14, 48: 20, 64: 26 };
 const TONE_COUNT = 6;
 
 /** Stable across JS engines because every operation is explicitly 32-bit. */
@@ -46,6 +54,8 @@ export function Avatar({
   initials,
   src,
   className,
+  model,
+  effort,
 }: {
   /** Stable member/team-member entity id. The sole deterministic-colour key. */
   actorId: string;
@@ -59,19 +69,24 @@ export function Avatar({
   src?: string | null;
   /** Surface layout hook; identity/provenance classes always remain present. */
   className?: string;
+  /** Agents: the model and effort of the run being drawn, when it has its own. */
+  model?: string | null;
+  effort?: LaunchModelEffort | null;
 }) {
   const [broken, setBroken] = useState(false);
   // A re-render with a DIFFERENT url gets a fresh attempt; the error state
   // belongs to the url that failed, not to the actor.
   useEffect(() => setBroken(false), [src]);
   const mono = size <= 20;
-  const showImage = !!src && !broken;
+  const showImage = !!src && !isBotAvatar(src) && !broken;
+  const showBot = provenance === 'agent' && !showImage;
   const tone = avatarToneForActor(actorId);
   const cls = [
     'kit-avatar',
     provenance === 'agent' ? 'kit-avatar--agent' : 'kit-avatar--human',
     `kit-avatar--tone-${tone}`,
     mono ? 'kit-avatar--mono' : '',
+    showBot ? 'kit-avatar--bot' : '',
     className ?? '',
   ]
     .filter(Boolean)
@@ -87,6 +102,7 @@ export function Avatar({
       style={{ width: size, height: size, fontSize: FONT[size] }}
     >
       {(initials ?? label.charAt(0)).toUpperCase()}
+      {showBot ? <BotAvatar actorId={actorId} label={label} size={size} src={src} model={model} effort={effort} /> : null}
       {showImage ? (
         <img
           className="kit-avatar__img"

@@ -62,6 +62,9 @@
 }
 
 .nsx-greeting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: min(820px, calc(100% - 32px));
   margin: 0 auto var(--pn-space-2);
   color: var(--pn-ink);

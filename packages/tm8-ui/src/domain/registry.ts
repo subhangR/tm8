@@ -1315,6 +1315,7 @@ const ROWS: readonly KindConfig[] = [
         /* Busy is `state.liveWork` being present — the same field the card
            reads two lines up, so the dot and the card cannot disagree. */
         signal: { from: 'presence', field: 'liveWork' },
+        face: true,
       },
       inlineEdit: { title: true },
       tree: { by: 'hierarchy', guideLines: true },
@@ -1324,6 +1325,8 @@ const ROWS: readonly KindConfig[] = [
       primaries: ['coordinate'],
       /* T0-4 AGENT frame (oracle lines 452–496), verbatim in order… */
       blocks: [
+        /* ADDITION, above the frame: who this is, as a bot you can turn and change. */
+        { block: 'bot' },
         { block: 'bio', params: { source: 'identity' } },
         /* `memories=Memories` is GONE from this grid, and its removal is a fix
            rather than a trim: `FieldValue` prints an array as its length, the

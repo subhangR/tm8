@@ -81,6 +81,7 @@ import { ReaderSurface } from './bodies/ReaderSurface';
 import type { DocCommands } from '../doc-edit';
 import { clearLiveTitle, freshDocTitle, isFreshArrival, noteFreshArrived, noteFreshDocEmpty, setLiveTitle } from '../doc-edit';
 import { HubBody } from './bodies/HubBody';
+import { entityPatchInput } from '../authoring/commands';
 import { ProfileBody, type MemoryAuthoring } from './bodies/ProfileBody';
 import type { MembershipAuthoring } from './bodies/MembershipBlock';
 import type { MemoryMarkKind } from '../domain/memory';
@@ -2568,6 +2569,7 @@ function PanelBody(
     );
   }
   if (config.panel.archetype === 'profile') {
+    const patchEntity = props.commands?.patchEntity;
     return (
       <ProfileBody
         detail={detail}
@@ -2577,6 +2579,9 @@ function PanelBody(
         memoryAuthoring={props.memoryAuthoring}
         onMarkMemory={props.onMarkMemory}
         skillEquipment={<SkillEquipment detail={detail} port={props.commands?.skills} onOpenEntity={onOpenEntity} />}
+        onPickBot={patchEntity ? async (avatar) => {
+          props.onSaved?.(await patchEntity(detail.id, entityPatchInput({ content: { avatar } }, detail.version)));
+        } : undefined}
       />
     );
   }

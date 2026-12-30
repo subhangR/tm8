@@ -410,6 +410,7 @@ function AgentTile({ model, tool, shell, teammate, childCount, live, streaming, 
           ].filter(Boolean).join(' · ')}
           initials={persona.displayName.charAt(0)}
           src={persona.avatar}
+          model={model}
           size={15}
           className="pn-agent__avatar"
         />
