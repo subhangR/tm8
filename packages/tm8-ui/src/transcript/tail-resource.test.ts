@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntityId, SessionTranscriptPage } from '@tm8/contract';
+import type { TranscriptFeed, TranscriptOpts } from '../data/seam';
 import { loadOlderTail, subscribeTail, type TailSnapshot } from './tail-resource';
 
 const SESSION = '01900000-0000-7000-8000-0000000000a1' as EntityId;
@@ -121,5 +122,157 @@ describe('the store of what a session has said', () => {
     asked.length = 0;
     await tick(10_000);
     expect(asked).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+});
+
+/** A server that counts: every page says how far it goes, and it tells when there is more. */
+function newServer() {
+  const talks: { id: string; said: string[] }[] = [{ id: 'one', said: [] }];
+  const asked: (TranscriptOpts | undefined)[] = [];
+  const told = new Set<Parameters<TranscriptFeed['onTold']>[0]>();
+  const sockets = new Set<(open: boolean) => void>();
+  const watching: string[] = [];
+  let older = false; let open = true;
+  const answer = (talk: { id: string; said: string[] }, from: number, to: number, after: number | null) => {
+    const nth = talks.indexOf(talk);
+    return {
+      sessionId: SESSION, available: true, unavailableReason: null, searchedPaths: [], agentTool: 'claude-code', stats: null, stuck: null, lastActivityAt: null, malformed: 0,
+      entries: talk.said.slice(from, to).map((text, i) => ({ at: null, source: 'assistant', text, truncated: false, id: `${from + i}.0` })),
+      windowStart: from, hasOlder: from > 0,
+      ...(older ? {} : { end: to, after, conversation: talk.id, earlier: talks[nth - 1]?.id ?? null }),
+    } as SessionTranscriptPage;
+  };
+  const transcript = vi.fn(async (_id: string, opts?: TranscriptOpts) => {
+    asked.push(opts);
+    const last = opts?.last ?? 20;
+    let talk = older || opts?.conversation === undefined ? talks.at(-1)! : talks.find((t) => t.id === opts.conversation) ?? talks.at(-1)!;
+    const size = talk.said.length;
+    if (opts?.before !== undefined) return answer(talk, Math.max(0, opts.before - last), opts.before, null);
+    if (older || opts?.after === undefined) return answer(talk, Math.max(0, size - last), size, null);
+    let after = opts.after;
+    if (after >= size && talk !== talks.at(-1)) { talk = talks[talks.indexOf(talk) + 1]!; after = 0; }
+    return answer(talk, after, Math.min(talk.said.length, after + last), after);
+  });
+  const feed: TranscriptFeed = {
+    watch: () => { if (open) watching.push('watch'); return open; },
+    unwatch: () => { watching.push('unwatch'); },
+    onTold: (cb) => { told.add(cb); return () => { told.delete(cb); }; },
+    onSocket: (cb) => { sockets.add(cb); return () => { sockets.delete(cb); }; },
+  };
+  const tell = () => { for (const cb of told) cb({ sessionId: SESSION, at: { conversation: talks.at(-1)!.id, end: talks.at(-1)!.said.length } }); };
+  return {
+    asked, watching, tell, seam: { transcript, transcriptFeed: feed },
+    say: (...words: string[]) => { talks.at(-1)!.said.push(...words); },
+    clear: (id: string) => { talks.push({ id, said: [] }); },
+    refuse: () => { for (const cb of told) cb({ sessionId: SESSION, at: 'refused' }); },
+    socket: (up: boolean) => { open = up; for (const cb of sockets) cb(up); },
+    becomeOlder: () => { older = true; },
+  };
+}
+
+describe('with a server that tells', () => {
+  it('shows a message as soon as it is told of, and asks for nothing in between', async () => {
+    const s = newServer();
+    s.say('a');
+    watch(s.seam);
+    await tick(0);
+    s.tell();
+    await tick(9_000);
+    expect(s.asked).toHaveLength(1);
+    s.say('b'); s.tell();
+    await tick(0);
+    expect(shown()).toEqual(['a', 'b']);
+    expect(s.asked[1]).toEqual({ last: 200, after: 1, conversation: 'one' });
+  });
+
+  it('misses nothing when words of the feed are lost, and asks again when it falls silent', async () => {
+    const s = newServer();
+    s.say('a');
+    watch(s.seam);
+    await tick(0);
+    s.say('b'); // never told
+    s.say('c'); s.tell();
+    await tick(0);
+    expect(shown()).toEqual(['a', 'b', 'c']);
+    s.say('d'); // and then nothing at all
+    await tick(25_000);
+    expect(shown()).toEqual(['a', 'b', 'c', 'd']);
+    expect(s.watching).toEqual(['watch', 'watch']);
+  });
+
+  it('reads all of it when far more was said than one page holds', async () => {
+    const s = newServer();
+    s.say('0');
+    watch(s.seam);
+    await tick(0);
+    const more = Array.from({ length: 450 }, (_, n) => `${n + 1}`);
+    s.say(...more); s.tell();
+    await tick(0);
+    expect(shown()).toEqual(['0', ...more]);
+  });
+
+  it('polls when it is refused, and while the socket is down, and reads at once when it is back', async () => {
+    const s = newServer();
+    s.say('a');
+    watch(s.seam);
+    await tick(0);
+    s.socket(false);
+    s.say('b');
+    await tick(2_000);
+    expect(shown()).toEqual(['a', 'b']);
+    s.say('c');
+    s.socket(true);
+    await tick(0);
+    expect(shown()).toEqual(['a', 'b', 'c']);
+    s.refuse(); s.say('d');
+    await tick(2_000);
+    expect(shown()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('never asks an older server to tell, which would lose the page its spaces', async () => {
+    const s = newServer();
+    s.say('a');
+    watch(s.seam);
+    await tick(0);
+    expect(s.watching).toEqual(['watch']);
+    s.becomeOlder();
+    s.socket(false); s.say('b'); s.socket(true);
+    await tick(10_000);
+    expect(shown()).toEqual(['a', 'b']);
+    expect(s.watching).toEqual(['watch']);
+  });
+
+  it('goes on into a new conversation, and back into the one before it', async () => {
+    const s = newServer();
+    s.say('a', 'b');
+    const first = watch(s.seam);
+    await tick(0);
+    s.say('c'); s.clear('two'); s.say('x', 'y'); s.tell();
+    await tick(0);
+    expect(shown()).toEqual(['a', 'b', 'c', 'x', 'y']);
+    first.close();
+
+    watch(s.seam);
+    await tick(0);
+    expect(shown()).toEqual(['x', 'y']);
+    expect(snap.hasOlder).toBe(true);
+    loadOlderTail(s.seam, SESSION);
+    await tick(0);
+    expect(shown()).toEqual(['a', 'b', 'c', 'x', 'y']);
+    expect(snap.hasOlder).toBe(false);
+  });
+
+  it('stops being told when the last one looks away, and when the session has ended', async () => {
+    const s = newServer();
+    s.say('a');
+    const one = watch(s.seam);
+    await tick(0);
+    one.setInterval(null);
+    expect(s.watching).toEqual(['watch', 'unwatch']);
+    await tick(0);
+    one.setInterval(2_000);
+    await tick(0);
+    one.close();
+    expect(s.watching).toEqual(['watch', 'unwatch', 'watch', 'unwatch']);
   });
 });

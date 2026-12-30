@@ -570,6 +570,32 @@ export interface TranscriptOpts {
    * labelled source:'transcript' (observed tool calls, not git).
    */
   files?: boolean;
+  /**
+   * The messages from this byte on, oldest first — a previous page's `end`.
+   * Only for a server whose page carried one; an older server does not know it
+   * and answers with its newest window.
+   */
+  after?: number;
+  /** Which conversation the bytes count in: a page's `conversation` or `earlier`. */
+  conversation?: string;
+}
+
+/**
+ * Being told that a session has said something, over the socket the page has
+ * anyway. It carries the position and never the words: those come from
+ * `transcript`, with `after`.
+ */
+export interface TranscriptFeed {
+  /**
+   * Ask to be told. ONLY after a page that carried `end`: an older server takes
+   * the frame for a refused `subscribe`. False when the socket is not open.
+   */
+  watch(sessionId: EntityId): boolean;
+  unwatch(sessionId: EntityId): void;
+  /** `refused`: this server does not tell, or not this person. */
+  onTold(cb: (told: { sessionId: EntityId; at: { conversation: string | null; end: number } | 'refused' }) => void): Unsubscribe;
+  /** The socket opened or was lost. What was asked for went with the old one. */
+  onSocket(cb: (open: boolean) => void): Unsubscribe;
 }
 
 /**
@@ -990,6 +1016,8 @@ export interface Seam {
    * liveness claim; `execution.liveness` is the authority on that.
    */
   transcript(workSessionId: EntityId, opts?: TranscriptOpts): Promise<SessionTranscriptPage>;
+  /** Absent where there is no socket: then the transcript is read every few seconds instead. */
+  transcriptFeed?: TranscriptFeed;
   /**
    * The session GIT RAIL's two reads (Git UI wave).
    *

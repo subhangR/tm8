@@ -102,6 +102,7 @@ export {
   modelSwitchedBefore,
   encodeClaudeProjectDir,
   locateTranscript,
+  conversationId,
   readSessionTranscript,
   type LocateTranscriptOptions,
   type ReadTranscriptOptions,
@@ -117,6 +118,8 @@ export {
   type WorkSessionUsage,
   type WorkSessionUsageSource,
 } from './transcript/session-usage.js';
+export { conversationChain } from './transcript/conversation-chain.js';
+export { speechLogOf, type SpeechLog } from './transcript/speech-log.js';
 export { knownAgentConfigDirs } from './transcript/agent-config-dirs.js';
 // A Codex conversation lies on disk plain or compressed. Whoever looks for one, or takes one away, has to know both.
 export { isRolloutFile, readConversationHead } from './transcript/conversation-file.js';

@@ -745,12 +745,12 @@ describe('readSessionTranscript — paging back by byte offset', () => {
   });
 
   /**
-   * A window can be full of valid records and say NOTHING — a stretch of pure
-   * tool traffic parses perfectly and yields no prose. `readTail` only widens a
-   * window that parses to zero RECORDS, so without the backward walk a reader
-   * would click "earlier turns" and watch an empty page arrive.
+   * THE DEFECT OF 2026-12-31, which this test used to pin: asked for three
+   * messages, the newest page held ONE, because it was a window of bytes and
+   * what the tools printed filled it. On real sessions the agent's newest
+   * message was missing from it 18% of the time.
    */
-  it('keeps walking backwards through a stretch that holds no prose at all', async () => {
+  it('answers with as many messages as were asked for, whatever the tools printed between them, and backwards', async () => {
     const home = await makeHome();
     const lines: unknown[] = [];
     for (let i = 0; i < 5; i += 1) {
@@ -764,9 +764,9 @@ describe('readSessionTranscript — paging back by byte offset', () => {
     await writeClaude(home, 'n1', lines);
 
     const tail = await read(home, { last: 3 });
-    expect(tail.entries.map((e) => e.text)).toEqual(['newest']);
+    expect(tail.entries.map((e) => e.text)).toEqual(['old 3', 'old 4', 'newest']);
     const older = await read(home, { last: 3, before: tail.windowStart! });
-    expect(older.entries.map((e) => e.text)).toEqual(['old 2', 'old 3', 'old 4']);
+    expect(older.entries.map((e) => e.text)).toEqual(['old 0', 'old 1', 'old 2']);
   });
 
   /**
@@ -791,9 +791,9 @@ describe('readSessionTranscript — paging back by byte offset', () => {
     // The tail is entitled to the claim, and makes it — otherwise this test
     // would pass on a reader that had simply stopped detecting anything.
     expect(tail.stuck).not.toBeNull();
-    expect(tail.hasOlder).toBe(true);
+    expect(tail.entries.map((e) => e.text)).toEqual(['starting']);
 
-    const older = await read(home, { last: 3, now, before: tail.windowStart! });
+    const older = await read(home, { last: 3, now, before: tail.end! });
     // The same bytes the heuristic would fire on, read as history: silent.
     expect(older.entries.map((e) => e.text)).toEqual(['starting']);
     expect(older.stuck).toBeNull();

@@ -179,7 +179,7 @@ import type {
   SessionLaunchRecord,
   SessionFileChange, SessionFileChanges, SessionFileHunk,
   SessionTranscriptEntry, SessionTranscriptPage, SessionTranscriptStats,
-  SessionTranscriptStuck, SessionTranscriptContext,
+  SessionTranscriptStuck, SessionTranscriptContext, TranscriptGrewFrame,
   ResolveInviteInput, SpaceMemberRole, SpawnWorkdir, StatusCategory, StreamAttachGrant, TaskAxis, TaskAxisInput, TaskWorkflow, TaskWorkflowInput,
   Workflow, WorkflowInput, WorkflowState, WorkflowStateInput, WorkflowTransition, WorkflowTransitionInput,
   TeammateProfileDefaultView, ToolDiscoveryPolicy, TrackingPrMergeInput, TrackingRefreshInput,
@@ -2170,6 +2170,8 @@ export const WorkspaceControlFrameSchema: z.ZodType<WorkspaceControlFrame> =
       viewing: z.boolean(),
       typing: z.boolean(),
     }).strict(),
+    z.object({ type: z.literal('transcript.watch'), sessionId: EntityIdSchema }).strict(),
+    z.object({ type: z.literal('transcript.unwatch'), sessionId: EntityIdSchema }).strict(),
     z.object({
       type: z.literal('workspace.register'),
       spaceId: SpaceIdSchema,
@@ -2231,8 +2233,10 @@ export const WorkspaceControlAckSchema: z.ZodType<WorkspaceControlAck> = z.objec
     'subscribe', 'unsubscribe', 'presence', 'resume', 'presence.set',
     'workspace.register', 'workspace.unregister', 'workspace.result',
     'workspace.apply', 'workspace.import', 'workspace.draft.patch',
+    'transcript.watch', 'transcript.unwatch',
   ]),
   spaceId: SpaceIdSchema.optional(),
+  sessionId: EntityIdSchema.optional(),
   reason: z.enum(['forbidden', 'malformed']),
 }).strict();
 
@@ -4762,6 +4766,7 @@ export const SessionTranscriptEntrySchema: z.ZodType<SessionTranscriptEntry> = z
   source: z.enum(['user', 'assistant']),
   text: z.string(),
   truncated: z.boolean(),
+  id: z.string().optional(),
 }).strict();
 
 export const SessionTranscriptStatsSchema: z.ZodType<SessionTranscriptStats> = z.object({
@@ -4845,7 +4850,7 @@ export const SessionTranscriptPageSchema: z.ZodType<SessionTranscriptPage> = z.o
     'unreadable',
   ]).nullable(),
   searchedPaths: z.array(z.string()),
-  agentTool: z.enum(['claude-code', 'codex']).nullable(),
+  agentTool: z.enum(['claude-code', 'codex', 'antigravity']).nullable(),
   entries: z.array(SessionTranscriptEntrySchema),
   // Nullable for the same reason `entries` is empty on an unavailable page:
   // there are no statistics about a transcript that was never found, and a
@@ -4863,6 +4868,17 @@ export const SessionTranscriptPageSchema: z.ZodType<SessionTranscriptPage> = z.o
   fileChanges: SessionFileChangesSchema.nullable().optional(),
   // Optional: an older server omits it, and that is distinct from null.
   context: SessionTranscriptContextSchema.nullable().optional(),
+  end: z.number().int().nonnegative().nullable().optional(),
+  after: z.number().int().nonnegative().nullable().optional(),
+  conversation: z.string().nullable().optional(),
+  earlier: z.string().nullable().optional(),
+}).strict();
+
+export const TranscriptGrewFrameSchema: z.ZodType<TranscriptGrewFrame> = z.object({
+  type: z.literal('transcript.grew'),
+  sessionId: EntityIdSchema,
+  conversation: z.string().nullable(),
+  end: z.number().int().nonnegative(),
 }).strict();
 
 // ---------------------------------------------------------------------------

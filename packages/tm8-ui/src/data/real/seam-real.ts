@@ -479,6 +479,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
     launch: (workSessionId: EntityId): Promise<SessionLaunchRecord> => ops.launch(workSessionId),
     transcript: (workSessionId: EntityId, opts?: TranscriptOpts): Promise<SessionTranscriptPage> =>
       ops.transcript(workSessionId, opts),
+    transcriptFeed: connection.transcriptFeed,
     projectContention: (projectId: string): Promise<ContentionReport> => ops.projectContention(projectId),
     projectFileHistory: (projectId: string, path: string, opts?: FileHistoryOpts): Promise<ProjectFileHistory> =>
       ops.projectFileHistory(projectId, path, opts),

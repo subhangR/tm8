@@ -2196,6 +2196,17 @@ export type WorkspaceControlFrame =
    */
   | { type: 'presence.set'; spaceId: SpaceId; entityId: EntityId; viewing: boolean; typing: boolean }
   /**
+   * Tell me when the agent of this session has said something: a
+   * `transcript.grew` frame at once, and one whenever there is more. Allowed to
+   * whoever may read `execution.transcript` of it, and asked again while it
+   * goes on. Goes on until `transcript.unwatch` or the end of the socket.
+   *
+   * SEND IT ONLY TO A SERVER WHOSE TRANSCRIPT PAGE CARRIED `end`. An older one
+   * answers a frame it does not know as a refused `subscribe`.
+   */
+  | { type: 'transcript.watch'; sessionId: EntityId }
+  | { type: 'transcript.unwatch'; sessionId: EntityId }
+  /**
    * Workspace remote bridge (Spec C §1): announce or refresh this window as a
    * live Workspace instance. Authorized like `subscribe`; the member is derived
    * from the socket's identity, never sent. Re-sent on change and as a heartbeat.
@@ -2390,6 +2401,8 @@ export interface WorkspaceBridgeCommandFrame {
  */
 export interface WorkspaceControlAck {
   type: 'control.refused';
+  /** Present when the refusal was about a watched session. */
+  sessionId?: EntityId;
   /** Which frame was refused. */
   frame: WorkspaceControlFrame['type'];
   /** Present when the refusal was about a specific Space. */
@@ -8103,6 +8116,11 @@ export interface SessionTranscriptEntry {
   text: string;
   /** True when `text` was cut to the caller's `maxChars` budget. */
   truncated: boolean;
+  /**
+   * The same for one message in every answer: where its record begins in the
+   * file, and which message of that record it is. Absent from an older server.
+   */
+  id?: string;
 }
 
 /**
@@ -8252,7 +8270,49 @@ export interface SessionTranscriptPage {
    * window aggregates and can never be an occupancy.
    */
   context?: SessionTranscriptContext | null;
+  /**
+   * HOW FAR THIS ANSWER GOES: the position in the file behind the last record
+   * it covers. Send it back as `after`, and the next answer goes on exactly
+   * there. A server that sends it also takes `transcript.watch`. Null when the
+   * page is unavailable, absent from an older server.
+   */
+  end?: number | null;
+  /**
+   * What `entries` go on from, with nothing in between: the `after` that was
+   * asked for, or 0 when that conversation is over and this is the beginning
+   * of the next. Null: they are simply the newest ones, also when `after` was
+   * asked for and the file it counted in is gone.
+   */
+  after?: number | null;
+  /**
+   * Which conversation the positions count in. An agent can begin a new one in
+   * the same session (`/clear`), and that is another file. Opaque.
+   */
+  conversation?: string | null;
+  /** The conversation this one took over from, to be read with `conversation`. Null: there was none before. */
+  earlier?: string | null;
 }
+
+/**
+ * Server to client, to those who watch the session (`transcript.watch`): its
+ * transcript goes up to `end` now. NEVER A WORD OF IT, only the position. The
+ * client asks `execution.transcript` for everything after its own position, so
+ * a frame that got lost costs time and never a message, and each word is read
+ * through the one door that checks who may read it.
+ *
+ * Also sent every few seconds when nothing changed: a client that hears
+ * nothing for longer knows that nobody is watching for it any more.
+ */
+export interface TranscriptGrewFrame {
+  type: 'transcript.grew';
+  sessionId: EntityId;
+  /** Null: there is no transcript yet. */
+  conversation: string | null;
+  end: number;
+}
+
+/** So often a watcher hears something, whatever happens. */
+export const TRANSCRIPT_PULSE_MS = 10_000;
 
 /**
  * ONE REQUEST'S context usage, read from the newest usage-bearing record in the

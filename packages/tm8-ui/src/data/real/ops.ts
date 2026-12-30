@@ -319,6 +319,9 @@ export interface DurableEventPage {
  */
 export const LIVENESS_OP = 'execution.liveness';
 
+/** More than any message has. */
+const TRANSCRIPT_CHARS = 100_000;
+
 export function livenessPath(spaceId: SpaceId): string {
   return bindPath(LIVENESS_OP, { spaceId });
 }
@@ -1322,7 +1325,11 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
       // `windowStart`, sent only when that page said `hasOlder`.
       return http.call<SessionTranscriptPage>('execution.transcript', {
         params: { workSessionId },
-        query: { last: opts?.last, before: opts?.before, files: opts?.files ? '1' : undefined },
+        // `chars`: all of each message. Without it, and from an older server, one is cut after 2000 characters.
+        query: {
+          last: opts?.last, before: opts?.before, after: opts?.after, conversation: opts?.conversation,
+          files: opts?.files ? '1' : undefined, chars: TRANSCRIPT_CHARS,
+        },
       });
     },
     projectContention(projectId: string): Promise<ContentionReport> {
