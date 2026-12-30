@@ -81,7 +81,7 @@ const AGENT_BLOCKS: readonly ProfileBlockRef[] = [
   {
     block: 'memory-set',
     label: 'MEMORIES',
-    params: { edgeType: 'remembers', direction: 'outgoing', dstKind: 'memory', count: true },
+    params: { edgeType: 'remembers', suggestedType: 'may_remember', direction: 'outgoing', dstKind: 'memory', count: true },
   },
   {
     block: 'session-rows',
@@ -462,7 +462,7 @@ const MEMORY_BLOCK: readonly ProfileBlockRef[] = [
   {
     block: 'memory-set',
     label: 'MEMORIES',
-    params: { edgeType: 'remembers', direction: 'outgoing', dstKind: 'memory', count: true },
+    params: { edgeType: 'remembers', suggestedType: 'may_remember', direction: 'outgoing', dstKind: 'memory', count: true },
   },
 ];
 

@@ -10,6 +10,7 @@
  * launch holds the tool switches. A rule is the teammate's own. It does not come
  * down from the teammate it builds on, as memories and skills do.
  */
+import { storedLaunchModel } from './launch-models.js';
 
 /**
  * - `self`: an agent may change what this teammate remembers. What an unset
@@ -65,7 +66,11 @@ const HELD_BY: Readonly<Record<string, readonly ToolSwitch[]>> = {
   codex: ['web', 'helpers'],
 };
 
-export function toolSwitchesHeldBy(agentTool: string | null | undefined): readonly ToolSwitch[] {
+/** Models that run on their vendor's own API, whatever program they are filed under, with the vendor's tools. */
+const OWN_TOOLS: ReadonlySet<string> = new Set(['grok', 'moonshot']);
+
+export function toolSwitchesHeldBy(agentTool: string | null | undefined, model?: string | null): readonly ToolSwitch[] {
+  if (OWN_TOOLS.has(storedLaunchModel(model)?.provider ?? '')) return [];
   return HELD_BY[agentTool ?? ''] ?? [];
 }
 

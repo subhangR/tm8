@@ -799,8 +799,10 @@ export interface ListConfig {
    * What travels down the parent link differs by kind, so the words do too:
    * `link` names the parent from the child's side ("Builds on"), `verb` is the
    * same thing mid-sentence, and `passes` says what a child gets from it.
+   * `rules` adds who may change its memories and which tools it goes without
+   * (`capabilities`, contract `teammate-rules`), for a kind that launches.
    */
-  map?: { by: 'hierarchy'; link: string; verb: string; passes: string };
+  map?: { by: 'hierarchy'; link: string; verb: string; passes: string; rules?: true };
   /**
    * THE ROWS THIS LIST'S ROWS LAUNCHED, nested under them (331). Names the
    * kind loaded alongside the list (`work_session`) through

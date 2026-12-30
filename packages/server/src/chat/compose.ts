@@ -13,7 +13,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import {
-  BLUEPRINT_NODE_URI, CollabError, confirmOnlyNodeKinds, toolSwitchRefusal, toolsOffOf, type ChatMode, type ToolSwitch,
+  BLUEPRINT_NODE_URI, CollabError, confirmOnlyNodeKinds, toolSwitchesHeldBy, toolSwitchRefusal, toolsOffOf, type ChatMode, type ToolSwitch,
 } from '@tm8/contract';
 import {
   AntigravityHarnessAdapter,
@@ -116,12 +116,12 @@ export function chatToolsSwitchedOff(toolsOff: readonly ToolSwitch[]): string[] 
  * session's launch does (`resolveLaunchConfig`).
  */
 export async function chatToolsOff(
-  db: Db, claims: DbClaims, input: { teammateId: string; agentTool: string }, directApi = false,
+  db: Db, claims: DbClaims, input: { teammateId: string; agentTool: string; model: string },
 ): Promise<ToolSwitch[]> {
   const rows = await db.query<{ capabilities: Record<string, unknown> | null }>(
     claims, 'select capabilities from public.team_members where entity_id = $1::uuid', [input.teammateId]);
   const off = toolsOffOf(rows[0]?.capabilities);
-  const refusal = toolSwitchRefusal(off, input.agentTool, directApi ? [] : undefined);
+  const refusal = toolSwitchRefusal(off, input.agentTool, toolSwitchesHeldBy(input.agentTool, input.model));
   if (refusal) throw new CollabError('invalid_input', refusal, { details: { reason: 'tool_switch_not_held', toolsOff: off } });
   return off;
 }

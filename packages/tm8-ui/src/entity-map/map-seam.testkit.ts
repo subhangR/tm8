@@ -9,7 +9,7 @@
 import type { EntityId, EntitySummary, LaunchDefaultItem, LaunchDefaultsResult } from '@tm8/contract';
 import { createFixtureSeam } from '../data';
 
-const TEAM: readonly { key: string; title: string; on?: string; identity: string; memories?: readonly string[]; skills?: readonly string[] }[] = [
+const TEAM: readonly { key: string; title: string; on?: string; identity: string; memories?: readonly string[]; skills?: readonly string[]; suggested?: readonly string[]; capabilities?: Record<string, unknown> }[] = [
   {
     key: 'worker',
     title: 'Worker',
@@ -24,6 +24,8 @@ const TEAM: readonly { key: string; title: string; on?: string; identity: string
     identity: 'You design and build screens. Start from what the reader needs to do, then lay it out.',
     memories: ['Colours come from the tokens file, never from a hex code'],
     skills: ['Take screenshots'],
+    suggested: ['Buttons on the phone need 44 pixels to be easy to tap', 'The preview server has to be started again after a new token'],
+    capabilities: { memory: { rule: 'ask' }, launch: { toolsOff: ['web'], readHints: true } },
   },
   { key: 'web', title: 'Web builder', on: 'crafter', identity: 'You build pages for the browser.', memories: ['Wide tables scroll inside their own box'] },
   { key: 'mobile', title: 'Mobile builder', on: 'crafter', identity: 'You build screens for phones.' },
@@ -52,13 +54,16 @@ export async function createMapSeam(): Promise<{ seam: MapSeam; ids: Record<stri
     ids[mate.key] = id;
     const made = await seam.entity(id);
     await seam.commands.patchEntity(id, {
-      content: { identity: mate.identity }, expectedVersion: made.version, clientMutationId: cmid(),
+      content: { identity: mate.identity, ...(mate.capabilities ? { capabilities: mate.capabilities } : {}) }, expectedVersion: made.version, clientMutationId: cmid(),
     } as never);
-    for (const statement of mate.memories ?? []) {
+    for (const [statement, type] of [
+      ...(mate.memories ?? []).map((s) => [s, 'remembers'] as const),
+      ...(mate.suggested ?? []).map((s) => [s, 'may_remember'] as const),
+    ]) {
       const memory = await make('memory', statement, {
         statement, mechanism: 'Seen in review', subjectScope: 'This space', doesNotEstablish: 'That it holds elsewhere',
       });
-      await seam.commands.createEdge({ srcId: id, dstId: memory, type: 'remembers', clientMutationId: cmid() });
+      await seam.commands.createEdge({ srcId: id, dstId: memory, type, clientMutationId: cmid() });
     }
     for (const skill of mate.skills ?? []) {
       const skillId = await make('skill', skill, {});
@@ -91,6 +96,17 @@ export async function createMapSeam(): Promise<{ seam: MapSeam; ids: Record<stri
       memories: group(memories, 12288), skills: group(skills, null), references: group([], null), teammates: group([], null),
       taskId: null, contextIndex: 'on', warnings: [],
     };
+  };
+  /* What the node does when a suggested memory is kept (513). */
+  const { createEdge } = seam.commands;
+  seam.commands.createEdge = async (input) => {
+    const result = await createEdge.call(seam.commands, input);
+    if (input.type !== 'remembers') return result;
+    const holder = await seam.entity(input.srcId);
+    const asked = holder.connections.outgoing.filter((group) => group.type === 'may_remember').flatMap((group) => group.edges)
+      .find((edge) => edge.target.id === input.dstId);
+    if (asked) await seam.commands.deleteEdge(asked.id, { clientMutationId: cmid() });
+    return result;
   };
   (seam.commands as { launchDefaults?: unknown }).launchDefaults = { defaults };
   return { seam, ids };

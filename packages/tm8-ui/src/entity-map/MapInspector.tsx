@@ -6,8 +6,9 @@ import type { KindConfig } from '../domain/types';
 import { Markdown } from '../kit';
 import type { LoadLaunchDefaults } from '../launch-selection/port';
 import { McpEquipment } from '../mcp/McpEquipment';
-import { MemorySetBlock, edgesOf, type MemoryAuthoring } from '../panels/bodies/MemorySetBlock';
+import { MemorySetBlock, edgesOf, suggestedOf, type MemoryAuthoring } from '../panels/bodies/MemorySetBlock';
 import { SkillEquipment } from '../skills/SkillEquipment';
+import { MemoryRuleBlock, ToolSwitchBlock } from './TeammateRules';
 import { ancestorsOf, subtreeOf } from './layout';
 import './entity-map.css';
 
@@ -48,11 +49,13 @@ export interface MapInspectorProps {
   onClose?: () => void;
 }
 
-type Tab = 'knows' | 'prompt' | 'links' | 'skills' | 'connectors';
+type Tab = 'knows' | 'rules' | 'prompt' | 'links' | 'tools' | 'skills' | 'connectors';
 const TAB_LABEL: Record<Tab, string> = {
   knows: 'Knows',
+  rules: 'Rules',
   prompt: 'Prompt',
   links: 'Links',
+  tools: 'Tools',
   skills: 'Skills',
   connectors: 'Connectors',
 };
@@ -66,10 +69,13 @@ export function MapInspector(props: MapInspectorProps) {
   const memoryBlock = blocks.find((b) => b.block === 'memory-set');
   const bioBlock = blocks.find((b) => b.block === 'bio');
   const hasSkills = blocks.some((b) => b.block === 'skill-equipment');
+  const rules = config.list.map?.rules === true;
   const tabs: Tab[] = [
     ...(memoryBlock ? (['knows'] as const) : []),
+    ...(memoryBlock && rules ? (['rules'] as const) : []),
     ...(bioBlock ? (['prompt'] as const) : []),
     'links',
+    ...(rules ? (['tools'] as const) : []),
     ...(hasSkills ? (['skills'] as const) : []),
     ...(config.mcpEquipment ? (['connectors'] as const) : []),
   ];
@@ -92,6 +98,8 @@ export function MapInspector(props: MapInspectorProps) {
   }
 
   const parent = above[0] ?? null;
+  const waiting = memoryBlock?.params ? suggestedOf(detail, memoryBlock.params).length : 0;
+  const noun = config.label.toLowerCase();
   const map = config.list.map!;
   return (
     <section className="em-panel" aria-label={`${detail.title} settings`} data-testid="map-inspector">
@@ -121,6 +129,7 @@ export function MapInspector(props: MapInspectorProps) {
             onClick={() => setTab(t)}
           >
             {TAB_LABEL[t]}
+            {t === 'knows' && waiting > 0 ? <i aria-label={`, ${waiting} waiting for you`}>{waiting}</i> : null}
           </button>
         ))}
       </div>
@@ -128,10 +137,12 @@ export function MapInspector(props: MapInspectorProps) {
         {tab === 'knows' ? (
           <Knows {...props} detail={detail} above={above} defaults={defaults} params={memoryBlock?.params ?? {}} />
         ) : null}
+        {tab === 'rules' ? <MemoryRuleBlock detail={detail} noun={noun} commands={props.commands} onSaved={props.onSaved} /> : null}
+        {tab === 'tools' ? <ToolSwitchBlock detail={detail} noun={noun} commands={props.commands} onSaved={props.onSaved} /> : null}
         {tab === 'prompt' ? (
           <Prompt {...props} detail={detail} source={String(bioBlock?.params?.source ?? '')} />
         ) : null}
-        {tab === 'links' ? <Links {...props} detail={detail} parent={parent} hidden={memoryBlock?.params?.edgeType} /> : null}
+        {tab === 'links' ? <Links {...props} detail={detail} parent={parent} hidden={[memoryBlock?.params?.edgeType, memoryBlock?.params?.suggestedType]} /> : null}
         {tab === 'skills' ? (
           <>
             <SkillEquipment detail={detail} port={props.commands.skills} onOpenEntity={props.onOpenEntity} />
@@ -385,7 +396,7 @@ function Links({
   onAddChild,
   onSelect,
   onOpenEntity,
-}: TabProps & { parent: EntitySummary | null; hidden: string | number | boolean | undefined }) {
+}: TabProps & { parent: EntitySummary | null; hidden: readonly unknown[] }) {
   const map = config.list.map!;
   const noun = config.label.toLowerCase();
   const [pending, setPending] = useState(false);
@@ -400,7 +411,7 @@ function Links({
 
   /* The other tabs own these edges; listing them twice would be two places to
      look for one fact. */
-  const elsewhere = new Set<unknown>([hidden, 'equips']);
+  const elsewhere = new Set<unknown>([...hidden, 'equips']);
   const others = [...detail.connections.outgoing, ...detail.connections.incoming]
     .filter((group) => !elsewhere.has(group.type) && group.edges.length > 0);
 

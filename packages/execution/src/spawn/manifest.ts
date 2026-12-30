@@ -637,10 +637,8 @@ export function resolveLaunchConfig(
     agentTool === 'claude-code' &&
     (asReadHints(env.TM8_READ_HINTS) ?? preferences.readHints ?? false);
 
-  // The operator's wrapper and a model on its vendor's own API bring tools that
-  // no flag of ours reaches, so they hold no switch.
-  const switchesHeld = env.TM8_AGENT_CMD?.trim() || directApiSessionProvider({ agentTool, model }, env)
-    ? [] : toolSwitchesHeldBy(agentTool);
+  // An operator's wrapper is a command line of its own: no flag of ours reaches it.
+  const switchesHeld = env.TM8_AGENT_CMD?.trim() ? [] : toolSwitchesHeldBy(agentTool, model);
   const refusal = toolSwitchRefusal(preferences.toolsOff, agentTool, switchesHeld);
   if (refusal) throw new SpawnError(refusal, 'invalid_input', { agentTool, toolsOff: preferences.toolsOff });
 

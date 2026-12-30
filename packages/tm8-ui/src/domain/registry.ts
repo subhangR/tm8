@@ -1325,6 +1325,7 @@ const ROWS: readonly KindConfig[] = [
         link: 'Builds on',
         verb: 'builds on',
         passes: 'Its memories, skills and connectors come down from the teammate it builds on.',
+        rules: true,
       },
     }),
     panel: {
@@ -1359,7 +1360,7 @@ const ROWS: readonly KindConfig[] = [
              because §15.2 is enforced there by `no-kind-literals.test.ts`: the
              create/save flows must reach a kind through the registry, so the
              row that declares the block also declares what the block authors. */
-          params: { edgeType: 'remembers', direction: 'outgoing', dstKind: 'memory', count: true },
+          params: { edgeType: 'remembers', suggestedType: 'may_remember', direction: 'outgoing', dstKind: 'memory', count: true },
         },
         {
           block: 'session-rows',

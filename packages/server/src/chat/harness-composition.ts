@@ -148,7 +148,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
     };
     // Admission precedes every resource write or runtime grant mint.
     await options.registry.admit(target, options.requiredCapabilities);
-    const toolsOff = await chatToolsOff(options.db, claimsForLaunch(input), input, route.harness === 'api');
+    const toolsOff = await chatToolsOff(options.db, claimsForLaunch(input), input);
       const credential = await credentials.prepare(input, owner);
     let root: ChatLaunchDirectory | undefined;
     let grant: IssuedAgentRuntimeSession | undefined;

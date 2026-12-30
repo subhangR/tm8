@@ -230,6 +230,7 @@ export const TEAM_MEMBER_HELP: KindHelpModule = {
       'relates_to:incoming': 'Sessions that ran as this teammate. The panel’s recent sessions list reads these.',
       equips: 'A skill it brings into every session it launches.',
       'remembers:outgoing': 'Its working set. These memories are injected into each session it spawns, and into those of teammates below it.',
+      'may_remember:outgoing': 'What an agent suggested it remember. No session is given it until you keep it.',
       assigned_to: 'A task handed to this teammate.',
       'member_of:outgoing': 'A second team it also belongs to. Its main line is its parent, its leader.',
       'member_of:incoming': 'Teammates who count this one as a second team, outside their own main line.',

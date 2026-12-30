@@ -5,7 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { buildAgentCommand, buildCodexArgs, resolveLaunchConfig, type SpawnContext, type SpawnRequest } from '../src/index.js';
+import { LAUNCH_MODEL_CATALOG, toolSwitchesHeldBy } from '@tm8/contract';
+
+import { buildAgentCommand, buildCodexArgs, directApiSessionProvider, resolveLaunchConfig, type SpawnContext, type SpawnRequest } from '../src/index.js';
 
 const REQUEST: SpawnRequest = { spaceId: 'space-1', teamMemberId: 'tm-1' };
 const context = (toolsOff: string[] | null, agentTool: string, model: string): SpawnContext => ({
@@ -43,6 +45,12 @@ describe('tool switches at launch', () => {
   it('refuses a launch that could not hold a switch, and names it', () => {
     expect(() => codex(['edit'])).toThrow(/goes without changing files, and codex/);
     expect(() => resolveLaunchConfig(REQUEST, context(['web'], 'antigravity', 'gemini-3-pro'), {})).toThrow(/the web/);
+    // A model on its vendor's own API brings that vendor's web search.
+    const vendors = LAUNCH_MODEL_CATALOG.filter((entry) => directApiSessionProvider(entry, {}) !== null);
+    expect(vendors.length).toBeGreaterThan(0);
+    for (const entry of LAUNCH_MODEL_CATALOG) {
+      if (vendors.includes(entry)) expect([entry.model, toolSwitchesHeldBy(entry.agentTool, entry.model)]).toEqual([entry.model, []]);
+    }
     // An operator's wrapper is a command line of its own.
     expect(() => resolveLaunchConfig(REQUEST, context(['web'], 'claude-code', 'claude-opus-5'), { TM8_AGENT_CMD: 'my-agent' })).toThrow(/the web/);
   });

@@ -49,6 +49,9 @@ export interface MemoryAuthoring {
    * peers.
    */
   onForget(edgeId: string, title: string): void;
+  /** Take a suggested memory into the set, or turn it away. Absent ⇒ suggestions are only shown. */
+  onKeep?(edge: { id: string; memoryId: string }): void;
+  onDrop?(edge: { id: string }): void;
   /** Set when authoring is refused, so controls disable WITH a reason (L6/D28). */
   refusal?: string | null;
   /** Edge ids currently in flight, so a row can say so instead of looking inert. */
@@ -109,6 +112,8 @@ export function MemorySetBlock({
     </button>
   ) : null;
 
+  const asked = <Suggested detail={detail} params={params} onOpenEntity={onOpenEntity} authoring={authoring} />;
+
   if (edges.length === 0) {
     const empty =
       typeof params.empty === 'string'
@@ -116,6 +121,7 @@ export function MemorySetBlock({
         : 'No memories remembered here yet. A memory is a scope-carrying claim — what was measured, how, and what it does not establish.';
     return (
       <div className="pn-memory">
+        {asked}
         <p className="pn-section__empty">{empty}</p>
         {add}
       </div>
@@ -124,6 +130,7 @@ export function MemorySetBlock({
 
   return (
     <div className="pn-memory">
+      {asked}
       <div className="pn-memory__rows">
         {edges.map((edge) => {
           const peer = edge.source.id === detail.id ? edge.target : edge.source;
@@ -198,6 +205,66 @@ export function MemorySetBlock({
   );
 }
 
+/** What agents suggested this entity remember, where its registry row names such an edge (513). */
+export function suggestedOf(detail: EntityDetail, params: MemorySetParams): readonly EdgeView[] {
+  return typeof params.suggestedType === 'string' ? edgesOf(detail, { ...params, edgeType: params.suggestedType }) : [];
+}
+
+/**
+ * THE MEMORIES WAITING FOR A PERSON. Above the set and not in it, because no
+ * session is given them. Each is written out in full: it is there to be judged,
+ * and a cut sentence cannot be.
+ */
+function Suggested({ detail, params, onOpenEntity, authoring }: {
+  detail: EntityDetail;
+  params: MemorySetParams;
+  onOpenEntity?: (id: string) => void;
+  authoring?: MemoryAuthoring | null;
+}) {
+  const edges = suggestedOf(detail, params);
+  if (edges.length === 0) return null;
+  const refusal = authoring?.refusal ?? null;
+  const pending = new Set(authoring?.pending ?? []);
+  return (
+    <section className="pn-suggested" aria-label="Memories waiting for you" data-testid="memory-suggested">
+      <p>
+        <b>{edges.length === 1 ? 'A memory is' : `${edges.length} memories are`} waiting for you.</b> It starts using
+        {edges.length === 1 ? ' it' : ' them'} once you keep {edges.length === 1 ? 'it' : 'them'}.
+      </p>
+      <ul>
+        {edges.map((edge) => {
+          const memory = edge.source.id === detail.id ? edge.target : edge.source;
+          const busy = pending.has(edge.id);
+          const act = (label: string, className: string, run: () => void) => (
+            <button
+              type="button"
+              className={className}
+              aria-label={`${label}: ${memory.title}`}
+              aria-disabled={refusal || busy ? true : undefined}
+              title={refusal ?? undefined}
+              onClick={(event) => (refusal || busy ? event.preventDefault() : run())}
+            >
+              {label}
+            </button>
+          );
+          return (
+            <li key={edge.id}>
+              <button type="button" className="pn-suggested__claim" onClick={() => onOpenEntity?.(memory.id)}>
+                {memory.title}
+              </button>
+              {authoring?.onKeep && authoring.onDrop ? (
+                <span className="pn-suggested__acts">
+                  {act('Keep', 'pn-suggested__keep', () => authoring.onKeep!({ id: edge.id, memoryId: memory.id }))}
+                  {act('Drop', 'pn-suggested__drop', () => authoring.onDrop!({ id: edge.id }))}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 /**
  * The edges of the group the registry names (`params.edgeType`/`direction`).
