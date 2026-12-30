@@ -110,8 +110,6 @@
 .dk .dk-looks button[aria-pressed='true'] { background: color-mix(in srgb, var(--pn-ink) 11%, transparent); color: var(--pn-ink); }
 .dk-task__scroll > * { flex: none; }
 
-.dk-outputs ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
-.dk-outputs > .dk-link { margin-top: 8px; }
 .dk-output { width: 100%; display: flex; flex-direction: column; }
 .dk-look { position: relative; display: block; height: 124px; margin-bottom: 6px; overflow: hidden; border: 1px solid var(--pn-line-2); border-radius: 10px; background: var(--pn-surface-2, var(--pn-hover)); }
 .dk-output:hover .dk-look { border-color: var(--pn-ink-3); }
@@ -185,12 +183,10 @@
 .dk-name { box-sizing: border-box; padding: 3px 4px 3px 0; }
 .dk .dk-name input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--pn-ink-2); border-radius: 8px; background: var(--pn-x-page-bg); font-size: max(var(--pn-fs-sm), 13px); }
 .dk-outputs[data-small] { padding: 4px 4px 10px 0; }
-.dk-outputs[data-small] ul { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .dk-outputs[data-small] .dk-look { height: 66px; margin-bottom: 3px; border-radius: 7px; }
 .dk-outputs[data-small] .dk-output__name { font-size: var(--pn-fs-label); font-weight: 400; -webkit-line-clamp: 1; }
 .dk-outputs[data-small] .dk-output[aria-current] .dk-look { border-color: var(--pn-ink); }
 .dk-outputs[data-small] .dk-output[aria-current] .dk-output__name { font-weight: 600; }
-.dk-outputs[data-small] .dk-more { padding-inline-start: 0; }
 .dk-look__pull { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 9px; color: var(--dk-mute); font-size: var(--pn-fs-label); line-height: 1.25; }
 .dk-look__pull strong { font-size: var(--pn-fs-title); font-weight: 600; color: var(--pn-ink); font-variant-numeric: tabular-nums; }
 .dk-look__pull[data-state='open'] > span { color: var(--dk-run); }
@@ -229,3 +225,18 @@
 .dk-mates__list li > .dk-quiet { align-self: start; }
 .dk-mates__list li > .dk-mate__acts { grid-column: 1 / -1; }
 .dk .dk-mates__list { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+
+/* ONE LINE of what was made, however much it is. It scrolls sideways, and never takes the page or the history with it. */
+.dk-outputs { min-width: 0; }
+.dk-outputs ul { display: flex; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 1px; }
+.dk-outputs ul::-webkit-scrollbar { display: none; }
+.dk-outputs li { flex: none; width: 180px; }
+.dk-outputs[data-small] ul { gap: 8px; }
+.dk-outputs[data-small] li { width: 108px; }
+.dk-outputs li.dk-outputs__more { width: auto; }
+.dk .dk-outputs__more button { height: 124px; padding: 0 14px; border: 1px dashed var(--pn-line-2); border-radius: 10px; color: var(--dk-mute); white-space: nowrap; }
+.dk .dk-outputs[data-small] .dk-outputs__more button { height: 66px; padding: 0 10px; border-radius: 7px; }
+.dk .dk-outputs__more button:hover { background: var(--pn-hover); color: var(--pn-ink); }
+/* Nothing on a phone scrolls sideways (`mobile/noscroll.test.ts`): there they stand in rows. */
+.cv2-root[data-shell='mobile'] .dk-outputs ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); overflow-x: visible; }
+.cv2-root[data-shell='mobile'] .dk-outputs li { width: auto; }
