@@ -222,8 +222,7 @@
 .cv2-root .em-tabs {
   flex: none;
   display: flex;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
   padding: 0 var(--pn-space-2);
   border-bottom: 1px solid var(--pn-line);
 }
