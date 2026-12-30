@@ -13,7 +13,7 @@ export const GROUP_TITLE: Readonly<Record<Group, string>> = {
   needs: 'Needs you', look: 'Ready to look at', working: 'Working', resting: 'Not running', done: 'Done',
 };
 
-export interface DeskTask {
+export interface SymphonyTask {
   id: EntityId;
   title: string;
   parentId: EntityId | null;
@@ -23,6 +23,8 @@ export interface DeskTask {
   session: BoardSession | null;
   group: Group;
   word: string;
+  /** How many docs, artifacts, drawings and pull requests the server counts on it. What only its session knows is not in it. */
+  made: number;
 }
 
 const statusOf = (task: EntitySummary): string => (task.state.kind === 'task' ? task.state.status : 'open');
@@ -37,7 +39,7 @@ export function sessionOf(taskId: string, sessions: readonly BoardSession[]): Bo
   return best;
 }
 
-export function standing(status: string, session: BoardSession | null, asks: boolean): Pick<DeskTask, 'group' | 'word'> {
+export function standing(status: string, session: BoardSession | null, asks: boolean): Pick<SymphonyTask, 'group' | 'word'> {
   if (status === 'done') return { group: 'done', word: 'Done' };
   if (status === 'cancelled') return { group: 'done', word: 'Cancelled' };
   if (asks) return { group: 'needs', word: 'Asks you' };
@@ -56,8 +58,8 @@ export function asksOf(requests: readonly AttentionRequest[], taskId: string, se
     || (sessionId ? r.sourceWorkSessionId === sessionId || countsOn(r, sessionId as EntityId) : false)));
 }
 
-export function deskTasks(tasks: readonly EntitySummary[], sessions: readonly BoardSession[], requests: readonly AttentionRequest[]): Map<EntityId, DeskTask> {
-  const all = new Map<EntityId, DeskTask>();
+export function symphonyTasks(tasks: readonly EntitySummary[], sessions: readonly BoardSession[], requests: readonly AttentionRequest[]): Map<EntityId, SymphonyTask> {
+  const all = new Map<EntityId, SymphonyTask>();
   for (const task of tasks) {
     if (task.kind !== 'task' || task.deletedAt) continue;
     const session = sessionOf(task.id, sessions);
@@ -65,6 +67,7 @@ export function deskTasks(tasks: readonly EntitySummary[], sessions: readonly Bo
     const asks = asksOf(requests, task.id, session?.id).length > 0 || Boolean(session?.ask);
     all.set(task.id, {
       id: task.id, title: task.title, parentId: task.parentId, status: statusOf(task), activityAt: task.activityAt, session,
+      made: (task.counters?.docs ?? 0) + (task.counters?.artifacts ?? 0) + (task.counters?.drawings ?? 0) + (task.counters?.prs ?? 0),
       ...standing(statusOf(task), session, asks),
     });
   }
@@ -72,21 +75,21 @@ export function deskTasks(tasks: readonly EntitySummary[], sessions: readonly Bo
 }
 
 export interface Tree {
-  roots: Record<Group, DeskTask[]>;
-  kids: ReadonlyMap<EntityId, readonly DeskTask[]>;
+  roots: Record<Group, SymphonyTask[]>;
+  kids: ReadonlyMap<EntityId, readonly SymphonyTask[]>;
 }
 
 /** A tree stands where the most urgent thing inside it belongs, so a question three levels down is not hidden. Done never lifts. */
-export function treeOf(tasks: ReadonlyMap<EntityId, DeskTask>): Tree {
-  const kids = new Map<EntityId, DeskTask[]>();
-  const tops: DeskTask[] = [];
+export function treeOf(tasks: ReadonlyMap<EntityId, SymphonyTask>): Tree {
+  const kids = new Map<EntityId, SymphonyTask[]>();
+  const tops: SymphonyTask[] = [];
   for (const task of tasks.values()) {
     if (task.parentId && tasks.has(task.parentId)) kids.set(task.parentId, [...(kids.get(task.parentId) ?? []), task]);
     else tops.push(task);
   }
   for (const list of kids.values()) list.sort((a, b) => (a.id < b.id ? -1 : 1));
   const seen = new Set<EntityId>();
-  const urgency = (task: DeskTask): number => {
+  const urgency = (task: SymphonyTask): number => {
     if (seen.has(task.id)) return GROUPS.length;
     seen.add(task.id);
     return Math.min(GROUPS.indexOf(task.group), ...(kids.get(task.id) ?? []).map(urgency));
@@ -97,9 +100,9 @@ export function treeOf(tasks: ReadonlyMap<EntityId, DeskTask>): Tree {
 }
 
 /** The tasks that have a session, in the order of the page: what the arrows go through. */
-export function sessionsInOrder(tree: Tree): DeskTask[] {
-  const out: DeskTask[] = [];
-  const walk = (task: DeskTask) => { if (task.session && task.group !== 'done') out.push(task); tree.kids.get(task.id)?.forEach(walk); };
+export function sessionsInOrder(tree: Tree): SymphonyTask[] {
+  const out: SymphonyTask[] = [];
+  const walk = (task: SymphonyTask) => { if (task.session && task.group !== 'done') out.push(task); tree.kids.get(task.id)?.forEach(walk); };
   for (const group of GROUPS) tree.roots[group].forEach(walk);
   return out;
 }

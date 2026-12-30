@@ -61,7 +61,7 @@ export function Teammates({ data, busyWith, onGive, onOpen }: {
   });
 
   return (
-    <div className="dk-mates" data-testid="desk-teammates">
+    <div className="dk-mates" data-testid="symphony-teammates">
       {making ? (
         <form className="dk-box" onSubmit={save}>
           <input ref={name} className="dk-box__name" aria-label="Name" placeholder="Name" autoFocus maxLength={80} />
@@ -79,7 +79,7 @@ export function Teammates({ data, busyWith, onGive, onOpen }: {
         {launch.teammates.map((one) => {
           const at = busyWith.get(one.id) ?? 0;
           return (
-            <li key={one.id} data-testid="desk-teammate">
+            <li key={one.id} data-testid="symphony-teammate">
               <button type="button" className="dk-mate__name" onClick={() => onOpen(one.id as EntityId)}>{one.name}</button>
               <p className="dk-quiet">{[LAUNCH_MODES.find(({ id }) => id === one.mode)?.label, launchModelLabel(one.model), at ? `${at} running` : ''].filter(Boolean).join(' · ')}</p>
               <p className="dk-mate__acts">

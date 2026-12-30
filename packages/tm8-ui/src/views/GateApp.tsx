@@ -137,7 +137,7 @@ import { EntityView } from './EntityView';
 import { kindBySlug, slugOfKind } from '../domain';
 import { GraphScreen } from '../graph';
 import { AGENTS_TITLE, LazyAgentsScreen, workReads, type WorkDoors } from '../agents-board';
-import { DESK_TITLE, LazyDeskScreen } from '../desk';
+import { SYMPHONY_TITLE, LazySymphonyScreen } from '../symphony';
 import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, talkReads, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
 import { AddServerDialog, LOCAL_SERVER, type AddServerInput, type UiServer } from '../servers';
 import { ChannelView } from './ChannelView';
@@ -2526,10 +2526,10 @@ export function GateApp(props: GateAppProps = {}) {
       who={`${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`} doors={agentsDoors} />
   ) : null;
   const agentsBoard = agents ? { open: () => navigateRouteView(AGENTS_VIEW), current: navView.view === 'agents' } : undefined;
-  /* THE QUICK PAGE, over the whole app: it has the window to itself, with a bar of its own (`desk/DeskScreen`). */
-  const deskNotice = useCallback((text: string) => notices.push({ id: `desk:${Date.now()}`, tone: 'info', title: 'Task', body: text, ttlMs: 6000 }), [notices.push]); // eslint-disable-line react-hooks/exhaustive-deps
-  const goOnDesk = useCallback<ComponentProps<typeof LazyDeskScreen>['onGo']>((page, id, how) => {
-    const view: NavView = { view: 'desk', page, ...(id ? { id } : {}) };
+  /* TM8 SYMPHONY, a page over the whole app: it has the window to itself, with a bar of its own (`symphony/SymphonyScreen`). */
+  const symphonyNotice = useCallback((text: string) => notices.push({ id: `symphony:${Date.now()}`, tone: 'info', title: 'Task', body: text, ttlMs: 6000 }), [notices.push]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goInSymphony = useCallback<ComponentProps<typeof LazySymphonyScreen>['onGo']>((page, id, how) => {
+    const view: NavView = { view: 'symphony', page, ...(id ? { id } : {}) };
     if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
     else navigateRouteView(view);
   }, [navigateRouteView]);
@@ -2541,9 +2541,10 @@ export function GateApp(props: GateAppProps = {}) {
     navStore.getState().navigate(view);
     data.selectSpace(space);
   }, [leaveSpaceContext, data.selectSpace]); // eslint-disable-line react-hooks/exhaustive-deps
-  const deskScreen = navView.view === 'desk' && agents && data.spaceId ? (
-    <LazyDeskScreen key={data.spaceId} page={navView.page} id={navView.id} reads={agents} doors={needsYouDoors} onGo={goOnDesk} onEnter={enterSpace} onBringBack={agentsDoors.bringBack}
-      host={{ data, reasons, serverBaseUrl: activeServer.routeBaseUrl, viewerMemberId, onNotice: deskNotice }} />
+  const goSymphony = useCallback(() => navigateRouteView({ view: 'symphony', page: 'tasks' }), [navigateRouteView]);
+  const symphonyScreen = navView.view === 'symphony' && agents && data.spaceId ? (
+    <LazySymphonyScreen key={data.spaceId} page={navView.page} id={navView.id} reads={agents} doors={needsYouDoors} onGo={goInSymphony} onEnter={enterSpace} onBringBack={agentsDoors.bringBack}
+      host={{ data, reasons, serverBaseUrl: activeServer.routeBaseUrl, viewerMemberId, onNotice: symphonyNotice }} />
   ) : null;
   /* HOME, on both shells: the readers of the Agents page and the doors of Needs you. */
   const home = useMemo<HomeGate>(() => ({
@@ -2858,7 +2859,7 @@ export function GateApp(props: GateAppProps = {}) {
     const upTo = (label: string, view: NavView) =>
       ({ label, run: () => navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 })) });
     if (navView.view === 'needsYou') return { route: navView, title: 'Needs you', screen: needsYouScreen, up: null };
-    if (navView.view === 'desk' && deskScreen) return { route: navView, title: DESK_TITLE[navView.page], screen: deskScreen, up: null };
+    if (navView.view === 'symphony' && symphonyScreen) return { route: navView, title: SYMPHONY_TITLE[navView.page], screen: symphonyScreen, up: null };
     if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen, up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
@@ -2942,6 +2943,7 @@ export function GateApp(props: GateAppProps = {}) {
           onOpenView={openRequestScreen}
           home={{ gate: home, chatOpen: navView.view === 'home' && navView.root?.type === 'chats', openChat: openChatScreen }}
           agentsBoard={agentsBoard}
+          symphony={agents ? { open: goSymphony, current: navView.view === 'symphony' } : undefined}
           placed={placedOnPhone()}
           openByKind={openByKind}
           {...(viewerMemberId ? { viewerMemberId } : {})}
@@ -3286,6 +3288,7 @@ export function GateApp(props: GateAppProps = {}) {
     navigateTo,
     navigateView: navigateRouteView,
     goHome: goHomeTarget,
+    ...(agents ? { goSymphony } : {}),
     openInbox: openInboxView,
     viewTabs,
     shellTabs,
@@ -3414,7 +3417,7 @@ export function GateApp(props: GateAppProps = {}) {
         {LEGACY_BAR ? statusStrip('row') : null}
 
         <FramedBody
-          framed={framed && !deskScreen}
+          framed={framed && !symphonyScreen}
           gate={workspaceGate}
           spaceId={data.spaceId}
           viewerId={viewerMemberId}
@@ -3508,8 +3511,8 @@ export function GateApp(props: GateAppProps = {}) {
             observeScreen({ withNav: !framed })
           ) : data.ready && needsYouScreen ? (
             needsYouScreen
-          ) : deskScreen ? (
-            deskScreen
+          ) : symphonyScreen ? (
+            symphonyScreen
           ) : data.ready && agentsScreen ? (
             agentsScreen
           ) : data.ready &&

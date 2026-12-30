@@ -1,7 +1,7 @@
 /** WHERE A TASK STANDS, WHAT LIFTS A TREE, AND THE ORDER OF A TASK'S PAGE. */
 import { describe, expect, it } from 'vitest';
 import type { AttentionRequest, BoardSession, EntityId, EntitySummary, MessageView } from '@tm8/contract';
-import { asksOf, deskTasks, momentsOf, outputsOf, sessionOf, sessionsInOrder, standing, treeOf } from './desk-model';
+import { asksOf, symphonyTasks, momentsOf, outputsOf, sessionOf, sessionsInOrder, standing, treeOf } from './symphony-model';
 
 const id = (n: number) => `019f98a0-0000-7000-8000-${String(n).padStart(12, '0')}` as EntityId;
 const task = (n: number, some: { parent?: number; status?: string; at?: string } = {}) => ({
@@ -40,7 +40,7 @@ describe('where a task stands', () => {
 });
 
 describe('the tree', () => {
-  const all = deskTasks([task(1, { status: 'working' }), task(2, { parent: 1, status: 'working' }), task(3, { parent: 2, status: 'blocked' }), task(4, { parent: 99 }), task(5, { status: 'done' })],
+  const all = symphonyTasks([task(1, { status: 'working' }), task(2, { parent: 1, status: 'working' }), task(3, { parent: 2, status: 'blocked' }), task(4, { parent: 99 }), task(5, { status: 'done' })],
     [session(50, 1), session(51, 2)], []);
   const tree = treeOf(all);
   it('lifts the whole tree to the most urgent thing inside it', () => {
@@ -50,10 +50,10 @@ describe('the tree', () => {
   });
   it('shows a sub-task whose parent is not here as a task of its own', () => { expect(tree.roots.resting.map((t) => t.id)).toEqual([id(4)]); });
   it('hears from the board of a Space the person is not in what its session asks', () => {
-    expect(deskTasks([task(1, { status: 'working' })], [session(50, 1, { ask: { id: id(80) } } as never)], []).get(id(1))!.group).toBe('needs');
+    expect(symphonyTasks([task(1, { status: 'working' })], [session(50, 1, { ask: { id: id(80) } } as never)], []).get(id(1))!.group).toBe('needs');
   });
   it('goes through the sessions in the order of the page', () => { expect(sessionsInOrder(tree).map((t) => t.id)).toEqual([id(1), id(2)]); });
-  it('does not hang on two tasks that name each other', () => { expect(() => treeOf(deskTasks([task(1, { parent: 2 }), task(2, { parent: 1 })], [], []))).not.toThrow(); });
+  it('does not hang on two tasks that name each other', () => { expect(() => treeOf(symphonyTasks([task(1, { parent: 2 }), task(2, { parent: 1 })], [], []))).not.toThrow(); });
 });
 
 describe('the page of a task', () => {

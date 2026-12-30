@@ -1,4 +1,4 @@
-/* THE DESK (prefix dk-): spaces, the tree of tasks, and one task beside it. Colour is a state and stands on its word. */
+/* THE SYMPHONY (prefix dk-): spaces, the tree of tasks, and one task beside it. Colour is a state and stands on its word. */
 .dk {
   --dk-step: 22px;
   --dk-wait: color-mix(in srgb, var(--pn-wait) 86%, var(--pn-ink)); --dk-run: color-mix(in srgb, var(--pn-run) 72%, var(--pn-ink));
@@ -29,10 +29,10 @@
 .dk-side__edge .kit-resizer__line { background: transparent; }
 .dk-bar { --dk-bar-bg: var(--pn-surface, var(--pn-x-page-bg)); flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 8px 8px 0; border-inline-end: 1px solid var(--pn-line); background: var(--dk-bar-bg); }
 .dk-bar__head { flex: none; height: 40px; display: flex; align-items: center; padding: 0 8px; }
-.dk-bar__mark { display: inline-flex; }
+.dk .dk-bar__mark { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; border-radius: 8px; font-weight: 600; }
 .dk .dk-bar__do { flex: none; display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 9px; border-radius: 8px; font-weight: 500; }
 .dk .dk-bar__do:hover, .dk .dk-bar__do[aria-current] { background: var(--pn-hover); }
-.dk-bar__spaces { flex: 1; min-height: 0; overflow-y: auto; margin: 12px -8px 0; padding: 0 8px 24px; border-top: 1px solid var(--pn-line); }
+.dk-bar__spaces { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; margin: 12px -8px 0; padding: 0 8px 24px; border-top: 1px solid var(--pn-line); }
 .dk-bar__spaces > section { padding-top: 10px; }
 .dk-bar__note { padding: 4px 8px 4px 28px; color: var(--dk-mute); }
 .dk-space { display: flex; align-items: center; border-radius: 8px; }
@@ -40,8 +40,8 @@
 .dk .dk-space__name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; min-height: 32px; font-weight: 600; }
 .dk .dk-space__name > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-space__name .dk-count { margin-inline-start: 6px; }
-.dk-chats .dk-chats__head { width: 100%; font-weight: 400; color: var(--dk-mute); border-radius: 8px; }
-.dk-chats .dk-chats__head:hover { background: var(--pn-hover); }
+.dk-shelf .dk-shelf__head { width: 100%; font-weight: 400; color: var(--dk-mute); border-radius: 8px; }
+.dk-shelf .dk-shelf__head:hover { background: var(--pn-hover); }
 .dk-count { font-size: var(--pn-fs-label); font-weight: 400; color: var(--dk-mute); font-variant-numeric: tabular-nums; }
 .dk-count[data-waits] { color: var(--dk-wait); font-weight: 600; }
 .dk .dk-turn { flex: none; width: 22px; height: 28px; display: grid; place-items: center; color: var(--dk-mute); transition: rotate .12s; }
@@ -176,3 +176,21 @@
   .dk[data-chosen] .dk-panel { display: flex; }
 }
 @container dk (max-width: 760px) { .dk-task__bar { flex-wrap: nowrap; } .dk-task__bar > .dk-quiet { display: none; } .dk .dk-task__bar .dk-btn { padding: 0 10px; } .dk .dk-looks button { height: 42px; } }
+
+/* In the bar: a title that is being typed, small boxes, and the shelves below the tasks. */
+.dk-shelf:first-of-type { margin-top: 4px; }
+.dk-shelf__boxes { margin-inline-start: 24px; }
+.dk-name { box-sizing: border-box; padding: 3px 4px 3px 0; }
+.dk .dk-name input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--pn-ink-2); border-radius: 8px; background: var(--pn-x-page-bg); font-size: max(var(--pn-fs-sm), 13px); }
+.dk-outputs[data-small] { padding: 4px 4px 10px 0; }
+.dk-outputs[data-small] ul { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.dk-outputs[data-small] .dk-look { height: 66px; margin-bottom: 3px; border-radius: 7px; }
+.dk-outputs[data-small] .dk-output__name { font-size: var(--pn-fs-label); font-weight: 400; -webkit-line-clamp: 1; }
+.dk-outputs[data-small] .dk-output[aria-current] .dk-look { border-color: var(--pn-ink); }
+.dk-outputs[data-small] .dk-output[aria-current] .dk-output__name { font-weight: 600; }
+.dk-outputs[data-small] .dk-more { padding-inline-start: 0; }
+.dk-look__pull { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 9px; color: var(--dk-mute); font-size: var(--pn-fs-label); line-height: 1.25; }
+.dk-look__pull strong { font-size: var(--pn-fs-title); font-weight: 600; color: var(--pn-ink); font-variant-numeric: tabular-nums; }
+.dk-look__pull[data-state='open'] > span { color: var(--dk-run); }
+.dk-look__pull[data-state='open'][data-checks='failing'] > span { color: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink)); }
+@container dk (max-width: 760px) { .dk .dk-name input { height: 44px; font-size: 16px; } }

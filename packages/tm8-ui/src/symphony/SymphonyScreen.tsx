@@ -1,5 +1,5 @@
 /**
- * THE QUICK PAGE: an interface of its own over the whole app, for what a person does many times a day. ONE bar on the left
+ * TM8 SYMPHONY: an interface of its own over the whole app, for what a person does many times a day. ONE bar on the left
  * holds every Space with its tasks and chats (`Bar`). ONE panel holds the rest of the window and shows what is chosen
  * there: a task as its timeline, a chat, the teammates, or the field that starts something new. The app itself is as it
  * was, and is one press away for every Space.
@@ -12,27 +12,28 @@ import { useAttentionOptional, type NeedsYouDoors } from '../attention';
 import { PanelResizer, usePanelWidth } from '../kit/PanelResizer';
 import { useMobileSurface } from '../mobile';
 import type { NavView } from '../routes';
-import type { DeskPlace } from '../routes/types';
+import type { SymphonyPlace } from '../routes/types';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 import { Bar } from './Bar';
 import { useBarMemory } from './bar-memory';
-import { sessionsInOrder, type DeskTask } from './desk-model';
+import { sessionsInOrder, type SymphonyTask } from './symphony-model';
+import { LaunchDialog } from './LaunchDialog';
 import { EntityDialog, Icon } from './parts';
 import { useSpaceTasks } from './space-tasks';
 import { StartBox } from './StartBox';
 import { TaskView } from './TaskView';
 import { Teammates } from './Teammates';
-import './desk.css';
+import './symphony.css';
 
-export interface DeskScreenProps {
-  page: DeskPlace;
+export interface SymphonyScreenProps {
+  page: SymphonyPlace;
   /** The task that is open, the chat, or the task that a new one goes under. */
   id?: EntityId | undefined;
   host: HostedColumnBundle;
   reads: WorkReads;
   doors: NeedsYouDoors;
   /** `replace`: a step to the next one, which Back does not go through one by one. */
-  onGo(page: DeskPlace, id?: EntityId, how?: { replace: boolean }): void;
+  onGo(page: SymphonyPlace, id?: EntityId, how?: { replace: boolean }): void;
   /** Into another Space, or out to the whole app in one. */
   onEnter(spaceId: SpaceId, view: NavView): void;
   onBringBack(sessionId: string): Promise<unknown>;
@@ -41,7 +42,7 @@ export interface DeskScreenProps {
 const NONE: readonly BoardSession[] = [];
 const BAR = { width: 300, min: 220, max: 520 };
 
-export function DeskScreen({ page, id, host, reads, doors, onGo, onEnter, onBringBack }: DeskScreenProps) {
+export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, onBringBack }: SymphonyScreenProps) {
   const { data } = host;
   const spaceId = data.spaceId as SpaceId;
   const { oneSurface } = useMobileSurface();
@@ -53,14 +54,14 @@ export function DeskScreen({ page, id, host, reads, doors, onGo, onEnter, onBrin
     for (const row of attention?.queue('all', 'all') ?? []) for (const r of row.requests) all.set(r.id, r);
     return [...all.values()];
   }, [attention]);
-  const here = useSpaceTasks(data.seam, spaceId, sessions, requests, { here: true, also: page === 'chats' ? undefined : id });
+  const here = useSpaceTasks(data.seam, spaceId, sessions, requests, { here: true, also: page === 'chats' || page === 'items' ? undefined : id });
   const { tasks, tree, load } = here;
   const order = useMemo(() => sessionsInOrder(tree), [tree]);
   const memory = useBarMemory(data.nodeKey);
-  const bar = usePanelWidth('desk.bar', BAR.width, BAR.min);
+  const bar = usePanelWidth('symphony.bar', BAR.width, BAR.min);
   const [mate, setMate] = useState<string | null>(null);
   const [profile, setProfile] = useState<EntityId | null>(null);
-  const shown = id && page !== 'chats' ? tasks.get(id) ?? null : null;
+  const shown = id && page !== 'chats' && page !== 'items' ? tasks.get(id) ?? null : null;
 
   /* A Space that was just entered is read a moment later than its address says so. */
   const [looked, setLooked] = useState(false);
@@ -87,11 +88,11 @@ export function DeskScreen({ page, id, host, reads, doors, onGo, onEnter, onBrin
   }, [onTask, step]);
 
   /* Every Space has an address, and the app enters the one that is named in it. */
-  const goIn = useCallback((space: SpaceId, to: DeskPlace, one?: EntityId) => {
+  const goIn = useCallback((space: SpaceId, to: SymphonyPlace, one?: EntityId) => {
     if (space === spaceId) return onGo(to, one);
     memory.set(space, true);
     memory.set(spaceId, memory.isOpen(spaceId) ?? true);
-    onEnter(space, { view: 'desk', page: to, ...(one ? { id: one } : {}) });
+    onEnter(space, { view: 'symphony', page: to, ...(one ? { id: one } : {}) });
   }, [spaceId, onGo, onEnter, memory]);
   const openSpace = useCallback((space: SpaceId) => { if (space === spaceId) doors.openView({ view: 'tabs' }); else onEnter(space, { view: 'tabs' }); }, [spaceId, doors, onEnter]);
 
@@ -100,13 +101,14 @@ export function DeskScreen({ page, id, host, reads, doors, onGo, onEnter, onBrin
     for (const s of sessions) if (!isOver(s) && s.teammate) all.set(s.teammate.id, (all.get(s.teammate.id) ?? 0) + 1);
     return all;
   }, [sessions]);
+  const above = shown?.parentId ? tasks.get(shown.parentId)?.session ?? null : null;
   const lastProject = useMemo(() => [...sessions].filter((s) => s.project?.title).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))[0]?.project?.title ?? null, [sessions]);
   const made = (one: EntityId) => { changed(); onGo('tasks', one, { replace: page === 'tasks' && one === id }); };
   /* On a phone the bar is the page, and what is chosen in it takes its place. */
   const chosen = page !== 'tasks' || id !== undefined;
 
   return (
-    <div className="dk" data-testid="desk" data-page={page} data-chosen={chosen || undefined} data-phone={oneSurface || undefined}>
+    <div className="dk" data-testid="symphony" data-page={page} data-chosen={chosen || undefined} data-phone={oneSurface || undefined}>
       <div className="dk-in">
       <div className="dk-side" style={{ width: Math.min(bar.width, BAR.max) }}>
         <Bar phone={oneSurface} data={data} here={here} memory={memory} page={page} id={id} onGo={goIn} onOpenSpace={openSpace} />
@@ -115,9 +117,9 @@ export function DeskScreen({ page, id, host, reads, doors, onGo, onEnter, onBrin
       <main className="dk-panel">
         {page === 'teammates' ? (
           <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={setProfile} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
-        ) : page === 'chats' && id ? (
-          <div className="dk-hosted" data-testid="desk-chat"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => doors.openEntity(e)} onClose={() => onGo('tasks')} /></div>
-        ) : page === 'tasks' && id ? (
+        ) : (page === 'chats' || page === 'items') && id ? (
+          <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => doors.openEntity(e)} onClose={() => onGo('tasks')} /></div>
+        ) : (page === 'tasks' || page === 'launch') && id ? (
           shown ? (
             <TaskView key={shown.id} task={shown} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)}
               onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} />
@@ -133,12 +135,16 @@ export function DeskScreen({ page, id, host, reads, doors, onGo, onEnter, onBrin
         )}
       </main>
       </div>
+      {page === 'launch' && shown ? (
+        <LaunchDialog key={shown.id} data={data} lastProject={lastProject} taskId={shown.id} reportsTo={above && !isOver(above) ? above.id as EntityId : null}
+          onLaunched={() => { changed(); onGo('tasks', shown.id, { replace: true }); }} onDismiss={() => onGo('tasks', shown.id, { replace: true })} />
+      ) : null}
       {profile ? <EntityDialog opened={{ id: profile, kind: 'team_member' }} host={host} onOpen={setProfile} onTab={(e) => { setProfile(null); doors.openEntity(e.id, e.kind); }} onClose={() => setProfile(null)} /> : null}
     </div>
   );
 }
 
-function Waits({ title, all, onPick }: { title: string; all: readonly DeskTask[]; onPick(id: EntityId): void }) {
+function Waits({ title, all, onPick }: { title: string; all: readonly SymphonyTask[]; onPick(id: EntityId): void }) {
   if (all.length === 0) return null;
   return (
     <section className="dk-waits" aria-label={title}>

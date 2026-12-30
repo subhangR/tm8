@@ -1,4 +1,4 @@
-/** SMALL PARTS OF THE DESK: its icons, and what was made on a task, as boxes with a look inside and as a dialog that opens it whole. */
+/** SMALL PARTS OF THE SYMPHONY: its icons, and what was made on a task, as boxes with a look inside and as a dialog that opens it whole. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EntityId, EntitySummary } from '@tm8/contract';
 import { getKind } from '../domain';
@@ -50,9 +50,18 @@ const isPicture = (e: EntitySummary): boolean => {
   return String(state.mimeType ?? state.mime ?? '').startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(e.title);
 };
 
+/** A pull request has no picture. What a person wants to know of it is its number, whether it is open, and its checks. */
+function PullLook({ of }: { of: EntitySummary }) {
+  if (of.state.kind !== 'pull_request') return null;
+  const { number, state, ciStatus } = of.state;
+  const checks = state === 'open' && ciStatus ? { passing: 'Checks pass', failing: 'Checks fail', pending: 'Checks run' }[ciStatus] : null;
+  return <span className="dk-look__pull" data-state={state} data-checks={ciStatus ?? undefined}><strong>#{number}</strong><span>{[state.charAt(0).toUpperCase() + state.slice(1), checks].filter(Boolean).join(', ')}</span></span>;
+}
+
 function Look({ of, data }: { of: EntitySummary; data: HostedColumnBundle['data'] }) {
   if (of.kind === 'artifact') return <ArtifactLook id={of.id} data={data} />;
   if (of.kind === 'doc') return <DocLook id={of.id} data={data} />;
+  if (of.kind === 'pull_request') return <PullLook of={of} />;
   if (of.kind === 'file' && isPicture(of)) return <img className="dk-look__img" src={data.seam.files.downloadHref(of.id)} alt="" loading="lazy" />;
   return null;
 }
@@ -60,23 +69,26 @@ function Look({ of, data }: { of: EntitySummary; data: HostedColumnBundle['data'
 /** More than these are one press away, and only these look inside: each frame is a page that runs. */
 const SHOWN = 6;
 
-export function Outputs({ all, data, onOpen }: { all: readonly EntitySummary[]; data: HostedColumnBundle['data']; onOpen(e: EntitySummary): void }) {
-  const [more, setMore] = useState(false);
+/** Boxes with a look inside. `small`: in the bar, two beside each other. */
+export function Outputs({ all, data, small, shown = SHOWN, current, onOpen }: {
+  all: readonly EntitySummary[]; data: HostedColumnBundle['data']; small?: boolean; shown?: number; current?: EntityId | undefined; onOpen(e: EntitySummary): void;
+}) {
+  const [limit, setLimit] = useState(shown);
   if (all.length === 0) return null;
   return (
-    <section className="dk-outputs" aria-label="What was made">
+    <section className="dk-outputs" data-small={small || undefined} aria-label="What was made">
       <ul>
-        {(more ? all : all.slice(0, SHOWN)).map((e, n) => (
+        {all.slice(0, limit).map((e, n) => (
           <li key={e.id}>
-            <button type="button" className="dk-output" onClick={() => onOpen(e)} data-testid="desk-output" data-kind={e.kind}>
-              <span className="dk-look"><span className="dk-look__icon"><KindIcon kind={e.kind} size={26} /></span>{n < SHOWN ? <Look of={e} data={data} /> : null}</span>
+            <button type="button" className="dk-output" aria-current={e.id === current ? 'page' : undefined} title={small ? `${e.title} (${labelOf(e.kind)})` : undefined} onClick={() => onOpen(e)} data-testid={small ? 'symphony-bar-output' : 'symphony-output'} data-kind={e.kind}>
+              <span className="dk-look">{e.kind === 'pull_request' ? null : <span className="dk-look__icon"><KindIcon kind={e.kind} size={small ? 18 : 26} /></span>}{n < shown || e.kind === 'pull_request' ? <Look of={e} data={data} /> : null}</span>
               <span className="dk-output__name">{e.title}</span>
-              <span className="dk-quiet">{labelOf(e.kind)}</span>
+              {small ? null : <span className="dk-quiet">{labelOf(e.kind)}</span>}
             </button>
           </li>
         ))}
       </ul>
-      {all.length > SHOWN && !more ? <button type="button" className="dk-link" onClick={() => setMore(true)}>{`${all.length - SHOWN} more`}</button> : null}
+      {all.length > limit ? <button type="button" className={small ? 'dk-more' : 'dk-link'} onClick={() => setLimit(limit + 12)}>{`${all.length - limit} more`}</button> : null}
     </section>
   );
 }
@@ -107,7 +119,7 @@ export function EntityDialog({ opened, host, onOpen, onTab, onClose }: {
   }, [onClose]);
   return (
     <div className="dk-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={box} className="dk-dialog" role="dialog" aria-modal="true" aria-label={labelOf(opened.kind)} tabIndex={-1} data-testid="desk-dialog" data-kind={opened.kind}>
+      <div ref={box} className="dk-dialog" role="dialog" aria-modal="true" aria-label={labelOf(opened.kind)} tabIndex={-1} data-testid="symphony-dialog" data-kind={opened.kind}>
         <div className="dk-dialog__bar">
           <span className="dk-quiet">{labelOf(opened.kind)}</span>
           <button type="button" className="dk-link" onClick={() => onTab(opened)}>Open as a tab</button>

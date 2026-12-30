@@ -31,6 +31,8 @@ export interface WorkspaceGateHandles {
   navigateView(view: NavView): void;
   /** The tm8 mark: Home, with the tabs kept. */
   goHome(): void;
+  /** TM8 Symphony, the page over all Spaces: where the logo leads. Absent: this server cannot serve it, and the logo leads Home. */
+  goSymphony?: (() => void) | undefined;
   openInbox(): void;
   /** The view selector (Work · Design · Observe, D31) and the other shell tabs (Design, Settings, Help…). */
   viewTabs: ShellTab[];

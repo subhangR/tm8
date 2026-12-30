@@ -126,7 +126,7 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
 
   const teammate = bind.teammateId ?? launch.teammates.find((one) => one.id === config.teamMemberId)?.id ?? '';
   return (
-    <form className="dk-box" onSubmit={submit} data-testid={under ? 'desk-box-under' : 'desk-box'}>
+    <form className="dk-box" onSubmit={submit} data-testid={under ? 'symphony-box-under' : 'symphony-box'}>
       <textarea ref={field} rows={1} data-keeps-draft className="dk-box__words" value={words} enterKeyHint={sends ? 'send' : 'enter'}
         aria-label={under ? `Sub-task of ${under.title}` : 'What do you want done?'} placeholder={under ? 'What is the sub-task?' : 'What do you want done?'}
         onChange={(event) => { setWords(event.target.value); if (told) tell(null); }}
@@ -148,9 +148,9 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
           {bind.workdirs.map(({ id, name, disabledReason }) => <option key={id} value={id} disabled={Boolean(disabledReason)}>{name}</option>)}
         </select>
         <span className="dk-gap" />
-        {onChat && !under ? <button type="button" className="dk-btn" disabled={busy} title="Talk it through first, without a task" onClick={() => void talk()} data-testid="desk-talk">Chat</button> : null}
+        {onChat && !under ? <button type="button" className="dk-btn" disabled={busy} title="Talk it through first, without a task" onClick={() => void talk()} data-testid="symphony-talk">Chat</button> : null}
         <button type="button" className="dk-btn" disabled={busy} title="Keep it as a task, and start nothing" onClick={() => void make(false)}>Later</button>
-        <button type="submit" className="dk-btn dk-btn--main" disabled={busy} data-testid="desk-start">{busy ? 'Starting' : 'Start'}</button>
+        <button type="submit" className="dk-btn dk-btn--main" disabled={busy} data-testid="symphony-start">{busy ? 'Starting' : 'Start'}</button>
       </div>
       {told ? <p className="dk-told" role="alert">{told}</p>
         : under ? <p className="dk-note">{under.reportsTo ? `It reports to ${under.reportsTo.name}, who works on the task above.` : 'Nobody works on the task above, so the result comes to you.'}</p> : null}

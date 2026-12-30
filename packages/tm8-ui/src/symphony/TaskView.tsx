@@ -14,7 +14,8 @@ import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import type { Seam } from '../data/seam';
 import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
-import { asksOf, momentsOf, outputsOf, OUTPUT_KINDS, type DeskTask } from './desk-model';
+import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask } from './symphony-model';
+import { readOutputs } from './outputs';
 import { EntityDialog, Icon, IconButton, Long, Outputs, type Opened } from './parts';
 
 interface Page { messages: readonly MessageView[]; subtasks: readonly EntitySummary[]; made: readonly EntitySummary[]; last: SessionTranscriptEntry | null }
@@ -53,14 +54,13 @@ function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: Enti
   const read = useCallback(async () => {
     const quiet = <T,>(ask: Promise<T>, none: T): Promise<T> => ask.catch(() => none);
     /* The conversation is the page. The rest is beside it: when one of these cannot be read, the others still stand. */
-    const [messages, subtasks, produced, made, said] = await Promise.all([
+    const [messages, subtasks, made, said] = await Promise.all([
       seam.messages(taskId, { order: 'newest', limit: MESSAGES }),
       quiet(seam.children(taskId, { limit: 100 }).then((p) => p.items), []),
-      quiet(seam.connections(taskId, { types: ['produces', 'tracks'], direction: 'outgoing', limit: 100 }).then((p) => p.items.map((e) => e.target)), []),
-      sessionId ? quiet(seam.query({ spaceId, kinds: [...OUTPUT_KINDS], filters: { createdIn: sessionId }, sort: 'activityAt_desc', limit: 50 }).then((r) => r.page.items), []) : [],
+      readOutputs(seam, spaceId, taskId, sessionId),
       sessionId ? quiet(lastWords(seam, sessionId), null) : null,
     ]);
-    return { messages: messages.items, subtasks, made: outputsOf([produced, made]), last: said };
+    return { messages: messages.items, subtasks, made, last: said };
   }, [seam, spaceId, taskId, sessionId]);
 
   const run = useRef<() => void>(() => undefined);
@@ -84,7 +84,7 @@ function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: Enti
 }
 
 export interface TaskViewProps {
-  task: DeskTask;
+  task: SymphonyTask;
   host: HostedColumnBundle;
   reads: WorkReads;
   doors: NeedsYouDoors;
@@ -141,20 +141,20 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
   const live = session && !over;
 
   return (
-    <section className="dk-task" aria-label={task.title} data-testid="desk-task" data-task={task.id}>
+    <section className="dk-task" aria-label={task.title} data-testid="symphony-task" data-task={task.id}>
       <header className="dk-task__head">
         <div className="dk-task__bar">
-          <IconButton art="back" label="Previous session (←)" off={place.of < 2} onPress={() => onStep(-1)} tag="desk-previous" />
-          <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="desk-next" />
+          <IconButton art="back" label="Previous session (←)" off={place.of < 2} onPress={() => onStep(-1)} tag="symphony-previous" />
+          <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="symphony-next" />
           {place.at > 0 ? <span className="dk-quiet">{place.at} of {place.of}</span> : null}
           <span className="dk-gap" />
           <div className="dk-looks" role="group" aria-label="How to see this task">
-            <button type="button" aria-pressed={look === 'timeline'} title="Timeline" aria-label="Timeline" onClick={() => setLook('timeline')} data-testid="desk-timeline"><Icon art="time" /></button>
-            {session ? <button type="button" aria-pressed={look === 'session'} title="Session" aria-label="Session" onClick={() => setLook('session')} data-testid="desk-session"><Icon art="terminal" /></button> : null}
-            <button type="button" aria-pressed={look === 'details'} title="Task details" aria-label="Task details" onClick={() => setLook('details')} data-testid="desk-details"><Icon art="details" /></button>
+            <button type="button" aria-pressed={look === 'timeline'} title="Timeline" aria-label="Timeline" onClick={() => setLook('timeline')} data-testid="symphony-timeline"><Icon art="time" /></button>
+            {session ? <button type="button" aria-pressed={look === 'session'} title="Session" aria-label="Session" onClick={() => setLook('session')} data-testid="symphony-session"><Icon art="terminal" /></button> : null}
+            <button type="button" aria-pressed={look === 'details'} title="Task details" aria-label="Task details" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
           </div>
-          <button type="button" className="dk-btn" onClick={onSubTask} data-testid="desk-subtask-new">Sub-task</button>
-          {task.group !== 'done' ? <button type="button" className="dk-btn" onClick={() => void markDone()} data-testid="desk-done">Mark done</button> : null}
+          <button type="button" className="dk-btn" onClick={onSubTask} data-testid="symphony-subtask-new">Sub-task</button>
+          {task.group !== 'done' ? <button type="button" className="dk-btn" onClick={() => void markDone()} data-testid="symphony-done">Mark done</button> : null}
         </div>
         <h2>{task.title}</h2>
         <p className="dk-task__line"><span className="dk-word" data-group={task.group}>{task.word}</span>{session ? <span>{whoOf(session)}</span> : null}{live && task.group !== 'done' ? <span className="dk-quiet">{doing(session, now, does?.get(session.id))}</span> : null}</p>
@@ -162,7 +162,7 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
       </header>
 
       {look !== 'timeline' ? (
-        <div className="dk-hosted" data-testid="desk-look" data-look={look}>
+        <div className="dk-hosted" data-testid="symphony-look" data-look={look}>
           <HostedEntityColumn {...host} key={look} entityId={look === 'session' && session ? session.id as EntityId : task.id} omitConnectors onOpenEntity={(id) => open(id)} onClose={() => setLook('timeline')} />
         </div>
       ) : null}
@@ -200,14 +200,14 @@ const Ago = ({ at, now }: { at: string; now: number }) => <time className="dk-qu
 function SubTask({ task, now, onOpen }: { task: EntitySummary; now: number; onOpen(): void }) {
   const status = task.state.kind === 'task' ? task.state.status.replace('_', ' ') : '';
   return (
-    <li className="dk-sub"><button type="button" onClick={onOpen} data-testid="desk-subtask"><span className="dk-quiet">Sub-task</span><strong>{task.title}</strong><span className="dk-quiet">{status}</span></button><Ago at={task.createdAt} now={now} /></li>
+    <li className="dk-sub"><button type="button" onClick={onOpen} data-testid="symphony-subtask"><span className="dk-quiet">Sub-task</span><strong>{task.title}</strong><span className="dk-quiet">{status}</span></button><Ago at={task.createdAt} now={now} /></li>
   );
 }
 
 function Said({ message, mine, now, onOpen }: { message: MessageView; mine: boolean; now: number; onOpen(id: EntityId, kind?: string): void }) {
   const { body, attachments } = message.content;
   return (
-    <li className="dk-said" data-mine={mine || undefined} data-testid="desk-message">
+    <li className="dk-said" data-mine={mine || undefined} data-testid="symphony-message">
       <p className="dk-said__who"><strong>{mine ? 'You' : message.createdBy.displayName}</strong><Ago at={message.createdAt} now={now} />{message.replyCount > 0 ? <span className="dk-quiet">{message.replyCount === 1 ? '1 reply' : `${message.replyCount} replies`}</span> : null}</p>
       <Long text={body}><Markdown source={body} onOpenEntity={(id) => onOpen(id as EntityId)} /></Long>
       {attachments.length > 0 ? <p>{attachments.map((file) => <button key={file.fileEntityId} type="button" className="dk-link" onClick={() => onOpen(file.fileEntityId, 'file')}>{file.name}</button>)}</p> : null}
@@ -245,7 +245,7 @@ function Reply({ data, taskId, hears, onBringBack, onSent }: {
       <div className="dk-reply__row">
         <textarea ref={field} rows={1} data-keeps-draft value={words} aria-label="Reply" placeholder={hears ? `Write to ${hears}` : 'Write on this task'} enterKeyHint={sends ? 'send' : 'enter'}
           onChange={(event) => setWords(event.target.value)}
-          onKeyDown={(event) => { if (isSendKey(event, sends)) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} data-testid="desk-reply" />
+          onKeyDown={(event) => { if (isSendKey(event, sends)) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} data-testid="symphony-reply" />
         <button type="submit" className="dk-btn dk-btn--main" disabled={busy || !words.trim()}>Send</button>
       </div>
     </form>

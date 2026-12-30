@@ -4,14 +4,14 @@ import type { AttentionRequest, BoardSession, DurableWorkspaceEvent, EntityId, E
 import { isOver } from '../agents-board/agents';
 import type { Seam } from '../data/seam';
 import { createCoalescedTrigger } from '../views/event-refresh';
-import { deskTasks, treeOf, type DeskTask, type Tree } from './desk-model';
+import { symphonyTasks, treeOf, type SymphonyTask, type Tree } from './symphony-model';
 
 const TASKS_MAX = 100;
 /** Events come for one Space only. */
 const ELSEWHERE_MS = 30_000;
 
 export interface SpaceTasks {
-  tasks: ReadonlyMap<EntityId, DeskTask>;
+  tasks: ReadonlyMap<EntityId, SymphonyTask>;
   tree: Tree;
   ready: boolean;
   failed: boolean;
@@ -56,7 +56,7 @@ export function useSpaceTasks(seam: Seam, spaceId: string, sessions: readonly Bo
     return () => { stop(); trigger.dispose(); };
   }, [load, seam, here]);
   const more = useCallback(async (id: EntityId) => { put((await seam.children(id, { limit: 100 })).items); }, [seam, put]);
-  const tasks = useMemo(() => deskTasks([...(rows?.values() ?? [])], sessions, requests), [rows, sessions, requests]);
+  const tasks = useMemo(() => symphonyTasks([...(rows?.values() ?? [])], sessions, requests), [rows, sessions, requests]);
   const tree = useMemo(() => treeOf(tasks), [tasks]);
   return { tasks, tree, ready: rows !== null, failed, load, more };
 }

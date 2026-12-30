@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { browserStorage } from '../data/browser-store';
 
-const KEY = 'tm8.desk.open.v1';
+const KEY = 'tm8.symphony.open.v1';
 interface Kept { [id: string]: boolean }
 
 function read(nodeKey: string): Kept {
