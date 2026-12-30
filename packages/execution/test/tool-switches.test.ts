@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 import { LAUNCH_MODEL_CATALOG, toolSwitchesHeldBy } from '@tm8/contract';
 
-import { buildAgentCommand, buildCodexArgs, directApiSessionProvider, resolveLaunchConfig, type SpawnContext, type SpawnRequest } from '../src/index.js';
+import { buildAgentCommand, buildCodexArgs, resolveLaunchConfig, type SpawnContext, type SpawnRequest } from '../src/index.js';
+import { directApiSessionProvider } from '../src/spawn/manifest.js';
 
 const REQUEST: SpawnRequest = { spaceId: 'space-1', teamMemberId: 'tm-1' };
 const context = (toolsOff: string[] | null, agentTool: string, model: string): SpawnContext => ({
