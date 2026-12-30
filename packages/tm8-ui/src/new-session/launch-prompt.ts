@@ -22,13 +22,17 @@ export interface PromptLaunch {
   /** What the task and the session are called. */
   title: string;
   config: LaunchConfig;
+  /** The task it is a part of. */
+  parentId?: EntityId | null;
+  /** The session it reports to. That one is told when it is through. */
+  reportsTo?: EntityId | null;
   /** The task exists. The agent is started once this is through. */
   onTask?(taskId: EntityId, created: CommandResult): void | Promise<void>;
 }
 
-export async function launchPrompt({ commands, spawn, spaceId, prompt, title, config, onTask }: PromptLaunch): Promise<EntityId> {
+export async function launchPrompt({ commands, spawn, spaceId, prompt, title, config, parentId = null, reportsTo, onTask }: PromptLaunch): Promise<EntityId> {
   const created = await commands.createEntity(
-    newEntityInput(spaceId, getKind('task').kind as never, title, null, { description: promptBody(prompt) }),
+    newEntityInput(spaceId, getKind('task').kind as never, title, parentId, { description: promptBody(prompt) }),
   );
   const taskId = createdIdOf(created);
   if (taskId === null) {
@@ -37,5 +41,10 @@ export async function launchPrompt({ commands, spawn, spaceId, prompt, title, co
     throw new Error('The task was created but the node did not return its id.');
   }
   await onTask?.(taskId, created);
-  return spawn(buildSpawnInput({ clientMutationId: `ns-${taskId}`, spaceId, config, taskIds: [taskId], title }));
+  const input = buildSpawnInput({ clientMutationId: `ns-${taskId}`, spaceId, config, taskIds: [taskId], title });
+  if (reportsTo) {
+    input.parentSessionId = reportsTo;
+    input.mode = config.mode === 'coordinator' || config.mode === 'coordinated-coordinator' ? 'coordinated-coordinator' : 'coordinated-worker';
+  }
+  return spawn(input);
 }

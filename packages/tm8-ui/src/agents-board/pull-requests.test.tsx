@@ -2,18 +2,18 @@
 /** THE LIST OF PULL REQUESTS AND THE PAGE OF ONE, on given answers: what stands where, what it says, and where it leads. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { AgentsScreen } from './AgentsScreen';
+import { PullRequestsScreen } from './PullRequestsScreen';
 import { PullRequestPage } from './PullRequestPage';
 import { workReads } from './reads';
 import type { WorkDoors } from './view';
 import { HEAD, ME, NOW, SPACE, ask, back, check, checking, failing, list, merged, neverRead, owner, page, row, workPort } from './work-board.testkit';
 
-const doors = { openEntity: vi.fn(), openPage: vi.fn() };
+const doors = { openEntity: vi.fn() };
 beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
 
 const show = (pullRequests: () => Promise<ReturnType<typeof list>>) =>
-  render(<AgentsScreen reads={workReads(workPort({ pullRequests }), SPACE)} page="pull-requests" viewerId={ME.id} who="mira" doors={doors as unknown as WorkDoors} />);
+  render(<PullRequestsScreen reads={workReads(workPort({ pullRequests }), SPACE)} doors={doors as unknown as WorkDoors} />);
 /** What stands there. The letter on a face is not read out, so it is not part of it. */
 const texts = (el: HTMLElement, selector: string) => [...el.querySelectorAll(selector)].map((x) => {
   const copy = x.cloneNode(true) as Element;

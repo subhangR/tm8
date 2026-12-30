@@ -54,9 +54,9 @@ export interface TalkPlace {
   b?: string;
 }
 
-/** The agents (`/agents`), the same as a board, those that were cut off, one of them, and the pull requests beside them. */
-export const AGENTS_PAGES = ['list', 'board', 'cut-off', 'agent', 'pull-requests'] as const;
-export type AgentsPage = (typeof AGENTS_PAGES)[number];
+/** The desk (`/desk`): the tasks, the teammates, and the pull requests beside them. */
+export const DESK_PLACES = ['tasks', 'teammates', 'pull-requests'] as const;
+export type DeskPlace = (typeof DESK_PLACES)[number];
 
 /**
  * The three outer panel tabs, fixed order — the vocabulary of `t=`.
@@ -300,12 +300,13 @@ export type NavView =
    */
   | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId; talk?: TalkPlace }
   /*
-   * THE AGENTS and the pull requests by what they need (2026-12-23).
+   * THE DESK: tasks, teammates, and the pull requests by what they need.
    * Route-only like Observe's pages. They are screens of Work, whose own route
-   * is the tabs view, and their door is a button on the rail. `sessionId` is
-   * the agent that the page `agent` shows (`/agents/agent/{id}`).
+   * is the tabs view, and their door is a button on the rail. `taskId` is the
+   * task that is open beside the list (`/desk/tasks/{id}`). It took the place
+   * of the Agents page on 2026-12-31, whose addresses open it.
    */
-  | { view: 'agents'; page: AgentsPage; sessionId?: EntityId }
+  | { view: 'desk'; page: DeskPlace; taskId?: EntityId }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }

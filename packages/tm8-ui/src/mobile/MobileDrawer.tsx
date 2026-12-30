@@ -83,7 +83,7 @@ import {
   type KindArt,
   type KindConfig,
 } from '../domain';
-import { AGENTS_TITLE } from '../agents-board';
+import { DESK_TITLE } from '../desk';
 import { getRailStore, workspacePinnedKinds } from '../tab-workspace/runtime/railStore';
 import { VectorIcon } from '../kit';
 import { VIEW_PRESENTATION, type MenuTarget } from '../shell';
@@ -293,8 +293,8 @@ export interface MobileDrawerProps {
   readonly observing?: boolean | undefined;
   /** The phone's first page. Absent: this shell has only its chat there. */
   readonly home?: { open(): void; current: boolean } | undefined;
-  /** The agents board, route-only like Observe. Absent: no server to read it from. */
-  readonly agentsBoard?: { open(): void; current: boolean } | undefined;
+  /** The desk, route-only like Observe. Absent: no server to read it from. */
+  readonly desk?: { open(): void; current: boolean } | undefined;
   readonly onNewThread: () => void;
 
   /**
@@ -505,10 +505,10 @@ export function MobileDrawer(props: MobileDrawerProps) {
             </button>
           ) : null}
 
-          {/* ── HOME AND AGENTS ───────────────────────────────────
+          {/* ── HOME AND THE DESK ───────────────────────────────────
               Home first: it is what the phone opens on. Then who works on what,
               and who has to act; every session is behind that. */}
-          {props.home || props.agentsBoard ? (
+          {props.home || props.desk ? (
             <ul className="mdrawer__rows">
               {props.home ? (
                 <DestinationRow
@@ -516,10 +516,10 @@ export function MobileDrawer(props: MobileDrawerProps) {
                   onPress={() => { props.home?.open(); onDismiss(); }}
                 />
               ) : null}
-              {props.agentsBoard ? (
+              {props.desk ? (
                 <DestinationRow
-                  art={VIEW_ART.board} label={AGENTS_TITLE.list} current={props.agentsBoard.current}
-                  onPress={() => { props.agentsBoard?.open(); onDismiss(); }}
+                  art={VIEW_ART.board} label={DESK_TITLE.tasks} current={props.desk.current}
+                  onPress={() => { props.desk?.open(); onDismiss(); }}
                 />
               ) : null}
             </ul>

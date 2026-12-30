@@ -136,7 +136,8 @@ import { WorkspaceView } from './WorkspaceView';
 import { EntityView } from './EntityView';
 import { kindBySlug, slugOfKind } from '../domain';
 import { GraphScreen } from '../graph';
-import { AGENTS_TITLE, LazyAgentsScreen, workReads, type WorkDoors } from '../agents-board';
+import { LazyPullRequestsScreen, workReads, type WorkDoors } from '../agents-board';
+import { DESK_TITLE, LazyDeskScreen } from '../desk';
 import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, talkReads, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
 import { AddServerDialog, LOCAL_SERVER, type AddServerInput, type UiServer } from '../servers';
 import { ChannelView } from './ChannelView';
@@ -300,9 +301,12 @@ function FramedGraphScreen(props: ComponentProps<typeof GraphScreen>) {
 function FramedObserveScreen(props: ComponentProps<typeof LazyObserveScreen>) {
   return <LazyObserveScreen {...props} band={useFrameSlots().top} />;
 }
-/** The agents and the pull requests, named by the frame's band too. */
-function FramedAgentsScreen(props: ComponentProps<typeof LazyAgentsScreen>) {
-  return <LazyAgentsScreen {...props} band={useFrameSlots().top} />;
+/** The desk and the pull requests, named by the frame's band too. */
+function FramedDeskScreen(props: ComponentProps<typeof LazyDeskScreen>) {
+  return <LazyDeskScreen {...props} band={useFrameSlots().top} />;
+}
+function FramedPullRequests(props: ComponentProps<typeof LazyPullRequestsScreen>) {
+  return <LazyPullRequestsScreen {...props} band={useFrameSlots().top} />;
 }
 
 /** Needs you inside the app frame: its list stands in the frame's panel. */
@@ -369,7 +373,7 @@ const OBSERVE_VIEW: NavView = { view: 'observe', page: 'overview' };
 const OBSERVE_LIST: NavView = { view: 'observe', page: null };
 const TALK_VIEW: NavView = { view: 'observe', page: 'talk' };
 const NEEDS_YOU: NavView = { view: 'needsYou' };
-const AGENTS_VIEW: NavView = { view: 'agents', page: 'list' };
+const DESK_VIEW: NavView = { view: 'desk', page: 'tasks' };
 
 
 /**
@@ -2201,7 +2205,7 @@ export function GateApp(props: GateAppProps = {}) {
       { id: 'route:needs-you', label: 'Needs you', glyph: <VectorIcon paths={RAIL_BELL_ART} /> },
       ...(workBoard
         ? [
-            { id: 'route:agents', label: AGENTS_TITLE.list, glyph: <VectorIcon paths={VIEW_ART.board} /> },
+            { id: 'route:desk', label: DESK_TITLE.tasks, glyph: <VectorIcon paths={VIEW_ART.board} /> },
             /* The kind's own row, "Pull requests", is further down and opens the plain list. */
             { id: 'route:pull-requests', label: 'Pull requests by what they need', glyph: <VectorIcon paths={KIND_ART.pull_request} /> },
           ]
@@ -2243,10 +2247,10 @@ export function GateApp(props: GateAppProps = {}) {
       navStore.getState().navigate(OBSERVE_VIEW);
     } else if (scope === 'route' && ref === 'needs-you') {
       navStore.getState().navigate(NEEDS_YOU);
-    } else if (scope === 'route' && ref === 'agents') {
-      navStore.getState().navigate(AGENTS_VIEW);
+    } else if (scope === 'route' && ref === 'desk') {
+      navStore.getState().navigate(DESK_VIEW);
     } else if (scope === 'route' && ref === 'pull-requests') {
-      navStore.getState().navigate({ view: 'agents', page: 'pull-requests' });
+      navStore.getState().navigate({ view: 'desk', page: 'pull-requests' });
     } else if (scope === 'view' && ref === 'channels' && channelEntities[0]) {
       navigateTo({ type: 'entity', ref: channelEntities[0].id, kind: channelEntities[0].kind });
     } else if (scope === 'view') {
@@ -2322,7 +2326,7 @@ export function GateApp(props: GateAppProps = {}) {
     /* Board v2 has no menu group — its tab is the client-appended seat, so it
        is claimed off the ROUTE, exactly as its screen mount is. */
     if (navView.view === 'boardV2') return BOARD_V2_TAB_ID;
-    if (navView.view === 'tabs' || navView.view === 'needsYou' || navView.view === 'agents') return WORKSPACE_TABS_TAB_ID;
+    if (navView.view === 'tabs' || navView.view === 'needsYou' || navView.view === 'desk') return WORKSPACE_TABS_TAB_ID;
     if (navView.view === 'observe') return OBSERVE_GROUP_ID;
     /* A kind's list is Home's (Craft redesign §2): the rail opens it from any
        mode, and a kind Home's browser does not host yet keeps its own list
@@ -2509,29 +2513,37 @@ export function GateApp(props: GateAppProps = {}) {
   const needsYouScreen = navView.view === 'needsYou'
     ? <FramedNeedsYou key={data.spaceId} rootId={navView.rootId ?? null} onPick={pickNeedsYou} doors={needsYouDoors} />
     : null;
-  /* THE AGENTS and the pull requests (2026-12-23): screens of Work, over one set of readers for this Space. */
+  const craftNotice = useCallback(
+    (text: string) =>
+      notices.push({ id: `crf:${Date.now()}`, tone: 'info', title: 'Craft', body: text, ttlMs: 6000 }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notices.push],
+  );
+  const deskNotice = useCallback((text: string) => notices.push({ id: `desk:${Date.now()}`, tone: 'info', title: 'Task', body: text, ttlMs: 6000 }), [notices.push]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* THE DESK, tasks and teammates, and the pull requests beside it: screens of Work, over one set of readers for this Space. */
   const agents = useMemo(() => (workBoard && data.spaceId ? workReads(workBoard, data.spaceId) : null), [workBoard, data.spaceId]);
   const { reconcileCommand } = data;
-  const agentsDoors = useMemo<WorkDoors>(() => ({
-    openEntity: openByKind,
-    openPage: (page, sessionId) => navigateRouteView({ view: 'agents', page, ...(sessionId ? { sessionId: sessionId as EntityId } : {}) }),
-    openSteps: observe ? (sessionId) => openObserve('agent', sessionId) : undefined,
-    requests: needsYouDoors,
-    bringBack: (id) => data.seam.commands.resume(id as EntityId, { clientMutationId: crypto.randomUUID() }).then(reconcileCommand),
-    letGo: (id) => data.seam.commands.terminate(id as EntityId, { outcome: 'stop', clientMutationId: crypto.randomUUID() }).then(reconcileCommand),
-  }), [openByKind, navigateRouteView, observe, openObserve, needsYouDoors, data.seam, reconcileCommand]);
-  const agentsScreen = navView.view === 'agents' && agents ? (
-    <FramedAgentsScreen key={data.spaceId} reads={agents} page={navView.page} sessionId={navView.sessionId} viewerId={viewerMemberId}
-      who={`${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`} doors={agentsDoors} />
-  ) : null;
-  const agentsBoard = agents ? { open: () => navigateRouteView(AGENTS_VIEW), current: navView.view === 'agents' } : undefined;
-  /* HOME, on both shells: the readers of the Agents page and the doors of Needs you. */
+  const deskDoors = useMemo<WorkDoors>(() => ({ openEntity: openByKind }), [openByKind]);
+  const goOnDesk = useCallback<ComponentProps<typeof LazyDeskScreen>['onGo']>((page, taskId, how) => {
+    const view: NavView = { view: 'desk', page, ...(taskId ? { taskId } : {}) };
+    if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
+    else navigateRouteView(view);
+  }, [navigateRouteView]);
+  const bringBack = useCallback((id: string) => data.seam.commands.resume(id as EntityId, { clientMutationId: crypto.randomUUID() }).then(reconcileCommand), [data.seam, reconcileCommand]);
+  const deskScreen = navView.view !== 'desk' || !agents ? null
+    : navView.page === 'pull-requests' ? <FramedPullRequests key={data.spaceId} reads={agents} doors={deskDoors} />
+    : (
+      <FramedDeskScreen key={data.spaceId} page={navView.page} taskId={navView.taskId} reads={agents} doors={needsYouDoors} onGo={goOnDesk} onBringBack={bringBack}
+        host={{ data, reasons, serverBaseUrl: activeServer.routeBaseUrl, viewerMemberId, onNotice: deskNotice }} />
+    );
+  const desk = agents ? { open: () => navigateRouteView(DESK_VIEW), current: navView.view === 'desk' } : undefined;
+  /* HOME, on both shells: the readers of the desk and the doors of Needs you. */
   const home = useMemo<HomeGate>(() => ({
     agents,
     who: `${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`,
     viewerId: viewerMemberId,
     doors: needsYouDoors,
-    ...(agents ? { openAgents: () => navigateRouteView(AGENTS_VIEW) } : {}),
+    ...(agents ? { openAgents: () => navigateRouteView(DESK_VIEW) } : {}),
   }), [agents, nodeKey, data.spaceId, viewerMemberId, needsYouDoors, navigateRouteView]);
   /* The phone's chat screen, over its Home. */
   const openChatScreen = useCallback(() => navigateRouteView({ view: 'home', root: { type: 'chats', threadId: null } }), [navigateRouteView]);
@@ -2573,12 +2585,6 @@ export function GateApp(props: GateAppProps = {}) {
   );
   /** What the phone's header calls the craft, or the page of it, on the screen. The screen reads it, and tells. */
   const [phoneCraftTitle, setPhoneCraftTitle] = useState<string | null>(null);
-  const craftNotice = useCallback(
-    (text: string) =>
-      notices.push({ id: `crf:${Date.now()}`, tone: 'info', title: 'Craft', body: text, ttlMs: 6000 }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [notices.push],
-  );
   /* A product's full design on one page. */
   const openDesign = useCallback(
     (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId, design: true }),
@@ -2702,7 +2708,7 @@ export function GateApp(props: GateAppProps = {}) {
      §2). An open flag with no switcher on screen would latch and pop it open
      the next time Home mounts it, so it never outlives the slot. Needs you and
      the agents board have no tabs, so there is no workspace to switch there. */
-  const workspaceSwitcherShown = !threeModes || (activeGroupId === WORKSPACE_TABS_TAB_ID && navView.view !== 'needsYou' && navView.view !== 'agents');
+  const workspaceSwitcherShown = !threeModes || (activeGroupId === WORKSPACE_TABS_TAB_ID && navView.view !== 'needsYou' && navView.view !== 'desk');
   const workspaceSwitcherOpen = useStore(workspaceList, (s) => s.open);
   useEffect(() => {
     if (!workspaceSwitcherShown && workspaceSwitcherOpen) workspaceList.setState({ open: false });
@@ -2838,7 +2844,7 @@ export function GateApp(props: GateAppProps = {}) {
     const upTo = (label: string, view: NavView) =>
       ({ label, run: () => navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 })) });
     if (navView.view === 'needsYou') return { route: navView, title: 'Needs you', screen: needsYouScreen, up: null };
-    if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen, up: null };
+    if (navView.view === 'desk' && agents) return { route: navView, title: DESK_TITLE[navView.page], screen: deskScreen, up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
       const up = insideTalk(navView.talk).length > 0 ? upTo('Up to Talk', TALK_VIEW) : navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null;
@@ -2920,7 +2926,7 @@ export function GateApp(props: GateAppProps = {}) {
           onOpenNeedsYou={() => navigateRouteView(NEEDS_YOU)}
           onOpenView={openRequestScreen}
           home={{ gate: home, chatOpen: navView.view === 'home' && navView.root?.type === 'chats', openChat: openChatScreen }}
-          agentsBoard={agentsBoard}
+          desk={desk}
           placed={placedOnPhone()}
           openByKind={openByKind}
           {...(viewerMemberId ? { viewerMemberId } : {})}
@@ -3158,7 +3164,7 @@ export function GateApp(props: GateAppProps = {}) {
                       spaceId={data.spaceId}
                       target={activeTarget ?? WORKSPACE_TARGET}
                       openEntity={openOnScreen}
-                      {...(workspaceShareRoute ? { routeView: workspaceShareRoute } : navView.view === 'observe' || navView.view === 'needsYou' || navView.view === 'agents' ? { routeView: navView } : {})}
+                      {...(workspaceShareRoute ? { routeView: workspaceShareRoute } : navView.view === 'observe' || navView.view === 'needsYou' || navView.view === 'desk' ? { routeView: navView } : {})}
                     />
                   ) : null}
                   {/* THE ROLLBACK, and the only control that performs
@@ -3269,8 +3275,8 @@ export function GateApp(props: GateAppProps = {}) {
     viewTabs,
     shellTabs,
     home,
-    agentsBoard,
-    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents' || (navView.view === 'craft' && navView.craftId !== undefined))),
+    desk,
+    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'desk' || (navView.view === 'craft' && navView.craftId !== undefined))),
     activeViewTabId: activeGroupId,
     activeScreenRef: activeTarget?.type === 'view' ? activeTarget.ref : null,
     atNeedsYou: navView.view === 'needsYou',
@@ -3413,8 +3419,8 @@ export function GateApp(props: GateAppProps = {}) {
           {...(observing ? { pinnedMode: 'graph' } : {})}
           {...(craftPinned ? { pinnedMode: 'craft' } : {})}
           {...(needsYouScreen ? { pinnedMode: 'needs-you' } : {})}
-          /* Four columns need the width, so the board has no panel beside it, as the Crafts home has none. */
-          {...(navView.view === 'agents' ? { pinnedMode: 'agents' } : {})}
+          /* A list and a task beside it need the width, so the desk has no panel, as the Crafts home has none. */
+          {...(navView.view === 'desk' ? { pinnedMode: 'desk' } : {})}
         >
         <div className="shell-body">
           {/* THE CHAT SLOT's interim host (entity chat §3.1): a sheet from the
@@ -3487,8 +3493,8 @@ export function GateApp(props: GateAppProps = {}) {
             observeScreen({ withNav: !framed })
           ) : data.ready && needsYouScreen ? (
             needsYouScreen
-          ) : data.ready && agentsScreen ? (
-            agentsScreen
+          ) : data.ready && deskScreen ? (
+            deskScreen
           ) : data.ready &&
             activeTarget?.type === 'entity' &&
             activeTarget.kind === voiceKind.kind ? (

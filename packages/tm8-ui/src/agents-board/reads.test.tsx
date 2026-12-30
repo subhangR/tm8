@@ -215,5 +215,5 @@ it('what the shell loads from here holds no screen and none of their words', () 
     }
   };
   follow(join(here, 'index.ts'));
-  expect([...seen].map((f) => relative(here, f)).sort()).toEqual(['Lazy.tsx', 'index.ts', 'page-names.ts', 'reads.ts']);
+  expect([...seen].map((f) => relative(here, f)).sort()).toEqual(['Lazy.tsx', 'index.ts', 'reads.ts']);
 });

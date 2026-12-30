@@ -36,7 +36,7 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
-import { AGENTS_TITLE } from '../../agents-board';
+import { DESK_TITLE } from '../../desk';
 import { homeRailGroups, homeRootKinds, KindIcon, VIEW_ART, type KindConfig } from '../../domain';
 import { VectorIcon } from '../../kit/VectorIcon';
 import { BrandMark } from '../../kit/BrandMark';
@@ -196,19 +196,19 @@ export function WorkspaceRail() {
         data-more-above={more.above || undefined}
         data-more-below={more.below || undefined}
       >
-        {/* The agents board leads what Work holds, as in the approved design. It is a screen and not a kind, so it cannot be unpinned. */}
-        {gate.agentsBoard ? (
-          <RailTip label={expanded ? null : AGENTS_TITLE.list}>
+        {/* The desk leads what Work holds: tasks and teammates. It is a screen and not a kind, so it cannot be unpinned. */}
+        {gate.desk ? (
+          <RailTip label={expanded ? null : DESK_TITLE.tasks}>
             <button
               type="button"
               className="tws-rail-btn tws-rail-kind"
-              aria-label={AGENTS_TITLE.list}
-              aria-current={gate.agentsBoard.current ? 'page' : undefined}
-              data-testid="tws-rail-agents"
-              onClick={gate.agentsBoard.open}
+              aria-label={DESK_TITLE.tasks}
+              aria-current={gate.desk.current ? 'page' : undefined}
+              data-testid="tws-rail-desk"
+              onClick={gate.desk.open}
             >
               <span className="tws-rail-icon"><VectorIcon paths={VIEW_ART.board} size={18} /></span>
-              {expanded ? <span className="tws-rail-label">{AGENTS_TITLE.list}</span> : null}
+              {expanded ? <span className="tws-rail-label">{DESK_TITLE.tasks}</span> : null}
             </button>
           </RailTip>
         ) : null}

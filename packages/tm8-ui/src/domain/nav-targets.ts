@@ -260,8 +260,8 @@ export function landingOfRoute(view: NavView): Landing | null {
          rewrite every page of the mode to it. */
       return { target: null, openEntity: null };
 
-    case 'agents':
-      /* The agents board and the pull requests beside it: route-only screens of Work. */
+    case 'desk':
+      /* The tasks, the teammates and the pull requests: route-only screens of Work. */
       return { target: null, openEntity: null };
 
     case 'boardV2':

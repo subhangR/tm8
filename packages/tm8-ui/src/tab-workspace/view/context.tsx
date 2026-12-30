@@ -50,7 +50,7 @@ export interface WorkspaceGateHandles {
   /** What Home shows and where it leads: the page the content shows while no tab is in front. */
   home: HomeGate;
   /** The agents board (`/agents`), a screen of Work with no kind and no menu row of its own. Absent: no server to read it from. */
-  agentsBoard?: { open(): void; current: boolean } | undefined;
+  desk?: { open(): void; current: boolean } | undefined;
   /** The existing SpaceSwitcher element, ready to mount. */
   switcherSlot: ReactNode;
   /**
