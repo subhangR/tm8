@@ -240,3 +240,7 @@
 /* Nothing on a phone scrolls sideways (`mobile/noscroll.test.ts`): there they stand in rows. */
 .cv2-root[data-shell='mobile'] .dk-outputs ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); overflow-x: visible; }
 .cv2-root[data-shell='mobile'] .dk-outputs li { width: auto; }
+/* The words for a screen reader are placed in their row. Without that they stand below the window, make the page taller than
+   it, and anything that scrolls to a row slides the whole page up. `clip` cannot be scrolled at all. */
+.dk-row__main { position: relative; }
+.dk, .dk-in, .dk-panel { overflow: hidden; overflow: clip; }
