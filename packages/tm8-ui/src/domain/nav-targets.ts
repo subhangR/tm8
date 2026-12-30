@@ -261,7 +261,11 @@ export function landingOfRoute(view: NavView): Landing | null {
       return { target: null, openEntity: null };
 
     case 'desk':
-      /* The tasks, the teammates and the pull requests: route-only screens of Work. */
+      /* The quick page: an interface of its own, which no menu row owns. */
+      return { target: null, openEntity: null };
+
+    case 'agents':
+      /* The agents board and the pull requests beside it: route-only screens of Work. */
       return { target: null, openEntity: null };
 
     case 'boardV2':

@@ -24,10 +24,12 @@ export interface StartBoxProps {
   teammateId?: string | null | undefined;
   autoFocus?: boolean;
   onMade(taskId: EntityId): void;
+  /** Talks it through first: a chat with these words, and no task. */
+  onChat?(chatId: EntityId): void;
   onCancel?(): void;
 }
 
-export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMade, onCancel }: StartBoxProps) {
+export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMade, onChat, onCancel }: StartBoxProps) {
   const { launch } = data;
   const { config, projectOptions, bind } = useLaunchComposerState({ teammates: launch.teammates, projects: launch.projects });
   const slot = `${data.nodeKey}.${data.spaceId}.${under?.id ?? ''}`;
@@ -99,6 +101,27 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
       field.current?.focus();
     }
   };
+  const talk = async () => {
+    const said = words.trim();
+    if (busy) return;
+    if (!said) return field.current?.focus();
+    if (!config.teamMemberId || !config.model) return tell('Choose a teammate first.');
+    setBusy(true);
+    tell(null);
+    try {
+      /* A chat names its project as the entity it is in the Space, the list here as the folder on the server. */
+      const place = bind.workdirs.find(({ id }) => id === bind.workdirId)?.name;
+      const project = config.target.kind === 'project'
+        ? (await data.seam.query({ spaceId, kinds: ['project'], limit: 100 })).page.items.find((e) => e.title === place)?.id ?? null : null;
+      const { chat } = await data.seam.commands.startChat({
+        clientMutationId: crypto.randomUUID(), spaceId, teammateId: config.teamMemberId, model: config.model, mode: 'build', body: said,
+        ...(project ? { workdirMode: 'project', projectId: project } : { workdirMode: 'scratch' }),
+      });
+      setWords((now) => (now.trim() === said ? '' : now));
+      unsent.delete(slot);
+      onChat?.(chat.id);
+    } catch (error) { tell(String((error as { message?: string } | null)?.message ?? error)); } finally { setBusy(false); }
+  };
   const submit = (event: FormEvent) => { event.preventDefault(); void make(true); };
 
   const teammate = bind.teammateId ?? launch.teammates.find((one) => one.id === config.teamMemberId)?.id ?? '';
@@ -125,7 +148,8 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
           {bind.workdirs.map(({ id, name, disabledReason }) => <option key={id} value={id} disabled={Boolean(disabledReason)}>{name}</option>)}
         </select>
         <span className="dk-gap" />
-        <button type="button" className="dk-btn" disabled={busy} onClick={() => void make(false)}>Later</button>
+        {onChat && !under ? <button type="button" className="dk-btn" disabled={busy} title="Talk it through first, without a task" onClick={() => void talk()} data-testid="desk-talk">Chat</button> : null}
+        <button type="button" className="dk-btn" disabled={busy} title="Keep it as a task, and start nothing" onClick={() => void make(false)}>Later</button>
         <button type="submit" className="dk-btn dk-btn--main" disabled={busy} data-testid="desk-start">{busy ? 'Starting' : 'Start'}</button>
       </div>
       {told ? <p className="dk-told" role="alert">{told}</p>

@@ -108,7 +108,9 @@ export function destKeyOf(view: NavView): string {
     case 'craft':
       return `craft:${view.craftId ?? ''}:${view.pageId ?? ''}`;
     case 'desk':
-      return `d:${view.page}:${view.taskId ?? ''}`;
+      return `d:${view.page}:${view.id ?? ''}`;
+    case 'agents':
+      return `a:${view.page}:${view.sessionId ?? ''}`;
     default:
       return `v:${view.view}`;
   }

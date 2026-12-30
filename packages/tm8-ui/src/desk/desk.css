@@ -3,7 +3,7 @@
   --dk-step: 22px;
   --dk-wait: color-mix(in srgb, var(--pn-wait) 86%, var(--pn-ink)); --dk-run: color-mix(in srgb, var(--pn-run) 72%, var(--pn-ink));
   --dk-info: color-mix(in srgb, var(--pn-info) 84%, var(--pn-ink)); --dk-mute: color-mix(in srgb, var(--pn-ink-3) 80%, var(--pn-ink));
-  container: dk / inline-size; position: relative; flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; overflow: hidden;
+  container: dk / inline-size; position: relative; flex: 1; min-width: 0; min-height: 0; height: 100%; overflow: hidden;
   font-family: var(--pn-ui); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink); background: var(--pn-x-page-bg);
 }
 .dk :where(h2, h3, p, ul, ol):where(:not(.dk-long *, .dk-look__page *, .dk-dialog *)) { margin: 0; padding: 0; list-style: none; }
@@ -11,7 +11,6 @@
 .dk :where(button) { appearance: none; border: 0; background: none; padding: 0; text-align: start; cursor: pointer; }
 .dk :where(button:disabled) { cursor: default; opacity: .45; }
 .dk :where(button, input, select, textarea):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
-.dk-band { font-size: var(--pn-fs-sm); }
 .dk-quiet { color: var(--dk-mute); font-weight: 400; }
 .dk-note { color: var(--dk-mute); margin-top: var(--pn-space-2); }
 .dk-told { color: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink)); margin-top: var(--pn-space-2); }
@@ -25,20 +24,64 @@
 .dk .dk-icon { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--pn-r-sm, 7px); color: var(--pn-ink-2); }
 .dk .dk-icon:not(:disabled):hover { background: var(--pn-hover); color: var(--pn-ink); }
 
-.dk-spaces { flex: none; width: 200px; padding: var(--pn-space-5) var(--pn-space-3); overflow-y: auto; border-inline-end: 1px solid var(--pn-line); }
-.dk-spaces h2 { padding: 0 10px 6px; font-size: var(--pn-fs-label); font-weight: 600; color: var(--dk-mute); }
-.dk-spaces button { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 0 10px; border-radius: var(--pn-r-sm, 7px); }
-.dk-spaces button > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dk-spaces button:hover { background: var(--pn-hover); }
-.dk-spaces button[aria-current] { background: var(--pn-hover); font-weight: 600; }
+.dk-side { flex: none; position: relative; min-height: 0; display: flex; }
+.dk-side__edge { position: absolute; inset: 0 -4px 0 auto; z-index: 3; display: flex; }
+.dk-side__edge .kit-resizer__line { background: transparent; }
+.dk-bar { --dk-bar-bg: var(--pn-surface, var(--pn-x-page-bg)); flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 8px 8px 0; border-inline-end: 1px solid var(--pn-line); background: var(--dk-bar-bg); }
+.dk-bar__head { flex: none; height: 40px; display: flex; align-items: center; padding: 0 8px; }
+.dk-bar__mark { display: inline-flex; }
+.dk .dk-bar__do { flex: none; display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 9px; border-radius: 8px; font-weight: 500; }
+.dk .dk-bar__do:hover, .dk .dk-bar__do[aria-current] { background: var(--pn-hover); }
+.dk-bar__spaces { flex: 1; min-height: 0; overflow-y: auto; margin: 12px -8px 0; padding: 0 8px 24px; border-top: 1px solid var(--pn-line); }
+.dk-bar__spaces > section { padding-top: 10px; }
+.dk-bar__note { padding: 4px 8px 4px 28px; color: var(--dk-mute); }
+.dk-space { display: flex; align-items: center; border-radius: 8px; }
+.dk-space:hover { background: var(--pn-hover); }
+.dk .dk-space__name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; min-height: 32px; font-weight: 600; }
+.dk .dk-space__name > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-space__name .dk-count { margin-inline-start: 6px; }
+.dk-chats .dk-chats__head { width: 100%; font-weight: 400; color: var(--dk-mute); border-radius: 8px; }
+.dk-chats .dk-chats__head:hover { background: var(--pn-hover); }
 .dk-count { font-size: var(--pn-fs-label); font-weight: 400; color: var(--dk-mute); font-variant-numeric: tabular-nums; }
 .dk-count[data-waits] { color: var(--dk-wait); font-weight: 600; }
+.dk .dk-turn { flex: none; width: 22px; height: 28px; display: grid; place-items: center; color: var(--dk-mute); transition: rotate .12s; }
+.dk .dk-turn[hidden] { display: grid; visibility: hidden; }
+.dk .dk-turn[data-open] { rotate: 90deg; }
+.dk-row { display: flex; align-items: center; min-height: 32px; border-radius: 8px; }
+.dk-row:hover { background: var(--pn-hover); }
+.dk-row[data-current] { background: color-mix(in srgb, var(--pn-ink) 11%, transparent); }
+.dk .dk-row__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.dk-row__main > svg { flex: none; color: var(--dk-mute); }
+.dk-row__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-row[data-current] .dk-row__title { font-weight: 600; }
+.dk-mark[data-group='needs'] { color: var(--dk-wait) !important; }
+.dk-mark[data-group='working'] { color: var(--dk-run) !important; }
+.dk-mark[data-group='look'] { color: var(--dk-info) !important; }
+.dk-mark[data-busy] path { transform-origin: 8px 8px; animation: dk-turn 1.6s linear infinite; }
+@keyframes dk-turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .dk-mark[data-busy] path { animation: none; } }
+/* What can be done with a row shows on the row the person is at. */
+.dk-row .dk-icon, .dk-space .dk-icon { width: 28px; height: 28px; opacity: 0; }
+.dk-row:hover .dk-icon, .dk-space:hover .dk-icon, .dk-row:focus-within .dk-icon, .dk-space:focus-within .dk-icon, .dk-row[data-current] .dk-icon { opacity: 1; }
+@media (hover: none) { .dk-row .dk-icon, .dk-space .dk-icon { opacity: 1; } }
+.dk .dk-more { min-height: 28px; padding-inline: 24px 8px; color: var(--dk-mute); }
+.dk .dk-more:hover { color: var(--pn-ink); text-decoration: underline; text-underline-offset: 3px; }
+.dk-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.dk-list { flex: 1; min-width: 0; overflow-y: auto; }
-.dk-list__in { max-width: 820px; margin: 0 auto; padding: var(--pn-space-5) var(--pn-space-6) var(--pn-space-12); }
-.dk-tabs { display: flex; gap: var(--pn-space-5); margin-bottom: var(--pn-space-4); }
-.dk-tabs button { padding: 4px 0; font-size: var(--pn-fs-title); color: var(--dk-mute); }
-.dk-tabs button[aria-pressed='true'] { color: var(--pn-ink); font-weight: 600; box-shadow: 0 2px 0 var(--pn-ink); }
+.dk-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dk-page { flex: 1; min-height: 0; overflow-y: auto; padding: 36px max(24px, calc((100% - 780px) / 2)) 60px; }
+.dk-page h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
+.dk-start { padding-top: max(36px, 12vh); }
+.dk-start > .dk-quiet { margin: 4px 0 16px; }
+.dk-waits { margin-top: 32px; }
+.dk-waits h2 { font-size: var(--pn-fs-sm); font-weight: 600; padding-bottom: 4px; }
+.dk-waits li + li { border-top: 1px solid var(--pn-line); }
+.dk-waits button { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px; border-radius: 8px; }
+.dk-waits button:hover { background: var(--pn-hover); }
+.dk-waits .dk-row__title { flex: 1; }
+.dk-waits .dk-quiet { white-space: nowrap; }
+.dk-hosted { flex: 1; min-height: 0; min-width: 0; display: flex; }
+.dk-hosted > * { flex: 1; min-width: 0; min-height: 0; }
 
 .dk-box { border: 1px solid var(--pn-line-2); border-radius: 12px; padding: 12px; background: var(--pn-surface, var(--pn-x-page-bg)); }
 .dk-box:focus-within { border-color: var(--pn-ink-2); }
@@ -47,36 +90,27 @@
 .dk-box__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .dk select { height: 32px; max-width: 170px; padding: 0 6px; border: 1px solid var(--pn-line); border-radius: var(--pn-r-sm, 7px); background: var(--pn-x-page-bg); }
 
-.dk-group { margin-top: var(--pn-space-6); }
-.dk-group h3 { font-size: var(--pn-fs-sm); font-weight: 600; padding-bottom: 4px; }
-.dk-group > .dk-link { margin-top: 6px; }
-.dk-row { display: flex; align-items: center; gap: 4px; min-height: 42px; border-radius: 8px; }
-.dk-group li { border-top: 1px solid var(--pn-line); }
-.dk-group > ul > li:first-child { border-top: 0; }
-.dk-row:hover, .dk-row[data-current] { background: var(--pn-hover); }
-.dk .dk-row__turn { flex: none; width: 24px; height: 32px; display: grid; place-items: center; color: var(--dk-mute); transition: rotate .12s; }
-.dk .dk-row__turn[hidden] { display: grid; visibility: hidden; }
-.dk .dk-row__turn[data-open] { rotate: 90deg; }
-.dk-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 0; }
-.dk-row__title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-word { flex: none; font-size: var(--pn-fs-label); color: var(--dk-mute); }
 .dk-word[data-group='needs'] { color: var(--dk-wait); font-weight: 600; }
 .dk-word[data-group='look'] { color: var(--dk-info); font-weight: 600; }
 .dk-word[data-group='working'] { color: var(--dk-run); }
-.dk-under { padding: 4px 0 12px 28px; }
-
-.dk-task { flex: none; width: clamp(380px, 42cqi, 640px); min-height: 0; display: flex; flex-direction: column; border-inline-start: 1px solid var(--pn-line); }
-.dk-task__head { flex: none; padding: 10px 18px 12px; border-bottom: 1px solid var(--pn-line); }
-.dk-task__bar { display: flex; align-items: center; gap: 4px; margin: 0 -8px 6px; }
-.dk-task__head h2 { font-size: var(--pn-fs-title); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.dk-task { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; --dk-gutter: max(24px, calc((100% - 820px) / 2)); }
+.dk-task__head { flex: none; padding: 12px var(--dk-gutter) 12px; border-bottom: 1px solid var(--pn-line); }
+.dk-task__bar { display: flex; align-items: center; gap: 4px; margin: 0 0 8px -8px; }
+.dk-task__head h2 { font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .dk-task__line { display: flex; flex-wrap: wrap; gap: 0 10px; margin-top: 2px; }
-.dk-task__scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 14px; }
+.dk-task__scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px var(--dk-gutter); display: flex; flex-direction: column; gap: 16px; }
+.dk-task__scroll[hidden] { display: none; }
+.dk-looks { display: flex; margin-inline-end: 6px; border: 1px solid var(--pn-line); border-radius: 8px; overflow: hidden; }
+.dk .dk-looks button { width: 34px; height: 30px; display: grid; place-items: center; color: var(--dk-mute); }
+.dk .dk-looks button:hover { background: var(--pn-hover); }
+.dk .dk-looks button[aria-pressed='true'] { background: color-mix(in srgb, var(--pn-ink) 11%, transparent); color: var(--pn-ink); }
 .dk-task__scroll > * { flex: none; }
 
-.dk-outputs ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.dk-outputs ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .dk-outputs > .dk-link { margin-top: 8px; }
 .dk-output { width: 100%; display: flex; flex-direction: column; }
-.dk-look { position: relative; display: block; height: 104px; margin-bottom: 6px; overflow: hidden; border: 1px solid var(--pn-line-2); border-radius: 10px; background: var(--pn-surface-2, var(--pn-hover)); }
+.dk-look { position: relative; display: block; height: 124px; margin-bottom: 6px; overflow: hidden; border: 1px solid var(--pn-line-2); border-radius: 10px; background: var(--pn-surface-2, var(--pn-hover)); }
 .dk-output:hover .dk-look { border-color: var(--pn-ink-3); }
 .dk-look__icon { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dk-mute); }
 .dk-look__frame { position: absolute; inset: 0 auto auto 0; width: 400%; height: 400%; border: 0; scale: .25; transform-origin: 0 0; pointer-events: none; background: white; }
@@ -100,7 +134,7 @@
 .dk-last { padding: 10px 14px; border: 1px solid var(--pn-line); border-radius: 12px; }
 .dk-last > .dk-quiet { margin-bottom: 4px; }
 
-.dk-reply { flex: none; padding: 10px 18px 14px; border-top: 1px solid var(--pn-line); }
+.dk-reply { flex: none; padding: 10px var(--dk-gutter) 16px; border-top: 1px solid var(--pn-line); }
 .dk-reply .dk-note { margin: 0 0 8px; }
 .dk-reply__row { display: flex; align-items: flex-end; gap: 8px; }
 .dk-reply__row textarea { flex: 1; min-width: 0; resize: none; padding: 8px 12px; border: 1px solid var(--pn-line-2); border-radius: 12px; background: none; font-size: max(16px, var(--pn-fs-body, 16px)); line-height: 1.4; }
@@ -118,19 +152,27 @@
 .dk-dialog__body { flex: 1; min-height: 0; display: flex; }
 .dk-dialog__body > * { flex: 1; min-width: 0; min-height: 0; }
 
-/* Without the width for three columns the spaces go first, then a task takes the place of the list. */
-@container dk (max-width: 1080px) { .dk-spaces { display: none; } }
+/* On a phone, and in a window as narrow as one, the bar is the page. What is chosen in it takes its place. */
 @container dk (max-width: 760px) {
-  .dk-list:has(+ .dk-task) { display: none; }
-  .dk-task { width: 100%; border: 0; }
-  .dk-list__in { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-12); }
-  .dk .dk-btn, .dk .dk-icon, .dk select { min-height: 44px; }
+  .dk-side { width: 100% !important; }
+  .dk-side__edge { display: none; }
+  .dk-bar { border: 0; }
+  .dk-panel { display: none; }
+  .dk-side:has(+ .dk-panel) { flex: 1; }
+  .dk .dk-row, .dk .dk-row__main, .dk .dk-space__name, .dk .dk-bar__do, .dk .dk-btn, .dk .dk-icon, .dk select { min-height: 44px; }
   .dk .dk-icon { width: 44px; }
-  .dk select { max-width: 31cqi; }
-  .dk-row__title { white-space: normal; }
+  .dk select { max-width: 30cqi; }
+  .dk-page { padding: 20px 16px 60px; }
+  .dk-task { --dk-gutter: 16px; }
+  .dk-task__bar { flex-wrap: wrap; }
   .dk-scrim { padding: 0; }
   .dk-dialog { border-radius: 0; }
 }
-
 /* The dialog has a Close of its own, which is there also when what it shows could not be read. */
-.dk-dialog__body [aria-label='Close panel'] { display: none; }
+.dk-dialog__body [aria-label='Close panel'], .dk-hosted [aria-label='Close panel'] { display: none; }
+.dk-in { height: 100%; display: flex; }
+@container dk (max-width: 760px) {
+  .dk[data-chosen] .dk-side { display: none; }
+  .dk[data-chosen] .dk-panel { display: flex; }
+}
+@container dk (max-width: 760px) { .dk-task__bar { flex-wrap: nowrap; } .dk-task__bar > .dk-quiet { display: none; } .dk .dk-task__bar .dk-btn { padding: 0 10px; } .dk .dk-looks button { height: 42px; } }

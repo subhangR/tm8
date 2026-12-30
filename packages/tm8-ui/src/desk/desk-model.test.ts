@@ -49,6 +49,9 @@ describe('the tree', () => {
     expect(tree.roots.done.map((t) => t.id)).toEqual([id(5)]);
   });
   it('shows a sub-task whose parent is not here as a task of its own', () => { expect(tree.roots.resting.map((t) => t.id)).toEqual([id(4)]); });
+  it('hears from the board of a Space the person is not in what its session asks', () => {
+    expect(deskTasks([task(1, { status: 'working' })], [session(50, 1, { ask: { id: id(80) } } as never)], []).get(id(1))!.group).toBe('needs');
+  });
   it('goes through the sessions in the order of the page', () => { expect(sessionsInOrder(tree).map((t) => t.id)).toEqual([id(1), id(2)]); });
   it('does not hang on two tasks that name each other', () => { expect(() => treeOf(deskTasks([task(1, { parent: 2 }), task(2, { parent: 1 })], [], []))).not.toThrow(); });
 });

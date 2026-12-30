@@ -1,4 +1,4 @@
-/** THE ADDRESSES OF THE DESK, OF A TASK THAT IS OPEN ON IT, AND OF THE LIST OF PULL REQUESTS. */
+/** THE ADDRESSES OF THE QUICK PAGE: a task, a chat, something new under a task, and the teammates. */
 import { describe, expect, it } from 'vitest';
 import type { EntityId } from '@tm8/contract';
 import { landingOfRoute } from '../domain/nav-targets';
@@ -7,11 +7,12 @@ import { build, defaultRoute, parse } from './codec';
 import { DESK_PLACES } from './types';
 
 const SPACE = '019f98a0-1111-2222-3333-444455556666';
-const TASK = '019f98a0-1111-2222-3333-444455557777' as EntityId;
+const ONE = '019f98a0-1111-2222-3333-444455557777' as EntityId;
 
 describe('desk addresses', () => {
   it.each([
-    [{ page: 'tasks' }, '/desk'], [{ page: 'teammates' }, '/desk/teammates'], [{ page: 'pull-requests' }, '/desk/pull-requests'], [{ page: 'tasks', taskId: TASK }, `/desk/tasks/${TASK}`],
+    [{ page: 'tasks' }, '/desk'], [{ page: 'tasks', id: ONE }, `/desk/tasks/${ONE}`], [{ page: 'new' }, '/desk/new'], [{ page: 'new', id: ONE }, `/desk/new/${ONE}`],
+    [{ page: 'chats', id: ONE }, `/desk/chats/${ONE}`], [{ page: 'teammates' }, '/desk/teammates'],
   ] as const)('keeps %o', (place, path) => {
     const target = { view: 'desk', ...place } as const;
     const { hash } = build(defaultRoute(SPACE, target));
@@ -19,13 +20,15 @@ describe('desk addresses', () => {
     expect(parse(hash).route?.target).toEqual(target);
   });
 
-  it.each(['desk/test-runs', 'desk/tasks/x', 'agents', 'agents/board', 'agents/cut-off', `agents/agent/${TASK}`])('opens the tasks for a page it does not have, and for a link to the Agents page that was here before: %s', (path) => {
+  it.each(['desk/test-runs', 'desk/tasks/x', `desk/later/${ONE}`])('opens the tasks for a page it does not have: %s', (path) => {
     expect(parse(`#/s/${SPACE}/${path}`).route?.target).toEqual({ view: 'desk', page: 'tasks' });
   });
-  it('keeps the old link to the pull requests', () => { expect(parse(`#/s/${SPACE}/agents/pull-requests`).route?.target).toEqual({ view: 'desk', page: 'pull-requests' }); });
+  it('leaves the addresses of the agents as they were', () => {
+    expect(parse(`#/s/${SPACE}/agents/agent/${ONE}`).route?.target).toEqual({ view: 'agents', page: 'agent', sessionId: ONE });
+  });
 
   it('is a screen with no seat in the stored menu, and each page a place of its own for Back on a phone', () => {
-    const places = [...DESK_PLACES.map((page) => ({ view: 'desk', page }) as const), { view: 'desk', page: 'tasks', taskId: TASK } as const];
+    const places = [...DESK_PLACES.map((page) => ({ view: 'desk', page }) as const), { view: 'desk', page: 'tasks', id: ONE } as const];
     for (const place of places) expect(landingOfRoute(place)).toEqual({ target: null, openEntity: null });
     expect(new Set(places.map(destKeyOf)).size).toBe(places.length);
   });

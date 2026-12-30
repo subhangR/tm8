@@ -54,8 +54,12 @@ export interface TalkPlace {
   b?: string;
 }
 
-/** The desk (`/desk`): the tasks, the teammates, and the pull requests beside them. */
-export const DESK_PLACES = ['tasks', 'teammates', 'pull-requests'] as const;
+/** The agents (`/agents`), the same as a board, those that were cut off, one of them, and the pull requests beside them. */
+export const AGENTS_PAGES = ['list', 'board', 'cut-off', 'agent', 'pull-requests'] as const;
+export type AgentsPage = (typeof AGENTS_PAGES)[number];
+
+/** The quick page (`/desk`): the tasks, a new one, a chat, and the teammates. */
+export const DESK_PLACES = ['tasks', 'new', 'chats', 'teammates'] as const;
 export type DeskPlace = (typeof DESK_PLACES)[number];
 
 /**
@@ -300,13 +304,18 @@ export type NavView =
    */
   | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId; talk?: TalkPlace }
   /*
-   * THE DESK: tasks, teammates, and the pull requests by what they need.
+   * THE AGENTS and the pull requests by what they need (2026-12-23).
    * Route-only like Observe's pages. They are screens of Work, whose own route
-   * is the tabs view, and their door is a button on the rail. `taskId` is the
-   * task that is open beside the list (`/desk/tasks/{id}`). It took the place
-   * of the Agents page on 2026-12-31, whose addresses open it.
+   * is the tabs view, and their door is a button on the rail. `sessionId` is
+   * the agent that the page `agent` shows (`/agents/agent/{id}`).
    */
-  | { view: 'desk'; page: DeskPlace; taskId?: EntityId }
+  | { view: 'agents'; page: AgentsPage; sessionId?: EntityId }
+  /*
+   * THE QUICK PAGE (2026-12-31): an interface of its own over the whole app, with one bar that holds every Space and its
+   * tasks. Route-only, and no mode of the shell: it is drawn without the shell's frame. `id` is the task that is open
+   * (`/desk/tasks/{id}`), the chat (`/desk/chats/{id}`), or the task a new one goes under (`/desk/new/{id}`).
+   */
+  | { view: 'desk'; page: DeskPlace; id?: EntityId }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }

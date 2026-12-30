@@ -13,9 +13,9 @@ import { absTime, useNow } from '../kit/time';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import type { Seam } from '../data/seam';
 import { createCoalescedTrigger } from '../views/event-refresh';
-import type { HostedColumnBundle } from '../views/hostedEntityColumn';
+import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 import { asksOf, momentsOf, outputsOf, OUTPUT_KINDS, type DeskTask } from './desk-model';
-import { EntityDialog, IconButton, Long, Outputs, type Opened } from './parts';
+import { EntityDialog, Icon, IconButton, Long, Outputs, type Opened } from './parts';
 
 interface Page { messages: readonly MessageView[]; subtasks: readonly EntitySummary[]; made: readonly EntitySummary[]; last: SessionTranscriptEntry | null }
 const NOTHING: Page = { messages: [], subtasks: [], made: [], last: null };
@@ -92,16 +92,18 @@ export interface TaskViewProps {
   place: { at: number; of: number };
   onStep(by: 1 | -1): void;
   onOpenTask(id: EntityId): void;
-  onClose(): void;
+  onSubTask(): void;
   onBringBack(sessionId: string): Promise<unknown>;
   onChanged(): void;
 }
 
-export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, onClose, onBringBack, onChanged }: TaskViewProps) {
+export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, onSubTask, onBringBack, onChanged }: TaskViewProps) {
   const { data } = host;
   const { session } = task;
   const { page, ready, failed, again } = useTaskPage(host, task.id, session?.id as EntityId ?? null);
   const [opened, setOpened] = useState<Opened | null>(null);
+  /* One task, three ways to look at it. What matters of it comes first. */
+  const [look, setLook] = useState<'timeline' | 'session' | 'details'>('timeline');
   const [problem, setProblem] = useState<string | null>(null);
   const now = useNow();
   const does = useWork(reads.doing, null, reads.onStep).data;
@@ -146,17 +148,25 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
           <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="desk-next" />
           {place.at > 0 ? <span className="dk-quiet">{place.at} of {place.of}</span> : null}
           <span className="dk-gap" />
-          {session ? <IconButton art="terminal" label="Open the session" onPress={() => open(session.id as EntityId, 'work_session')} tag="desk-session" /> : null}
-          <IconButton art="details" label="Task details" onPress={() => open(task.id, 'task')} tag="desk-details" />
+          <div className="dk-looks" role="group" aria-label="How to see this task">
+            <button type="button" aria-pressed={look === 'timeline'} title="Timeline" aria-label="Timeline" onClick={() => setLook('timeline')} data-testid="desk-timeline"><Icon art="time" /></button>
+            {session ? <button type="button" aria-pressed={look === 'session'} title="Session" aria-label="Session" onClick={() => setLook('session')} data-testid="desk-session"><Icon art="terminal" /></button> : null}
+            <button type="button" aria-pressed={look === 'details'} title="Task details" aria-label="Task details" onClick={() => setLook('details')} data-testid="desk-details"><Icon art="details" /></button>
+          </div>
+          <button type="button" className="dk-btn" onClick={onSubTask} data-testid="desk-subtask-new">Sub-task</button>
           {task.group !== 'done' ? <button type="button" className="dk-btn" onClick={() => void markDone()} data-testid="desk-done">Mark done</button> : null}
-          <IconButton art="close" label="Close" onPress={onClose} />
         </div>
         <h2>{task.title}</h2>
         <p className="dk-task__line"><span className="dk-word" data-group={task.group}>{task.word}</span>{session ? <span>{whoOf(session)}</span> : null}{live && task.group !== 'done' ? <span className="dk-quiet">{doing(session, now, does?.get(session.id))}</span> : null}</p>
         {problem ? <p className="dk-told" role="alert">{problem}</p> : null}
       </header>
 
-      <div className="dk-task__scroll" ref={scroller} onScroll={(event) => { const b = event.currentTarget; atEnd.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}>
+      {look !== 'timeline' ? (
+        <div className="dk-hosted" data-testid="desk-look" data-look={look}>
+          <HostedEntityColumn {...host} key={look} entityId={look === 'session' && session ? session.id as EntityId : task.id} omitConnectors onOpenEntity={(id) => open(id)} onClose={() => setLook('timeline')} />
+        </div>
+      ) : null}
+      <div className="dk-task__scroll" hidden={look !== 'timeline'} ref={scroller} onScroll={(event) => { const b = event.currentTarget; atEnd.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}>
         <Outputs all={page.made} data={data} onOpen={(e) => open(e.id, e.kind)} />
         {!ready ? <p className="dk-note" role="status">{failed ? <>tm8 could not read this task. <button type="button" className="dk-link" onClick={again}>Try again</button></> : 'Reading the task.'}</p> : null}
         <ol className="dk-moments">
@@ -176,8 +186,8 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
         ))}
       </div>
 
-      <Reply key={task.id} data={data} taskId={task.id} hears={live ? session.teammate?.title ?? 'the session' : null}
-        onBringBack={session && over && session.outcome !== 'completed' ? () => act(() => onBringBack(session.id)) : undefined} onSent={() => { atEnd.current = true; again(); }} />
+      {look !== 'timeline' ? null : <Reply key={task.id} data={data} taskId={task.id} hears={live ? session.teammate?.title ?? 'the session' : null}
+        onBringBack={session && over && session.outcome !== 'completed' ? () => act(() => onBringBack(session.id)) : undefined} onSent={() => { atEnd.current = true; again(); }} />}
       {opened ? (
         <EntityDialog opened={opened} host={host} onOpen={(id) => open(id)} onTab={(e) => { setOpened(null); doors.openEntity(e.id, e.kind); }} onClose={() => setOpened(null)} />
       ) : null}

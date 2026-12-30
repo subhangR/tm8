@@ -7,7 +7,7 @@ import { isOver } from '../agents-board/agents';
 import { countsOn, isActionable, isPending } from '../attention/attention-selectors';
 
 /** Where a task stands on the page, the most urgent first. */
-export const GROUPS = ['needs', 'look', 'working', 'resting', 'done'] as const;
+export const GROUPS = ['needs', 'working', 'look', 'resting', 'done'] as const;
 export type Group = (typeof GROUPS)[number];
 export const GROUP_TITLE: Readonly<Record<Group, string>> = {
   needs: 'Needs you', look: 'Ready to look at', working: 'Working', resting: 'Not running', done: 'Done',
@@ -61,7 +61,8 @@ export function deskTasks(tasks: readonly EntitySummary[], sessions: readonly Bo
   for (const task of tasks) {
     if (task.kind !== 'task' || task.deletedAt) continue;
     const session = sessionOf(task.id, sessions);
-    const asks = asksOf(requests, task.id, session?.id).length > 0;
+    /* What waits is known for the Space the person is in. Of another one the board says it. */
+    const asks = asksOf(requests, task.id, session?.id).length > 0 || Boolean(session?.ask);
     all.set(task.id, {
       id: task.id, title: task.title, parentId: task.parentId, status: statusOf(task), activityAt: task.activityAt, session,
       ...standing(statusOf(task), session, asks),
@@ -90,7 +91,7 @@ export function treeOf(tasks: ReadonlyMap<EntityId, DeskTask>): Tree {
     seen.add(task.id);
     return Math.min(GROUPS.indexOf(task.group), ...(kids.get(task.id) ?? []).map(urgency));
   };
-  const roots: Tree['roots'] = { needs: [], look: [], working: [], resting: [], done: [] };
+  const roots: Tree['roots'] = { needs: [], working: [], look: [], resting: [], done: [] };
   for (const task of tops.sort((a, b) => (a.activityAt < b.activityAt ? 1 : -1))) roots[GROUPS[urgency(task)]!].push(task);
   return { roots, kids };
 }
