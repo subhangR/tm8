@@ -428,6 +428,17 @@ describe('inbound: forwarded and edited messages are marked (post approvals refu
     assert.deepEqual(f.replyTo, { externalMessageId: 'CARD1', senderExternalId: ME, media: null })
   })
 
+  test('an edit says whom it tags, as a new message does', async () => {
+    const { sock, of } = await connection()
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [msg(G1, { protocolMessage: { type: 14, key: { id: 'ORIG8', remoteJid: G1, participant: ALICE }, timestampMs: 1761780123456,
+        editedMessage: { extendedTextMessage: { text: '@77777777777777 look', contextInfo: { mentionedJid: ['77777777777777:3@lid'] } } } } })],
+    })
+    await tick()
+    assert.deepEqual(of('inbound')[0].mentions, ['77777777777777@lid'])
+  })
+
   test('an edit of somebody else\'s message is dropped', async () => {
     const { sock, of } = await connection()
     sock.ev.emit('messages.upsert', {

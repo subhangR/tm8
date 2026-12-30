@@ -23,6 +23,7 @@ import { sessionsInOrder, type SymphonyTask } from './symphony-model';
 import { LaunchDialog } from './LaunchDialog';
 import { EntityDialog, Icon, type Opened } from './parts';
 import { useSpaceTasks } from './space-tasks';
+import { RobotOf } from './Robot';
 import { StartBox } from './StartBox';
 import { add, close, follow, named, pageOfKind, tabsOf, type Place } from './tabs';
 import { TabStrip } from './TabStrip';
@@ -64,6 +65,21 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   const order = useMemo(() => sessionsInOrder(tree), [tree]);
   const memory = useBarMemory(data.nodeKey);
   const bar = usePanelWidth('symphony.bar', BAR.width, BAR.min);
+  /* The bar can go, so a terminal has the whole window. ⌘\ turns it, as it does in the app. On a phone it is the page. */
+  const hidden = !oneSurface && memory.isOpen('bar') === false;
+  const { set: remember } = memory;
+  const turnBar = useCallback(() => remember('bar', hidden), [remember, hidden]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '\\' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      turnBar();
+    };
+    // Before a terminal, which would type it.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [turnBar]);
   const [mate, setMate] = useState<string | null>(null);
   /* A doc, an artifact, a pull request, a teammate: over what is on the screen, which stays as it is. */
   const [peek, setPeek] = useState<(Opened & { spaceId: SpaceId }) | null>(null);
@@ -144,12 +160,12 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   return (
     <div className="dk" data-testid="symphony" data-page={page} data-chosen={chosen || undefined} data-phone={oneSurface || undefined}>
       <div className="dk-in">
-      <div className="dk-side" style={{ width: Math.min(bar.width, BAR.max) }}>
-        <Bar phone={oneSurface} data={data} here={here} memory={memory} page={page} id={id} onGo={goIn} onTab={inTab} onPeek={onPeek} onOpenSpace={openSpace} />
+      {hidden ? null : <div className="dk-side" style={{ width: Math.min(bar.width, BAR.max) }}>
+        <Bar phone={oneSurface} data={data} here={here} memory={memory} page={page} id={id} onGo={goIn} onTab={inTab} onPeek={onPeek} onHide={turnBar} onOpenSpace={openSpace} />
         <div className="dk-side__edge"><PanelResizer side="left" label="Spaces and tasks" width={Math.min(bar.width, BAR.max)} minWidth={BAR.min} maxWidth={BAR.max} onResize={bar.setWidth} onReset={bar.reset} /></div>
-      </div>
+      </div>}
       <main className="dk-panel">
-        {oneSurface ? null : <TabStrip tabs={tabs.tabs} active={tabs.active} spaces={data.spaces} here={spaceId} onShow={show} onClose={closeTab} onNew={() => inTab({ spaceId, page: 'new' })} />}
+        {oneSurface ? null : <TabStrip tabs={tabs.tabs} active={tabs.active} spaces={data.spaces} here={spaceId} onShow={show} onClose={closeTab} onNew={() => inTab({ spaceId, page: 'new' })} onBar={hidden ? turnBar : undefined} />}
         {page === 'teammates' ? (
           <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={(who) => onPeek(who, 'team_member')} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
         ) : (page === 'chats' || page === 'items') && id ? (
@@ -187,7 +203,7 @@ function Waits({ title, all, onPick }: { title: string; all: readonly SymphonyTa
   return (
     <section className="dk-waits" aria-label={title}>
       <h2>{title} <span className="dk-quiet">{all.length}</span></h2>
-      <ul>{all.slice(0, 5).map((task) => <li key={task.id}><button type="button" onClick={() => onPick(task.id)}><span className="dk-row__title">{task.title}</span><span className="dk-quiet">{[task.session?.teammate?.title, task.word].filter(Boolean).join(' · ')}</span><Icon art="turn" size={12} /></button></li>)}</ul>
+      <ul>{all.slice(0, 5).map((task) => <li key={task.id}><button type="button" onClick={() => onPick(task.id)}><RobotOf session={task.session} size={22} /><span className="dk-row__title">{task.title}</span><span className="dk-quiet">{[task.session?.teammate?.title, task.word].filter(Boolean).join(' · ')}</span><Icon art="turn" size={12} /></button></li>)}</ul>
     </section>
   );
 }

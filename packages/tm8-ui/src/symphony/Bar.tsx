@@ -13,6 +13,7 @@ import { GROUPS, type SymphonyTask, type Group } from './symphony-model';
 import type { useBarMemory } from './bar-memory';
 import { readOutputs, useKept } from './outputs';
 import { Icon, IconButton, Outputs } from './parts';
+import { RobotOf } from './Robot';
 import { useTasksElsewhere, type SpaceTasks } from './space-tasks';
 import type { Place } from './tabs';
 
@@ -33,6 +34,8 @@ export interface BarProps {
   onTab(place: Place, title: string, kind: string): void;
   /** A doc, an artifact or a pull request opens in a dialog, over what is on the screen. */
   onPeek(id: EntityId, kind: string, spaceId: SpaceId): void;
+  /** Gives the panel the whole window. */
+  onHide(): void;
   /** The whole app, in that Space. */
   onOpenSpace(spaceId: SpaceId): void;
 }
@@ -45,7 +48,7 @@ export function Bar(props: BarProps) {
   const rest = { ...props, naming, onName: setNaming };
   return (
     <nav className="dk-bar" aria-label="Spaces and tasks" data-testid="symphony-bar">
-      {props.phone ? null : <div className="dk-bar__head"><button type="button" className="dk-bar__mark" aria-label="TM8 Symphony" onClick={() => onGo(now, 'tasks')}><BrandMark /><span>Symphony</span></button></div>}
+      {props.phone ? null : <div className="dk-bar__head"><button type="button" className="dk-bar__mark" aria-label="TM8 Symphony" onClick={() => onGo(now, 'tasks')}><BrandMark /><span>Symphony</span></button><IconButton art="bar" label="Hide the bar (⌘\\)" onPress={props.onHide} tag="symphony-hide-bar" /></div>}
       <button type="button" className="dk-bar__do" aria-current={page === 'new' && !id ? 'page' : undefined} onClick={() => onGo(now, 'new')} data-testid="symphony-new"><Icon art="plus" />New task</button>
       <button type="button" className="dk-bar__do" aria-current={page === 'teammates' ? 'page' : undefined} onClick={() => onGo(now, 'teammates')} data-testid="symphony-mates"><Icon art="people" />Teammates</button>
       <div className="dk-bar__spaces">
@@ -164,6 +167,7 @@ function Row({ task, depth, ...props }: RowsProps & { task: SymphonyTask; depth:
   const current = id === task.id && (page === 'tasks' || page === 'launch');
   const open = memory.isOpen(task.id) ?? (current || lively(task, props));
   const named = naming?.under === task.id;
+  const live = task.session && !isOver(task.session) ? task.session : null;
   const opens = kids.length > 0 || task.made > 0 || task.session !== null;
   const { more } = all;
   /* What is remembered as open came without its sub-tasks. */
@@ -173,7 +177,7 @@ function Row({ task, depth, ...props }: RowsProps & { task: SymphonyTask; depth:
       <div className="dk-row" data-current={current || undefined} style={{ paddingInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step))` }}>
         <button type="button" className="dk-turn" data-open={open || undefined} aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} what is in ${task.title}`} hidden={!opens} onClick={() => memory.set(task.id, !open)}><Icon art="turn" size={12} /></button>
         <button type="button" className="dk-row__main" aria-current={current ? 'page' : undefined} title={`${task.title}: ${task.word}`} {...apart(() => onGo(spaceId, 'tasks', task.id), () => onTab({ spaceId, page: 'tasks', id: task.id }, task.title, 'task'))}>
-          <Mark task={task} /><span className="dk-row__title">{task.title}</span><span className="dk-sr">{task.word}</span>
+          <Mark task={task} /><span className="dk-row__title">{task.title}</span><span className="dk-sr">{task.word}</span>{live ? <RobotOf session={live} size={20} /> : null}
         </button>
         <IconButton art="plus" label={`Add a sub-task to ${task.title}`} onPress={() => onName(named ? null : { spaceId, under: task.id })} tag="symphony-add" />
       </div>

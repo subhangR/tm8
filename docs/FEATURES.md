@@ -47,7 +47,7 @@ On a server with a public HTTPS address, the first line is that address. Publish
 | A live terminal in the browser, in which you can type | Ready | On a server, agents go on when you close the browser. If you quit the Mac app, they stop |
 | A readable transcript, and the changes an agent made | Ready | DeepSeek agents have only the terminal |
 | Stop an agent, and resume it later with its conversation | Ready | Resuming works for Claude and Codex agents |
-| Teammates: a role, memories and skills that you give to an agent | Ready | A new space starts with nine, such as Worker, Reviewer and Coordinator ([list](../packages/contract/src/house-teammates.ts)). A memory is a note that somebody writes. Agents do not learn by themselves |
+| Teammates: a role, memories and skills that you give to an agent | Ready | A new space starts with ten, such as Worker, Planner and Reviewer ([list](../packages/contract/src/house-teammates.ts)). A memory is a note that somebody writes. Agents do not learn by themselves |
 
 ## Teams of agents
 

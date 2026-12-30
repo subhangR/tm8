@@ -16,6 +16,7 @@
  */
 import type { ReactNode } from 'react';
 import type { Connections, EdgeView, EntityDetail, EntitySummary, MessageView } from '@tm8/contract';
+import { BotBlock } from '../bots/BotBlock';
 import { KindIcon, getKind } from '../domain';
 import { AttachmentStrip } from '../files/AttachmentStrip';
 import type { DownloadHref } from '../files/FilesScreen';
@@ -109,6 +110,9 @@ export function PhoneEntityPage(props: PhoneEntityPageProps): ReactNode {
   const groups = linkGroupsOf(props.connections ?? detail.connections);
   const author = detail.createdBy?.displayName;
   const previews = (config.panel.blocks ?? []).some((b) => b.block === 'file-preview');
+  const bot = (config.panel.blocks ?? []).some((b) => b.block === 'bot');
+  const state = detail.state as unknown as Record<string, unknown>;
+  const text = (value: unknown) => (typeof value === 'string' ? value : null);
   /* A file's own links to what it is attached to name the file itself; it is not its own attachment. */
   const files = attachedFiles(detail).filter((file) => file.fileEntityId !== detail.id);
   return (
@@ -129,6 +133,11 @@ export function PhoneEntityPage(props: PhoneEntityPageProps): ReactNode {
           </span>
         </p>}
       </header>
+      {bot ? (
+        <section className="pp-media" aria-label="Bot">
+          <BotBlock name={detail.title} model={text(state.model)} avatar={text(state.avatar)} />
+        </section>
+      ) : null}
       <PhoneFields detail={detail} />
       {props.bodySlot ? <div className="pp-kindbody" data-testid="phone-kind-body">{props.bodySlot}</div> : body ? <div className="pp-body">{body}</div> : null}
       {/* The same preview, tiles and player as on the computer, only to be looked at. */}

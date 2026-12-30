@@ -259,6 +259,20 @@
   border-radius: inherit;
 }
 
+/* An agent's bot (src/bots) covers its letter: same tile, same 5px corner, so shape
+   still says agent. The tile goes quiet because the bot brings its own colour. */
+.cv2-root .kit-avatar.kit-avatar--bot {
+  background: var(--pn-active);
+  color: transparent;
+}
+.cv2-root .kit-avatar__bot {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* --- Hairline discipline — 1px `line` separators, never heavy dividers ---- */
 .cv2-root .kit-hairline-b { border-bottom: 1px solid var(--pn-line); }
 .cv2-root .kit-hairline-t { border-top: 1px solid var(--pn-line); }

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { EntityId } from '@tm8/contract';
-import { HOUSE_TEAMMATE_NAMES } from '@tm8/contract';
+import { FORMER_HOUSE_TEAMMATE_NAMES } from '@tm8/contract';
 import type { LaunchProject, LaunchTeammate } from '../domain/launch';
 import { craftSpawnInput, defaultCraftTeammate, listCraftSessions } from './craft-sessions';
 
@@ -71,7 +71,7 @@ describe('+ New session spawn input', () => {
   ];
 
   it('runs as the craft chat\'s default teammate, on the craft, in the first trusted project', () => {
-    const roster = [teammate('t-1', 'Someone'), teammate('t-arch', HOUSE_TEAMMATE_NAMES.graphArchitect)];
+    const roster = [teammate('t-1', 'Someone'), teammate('t-arch', FORMER_HOUSE_TEAMMATE_NAMES.graphArchitect)];
     expect(defaultCraftTeammate(roster)?.id).toBe('t-arch');
     const input = craftSpawnInput({ spaceId: 'sp', craftId: CRAFT, title: 'Launch plan', teammates: roster, projects })!;
     expect(input.teamMemberId).toBe('t-arch');

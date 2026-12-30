@@ -112,7 +112,7 @@ The first id is the Space. The commands below need it, so keep it at hand:
 SPACE=01a2a9af-0188-7abe-b0ea-a7c02e542889
 ```
 
-A new Space already has nine teammates:
+A new Space already has ten teammates:
 
 ```bash
 tm8 teammate list --space $SPACE
@@ -121,16 +121,17 @@ tm8 teammate list --space $SPACE
 ```
 01a2a9af-01f9-…  team_member  Dispatcher  v1
 01a2a9af-01f6-…  team_member  Dreamer  v1
-01a2a9af-01f3-…  team_member  Crafter  v1
-01a2a9af-01ed-…  team_member  Graph Architect  v1
-01a2a9af-01e8-…  team_member  Teammate Manager  v1
-01a2a9af-01e3-…  team_member  TM8 Helper  v1
-01a2a9af-01de-…  team_member  Reviewer  v1
-01a2a9af-01d9-…  team_member  Coordinator  v1
+01a2a9af-01f3-…  team_member  TM8 Helper  v1
+01a2a9af-01ed-…  team_member  Crafter  v1
+01a2a9af-01e8-…  team_member  Tester  v1
+01a2a9af-01e3-…  team_member  Reviewer  v1
+01a2a9af-01de-…  team_member  Researcher  v1
+01a2a9af-01d9-…  team_member  Planner  v1
+01a2a9af-01d4-…  team_member  Coordinator  v1
 01a2a9af-01d0-…  team_member  Worker  v1
 ```
 
-**Worker** does a job itself. **Coordinator** splits it up and starts helpers. **Dispatcher** looks for the right teammate and starts it.
+**Worker** does a job itself. **Coordinator** splits it up and starts helpers. **Planner** writes the plan first. **Researcher** finds things out and changes nothing. **Reviewer** reads finished work, and **Tester** runs it. **Dispatcher** looks for the right teammate and starts it.
 
 ### Add a project
 

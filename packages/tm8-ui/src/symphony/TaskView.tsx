@@ -9,6 +9,8 @@ import { doing, isOver, past, whoOf } from '../agents-board/agents';
 import { useWork, type WorkReads } from '../agents-board/reads';
 import { RequestCard, useAttentionOptional, type NeedsYouDoors } from '../attention';
 import { Markdown } from '../kit';
+import { useMobileSurface } from '../mobile';
+import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
 import { absTime, useNow } from '../kit/time';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import type { Seam } from '../data/seam';
@@ -16,6 +18,7 @@ import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask } from './symphony-model';
 import { readOutputs } from './outputs';
+import { Robot, RobotOf } from './Robot';
 import { Icon, IconButton, Long, Outputs } from './parts';
 
 interface Page { messages: readonly MessageView[]; subtasks: readonly EntitySummary[]; made: readonly EntitySummary[]; last: SessionTranscriptEntry | null }
@@ -102,9 +105,16 @@ export interface TaskViewProps {
 export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged }: TaskViewProps) {
   const { data } = host;
   const { session } = task;
+  const { oneSurface } = useMobileSurface();
   const { page, ready, failed, again } = useTaskPage(host, task.id, session?.id as EntityId ?? null);
   /* One task, three ways to look at it. What matters of it comes first. */
   const [look, setLook] = useState<'timeline' | 'session' | 'details'>('timeline');
+  /* Where the session puts its own controls: into the row of the task, and not in a head of its own. A phone has no room for that. */
+  const slotted = look === 'session' && !oneSurface;
+  const [stats, setStats] = useState<HTMLElement | null>(null);
+  const [kind, setKind] = useState<HTMLElement | null>(null);
+  const [verbs, setVerbs] = useState<HTMLElement | null>(null);
+  const chrome = useMemo<EmbeddedChrome>(() => ({ verbsSlot: verbs, kindSlot: kind, statsSlot: stats, commonVerbsSlot: null, menuSlot: null, dangerSlot: null, omitFooter: true }), [verbs, kind, stats]);
   const [problem, setProblem] = useState<string | null>(null);
   const now = useNow();
   const does = useWork(reads.doing, null, reads.onStep).data;
@@ -142,31 +152,33 @@ export function TaskView({ task, host, reads, doors, place, onStep, onOpenTask, 
 
   return (
     <section className="dk-task" aria-label={task.title} data-testid="symphony-task" data-task={task.id}>
-      <header className="dk-task__head">
-        <div className="dk-task__bar">
-          <IconButton art="back" label="Previous session (←)" off={place.of < 2} onPress={() => onStep(-1)} tag="symphony-previous" />
-          <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="symphony-next" />
-          {place.at > 0 ? <span className="dk-quiet">{place.at} of {place.of}</span> : null}
-          <span className="dk-gap" />
-          <div className="dk-looks" role="group" aria-label="How to see this task">
-            <button type="button" aria-pressed={look === 'timeline'} title="Timeline" aria-label="Timeline" onClick={() => setLook('timeline')} data-testid="symphony-timeline"><Icon art="time" /></button>
-            {session ? <button type="button" aria-pressed={look === 'session'} title="Session" aria-label="Session" onClick={() => setLook('session')} data-testid="symphony-session"><Icon art="terminal" /></button> : null}
-            <button type="button" aria-pressed={look === 'details'} title="Task details" aria-label="Task details" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
-          </div>
-          <button type="button" className="dk-btn" onClick={onSubTask} data-testid="symphony-subtask-new">Sub-task</button>
-          {task.group !== 'done' ? <button type="button" className="dk-btn" onClick={() => void markDone()} data-testid="symphony-done">Mark done</button> : null}
+      {/* ONE ROW, whichever way the task is looked at: what is below it is what the person came for. The session hands its
+          controls and its context reading into it, so its terminal begins right under it. */}
+      <header className="dk-task__head" data-look={look}>
+        <IconButton art="back" label="Previous session (←)" off={place.of < 2} onPress={() => onStep(-1)} tag="symphony-previous" />
+        <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="symphony-next" />
+        <RobotOf session={session} size={22} />
+        <h2 title={task.title}>{task.title}</h2>
+        <span className="dk-word" data-group={task.group}>{task.word}</span>
+        <span className="dk-gap" />
+        {slotted ? <><div className="dk-slot dk-slot--stats" ref={setStats} /><div className="dk-slot dk-slot--kind" ref={setKind} /><div className="dk-slot dk-slot--verbs" ref={setVerbs} /></> : null}
+        <div className="dk-looks" role="group" aria-label="How to see this task">
+          <button type="button" aria-pressed={look === 'timeline'} title="Timeline" aria-label="Timeline" onClick={() => setLook('timeline')} data-testid="symphony-timeline"><Icon art="time" /></button>
+          {session ? <button type="button" aria-pressed={look === 'session'} title="Session" aria-label="Session" onClick={() => setLook('session')} data-testid="symphony-session"><Icon art="terminal" /></button> : null}
+          <button type="button" aria-pressed={look === 'details'} title="Task details" aria-label="Task details" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
         </div>
-        <h2>{task.title}</h2>
-        <p className="dk-task__line"><span className="dk-word" data-group={task.group}>{task.word}</span>{session ? <span>{whoOf(session)}</span> : null}{live && task.group !== 'done' ? <span className="dk-quiet">{doing(session, now, does?.get(session.id))}</span> : null}</p>
-        {problem ? <p className="dk-told" role="alert">{problem}</p> : null}
+        <IconButton art="plus" label="Add a sub-task" onPress={onSubTask} tag="symphony-subtask-new" />
+        {task.group !== 'done' ? <button type="button" className="dk-btn" onClick={() => void markDone()} data-testid="symphony-done">Mark done</button> : null}
       </header>
+      {problem ? <p className="dk-told dk-task__told" role="alert">{problem}</p> : null}
 
       {look !== 'timeline' ? (
         <div className="dk-hosted" data-testid="symphony-look" data-look={look}>
-          <HostedEntityColumn {...host} key={look} entityId={look === 'session' && session ? session.id as EntityId : task.id} omitConnectors onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />
+          <HostedEntityColumn {...host} key={look} entityId={look === 'session' && session ? session.id as EntityId : task.id} omitConnectors embeddedChrome={slotted ? chrome : null} onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />
         </div>
       ) : null}
       <div className="dk-task__scroll" hidden={look !== 'timeline'} ref={scroller} onScroll={(event) => { const b = event.currentTarget; atEnd.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}>
+        {session ? <p className="dk-task__line"><span>{whoOf(session)}</span>{live && task.group !== 'done' ? <span className="dk-quiet">{doing(session, now, does?.get(session.id))}</span> : null}</p> : null}
         <Outputs all={page.made} data={data} onOpen={(e) => onPeek(e.id, e.kind)} />
         {!ready ? <p className="dk-note" role="status">{failed ? <>tm8 could not read this task. <button type="button" className="dk-link" onClick={again}>Try again</button></> : 'Reading the task.'}</p> : null}
         <ol className="dk-moments">
@@ -203,9 +215,10 @@ function SubTask({ task, now, onOpen }: { task: EntitySummary; now: number; onOp
 
 function Said({ message, mine, now, onOpen }: { message: MessageView; mine: boolean; now: number; onOpen(id: EntityId, kind?: string): void }) {
   const { body, attachments } = message.content;
+  const author = message.createdBy;
   return (
     <li className="dk-said" data-mine={mine || undefined} data-testid="symphony-message">
-      <p className="dk-said__who"><strong>{mine ? 'You' : message.createdBy.displayName}</strong><Ago at={message.createdAt} now={now} />{message.replyCount > 0 ? <span className="dk-quiet">{message.replyCount === 1 ? '1 reply' : `${message.replyCount} replies`}</span> : null}</p>
+      <p className="dk-said__who">{author.isAgent || author.kind === 'team_member' ? <Robot id={author.id} name={author.displayName} size={22} /> : null}<strong>{mine ? 'You' : message.createdBy.displayName}</strong><Ago at={message.createdAt} now={now} />{message.replyCount > 0 ? <span className="dk-quiet">{message.replyCount === 1 ? '1 reply' : `${message.replyCount} replies`}</span> : null}</p>
       <Long text={body}><Markdown source={body} onOpenEntity={(id) => onOpen(id as EntityId)} /></Long>
       {attachments.length > 0 ? <p>{attachments.map((file) => <button key={file.fileEntityId} type="button" className="dk-link" onClick={() => onOpen(file.fileEntityId, 'file')}>{file.name}</button>)}</p> : null}
     </li>

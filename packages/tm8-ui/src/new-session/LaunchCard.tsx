@@ -557,7 +557,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
             onClick={stop(() => { setTeamQuery(''); toggle('team'); })}
           >
             {teammate ? (
-              <Avatar actorId={teammate.id} provenance="agent" label={teammate.name} initials={teammate.initial} size={22} />
+              <Avatar actorId={teammate.id} provenance="agent" label={teammate.name} initials={teammate.initial} size={22} model={model} effort={effort} />
             ) : null}
             <b>{teammate?.name ?? 'Teammate'}</b>
             {jevTeammate && !jevTeammate.current ? <span className="lcd3-jevmark" title="Jev suggests a teammate — in this menu">✦</span> : null}

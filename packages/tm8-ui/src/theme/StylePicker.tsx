@@ -46,6 +46,7 @@ import {
   type AppearanceMode,
   type StylePreset,
 } from './style-presets';
+import { BotFinishPicker } from '../bots/BotFinishPicker';
 import './style-picker.css';
 
 export type StylePickerSeam = Partial<
@@ -335,6 +336,8 @@ export function StylePicker({ variant = 'menu' }: StylePickerProps) {
         </p>
       ) : null}
       {!stylePrefsWritable() ? <p className="stylepick__note">Saved on this device only.</p> : null}
+
+      <BotFinishPicker />
 
       <button
         type="button"

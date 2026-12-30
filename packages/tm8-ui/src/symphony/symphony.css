@@ -6,7 +6,7 @@
   container: dk / inline-size; position: relative; flex: 1; min-width: 0; min-height: 0; height: 100%; overflow: hidden;
   font-family: var(--pn-ui); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink); background: var(--pn-x-page-bg);
 }
-.dk :where(h2, h3, p, ul, ol):where(:not(.dk-long *, .dk-look__page *, .dk-dialog *)) { margin: 0; padding: 0; list-style: none; }
+.dk :where(h2, h3, p, ul, ol):where(:not(.dk-long *, .dk-look__page *, .dk-dialog *, .dk-hosted *)) { margin: 0; padding: 0; list-style: none; }
 .dk :where(button, input, select, textarea) { font: inherit; color: inherit; }
 .dk :where(button) { appearance: none; border: 0; background: none; padding: 0; text-align: start; cursor: pointer; }
 .dk :where(button:disabled) { cursor: default; opacity: .45; }
@@ -95,9 +95,12 @@
 .dk-word[data-group='look'] { color: var(--dk-info); font-weight: 600; }
 .dk-word[data-group='working'] { color: var(--dk-run); }
 .dk-task { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; --dk-gutter: max(24px, calc((100% - 820px) / 2)); }
-.dk-task__head { flex: none; padding: 12px var(--dk-gutter) 12px; border-bottom: 1px solid var(--pn-line); }
-.dk-task__bar { display: flex; align-items: center; gap: 4px; margin: 0 0 8px -8px; }
-.dk-task__head h2 { font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.dk-task__head { flex: none; display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--pn-line); }
+.dk-task__head h2 { flex: 0 1 auto; min-width: 60px; margin-inline: 6px 8px; font-size: var(--pn-fs-title); font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-task__told { padding: 0 16px 8px; }
+.dk-slot { flex: none; display: flex; align-items: center; gap: 2px; }
+.dk-slot:empty { display: none; }
+.dk-slot--stats { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dk-mute); }
 .dk-task__line { display: flex; flex-wrap: wrap; gap: 0 10px; margin-top: 2px; }
 .dk-task__scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px var(--dk-gutter); display: flex; flex-direction: column; gap: 16px; }
 .dk-task__scroll[hidden] { display: none; }
@@ -164,7 +167,6 @@
   .dk select { max-width: 30cqi; }
   .dk-page { padding: 20px 16px 60px; }
   .dk-task { --dk-gutter: 16px; }
-  .dk-task__bar { flex-wrap: wrap; }
   .dk-scrim { padding: 0; }
   .dk-dialog { border-radius: 0; }
 }
@@ -175,7 +177,7 @@
   .dk[data-chosen] .dk-side { display: none; }
   .dk[data-chosen] .dk-panel { display: flex; }
 }
-@container dk (max-width: 760px) { .dk-task__bar { flex-wrap: nowrap; } .dk-task__bar > .dk-quiet { display: none; } .dk .dk-task__bar .dk-btn { padding: 0 10px; } .dk .dk-looks button { height: 42px; } }
+@container dk (max-width: 760px) { .dk-task__head h2 { flex: 1; } .dk .dk-looks button { height: 42px; } .dk .dk-task__head .dk-btn { padding: 0 10px; } .dk .dk-task__head > .dk-icon { width: 34px; } .dk-task__head > .dk-word { display: none; } }
 
 /* In the bar: a title that is being typed, small boxes, and the shelves below the tasks. */
 .dk-shelf:first-of-type { margin-top: 4px; }
@@ -210,3 +212,20 @@
 .dk .dk-tab__close:hover { background: color-mix(in srgb, var(--pn-ink) 12%, transparent); color: var(--pn-ink); }
 @media (hover: none) { .dk .dk-tab__close { opacity: 1; } }
 @container dk (max-width: 760px) { .dk-tabs { display: none; } }
+
+/* The task's own row names it already. */
+.dk-hosted[data-look='details'] [data-testid='panel-header'] { display: none; }
+.dk-bar__head { justify-content: space-between; }
+.dk .dk-bar__head .dk-icon { width: 28px; height: 28px; opacity: 1; }
+
+/* ---- the robots ---- */
+.dk-robot { flex: none; display: inline-flex; }
+.dk-said__who { align-items: center; }
+.dk-row__main .dk-robot { margin-inline: auto 2px; }
+.dk-task__head > .dk-robot { margin-inline-start: 6px; }
+.dk-mates__list li { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.dk-mates__list li > .dk-mate__face { grid-row: 1 / span 2; }
+.dk-mates__list li > .dk-mate__name { align-self: end; }
+.dk-mates__list li > .dk-quiet { align-self: start; }
+.dk-mates__list li > .dk-mate__acts { grid-column: 1 / -1; }
+.dk .dk-mates__list { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
