@@ -1,16 +1,17 @@
 /** THE TABS ABOVE THE PANEL. A press shows one, the cross or the middle button closes it, and the plus opens an empty one. */
 import type { SpaceSummary } from '@tm8/contract';
 import { KindIcon } from '../domain/KindIcon';
-import { Icon } from './parts';
+import { Icon, IconButton } from './parts';
 import type { Place, Tab } from './tabs';
 
 const EMPTY: Readonly<Record<string, string>> = { tasks: 'New task', new: 'New task', teammates: 'Teammates' };
 
-export function TabStrip({ tabs, active, spaces, here, onShow, onClose, onNew }: {
-  tabs: readonly Tab[]; active: string; spaces: readonly SpaceSummary[]; here: string; onShow(place: Place): void; onClose(key: string): void; onNew(): void;
+export function TabStrip({ tabs, active, spaces, here, onShow, onClose, onNew, onBar }: {
+  tabs: readonly Tab[]; active: string; spaces: readonly SpaceSummary[]; here: string; onShow(place: Place): void; onClose(key: string): void; onNew(): void; /** Brings the bar back. Absent: it is there. */ onBar?: (() => void) | undefined;
 }) {
   return (
     <nav className="dk-tabs" aria-label="Open tabs" data-testid="symphony-tabs">
+      {onBar ? <IconButton art="bar" label="Show the bar (⌘\\)" onPress={onBar} tag="symphony-show-bar" /> : null}
       <ul>
         {tabs.map(({ key, place, title, kind }) => {
           const name = title ?? (place.id ? 'Reading' : EMPTY[place.page] ?? 'New task');

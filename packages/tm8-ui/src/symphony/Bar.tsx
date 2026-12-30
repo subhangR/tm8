@@ -33,6 +33,8 @@ export interface BarProps {
   onTab(place: Place, title: string, kind: string): void;
   /** A doc, an artifact or a pull request opens in a dialog, over what is on the screen. */
   onPeek(id: EntityId, kind: string, spaceId: SpaceId): void;
+  /** Gives the panel the whole window. */
+  onHide(): void;
   /** The whole app, in that Space. */
   onOpenSpace(spaceId: SpaceId): void;
 }
@@ -45,7 +47,7 @@ export function Bar(props: BarProps) {
   const rest = { ...props, naming, onName: setNaming };
   return (
     <nav className="dk-bar" aria-label="Spaces and tasks" data-testid="symphony-bar">
-      {props.phone ? null : <div className="dk-bar__head"><button type="button" className="dk-bar__mark" aria-label="TM8 Symphony" onClick={() => onGo(now, 'tasks')}><BrandMark /><span>Symphony</span></button></div>}
+      {props.phone ? null : <div className="dk-bar__head"><button type="button" className="dk-bar__mark" aria-label="TM8 Symphony" onClick={() => onGo(now, 'tasks')}><BrandMark /><span>Symphony</span></button><IconButton art="bar" label="Hide the bar (⌘\\)" onPress={props.onHide} tag="symphony-hide-bar" /></div>}
       <button type="button" className="dk-bar__do" aria-current={page === 'new' && !id ? 'page' : undefined} onClick={() => onGo(now, 'new')} data-testid="symphony-new"><Icon art="plus" />New task</button>
       <button type="button" className="dk-bar__do" aria-current={page === 'teammates' ? 'page' : undefined} onClick={() => onGo(now, 'teammates')} data-testid="symphony-mates"><Icon art="people" />Teammates</button>
       <div className="dk-bar__spaces">

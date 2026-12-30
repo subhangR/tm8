@@ -154,6 +154,17 @@ describe('TM8 Symphony', () => {
     expect(tabs()).toHaveLength(1);
   });
 
+  it('⌘\\ hides the bar and brings it back, and it stays hidden for the next visit', async () => {
+    mount('/symphony');
+    await bar();
+    fireEvent.keyDown(window, { key: '\\', metaKey: true });
+    await waitFor(() => expect(screen.queryByTestId('symphony-bar')).toBeNull());
+    cleanup(); resetNav(); resetPhoneHistory();
+    mount('/symphony');
+    fireEvent.click(await screen.findByTestId('symphony-show-bar', {}, { timeout: 5_000 }));
+    expect(await bar()).toBeTruthy();
+  });
+
   it('a doc opens in a dialog over the task, which stays, and in a tab when it is asked for', async () => {
     const { target } = mount('/symphony');
     const row = (await rows())[0]!;
