@@ -36,7 +36,7 @@ import { modelCatalog } from '../domain/model-catalog';
 import { launchSourceOptions, parseLaunchSourceChoice, type LaunchSourceChoice } from '../domain/launch-sources';
 import { ConnectorsLink } from '../mcp/ConnectorsLink';
 import { ClaudeConnectors, rememberConnectors, useClaudeConnectors } from './ClaudeConnectors';
-import { ChoiceList, type LaunchGroupDef } from './LaunchGroups';
+import { ChoiceList, LaunchGroups, type LaunchGroupDef } from './LaunchGroups';
 import { useLaunchOptions } from './launch-options';
 import { readLastProject, writeLastProject } from './launch-projects';
 import { currentNodeKey } from '../domain/launch';
@@ -61,7 +61,10 @@ import {
   type LaunchSelectionSources,
 } from '../launch-selection';
 import type { FileUploadTask } from '../files/upload';
-import { LaunchCardV3, VERBS, aKind, type JevButton, type LaunchCandidate, type LaunchVerb } from './LaunchCardV3';
+import { LaunchCardV3, VERBS, launchGlyph, type JevButton, type LaunchAlert, type LaunchIcon, type LaunchVerb } from './LaunchCardV3';
+import { LaunchContextGroup, contextWords, type LaunchCandidate } from './LaunchContextGroup';
+import { PlacePanel, RobotPanel, accessWords, placeWords, type PlacePanelProps } from './LaunchPanels';
+import { Avatar } from '../kit';
 import { addToEdits, buildStrip, STRIP_KINDS, stripKindOf, type StripJev, type StripRow } from './launch-strip';
 import { clearDraft, readDraft, writeDraft } from './launch-draft';
 import type { LaunchStarted } from './launch-started';
@@ -365,7 +368,8 @@ export function LaunchComposerPopup({
     if (!picks) return;
     const b = restoreRef.current;
     if (picks.model) b.onPickModel(picks.model);
-    if (picks.effort !== undefined) b.onEffortChange(picks.effort);
+    /* None was stored for a model that takes none, which says nothing about the next one. */
+    if (picks.effort) b.onEffortChange(picks.effort);
     if (picks.accessMode) b.onAccessModeChange(picks.accessMode);
     if (picks.workdirMode) b.onWorkdirModeChange(picks.workdirMode);
   }, [resolvedTeammate, pickCount]);
@@ -792,20 +796,24 @@ export function LaunchComposerPopup({
      node that doesn't project it can't be filtered honestly, so it refuses. */
   const modesKnown = teammates.length > 0 && teammates.every((t) => t.mode !== undefined);
   const canDispatch = (id: string | null) => teammates.find((t) => t.id === id)?.mode === 'dispatcher';
-  const roster = verb === 'dispatcher' && modesKnown
+  const roster = verb === 'dispatcher' && !onDispatch && modesKnown
     ? bind.teammates.filter((t) => canDispatch(t.id))
     : bind.teammates;
   const verbRef = useRef(verb);
   useEffect(() => {
     const entered = verbRef.current !== verb;
     verbRef.current = verb;
-    if (!entered || verb !== 'dispatcher' || !modesKnown || canDispatch(config.teamMemberId)) return;
+    if (!entered || verb !== 'dispatcher' || onDispatch || !modesKnown || canDispatch(config.teamMemberId)) return;
     const first = teammates.find((t) => t.mode === 'dispatcher');
     if (first) bind.onPickTeammate(first.id);
     // Runs on a verb change only; the roster and setter are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verb]);
-  const dispatcherRefusal = verb !== 'dispatcher'
+  /* DISPATCH HANDS THE TASK OVER where the host can (`execution.dispatch`): a
+     running dispatcher, or one that is started for it, decides the rest. A host
+     without that starts a dispatcher session of its own, on what is set here. */
+  const handOver = verb === 'dispatcher' && Boolean(onDispatch);
+  const dispatcherRefusal = verb !== 'dispatcher' || handOver
     ? null
     : !modesKnown
       ? 'This node doesn’t say which teammates can run as a dispatcher, so a dispatcher can’t be launched from here.'
@@ -1039,11 +1047,9 @@ export function LaunchComposerPopup({
 
   /* ---- DISPATCH ---- */
   const note = notes.trim();
-  const dispatchRefusal = verb !== 'worker'
-    ? `Dispatch can’t ask for ${aKind(verb)} yet — the node’s dispatch takes no session kind, so its dispatcher would start a worker. Launch it yourself, or switch to RUN.`
-    : note.length > DISPATCH_NOTE_MAX
-      ? `Dispatch carries at most ${String(DISPATCH_NOTE_MAX)} characters of notes (these are ${String(note.length)}).`
-      : null;
+  const dispatchRefusal = note.length > DISPATCH_NOTE_MAX
+    ? `A dispatcher takes at most ${String(DISPATCH_NOTE_MAX)} characters of notes. These are ${String(note.length)}.`
+    : null;
   const dispatch = () => {
     if (!onDispatch || phaseNow.current !== 'idle' || dispatchRefusal) return;
     setNodeRefusal(null);
@@ -1114,11 +1120,19 @@ export function LaunchComposerPopup({
   const profileName = more.interactionProfileId ? profileRows.find((p) => p.id === more.interactionProfileId)?.name ?? 'Chosen' : profile?.profileId ? profile.label : 'Automatic';
   const claudeCode = bind.harnessApplies === true;
   const full = bind.harnessSurface === 'inherit';
+  const modelLogin: LaunchGroupDef | null = personalLogin
+    ? { id: 'login', title: 'Login', value: `My ${personalLogin}`, body: <p className="lcd-p" data-testid="lcd-personal-login">This model runs on your personal {personalLogin} login.</p> }
+    : more.loginProvider ? loginRow(more.loginProvider, more.login, more.onLoginChange, 'login', 'Login') : null;
+  const context = {
+    strip, candidates, refusal: stripLock ?? stripNotice, loading: stripLoading, onTick: tickRow, onAdd: addRows,
+    onOpen: selectionSources?.hydrateReferences,
+  };
   const optionRows: LaunchGroupDef[] = [
-    ...(personalLogin
-      ? [{ id: 'login', title: 'Model login', value: `My ${personalLogin}`, body: <p className="lcd-p" data-testid="lcd-personal-login">This model runs on your personal {personalLogin} login.</p> }]
-      : more.loginProvider ? [loginRow(more.loginProvider, more.login, more.onLoginChange, 'login', 'Model login')] : []),
     loginRow('github', more.githubLogin, more.onGithubLoginChange, 'github', 'GitHub login'),
+    {
+      id: 'skills', title: 'Skills', value: contextWords(strip, ['skill']).replace(/ skills?$/, ''), changed: strip.some((g) => g.def.kind === 'skill' && g.edited),
+      body: <LaunchContextGroup {...context} id="skills" kinds={['skill']} placeholder="Add a skill" empty="No skills." />,
+    },
     ...(claudeCode ? [{
       id: 'harness', title: 'Harness', value: bind.harnessSurface === 'minimal' ? 'Lean' : full ? 'Full' : 'Default', changed: bind.harnessSurface !== null,
       body: <ChoiceList label="Harness" testId="lcd-harness" value={bind.harnessSurface ?? ''} onChange={(next) => bind.onHarnessChange?.(next === '' ? null : next)}
@@ -1158,20 +1172,114 @@ export function LaunchComposerPopup({
     },
     {
       id: 'name', title: 'Session name', value: sessionName.trim() || 'As the task', changed: sessionName.trim() !== '',
-      body: <input className="lcd-search" aria-label="Session name" data-testid="lcd-session-name" placeholder={launchTitleFor(subject)} value={sessionName} onChange={(event) => setSessionName(event.target.value)} />,
+      body: <input type="text" className="lcd-in" aria-label="Session name" data-testid="lcd-session-name" placeholder={launchTitleFor(subject)} value={sessionName} onChange={(event) => setSessionName(event.target.value)} />,
     },
     {
       id: 'budget', title: 'Reading limits', value: Object.keys(contextBudgets).length > 0 ? 'Changed' : 'Default', changed: Object.keys(contextBudgets).length > 0,
       body: <BudgetOverride value={contextBudgets} onChange={setContextBudgets} defaultOpen />,
     },
   ];
-  const advancedEdited = optionRows.some((row) => row.changed);
   const connectorsOn = [...mcpNames, ...claude.on.map((pick) => pick.name.replace(/^claude\.ai /, ''))];
 
-  const activeVerb = verb === (mode ?? 'worker') && verbLabel
-    ? verbLabel
-    : VERBS.find((option) => option.id === verb)?.label;
-  const heading = `${activeVerb ?? 'Run'} configuration`;
+  /* ---- THE FIVE ICONS ---- */
+  const mate = teammates.find((t) => t.id === config.teamMemberId) ?? null;
+  const shownMate = handOver ? teammates.find((t) => t.mode === 'dispatcher') ?? mate : mate;
+  const models = catalog.map((entry) => ({ id: entry.model, label: entry.label, provider: entry.provider, agentTool: entry.agentTool, ...(entry.note ? { note: entry.note } : {}) }));
+  const verbWord = VERBS.find((v) => v.id === verb)?.label ?? 'Run';
+  const robotWords = handOver ? 'Dispatch: a dispatcher picks who does it' : [
+    mate?.label ?? 'No teammate',
+    config.model ? modelWord(config.model) : null,
+    config.reasoningEffort ? `effort ${effortLabel(config.reasoningEffort).toLowerCase()}` : null,
+    verb !== 'worker' ? verbWord : null,
+    accessLock || bind.accessMode ? accessWords(accessLock ? 'fullAccess' : bind.accessMode).name : null,
+  ].filter(Boolean).join(', ');
+  const place: PlacePanelProps = {
+    workdirs: bind.workdirs, workdirId: bind.workdirId, onPickWorkdir: bind.onPickWorkdir,
+    workdirMode: bind.workdirMode, onWorkdirModeChange: bind.onWorkdirModeChange, workdirChoosable: bind.workdirChoosable ?? true,
+    worktreeBaseRef: more.worktreeBaseRef, onWorktreeBaseRefChange: more.onWorktreeBaseRefChange,
+  };
+  const ATTACHED = STRIP_KINDS.map((d) => d.kind).filter((k) => k !== 'skill' && !(k === 'teammate' && verb === 'dispatcher'));
+  const attached = strip.filter((g) => ATTACHED.includes(g.def.kind)).reduce((n, g) => n + g.yours + g.jev, 0) + uploads.length;
+  const connectorTrouble = Boolean(mcpGate.problem && !mcpWait);
+  const icons: LaunchIcon[] = [
+    {
+      id: 'robot', title: 'Who runs it', label: robotWords,
+      icon: shownMate
+        ? <Avatar actorId={shownMate.id} provenance="agent" label={shownMate.label} size={32} {...(handOver ? {} : { model: config.model, effort: config.reasoningEffort })} />
+        : <span className="lcd-nobot" aria-hidden="true">?</span>,
+      onOpen: readLogins,
+      panel: (
+        <RobotPanel
+          verb={verb} onVerbChange={(next) => bind.onModeChange(next)} handOver={handOver}
+          teammates={roster} teammateId={config.teamMemberId} onPickTeammate={pickTeammate}
+          models={models} model={bind.model} onPickModel={bind.onPickModel}
+          effortStops={bind.effortStops} effort={bind.effort} onEffortChange={bind.onEffortChange}
+          accessMode={bind.accessMode} onAccessModeChange={more.onAccessChange} accessLock={accessLock}
+          login={modelLogin}
+          remember={remember} onRememberChange={(on) => { setRemember(on); writeRemember(on); }} restoredLine={restoredLine}
+          jev={jevPort ? jevButton : null} jevTeammate={jevTeammate} jevModel={jevModel}
+        />
+      ),
+    },
+    ...(handOver ? [] : [{
+      id: 'connectors', title: 'Connectors', label: connectorsOn.length > 0 ? `Connectors: ${connectorsOn.join(', ')}` : 'Connectors: none on', icon: launchGlyph('connectors'),
+      count: connectorsOn.length, attention: claude.lost.length > 0 || connectorTrouble, keep: true, onOpen: claude.look,
+      panel: (
+        <>
+          {options.claudeConnectors || claude.on.length > 0 ? (
+            <>
+              <div className="lcd-grp">My Claude account</div>
+              <ClaudeConnectors state={claude} teammateName={mate?.label ?? null} disabled={pending} />
+            </>
+          ) : null}
+          <div className="lcd-grp">This space <ConnectorsLink>Manage</ConnectorsLink></div>
+          {mcpCount === 0 ? <p className="lcd-p" data-testid="lcd3-connectors-empty">No connectors here yet.</p> : null}
+          <McpPicker teamMemberId={config.teamMemberId ?? undefined} targetId={subject.id} value={mcpSelections} onChange={setMcpSelections}
+            onReady={onMcpGate} onCount={setMcpCount} onNames={setMcpNames} disabled={pending} layout="open" />
+        </>
+      ),
+    }, {
+      id: 'place', title: 'Where it works', label: placeWords(place), icon: launchGlyph('place'), panel: <PlacePanel {...place} />,
+    }, {
+      id: 'attached', title: 'What it reads', label: attached > 0 ? `Attached: ${contextWords(strip, ATTACHED, uploading)}` : 'Attach files, memories or tasks', icon: launchGlyph('attached'), count: attached,
+      attention: uploads.some((u) => u.status === 'failed'),
+      panel: (
+        <LaunchContextGroup {...context} id="attached" kinds={ATTACHED} placeholder="Add a memory, doc, task or file" empty="Nothing attached."
+          uploads={{
+            items: uploads.map((u) => ({ key: u.key, name: u.name, status: u.status, ...(u.error ? { error: u.error } : {}) })),
+            onFiles: upload ? startUploads : undefined, onRetry: retryUpload, onRemove: removeUpload,
+          }} />
+      ),
+    }, {
+      id: 'more', title: 'More', label: 'More options', icon: launchGlyph('more'), changed: optionRows.some((row) => row.changed),
+      onOpen: () => { wantPlugins(); readLogins(); }, panel: <LaunchGroups groups={optionRows} />,
+    }]),
+  ];
+
+  /* ---- WHAT NEEDS THE PERSON, in one line each, with the way to mend it ---- */
+  const holds = handOver ? dispatchRefusal : refusal ?? dispatcherRefusal;
+  const note_ = (id: string, text: string, mend?: LaunchAlert['mend']): LaunchAlert => ({ id, tone: 'note', text, mend });
+  const alerts: LaunchAlert[] = [
+    ...(holds ? [{
+      id: 'refusal', tone: 'stop' as const, text: holds,
+      mend: handOver ? undefined
+        : holds === mcpGate.problem || holds === claude.block ? { label: 'Connectors', panel: 'connectors' }
+          : holds === dispatcherRefusal ? { label: 'Change', panel: 'robot' }
+            : holds === selection.launchBlock && selection.defaultsLine?.retry ? { label: 'Retry', run: selection.defaultsLine.retry, testId: 'launch-defaults-retry' } : undefined,
+    }] : []),
+    ...(nodeRefusal && nodeRefusal !== holds ? [note_('notice', nodeRefusal)] : []),
+    ...(handOver ? [] : [
+      ...(mcpWait && !holds ? [note_('waiting', mcpWait)] : []),
+      ...(selection.defaultsLine?.text ? [note_('defaults', selection.defaultsLine.text,
+        selection.defaultsLine.retry ? { label: 'Retry', run: selection.defaultsLine.retry, testId: 'launch-defaults-retry' } : undefined)] : []),
+      ...(claude.lost.length > 0 ? [note_('connectors', `${claude.lost.join(', ')} cannot be used now. This launch goes without ${claude.lost.length === 1 ? 'it' : 'them'}.`, { label: 'Connectors', panel: 'connectors' })] : []),
+      ...(mate?.modelNote && bind.model === mate.model ? [note_('model', mate.modelNote, { label: 'Change', panel: 'robot' })] : []),
+      ...(uploads.some((u) => u.status === 'failed') ? [note_('uploads', 'A file did not upload.', { label: 'Look', panel: 'attached' })] : []),
+    ]),
+  ];
+
+  const activeVerb = verb === (mode ?? 'worker') && verbLabel ? verbLabel : verbWord;
+  const heading = `${activeVerb} configuration`;
 
   /* Portalled out of the trigger's subtree so the scrim covers the whole
      shell — see `useOverlayHost`. */
@@ -1187,115 +1295,26 @@ export function LaunchComposerPopup({
       data-testid="launch-quick-config"
     >
       <LaunchCardV3
-        scrim
-        onAdvancedOpen={() => { wantPlugins(); readLogins(); }}
-        bodyNote={selection.defaultsLine?.retry ? (
-          <p className="lcd-note" role="status" data-testid="launch-defaults-retry-line">
-            {selection.defaultsLine.text}{' '}
-            <button type="button" className="lcd-btn" data-testid="launch-defaults-retry" onClick={selection.defaultsLine.retry}>Retry</button>
-          </p>
-        ) : null}
-        connectors={{
-          on: connectorsOn,
-          attention: claude.lost.length > 0 || Boolean(mcpGate.problem && !mcpWait),
-          onOpen: claude.look,
-          node: (
-            <>
-              {options.claudeConnectors || claude.on.length > 0 ? (
-                <>
-                  <div className="lcd-grp">My Claude account</div>
-                  <ClaudeConnectors state={claude} teammateName={teammates.find((t) => t.id === config.teamMemberId)?.label ?? null} disabled={pending} />
-                </>
-              ) : null}
-              <div className="lcd-grp">This space <ConnectorsLink>Manage</ConnectorsLink></div>
-              {mcpCount === 0 ? <p className="lcd-p" data-testid="lcd3-connectors-empty">No connectors here yet.</p> : null}
-              <McpPicker
-                teamMemberId={config.teamMemberId ?? undefined}
-                targetId={subject.id}
-                value={mcpSelections}
-                onChange={setMcpSelections}
-                onReady={onMcpGate}
-                onCount={setMcpCount}
-                onNames={setMcpNames}
-                disabled={pending}
-                layout="open"
-              />
-            </>
-          ),
-        }}
-        verbLabel={verbLabel ?? 'Run'}
-        verb={verb}
-        onVerbChange={(next) => bind.onModeChange(next)}
-        accessLock={accessLock}
-        teammates={roster}
-        teammateId={bind.teammateId}
-        onPickTeammate={pickTeammate}
-        remember={remember}
-        onRememberChange={(on) => { setRemember(on); writeRemember(on); }}
-        restoredLine={restoredLine}
-        workdirs={bind.workdirs}
-        workdirId={bind.workdirId}
-        onPickWorkdir={bind.onPickWorkdir}
-        workdirMode={bind.workdirMode}
-        onWorkdirModeChange={bind.onWorkdirModeChange}
-        workdirChoosable={bind.workdirChoosable ?? true}
-        worktreeBaseRef={more.worktreeBaseRef}
-        onWorktreeBaseRefChange={more.onWorktreeBaseRefChange}
-        {...(capacity ? { capacity } : {})}
-        onClose={dismiss}
-        {...(upload ? { onFiles: startUploads } : {})}
         subject={subject}
         continuing={continuing}
         description={description}
         {...(canEditSubject && onDismiss && !continuing ? { onEditSubject: dismiss } : {})}
+        onClose={dismiss}
         notes={notes}
         onNotesChange={setNotes}
         notesPlaceholder={notesPlaceholderFor(subject.kind, continuing)}
-        strip={strip}
-        stripRefusal={stripLock ?? stripNotice}
-        stripLoading={stripLoading}
-        onTick={tickRow}
-        onAddRows={addRows}
-        candidates={candidates}
-        {...(selectionSources?.hydrateReferences ? { onAttachOpen: selectionSources.hydrateReferences } : {})}
-        uploads={uploads.map((u) => ({ key: u.key, name: u.name, status: u.status, ...(u.error ? { error: u.error } : {}) }))}
-        onDismissUpload={removeUpload}
-        onRetryUpload={retryUpload}
-        jev={jevButton}
-        dispatch={onDispatch ? {
-          refusal: dispatchRefusal,
-          /* No read of the space's dispatcher sessions exists yet: unknown. */
-          dispatchers: null,
-          onDispatch: () => dispatch(),
-        } : null}
-        onLaunch={commit}
-        launching={launchingLine}
-        {...(detachable ? { onDetach: dismiss } : {})}
-        models={catalog.map((entry) => ({
-          id: entry.model,
-          label: entry.label,
-          provider: entry.provider,
-          agentTool: entry.agentTool,
-          ...(entry.note ? { note: entry.note } : {}),
-        }))}
-        model={bind.model}
-        onPickModel={bind.onPickModel}
-        effortStops={bind.effortStops}
-        effort={bind.effort}
-        onEffortChange={bind.onEffortChange}
-        accessMode={bind.accessMode}
-        onAccessModeChange={bind.onAccessModeChange}
-        onSubmit={commit}
+        icons={icons}
+        alerts={alerts}
+        onFiles={upload && !handOver ? startUploads : undefined}
+        goLabel={handOver ? 'Dispatch' : 'Launch'}
+        onGo={handOver ? dispatch : commit}
         busy={pending}
-        refusal={refusal ?? dispatcherRefusal}
-        waiting={mcpWait}
-        notice={nodeRefusal ?? (selection.defaultsLine?.retry ? null : selection.defaultsLine?.text ?? null)}
+        refusal={holds}
+        waiting={handOver ? null : mcpWait}
         shaking={shaking}
         onShakeEnd={() => setShaking(false)}
-        options={optionRows}
-        advancedEdited={advancedEdited}
-        jevModel={jevModel}
-        jevTeammate={jevTeammate}
+        launching={launchingLine}
+        {...(detachable ? { onDetach: dismiss } : {})}
       />
     </div>,
     overlay.host,

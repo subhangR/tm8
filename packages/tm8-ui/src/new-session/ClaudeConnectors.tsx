@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClaudeConnectorsView } from '@tm8/contract';
 
 import { browserStorage } from '../data/browser-store';
-import { formatAge } from './launch-age';
+import { relTime } from '../kit/time';
 import type { ClaudeConnectorsAsk } from './launch-options';
 
 export interface ConnectorPick { name: string; url: string }
@@ -181,7 +181,7 @@ export function ClaudeConnectors({ state, teammateName, disabled }: { state: Cla
       ) : null}
       {view?.checkedAt || view?.problem ? (
         <p className="lcd-p">
-          {view.checkedAt ? <span data-testid="claude-connectors-age">Checked {formatAge(view.checkedAt)}. </span> : null}
+          {view.checkedAt ? <span data-testid="claude-connectors-age">Checked {relTime(view.checkedAt)}. </span> : null}
           {view.checking ? 'Checking again…' : <button type="button" className="lcd-link" data-testid="claude-connectors-again" onClick={state.again}>Check again</button>}
         </p>
       ) : null}

@@ -8,7 +8,7 @@
  * refused launch must not cost the person the ask.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import type { ExecutionSpawnInput, LaunchDefaultsResult } from '@tm8/contract';
 
 import { LAUNCH_DEFAULTS, LAUNCH_REFERENCE_CANDIDATES } from '../views/launch-fixtures';
@@ -20,7 +20,7 @@ import { renderPopup } from './launch-test-kit';
 
 beforeEach(() => { localStorage.clear(); });
 
-/* Two suggested memories that are not defaults of the fixture launch, so an applied answer shows as "✦ 2". */
+/* Two suggested memories that are not defaults of the fixture launch, so an applied answer shows as "3 memories". */
 const JEV_MEMORIES = okGroup({
   ...MEMORIES,
   items: [item('mem-a', 'memory', 2.8, true), item('mem-b', 'memory', 1.9, true)],
@@ -38,6 +38,7 @@ describe('Jev at the press', () => {
     const port = pendingPort();
     const view = renderPopup({ jev: port });
     await view.ready();
+    view.panel('robot');
     await act(async () => { fireEvent.click(view.getByTestId('lcd3-jev')); });
     expect(view.getByTestId('lcd3-jev').getAttribute('data-status')).toBe('busy');
     expect(view.getByTestId('nsx-send').getAttribute('aria-disabled')).toBe('false');
@@ -49,6 +50,7 @@ describe('Jev at the press', () => {
     const onSpawn = vi.fn((_input: ExecutionSpawnInput) => spawn.promise);
     const view = renderPopup({ jev: port, onSpawn });
     await view.ready();
+    view.panel('robot');
     await act(async () => { fireEvent.click(view.getByTestId('lcd3-jev')); });
 
     // The press, while Jev is still asking: Launch commits on the first press.
@@ -59,11 +61,11 @@ describe('Jev at the press', () => {
 
     // Jev answers while the launch is on its way: held, nothing applied under it.
     await act(async () => { port.calls[0]!.resolve(answer(port.calls[0]!.input, { memories: JEV_MEMORIES })); });
-    expect(view.queryByTestId('lcd3-group-memory')?.textContent ?? '').not.toMatch(/✦/);
+    expect(view.says('attached')).not.toContain('3 memories');
 
     // The node refuses: the card stays, and the answer is shown — the person does not pay to ask again.
     await act(async () => { spawn.reject(Object.assign(new Error('No session slots free.'), { code: 'invalid_input' })); });
-    await waitFor(() => expect(view.getByTestId('lcd3-group-memory').textContent).toMatch(/✦ 2/));
+    await waitFor(() => expect(view.says('attached')).toContain('3 memories'));
     expect(port.calls).toHaveLength(1);
   });
 });
@@ -77,7 +79,8 @@ describe('Jev and a DETACHED press', () => {
       const onDetachedRefusal = vi.fn();
       const view = renderPopup({ jev: port, onSpawn: () => spawn.promise, onDetachedRefusal });
       await view.ready();
-      await act(async () => { fireEvent.click(view.getByTestId('lcd3-jev')); });
+      view.panel('robot');
+    await act(async () => { fireEvent.click(view.getByTestId('lcd3-jev')); });
       await act(async () => { fireEvent.click(view.getByTestId('nsx-send')); });
       await view.findByTestId('lcd3-launching');
 
@@ -86,12 +89,12 @@ describe('Jev and a DETACHED press', () => {
       fireEvent.click(view.getByTestId('lcd3-detach'));
       expect(view.onDismiss).toHaveBeenCalledTimes(1);
       await act(async () => { port.calls[0]!.resolve(answer(port.calls[0]!.input, { memories: JEV_MEMORIES })); });
-      expect(view.queryByTestId('lcd3-group-memory')?.textContent ?? '').not.toMatch(/✦/);
+      expect(view.says('attached')).not.toContain('3 memories');
 
       // It settles as refused: the refusal goes to the host and the held answer is shown.
       await act(async () => { spawn.reject(Object.assign(new Error('No session slots free.'), { code: 'invalid_input' })); });
       await waitFor(() => expect(onDetachedRefusal).toHaveBeenCalledWith('No session slots free.'));
-      await waitFor(() => expect(view.getByTestId('lcd3-group-memory').textContent).toMatch(/✦ 2/));
+      await waitFor(() => expect(view.says('attached')).toContain('3 memories'));
     } finally {
       vi.useRealTimers();
     }
@@ -108,11 +111,12 @@ describe('Jev after a timeout that found the session', () => {
       sessionsSince: async () => [{ id: 's-1', title: 'Wire the launch flow' }],
     });
     await view.ready();
+    view.panel('robot');
     await act(async () => { fireEvent.click(view.getByTestId('lcd3-jev')); });
     await act(async () => { fireEvent.click(view.getByTestId('nsx-send')); });
     await act(async () => { port.calls[0]!.resolve(answer(port.calls[0]!.input, { memories: JEV_MEMORIES })); });
     await act(async () => { spawn.reject(Object.assign(new Error('the node did not answer within 30s'), { code: 'upstream_unavailable' })); });
-    await waitFor(() => expect(view.getByTestId('lcd3-group-memory').textContent).toMatch(/✦ 2/));
+    await waitFor(() => expect(view.says('attached')).toContain('3 memories'));
   });
 });
 
@@ -124,8 +128,8 @@ describe('defaults the node could not confirm', () => {
     const view = renderPopup({ selection: { load, candidates: { references: [...LAUNCH_REFERENCE_CANDIDATES] } } });
     await view.ready();
     // Untick the cached doc default, then the confirming read fails.
-    const menu = await view.openGroup('doc');
-    fireEvent.click(within(within(menu).getByTestId('lcd3-row-ent-doc-spec')).getByRole('menuitemcheckbox'));
+    view.panel('attached');
+    view.tick('ent-doc-spec');
     await act(async () => { pending.shift()!.reject(new Error('503')); });
 
     const send = view.getByTestId('nsx-send');
@@ -137,10 +141,7 @@ describe('defaults the node could not confirm', () => {
 
     await waitFor(() => expect(view.getByTestId('nsx-send').getAttribute('aria-disabled')).toBe('false'));
     expect(view.queryByTestId('launch-defaults-retry')).toBeNull();
-    // The edit is intact: the unticked default stays off the card (present-only, lane A)
-    // and waits under Attach → Suggested, one click from coming back.
-    expect(view.queryByTestId('lcd3-group-doc')).toBeNull();
-    await act(async () => { fireEvent.click(view.getByTestId('lcd3-attach')); });
-    expect(view.getByTestId('lcd3-attach-suggested-ent-doc-spec')).toBeTruthy();
+    // The edit is intact: the unticked default is still off.
+    expect(view.says('attached')).not.toContain('doc');
   });
 });

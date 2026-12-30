@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * What the launch dialog hides behind two buttons: the person's own Claude
- * connectors, and the closed rows of ···. Each must reach the spawn, and
+ * What the launch dialog hides behind the plug and ···: the person's own
+ * Claude connectors, and the closed rows. Each must reach the spawn, and
  * nothing may reach it that was not switched on.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,15 +35,15 @@ describe('the connectors of the person’s own Claude account', () => {
 
   it('exactly the one that is switched on is sent, and the button counts it', async () => {
     const dialog = open({ claudeConnectors: async () => view() });
-    fireEvent.click(dialog.getByTestId('lcd3-connectors-button'));
+    fireEvent.click(dialog.getByTestId('lcd-i-connectors'));
     fireEvent.click(await dialog.findByTestId('claude-connector-Gmail'));
-    expect(dialog.getByTestId('lcd3-connectors-button').textContent).toContain('1 connector');
+    expect(dialog.says('connectors')).toBe('Connectors: Gmail');
     expect((await dialog.spawn()).claudeConnectors).toEqual([GMAIL]);
   });
 
   it('one that a session cannot use has no switch, only its name and where to sign in', async () => {
     const dialog = open({ claudeConnectors: async () => view() });
-    fireEvent.click(dialog.getByTestId('lcd3-connectors-button'));
+    fireEvent.click(dialog.getByTestId('lcd-i-connectors'));
     fireEvent.click(await dialog.findByTestId('claude-connectors-other'));
     expect(dialog.queryByTestId('claude-connector-Notion')).toBeNull();
     expect(dialog.getByTestId('claude-connectors').textContent).toMatch(/NotionSign in again/);
@@ -52,20 +52,20 @@ describe('the connectors of the person’s own Claude account', () => {
   it('are remembered for that teammate only when asked to', async () => {
     const port = { claudeConnectors: async () => view() };
     const first = open(port);
-    fireEvent.click(first.getByTestId('lcd3-connectors-button'));
+    fireEvent.click(first.getByTestId('lcd-i-connectors'));
     fireEvent.click(await first.findByTestId('claude-connector-Gmail'));
     await first.spawn();
     first.unmount();
     const second = open(port);
     await second.ready();
-    expect(second.getByTestId('lcd3-connectors-button').textContent).toContain('Connectors');
-    fireEvent.click(second.getByTestId('lcd3-connectors-button'));
+    expect(second.says('connectors')).toBe('Connectors: none on');
+    fireEvent.click(second.getByTestId('lcd-i-connectors'));
     fireEvent.click(await second.findByTestId('claude-connector-Gmail'));
     fireEvent.click(second.getByTestId('claude-connectors-remember'));
     await second.spawn();
     second.unmount();
     const third = open(port);
-    await waitFor(() => expect(third.getByTestId('lcd3-connectors-button').textContent).toContain('1 connector'));
+    await waitFor(() => expect(third.says('connectors')).toBe('Connectors: Gmail'));
     expect((await third.spawn()).claudeConnectors).toEqual([GMAIL]);
   });
 
@@ -85,7 +85,7 @@ describe('the connectors of the person’s own Claude account', () => {
 
   it('a server that does not know the question yet says so, and Launch still works', async () => {
     const dialog = open({ claudeConnectors: async () => { throw Object.assign(new Error('no operation bound to GET /v2/…'), { code: 'not_found' }); } });
-    fireEvent.click(dialog.getByTestId('lcd3-connectors-button'));
+    fireEvent.click(dialog.getByTestId('lcd-i-connectors'));
     await waitFor(() => expect(dialog.getByTestId('claude-connectors-none').textContent).toContain('needs the newer version'));
     expect((await dialog.spawn()).claudeConnectors).toBeUndefined();
   });
@@ -93,7 +93,7 @@ describe('the connectors of the person’s own Claude account', () => {
   it('another tool has none, and the node is not asked', async () => {
     const claudeConnectors = vi.fn(async () => view());
     const dialog = open({ claudeConnectors }, { teammates: [{ id: 'tm-c', label: 'coder', agentTool: 'codex', model: 'gpt-5.6-sol' }] });
-    fireEvent.click(dialog.getByTestId('lcd3-connectors-button'));
+    fireEvent.click(dialog.getByTestId('lcd-i-connectors'));
     expect(dialog.getByTestId('claude-connectors-none').textContent).toContain('Claude Code sessions only');
     expect(claudeConnectors).not.toHaveBeenCalled();
   });
@@ -103,9 +103,10 @@ describe('the rows of ···', () => {
   const row_ = (dialog: ReturnType<typeof open>, id: string) => { fireEvent.click(dialog.getByTestId(`lcd-g-${id}`)); };
   it('are closed, and each says its value', async () => {
     const dialog = open({});
-    fireEvent.click(dialog.getByTestId('lcd-advanced-toggle'));
-    const rows = within(dialog.getByTestId('lcd-groups')).getAllByRole('button');
-    expect(rows.map((r) => r.textContent)).toEqual(['Model loginAutomatic', 'GitHub loginAutomatic', 'HarnessDefault', 'PluginsDefault', 'Interaction profileAutomatic', 'Session nameAs the task', 'Reading limitsDefault']);
+    await dialog.ready();
+    dialog.panel('more');
+    const rows = within(dialog.getByTestId('lcd-panel-more')).getAllByRole('button').filter((b) => b.hasAttribute('aria-expanded'));
+    expect(rows.map((r) => r.textContent)).toEqual(['GitHub loginAutomatic', 'Skills1', 'HarnessDefault', 'PluginsDefault', 'Interaction profileAutomatic', 'Session nameAs the task', 'Reading limitsDefault']);
     expect(rows.every((r) => r.getAttribute('aria-expanded') === 'false')).toBe(true);
   });
 
@@ -114,9 +115,9 @@ describe('the rows of ···', () => {
       spaceLogins: async () => ({ spaceId: 'sp-1', credentials: [{ id: 'cred-1', provider: 'anthropic', label: 'Team', status: 'active', isDefault: false }] }) as never,
       profiles: [{ id: 'prof-1', name: 'Quiet', status: 'active' }] as never,
     });
-    fireEvent.click(dialog.getByTestId('lcd-advanced-toggle'));
-    row_(dialog, 'login');
+    dialog.openRow('robot', 'login');
     fireEvent.click(await dialog.findByTestId('lcd-credential-space:cred-1'));
+    dialog.panel('more');
     row_(dialog, 'github');
     fireEvent.click(dialog.getByTestId('lcd-github-credential-member'));
     row_(dialog, 'harness');
@@ -152,9 +153,9 @@ describe('the project', () => {
   it('starts in the one used last here, whoever used it, and then in this person’s own last', async () => {
     const port = { lastProject: async () => 'pj-b' };
     const first = open(port, { projects });
-    await waitFor(() => expect(first.getByTestId('nsx-workdir').textContent).toContain('beta'));
-    fireEvent.click(first.getByTestId('nsx-workdir'));
-    fireEvent.click(within(first.getByTestId('nsx-workdir-menu')).getByText('alpha'));
+    await waitFor(() => expect(first.says('place')).toContain('beta'));
+    first.panel('place');
+    fireEvent.click(first.getByTestId('nsx-workdir-pj-a'));
     await first.spawn();
     first.unmount();
     expect((await open(port, { projects }).spawn()).projectId).toBe('pj-a');

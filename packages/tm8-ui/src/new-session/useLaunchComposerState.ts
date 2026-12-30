@@ -81,6 +81,8 @@ export interface LaunchComposerState {
     /** GitHub's login is chosen independently of the tool's. */
     githubLogin: LaunchSourceChoice;
     onGithubLoginChange(next: LaunchSourceChoice): void;
+    /** `bind.onAccessModeChange`, and null puts the teammate's own back. */
+    onAccessChange(next: LaunchAccessMode | null): void;
     /** Null keeps the teammate's, else the space's. */
     interactionProfileId: string | null;
     onInteractionProfileChange(next: string | null): void;
@@ -408,6 +410,7 @@ export function useLaunchComposerState(args: {
       loginProvider: credentialKey,
       githubLogin,
       onGithubLoginChange: setGithubLogin,
+      onAccessChange: setAccessMode,
       interactionProfileId,
       onInteractionProfileChange: setInteractionProfileId,
       pluginsBlock,
