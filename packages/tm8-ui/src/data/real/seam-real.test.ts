@@ -433,7 +433,7 @@ describe('seam-real: prepare-not-wire is a type-level property', () => {
       'bridges',
       // B3 (417): bridges.links.begin.
       'beginBridgeLink',
-      'complete', 'createEdge', 'createEntity', 'createEntityKind', 'createTask', 'deleteEdge', 'deleteEntity',
+      'claudeConnectors', 'complete', 'createEdge', 'createEntity', 'createEntityKind', 'createTask', 'deleteEdge', 'deleteEntity',
       // 2026-08-09: `dispatch` — `execution.dispatch` (Dreamer & Dispatcher
       // D5). It sorts next to `deleteEntity` and reads nothing like it, which
       // is precisely why this list is hand-maintained: the seam cannot gain a

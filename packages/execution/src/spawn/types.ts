@@ -14,6 +14,7 @@
 //      capture trigger and the F1/F2 guards; keeping SQL out of this package
 //      makes that mistake impossible to make here.
 
+import type { ClaudeConnectorChoice } from './claude-connectors.js';
 import type {
   ContextBudgets,
   EffectiveSkills,
@@ -1190,6 +1191,8 @@ export interface GraphPort {
    * is the one that opens the member rung.
    */
   isLinkBound(auth: GraphAuth, agentToken: string): Promise<boolean>;
+  /** Who launches or resumes, read off the server's own claims: `GraphAuth` is opaque to execution. */
+  launcher?(auth: GraphAuth): { identityId: string | null; nodeAdmin: boolean };
   /**
    * Selection headers for `<context_index>` (design 01a0d348 §2.1), read
    * under the caller's RLS: an id the caller cannot read is simply absent.
@@ -1729,7 +1732,7 @@ export interface Tm8Manifest {
      * The launch UI's harness pick (or the one a resume replays), when there
      * was one; claude-code lanes only. See `ResolvedLaunchConfig.harnessChoice`.
      */
-    harnessChoice?: { surface?: 'minimal' | 'inherit'; plugins?: string[] };
+    harnessChoice?: { surface?: 'minimal' | 'inherit'; plugins?: string[]; claudeConnectors?: ClaudeConnectorChoice };
     /**
      * What the lane's harness actually turned on and off, and why (design
      * 01a0d348 §3.6). Written for every claude-code lane; absent for other
@@ -1892,6 +1895,12 @@ export interface SpawnRequest {
   harnessSurface?: 'minimal' | 'inherit';
   /** The launch UI's plugin pick: REPLACES the persona's list for this launch. */
   plugins?: string[];
+  /**
+   * The person's own claude.ai connectors this session gets, and whose they
+   * are (`claude-connectors.ts`). Named by the request alone: never inherited
+   * from a parent, and put here by a resume from the recorded launch.
+   */
+  claudeConnectors?: ClaudeConnectorChoice;
   /** S12: untrusted projects require per-spawn consent. */
   confirmUntrusted?: boolean;
   /**

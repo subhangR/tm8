@@ -530,6 +530,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
          line every launch surface on a real node read its defaults as
          unknown: the chips said "?" and nothing could be edited or attached. */
       launchDefaults: ops.launchDefaults,
+      claudeConnectors: (spaceId, ask) => ops.claudeConnectors(spaceId, ask),
       workBoard: createWorkBoardPort(http, (cb) => connection.onEvent(cb)),
       forms: ops.forms,
       createEdge: (input) => ops.createEdge(input),

@@ -80,6 +80,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     'packages/server/src/mcp/registry.ts',
     // Observe (469): the server's numbers, and logins, connector calls and approvals.
     'packages/server/src/telemetry/handlers.ts',
+    // The launch dialog's list of a person's own Claude connectors.
+    'packages/server/src/facade/execution-handlers.ts',
     // 480: whether sessions come back after a restart is for a server admin, a person.
     'packages/server/src/come-back/handlers.ts',
     // 489: whether tm8 writes down what agents say is switched by a person, an admin of the Space.

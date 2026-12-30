@@ -1,5 +1,6 @@
 import type { SkillPort } from '../../skills/port';
 import type { JevPort } from '../../jev/port';
+import type { ClaudeConnectorsView } from '@tm8/contract';
 import type { LaunchDefaultsPort } from '../../launch-selection/port';
 import type { FormsOps, FormsRedeliverInput } from '../../forms/ops-port';
 /**
@@ -1686,6 +1687,12 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
     launchDefaults: {
       defaults(spaceId, input) { return http.call('launch.defaults', { params: { spaceId }, query: { ...input } }); },
     } satisfies LaunchDefaultsPort,
+    /** The connectors of the person's own claude.ai account, for the launch dialog. */
+    claudeConnectors(spaceId: SpaceId, ask: { model?: string | null; source?: 'member' | 'space' | 'node' | null; again?: boolean }) {
+      return http.call<ClaudeConnectorsView>('launch.claudeConnectors', { params: { spaceId }, query: {
+        ...(ask.model ? { model: ask.model } : {}), ...(ask.source ? { source: ask.source } : {}), ...(ask.again ? { again: 'true' } : {}),
+      } });
+    },
     /**
      * `forms.*` (FORMS-DESIGN §6) for the questionnaire block's real port.
      * `redeliver` is feature-detected: it exists only once this build's

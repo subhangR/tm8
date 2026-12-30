@@ -1,64 +1,41 @@
 /*
- * THE LAUNCH CARD — v2 (artifact 01a0dd42 rev 4). Two border bands, a center
- * for writing, an advanced drawer over the center's right edge.
+ * THE LAUNCH DIALOG: the task, the notes, one row of icons, Launch. Each icon
+ * opens one panel, always in the same place over the row; on a phone the panel
+ * is a sheet over the whole dialog.
  *
- * SIZE. The popup layer is a SIZE container (`lcpop`) and the card is sized in
- * its units: 80% × 82% of it, clamped to 640–1280 × 480–900. The layer is
- * `position: fixed; inset: 0`, so its box is the viewport as the viewer sees
- * it whatever zoom `.cv2-root` carries — `vw` inside a zoomed ancestor would be
- * multiplied by that zoom (the terminal ran at 1.21× that way for weeks).
- *
- * ONE GUTTER (`--g`) for both bands and the center, so the verb, the context
- * row, the title, the attach button and the model control share a left edge.
- * Controls are 32px, chips 30px.
- *
- * NARROW. The card is itself an inline-size container (`card`) and sheds
- * text in steps at the bottom of this file — never a control, never clipped.
+ * SIZE. The popup layer is a SIZE container (`lcpop`) and the dialog is sized
+ * in its units. The layer is `position: fixed; inset: 0`, so its box is what
+ * the viewer sees whatever zoom `.cv2-root` carries; `vw` in here would be
+ * multiplied by that zoom.
  */
 
-.nsx-popup--card {
-  container: lcpop / size;
-  padding: 0;
-}
+.nsx-popup.nsx-popup--card { container: lcpop / size; padding: 0; }
 
 .lcd {
-  --g: clamp(16px, 1.9cqw, 28px);
-  --h: 32px;
-  container: card / inline-size;
+  --g: 20px;
+  --lcd-jev: var(--pn-pr-merged);
   position: relative;
   box-sizing: border-box;
-  width: clamp(min(640px, calc(100cqw - 24px)), 80cqw, 1280px);
-  height: clamp(min(480px, calc(100cqh - 24px)), 82cqh, 900px);
-  display: flex;
-  flex-direction: column;
-  background: var(--pn-card);
+  width: min(600px, calc(100cqw - 32px));
+  max-height: calc(100cqh - 48px);
   border: 1px solid var(--pn-line);
   border-radius: var(--pn-r-lg);
+  background: var(--pn-card);
   box-shadow: var(--pn-sh-pop);
   color: var(--pn-ink);
   font: 14px/1.5 var(--pn-ui);
-  /* Menus are inside the card and fitted to it (`useFitInside`); nothing is
-     allowed past its edge, so clipping here is a guarantee, not a hazard.
-     `clip`, not `hidden`: a hidden box is still a scroll container, and a
-     menu's autofocused filter scrolled the whole card sideways on a phone
-     before the fit ran (seen at 390px). A clipped box cannot be scrolled. */
-  overflow: clip;
 }
-
 .lcd *, .lcd *::before, .lcd *::after { box-sizing: border-box; }
-/* A hidden band or stage (the card collapsed to its launching line) stays
-   hidden whatever display its own rule sets. */
-.lcd > [hidden] { display: none !important; }
+.lcd [hidden] { display: none !important; }
 .lcd button { font: inherit; color: inherit; }
+.lcd :is(button, a):focus-visible { outline: 2px solid var(--pn-info); outline-offset: 1px; }
+.lcd-in-card { display: flex; flex-direction: column; }
 
 .lcd[data-shake] { animation: lcd-shake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97); }
-
 @keyframes lcd-shake {
   20%, 60% { transform: translateX(-6px); }
   40%, 80% { transform: translateX(6px); }
 }
-
-/* Files dropped anywhere on the card. */
 .lcd[data-drop]::after {
   content: 'Drop to attach';
   position: absolute;
@@ -66,541 +43,214 @@
   z-index: 30;
   display: grid;
   place-items: center;
-  border: 2px dashed var(--pn-brand);
-  border-radius: var(--pn-r-lg);
+  border: 2px dashed var(--pn-info);
+  border-radius: var(--pn-r-md);
   background: color-mix(in srgb, var(--pn-surface) 88%, transparent);
-  color: var(--pn-brand);
-  font: 600 15px var(--pn-ui);
+  color: var(--pn-info);
+  font-weight: 600;
   pointer-events: none;
 }
 
-/* ------------------------------------------------------------ the bands */
+/* ------------------------------------------------------------- head, notes */
 
-.lcd-band {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  row-gap: 6px;
-  min-width: 0;
-  padding: 10px var(--g);
-}
+.lcd-head { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px var(--g); }
+.lcd-subject-slot { position: relative; flex: 1; min-width: 0; }
+.lcd-subject { max-width: 100%; margin-left: -6px; padding: 3px 6px; border: 0; border-radius: var(--pn-r-xs); background: none; cursor: pointer; text-align: left; }
+.lcd-subject:hover, .lcd-subject[aria-expanded='true'] { background: var(--pn-hover); }
+.lcd-subject__t { display: block; overflow: hidden; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.lcd-icon { flex: none; width: 32px; height: 32px; border: 0; border-radius: var(--pn-r-sm); background: none; cursor: pointer; color: var(--pn-ink-3) !important; font-size: 14px !important; }
+.lcd-icon:hover { background: var(--pn-hover); color: var(--pn-ink) !important; }
 
-.lcd-band--top { border-bottom: 1px solid var(--pn-line); min-height: 56px; }
-.lcd-band--bot { border-top: 1px solid var(--pn-line); min-height: 60px; }
-
-/* The first control's glyph sits on the gutter, not its hover padding. */
-.lcd-band--bot > .lcd-a-first .lcd-tool { margin-left: -10px; }
-.lcd-i-close { margin-right: -6px; }
-
-.lcd-spacer { flex: 1; }
-.lcd-band--bot .lcd-spacer { flex: 0; }
-.lcd-sep { flex: none; width: 1px; height: 20px; margin: 0 6px; background: var(--pn-line); }
-.lcd-brk { display: none; }
-.lcd-anchor { position: relative; flex: none; min-width: 0; }
-
-.lcd-tool {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: var(--h);
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--pn-r-sm);
-  background: none;
-  cursor: pointer;
-  white-space: nowrap;
-  color: var(--pn-ink-2) !important;
-  font: 500 13px/1.2 var(--pn-ui) !important;
-}
-
-.lcd-tool:hover, .lcd-tool[aria-expanded='true'] { background: var(--pn-hover); }
-.lcd-tool[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
-.lcd-tool b {
-  overflow: hidden;
-  max-width: 220px;
-  color: var(--pn-ink);
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-.lcd-tool--full, .lcd-tool--full span { color: var(--pn-block) !important; }
-.lcd-tool--full .lcd-dot { background: var(--pn-block); }
-
-.lcd-caret { color: var(--pn-ink-3); font-size: 8px; }
-.lcd-meta { color: var(--pn-ink-3); font: 11.5px var(--pn-mono); }
-.lcd-glyph { font-size: 15px; line-height: 1; }
-.lcd-branch { color: var(--pn-ink-2); font: 12px var(--pn-mono); }
-.lcd-dirty {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--pn-wait-soft);
-  color: var(--pn-wait);
-  font: 11px var(--pn-mono);
-}
-.lcd-pjbadge {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: var(--pn-ink);
-  color: var(--pn-paper);
-  font: 600 11px var(--pn-ui);
-}
-
-.lcd-node {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  color: var(--pn-ink-3);
-  font: 11.5px var(--pn-mono);
-  white-space: nowrap;
-}
-
-.lcd-dot {
-  display: inline-block;
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--pn-run);
-}
-.lcd-dot[data-full] { background: var(--pn-block); }
-
-.lcd-icon {
-  position: relative;
-  flex: none;
-  width: var(--h);
-  height: var(--h);
-  border: 0;
-  border-radius: var(--pn-r-sm);
-  background: none;
-  cursor: pointer;
-  color: var(--pn-ink-3) !important;
-  font-size: 15px !important;
-}
-.lcd-icon:hover, .lcd-icon[aria-pressed='true'] { background: var(--pn-hover); color: var(--pn-ink-2) !important; }
-.lcd-badge {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pn-brand);
-}
-
-.lcd-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
-.lcd-bars i { width: 3px; border-radius: 1px; background: var(--pn-line-2); }
-.lcd-bars i[data-on] { background: var(--pn-ink-2); }
-
-.lcd-tool:focus-visible, .lcd-icon:focus-visible, .lcd-attbtn:focus-visible,
-.lcd-btn:focus-visible, .lcd-more:focus-visible {
-  outline: 2px solid var(--pn-brand);
-  outline-offset: 1px;
-}
-
-/* ----------------------------------------------------------- the center */
-
-.lcd-stage { position: relative; display: flex; flex: 1; min-height: 0; }
-
-.lcd-center {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  padding: clamp(14px, 2.2cqh, 24px) var(--g) 0;
-  overflow: visible;
-}
-
-/* ROW 1 — what the agent starts with: one bordered row, never wraps. Not
-   `overflow: hidden` — its popovers hang below it — so the container steps
-   below are what keep it inside the card. */
-
-/* The context chips, flattened into the row: their popover hangs below it. */
-
-.lcd-instr {
-  flex: 1;
+.lcd-in {
   width: 100%;
-  min-height: 100px;
-  padding: 6px 0 12px;
-  border: 0;
-  outline: none;
-  resize: none;
-  background: none;
-  color: var(--pn-ink);
-  font: clamp(15px, 1.8cqh, 16.5px)/1.6 var(--pn-ui);
-  overflow-x: hidden;
-}
-.lcd-instr::placeholder { color: var(--pn-ink-4); }
-
-/* ROW 3 — what the agent is handed: attach, the pinned subject, a scroller. */
-
-.lcd-attbtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px dashed var(--pn-line-2);
-  border-radius: var(--pn-r-pill);
-  background: none;
-  cursor: pointer;
-  white-space: nowrap;
-  color: var(--pn-ink-2) !important;
-  font-size: 12.5px !important;
-}
-.lcd-attbtn:hover, .lcd-attbtn[aria-expanded='true'] { border-style: solid; background: var(--pn-hover); }
-
-
-/* The fade says "more past here", so it is drawn only while something is:
-   at the scroll end it faded the last chip. A mask reads ALPHA only, so the
-   colour is arbitrary — `black`, not a raw hex, because §14's hex ban is a
-   package law and a mask is no carve-out. */
-.lcd-empty { color: var(--pn-ink-4); font-size: 12px; white-space: nowrap; }
-
-.lcd-more {
-  flex: none;
-  height: 30px;
-  padding: 0 10px;
+  min-width: 0;
+  padding: 7px 10px;
   border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-card);
-  cursor: pointer;
-  color: var(--pn-ink-2) !important;
-  font: 500 12px var(--pn-ui) !important;
-}
-.lcd-more:hover { background: var(--pn-hover); }
-
-/* The refusal floats over the bottom of the center — no permanent row. */
-.lcd-refusal {
-  position: absolute;
-  left: var(--g);
-  right: var(--g);
-  bottom: 56px;
-  z-index: 4;
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--pn-block-soft);
-  border-radius: var(--pn-r-md);
-  background: color-mix(in srgb, var(--pn-block) 9%, var(--pn-card));
-  box-shadow: var(--pn-sh-md);
-  color: var(--pn-block);
-  font-size: 12.5px;
-}
-
-/* ------------------------------------------------------ advanced drawer */
-
-.lcd-drawer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 8;
-  display: flex;
-  flex-direction: column;
-  width: min(380px, 100%);
-  border-left: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-sm);
   background: var(--pn-surface);
-  transform: translateX(102%);
-  visibility: hidden;
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s 240ms;
-}
-.lcd-drawer[data-open] {
-  transform: none;
-  visibility: visible;
-  box-shadow: -18px 0 40px rgba(40, 34, 24, 0.08);
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.lcd-drawer__head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px 18px; }
-.lcd-drawer__head b { font-size: 13.5px; }
-.lcd-drawer__body { overflow: auto; padding: 4px 18px 18px; }
-.lcd-hint { color: var(--pn-ink-3); font-size: 12px; }
-
-.lcd-field { padding: 10px 0; border-bottom: 1px solid var(--pn-line); }
-.lcd-field:last-child { border-bottom: 0; }
-.lcd-field h4 {
-  margin: 0 0 6px;
-  color: var(--pn-ink-3);
-  font: 600 10.5px/1 var(--pn-ui);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-.lcd-field select {
-  width: 100%;
-  padding: 5px 6px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: 6px;
-  background: var(--pn-card);
   color: var(--pn-ink);
   font: 13px var(--pn-ui);
 }
-.lcd-field select:disabled { opacity: 0.55; }
-.lcd-s { margin-top: 4px; color: var(--pn-ink-3); font-size: 12px; }
-.lcd-s--first { margin-top: 0; color: var(--pn-ink-2); }
-/* The budget override's own disclosure, quieted to the drawer's register. */
-.lcd-field--budget .lsel-budget { margin: 0; }
-.lcd-field--budget .lsel__head .ls__eyebrow { display: none; }
+.lcd-in::placeholder { color: var(--pn-ink-3); }
+.lcd-in:focus { border-color: var(--pn-info); outline: none; }
+.lcd3-notes { width: auto; margin: 4px var(--g) 0; padding: 10px 12px; border-radius: var(--pn-r-md); resize: none; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
 
-.lcd-seg { display: inline-flex; overflow: hidden; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); }
-.lcd-seg button {
-  padding: 5px 10px;
+/* What needs the person: one line each, over the row. */
+.lcd-alerts { margin: 10px var(--g) 0; font-size: 12.5px; }
+.lcd-alerts p { display: flex; gap: 10px; margin: 0 0 4px; color: var(--pn-ink-2); }
+.lcd-alerts p[data-tone='stop'] { color: var(--pn-block); }
+.lcd-alerts .lcd-link { flex: none; font-size: 12.5px !important; }
+
+/* ----------------------------------------------------------------- the row */
+
+.lcd-foot { position: relative; display: flex; align-items: center; gap: 4px; padding: 12px var(--g) 14px calc(var(--g) - 4px); }
+.lcd-spacer { flex: 1; }
+.lcd-ib {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: 0;
-  border-right: 1px solid var(--pn-line);
-  background: var(--pn-card);
+  border-radius: var(--pn-r-md);
+  background: none;
   cursor: pointer;
-  font-size: 12.5px !important;
+  color: var(--pn-ink-2) !important;
 }
-.lcd-seg button:last-child { border-right: 0; }
-.lcd-seg button[aria-checked='true'] { background: var(--pn-ink); color: var(--pn-card) !important; }
-.lcd-seg button[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; }
-.lcd-plugins { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 180px; overflow-y: auto; }
-.lcd-check { display: flex; align-items: center; gap: 6px; color: var(--pn-ink-2); font-size: 12.5px; cursor: pointer; }
-
-/* ------------------------------------------------------------ the footer */
-
-.lcd-btn {
+.lcd-ib[data-robot] { margin-right: 6px; }
+.lcd-ib:hover, .lcd-ib[aria-expanded='true'] { background: var(--pn-hover); color: var(--pn-ink) !important; }
+.lcd-ib:disabled { opacity: 0.5; cursor: default; }
+.lcd-ib__n {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--pn-info);
+  color: var(--pn-card);
+  font: 600 10.5px/16px var(--pn-ui);
+  text-align: center;
+}
+.lcd-ib__dot { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--pn-info); }
+.lcd-ib[data-attention] { box-shadow: inset 0 0 0 1px var(--pn-wait); }
+.lcd-nobot { display: grid; place-items: center; width: 32px; height: 32px; border: 1px dashed var(--pn-line-2); border-radius: 7px; }
+.lcd-go {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-card);
-  cursor: pointer;
-  white-space: nowrap;
-  font-size: 13px !important;
-}
-.lcd-btn:hover { background: var(--pn-hover); }
-.lcd-btn--go {
   gap: 10px;
-  padding: 0 16px;
-  border-color: var(--pn-ink);
-  background: var(--pn-ink);
-  color: var(--pn-paper) !important;
+  height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--pn-r-md);
+  background: var(--pn-info);
+  cursor: pointer;
+  color: var(--pn-card) !important;
   font-weight: 600 !important;
-  transition: transform 120ms ease;
 }
-.lcd-btn--go:hover { background: var(--pn-ink); opacity: 0.92; }
-.lcd-btn--go:active:not([aria-disabled='true']) { transform: scale(0.97); }
-.lcd-btn--go[aria-disabled='true'] {
-  border-color: var(--pn-active);
-  background: var(--pn-active);
-  color: var(--pn-ink-4) !important;
-  cursor: not-allowed;
-  opacity: 1;
-}
-.lcd-kbd { font: 11px var(--pn-mono); opacity: 0.7; }
+.lcd-go:hover { filter: brightness(1.06); }
+.lcd-go[aria-disabled='true'] { background: var(--pn-active); color: var(--pn-ink-3) !important; cursor: not-allowed; filter: none; }
+.lcd-kbd { font-size: 11px; font-weight: 500; opacity: 0.75; }
 
-/* ------------------------------------------------------------ the menus */
+/* --------------------------------------------------------------- the panel */
 
-.lcd-menu {
+.lcd-panel {
   position: absolute;
-  left: 0;
+  bottom: calc(100% - 6px);
+  left: calc(var(--g) - 8px);
   z-index: 20;
-  min-width: 290px;
-  max-height: min(420px, 60cqh);
+  width: min(380px, calc(100% - 2 * var(--g) + 16px));
+  max-height: min(560px, 80cqh);
   overflow: auto;
-  padding: 6px;
+  overscroll-behavior: contain;
   border: 1px solid var(--pn-line-2);
   border-radius: var(--pn-r-md);
+  outline: none;
   background: var(--pn-card);
   box-shadow: var(--pn-sh-pop);
-  text-align: left;
-  white-space: normal;
 }
-.lcd-menu--down { top: calc(100% + 6px); }
-.lcd-menu--up { bottom: calc(100% + 6px); }
-.lcd-menu--wide { min-width: 360px; }
-.lcd-menu--narrow { min-width: 200px; }
-.lcd-menu hr { margin: 6px 2px; border: 0; border-top: 1px solid var(--pn-line); }
+.lcd-panel--down { top: calc(100% + 4px); bottom: auto; left: -6px; }
+.lcd-panel__in { padding: 10px 16px 14px; }
+.lcd-panel__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.lcd-panel__head h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.lcd-peek { width: min(460px, 100%); padding: 12px 16px; }
+.lcd-peek__body { max-height: 260px; margin: 0 0 8px; overflow: auto; color: var(--pn-ink-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.lcd-grp {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 8px 6px;
-  color: var(--pn-ink-3);
-  font: 600 10px/1 var(--pn-ui);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.lcd-grp span { font: 10.5px var(--pn-mono); letter-spacing: 0; text-transform: none; }
+.lcd-grp { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0 4px; font-size: 12.5px; font-weight: 600; }
+.lcd-panel__head + .lcd-grp { padding-top: 0; }
+.lcd-grp > :is(span, a) { color: var(--pn-ink-3); font-weight: 400; }
+.lcd-p { margin: 0 0 6px; color: var(--pn-ink-3); font-size: 12.5px; line-height: 1.5; }
+.lcd-p--warn { color: var(--pn-wait); }
+.lcd-p a, .lcd-grp > a, .lcd-link { color: var(--pn-info) !important; text-decoration: none; }
+.lcd-link { padding: 0; border: 0; background: none; cursor: pointer; font-size: 12.5px !important; text-align: left; }
+.lcd-link:hover, .lcd-p a:hover, .lcd-grp a:hover { text-decoration: underline; }
 
-.lcd-mi {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  cursor: pointer;
-  text-align: left;
-  color: var(--pn-ink) !important;
-  font-size: 13px !important;
-}
-.lcd-mi:hover { background: var(--pn-hover); }
-.lcd-mi[aria-disabled='true'] { color: var(--pn-ink-3) !important; cursor: not-allowed; }
-.lcd-mi[aria-disabled='true']:hover { background: none; }
-.lcd-mi--full { color: var(--pn-block) !important; }
-.lcd-mi__body { display: block; flex: 1; min-width: 0; font-weight: 500; }
-.lcd-mi__body--plain { font-weight: 400; }
-.lcd-mi__sub, .lcd-mi__why {
-  display: block;
-  overflow: hidden;
-  font-size: 11.5px;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lcd-mi__sub { color: var(--pn-ink-3); }
-.lcd-mi__why { color: var(--pn-block); white-space: normal; }
-.lcd-mi__r { margin-left: auto; padding-left: 10px; color: var(--pn-ink-3); font: 11px var(--pn-mono); white-space: nowrap; }
-.lcd-ck { flex: none; width: 14px; color: var(--pn-brand); }
-.lcd-kind { flex: none; width: 14px; color: var(--pn-ink-3); }
-.lcd-mono { font-family: var(--pn-mono); }
-.lcd-auto {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  background: var(--pn-active);
-  color: var(--pn-ink-2);
-  font: 600 10px/1 var(--pn-mono);
-}
-.lcd-note { padding: 6px 8px; color: var(--pn-ink-3); font-size: 12px; }
-.lcd-foot { display: flex; align-items: center; gap: 8px; padding: 6px 8px 4px; color: var(--pn-ink-3); font-size: 12px; }
-.lcd-foot--check { color: var(--pn-ink-2); cursor: pointer; }
+/* One out of a few, side by side. */
+.lcd-seg { display: flex; flex: 1; min-width: 0; padding: 2px; border-radius: var(--pn-r-sm); background: var(--pn-hover); }
+.lcd-seg button { flex: 1 1 auto; min-width: 0; padding: 5px 4px; border: 0; border-radius: calc(var(--pn-r-sm) - 2px); background: none; cursor: pointer; color: var(--pn-ink-2); font-size: 12.5px; white-space: nowrap; }
+.lcd-seg button[aria-checked='true'] { background: var(--pn-card); box-shadow: 0 0 0 1px var(--pn-line-2); color: var(--pn-ink); font-weight: 600; }
+.lcd-seg + .lcd-p { margin: 6px 0 8px; }
+.lcd-line { display: flex; align-items: center; gap: 12px; padding: 7px 0; font-size: 13px; }
+.lcd-line > :first-child { flex: none; }
+.lcd-line > .lcd-r__s { margin-left: auto; }
 
-.lcd-search {
-  width: 100%;
-  margin: 0 0 4px;
-  padding: 6px 8px;
-  border: 1px solid var(--pn-line);
-  border-radius: 6px;
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  font: 13px var(--pn-ui);
-}
-.lcd-inset {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 2px 8px 6px 31px;
-  padding: 8px 10px;
-  border: 1px dashed var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-surface);
-  color: var(--pn-ink-2);
-  font-size: 12px;
-}
+/* The robots. */
+.lcd-bots { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 2px; max-height: 150px; margin: 6px -6px 4px; overflow: auto; }
+.lcd-bots button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 7px 3px 5px; border: 0; border-radius: var(--pn-r-sm); background: none; cursor: pointer; font-size: 11.5px; line-height: 1.25; }
+.lcd-bots button:hover { background: var(--pn-hover); }
+.lcd-bots button[aria-checked='true'] { background: var(--pn-info-soft); font-weight: 600; }
+.lcd-bots button > span:last-child { display: -webkit-box; overflow: hidden; max-width: 100%; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; text-align: center; }
+.lcd-bots .lcd-p { grid-column: 1 / -1; padding: 6px; }
+.lcd-suggest, .lcd-jev { color: var(--lcd-jev) !important; }
+.lcd-suggest { display: block; width: 100%; margin: 4px 0; padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--lcd-jev) 40%, transparent); border-radius: var(--pn-r-sm); background: none; cursor: pointer; font-size: 12.5px !important; text-align: left; }
+.lcd-suggest small { display: block; color: var(--pn-ink-3); }
 
-/* -------------------------------------------- narrow: shed text in steps
-   Order of sacrifice: redundant text first (summary, server name, tool), then
-   labels an icon already carries (checkout, "uncommitted", Dispatch, vendor),
-   then secondary facts (branch, effort word). The avatar, ⋯, ✕ and Launch
-   always stay, and every dropped label is still its control's title. */
+/* A name and its value on one line; it opens in place. */
+.lcd-g__h { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 7px 0; border: 0; background: none; cursor: pointer; font-size: 13px !important; text-align: left; }
+.lcd-g__h:hover .lcd-g__t, .lcd-g__h:hover .lcd-g__v { color: var(--pn-info); }
+.lcd-g__t { flex: none; }
+.lcd-g__v { flex: 1; min-width: 0; overflow: hidden; color: var(--pn-ink-3); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.lcd-g__v[data-changed] { color: var(--pn-ink); font-weight: 600; }
+.lcd-g__h::after { content: '›'; color: var(--pn-ink-3); transition: transform 120ms ease; }
+.lcd-g[data-open] .lcd-g__h::after { transform: rotate(90deg); }
+.lcd-g__b { max-height: 260px; margin: 0 0 6px; padding: 2px 0 2px 10px; overflow: auto; border-left: 2px solid var(--pn-line); }
+.lcd-g__b .lsel-budget { margin: 0; padding: 0; border: 0; }
+.lcd-g__b .lsel__head { display: none; }
 
-/* Above the phone the top band is ONE row, and the teammate and project names
-   are what give. A wrapping flex line breaks before it shrinks, so with wrap
-   on, a long teammate name at 800px pushed ⋯ and ✕ onto a second row (then a
-   third) on a real node instead of ellipsizing the name. */
-@container card (min-width: 561px) {
-  .lcd-band--top { flex-wrap: nowrap; }
-  .lcd-band--top > .lcd-a-tm, .lcd-band--top > .lcd-a-pj { flex: 0 1 auto; }
-  .lcd-band--top > .lcd-a-tm > .lcd-tool, .lcd-band--top > .lcd-a-pj > .lcd-tool { max-width: 100%; }
-  .lcd-band--top .lcd-tool b { min-width: 0; }
-}
+/* A line to pick or tick: the control, the name, and at the end a word about it. */
+.lcd-r { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 5px 0; cursor: pointer; font-size: 13px; }
+.lcd-r[data-off] { cursor: not-allowed; }
+.lcd-r[data-off] .lcd-r__n { color: var(--pn-ink-3); }
+.lcd-r > input { flex: none; margin: 0; accent-color: var(--pn-info); }
+.lcd-r__n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lcd-r__n small { display: block; color: var(--pn-ink-3); font-size: 12px; }
+.lcd-r__s { flex: none; color: var(--pn-ink-3); font-size: 12px; }
+.lcd-mi, .lcd-add { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 6px; border: 0; border-radius: var(--pn-r-xs); background: none; cursor: pointer; font-size: 13px !important; text-align: left; }
+.lcd-mi:hover, .lcd-add:hover { background: var(--pn-hover); }
+.lcd-mi[aria-checked='true'] { font-weight: 600 !important; }
+.lcd-ck { color: var(--pn-info); }
+.lcd-find { margin: 6px 0; }
+.lcd-found { max-height: 220px; margin-top: 4px; overflow: auto; }
 
-@container card (max-width: 1120px) {
-  .lcd-nodename, .lcd-meta { display: none; }
-  .lcd-band--bot .lcd-spacer { flex: 1; }
-}
+.lcd-switch { position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--pn-line-2); appearance: none; cursor: pointer; transition: background 120ms ease; }
+.lcd-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--pn-card); transition: transform 120ms ease; }
+.lcd-switch:checked { background: var(--pn-info); }
+.lcd-switch:checked::after { transform: translateX(12px); }
+.lcd-other ul { margin: 6px 0; padding: 0; list-style: none; }
+.lcd-other li { display: flex; justify-content: space-between; padding: 3px 0; font-size: 13px; }
 
-@container card (max-width: 820px) {
-  .lcd-wt-name, .lcd-dirty__word, .lcd-btn__label, .lcd-vendor { display: none; }
-  .lcd-tool b { max-width: 180px; }
-}
+/* --------------------------------------------------- the press in flight */
 
-@container card (max-width: 680px) {
-  .lcd-attbtn__label { display: none; }
-  .lcd-sep, .lcd-branch, .lcd-effort-word, .lcd-kbd { display: none; }
-  .lcd-tool { padding: 0 8px; }
-  .lcd-band--bot > .lcd-a-first .lcd-tool { margin-left: -8px; }
-  .lcd-tool b { max-width: 130px; }
-  .lcd-node { padding: 0 4px; }
-}
+.lcd3-launching { display: flex; align-items: center; gap: 12px; min-width: 0; height: 56px; padding: 0 var(--g); outline: none; color: var(--pn-ink-2); }
+.lcd3-launching__t { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.lcd3-detach { margin-left: auto; }
+.lcd3-spinner { flex: none; width: 16px; height: 16px; border: 2px solid var(--pn-line-2); border-top-color: var(--pn-info); border-radius: 50%; animation: lcd3-spin 0.8s linear infinite; }
+@keyframes lcd3-spin { to { transform: rotate(360deg); } }
 
-@container card (max-width: 560px) {
-  .lcd-tool b { max-width: 150px; }
-  .lcd-effort-word { display: inline; }
-  /* The top band as two planned rows: who (verb, teammate, ⋯, ✕) · where. */
-  .lcd-band--top .lcd-spacer { flex: 1; order: 2; }
-  .lcd-a-tm { order: 1; }
-  .lcd-i-adv { order: 3; }
-  .lcd-i-close { order: 4; }
-  .lcd-brk { display: block; flex-basis: 100%; height: 0; order: 5; }
-  .lcd-a-pj { order: 6; }
-  .lcd-a-wt { order: 7; }
-  /* Project and checkout share the "where" row: at 337px their full labels
-     overflowed it, so the checkout wrapped onto a third row. A wrapping flex
-     line breaks before it shrinks, so the checkout takes a zero basis: it
-     always fits beside the project and fills what is left, and its label
-     ellipsizes (the full text is its title). */
-  .lcd-a-wt { flex: 1 1 0; }
-  .lcd-a-wt .lcd-tool { max-width: 100%; }
-  /* The same on the "who" row: a long teammate name pushed ✕ onto a row of
-     its own. The teammate takes a zero basis and its name ellipsizes. */
-  .lcd-a-tm { flex: 1 1 0; }
-  .lcd-a-tm .lcd-tool { max-width: 100%; }
-  .lcd-tool b { min-width: 0; }
-  /* The teammate now pushes ⋯ and ✕ right itself; a growing spacer beside it
-     took half the row and cut the name to "AO …". */
-  .lcd-band--top .lcd-spacer { flex: 0 0 0; }
-  .lcd-wt-name { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .lcd-node { display: none; }
-  .lcd-band--bot .lcd-spacer { flex-basis: 100%; height: 0; }
-  .lcd-band--bot .lcd-btn--go { flex: 1; justify-content: center; }
-  .lcd-menu { min-width: 0; width: calc(100cqw - 28px); max-width: 360px; }
-  /* "Nothing else attached" is a hint, and at 390px the subject chip already
-     fills the row: it ran off the card's right edge under the scroller's
-     mask. The attach button beside it says the same thing. */
-  .lcd-empty { display: none; }
-}
+/* ------------------------------------------------------------- the phone */
 
-/* THE PHONE: the same card as a bottom sheet over the whole width. */
 @container lcpop (max-width: 600px) {
-  .lcd {
-    align-self: end;
-    width: 100%;
-    height: 92cqh;
-    border-bottom: 0;
-    border-radius: 18px 18px 0 0;
-  }
-  .lcd-band--top { padding-top: 20px; }
-  .lcd-band--top::before {
-    content: '';
-    position: absolute;
-    top: 7px;
-    left: 50%;
-    width: 36px;
-    height: 4px;
-    margin-left: -18px;
-    border-radius: 2px;
-    background: var(--pn-line-2);
-  }
+  .lcd { --g: 16px; align-self: end; width: 100%; border-width: 1px 0 0; border-radius: 18px 18px 0 0; }
+  .lcd-foot { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .lcd-ib { width: 44px; height: 44px; }
+  .lcd-go { height: 44px; }
+  .lcd-kbd { display: none; }
+  .lcd3-notes, .lcd-in { font-size: 16px; }
+  /* The panel is a sheet: over the dialog, from edge to edge. */
+  .lcd-foot > .lcd-panel { bottom: 0; left: 0; width: 100%; max-height: min(640px, 86cqh); border-width: 1px 0 0; border-radius: 18px 18px 0 0; }
+  .lcd-panel__in { padding: 14px 16px max(16px, env(safe-area-inset-bottom)); }
+  .lcd-panel__head h3 { font-size: 15px; }
+  .lcd-panel__head .lcd-link { min-height: 36px; font-size: 15px !important; }
+  .lcd-r, .lcd-mi, .lcd-add, .lcd-g__h { min-height: 44px; align-items: center; font-size: 15px !important; }
+  .lcd-seg button { min-height: 40px; font-size: 13.5px; }
+  .lcd-bots { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: 250px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lcd[data-shake] { animation: none; }
-  .lcd-drawer, .lcd-drawer[data-open] { transition: none; }
+  .lcd[data-shake], .lcd3-spinner { animation: none; }
+  .lcd-g__h::after, .lcd-switch, .lcd-switch::after { transition: none; }
 }

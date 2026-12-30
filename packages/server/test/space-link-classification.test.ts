@@ -49,6 +49,7 @@ const PASSES: Record<string, string> = {
   'containers.stream': 'a stream op: refused by the executor (stream_op) before this list',
   'launch.suggest': 'credential USE of the advisor key as the member; starts no session',
   'launch.defaults': 'reads launch defaults',
+  'launch.claudeConnectors': 'reads the names of the caller’s own connectors; people only, starts no session',
   'files.uploadComplete': 'finishes an upload whose grant was refused at init',
   'files.uploadAbort': 'aborts an upload',
   'files.download': 'returns bytes in the response; no capability',

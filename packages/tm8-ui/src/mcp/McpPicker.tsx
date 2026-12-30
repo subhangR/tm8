@@ -71,7 +71,7 @@ export function usePickerGate(): [SelectionGate, (ready: boolean, problem: strin
  * same reason: it resolves server-side, so no host waits on this read to
  * launch. An edited one (a chat thread's stored picks, say) waits for it.
  */
-export function McpPicker({ targetId, teamMemberId, value, onChange, onReady, onCount, disabled = false, headless = false, retryClassName,
+export function McpPicker({ targetId, teamMemberId, value, onChange, onReady, onCount, onNames, disabled = false, headless = false, retryClassName,
   layout = 'list', notice, resetLabel }: {
   targetId?: string; teamMemberId?: string; value: McpSelection[] | undefined;
   onChange(value: McpSelection[] | undefined): void;
@@ -88,6 +88,8 @@ export function McpPicker({ targetId, teamMemberId, value, onChange, onReady, on
    * picker can never announce the connectors that arrive later.
    */
   onCount?(count: number): void;
+  /** The connectors that are on, by title: for a host that shows them while the list is closed. */
+  onNames?(names: readonly string[]): void;
   disabled?: boolean;
   /** Keep the readiness reporting, draw nothing (the picker is drawn elsewhere, e.g. in ＋). */
   headless?: boolean;
@@ -95,14 +97,15 @@ export function McpPicker({ targetId, teamMemberId, value, onChange, onReady, on
   /**
    * `grid` is §10.5's two-column launch list; `compact` the launch card's one
    * row of chips, drawn from the scope's last-known catalog first and
-   * revalidated on mount, with the full list one press away.
+   * revalidated on mount, with the full list one press away. `open` is that
+   * full list at once, for a host that opened something to show it.
    */
-  layout?: 'list' | 'grid' | 'compact';
+  layout?: 'list' | 'grid' | 'compact' | 'open';
   /** §10.5's harness ⓘ line, passed through to the shared list. */
   notice?: ReactNode;
   resetLabel?: string;
 }) {
-  const { phase, catalog, error, port, refresh, seeded } = useMcpCatalog(targetId, teamMemberId, { lastKnown: layout === 'compact' });
+  const { phase, catalog, error, port, refresh, seeded } = useMcpCatalog(targetId, teamMemberId, { lastKnown: layout === 'compact' || layout === 'open' });
   const id = useId();
   // An EXPLICIT pick is judged only against this mount's own read — never
   // against nothing, never against the last-known photograph — on every
@@ -125,15 +128,21 @@ export function McpPicker({ targetId, teamMemberId, value, onChange, onReady, on
   const count = draws ? Math.max(attachable.length, 1) : failedLine ? 1 : 0;
   useLayoutEffect(() => { onReady?.(!gate.blocked, gate.problem); }, [gate.blocked, gate.problem, onReady]);
   useLayoutEffect(() => { onCount?.(count); }, [count, onCount]);
+  const names = attachable.filter(server => (value ?? catalog?.defaults ?? []).some(s => s.serverId === server.id)).map(server => server.title);
+  const namesKey = names.join('\n');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { onNames?.(names); }, [namesKey, onNames]);
   if (!port || headless) return null;
   const readError = error
     ? <p className="mcp-error mcp-compact__line" role="alert" data-testid="mcp-picker-error">{error} <button type="button" className={retryClassName} onClick={refresh}>Retry connectors</button></p>
     : null;
-  if (layout === 'compact') {
+  if (layout === 'compact' || layout === 'open') {
     if (phase === 'loading') return <p className="mcp-compact__line mcp-compact__quiet" role="status" data-testid="mcp-compact-loading">Loading connectors…</p>;
     if (!catalog || !draws) return readError;
     // A failed RE-read keeps the chips it was showing, with one line saying so.
     const checking = gate === CHECKING;
+    if (layout === 'open') return <>{readError}<ConnectorToggleList catalog={catalog} value={value} onChange={onChange} disabled={disabled} testId="mcp-picker-toggles"
+      {...(notice ? { notice } : {})} {...(gate.problem && !checking ? { problem: gate.problem } : {})} /></>;
     return <ConnectorChips catalog={catalog} value={value} onChange={onChange} disabled={disabled}
       problem={checking ? null : gate.problem} pending={checking ? gate.problem : null}
       readError={readError} {...(notice ? { notice } : {})} {...(resetLabel ? { resetLabel } : {})} />;
@@ -146,8 +155,6 @@ export function McpPicker({ targetId, teamMemberId, value, onChange, onReady, on
   // the launch card's layout from being decided by how many connectors a Space
   // happens to hold. The summary names the connectors that are on and says
   // whose decision that is, so the card tells the truth while shut.
-  const selected = value ?? catalog.defaults;
-  const names = attachable.filter(server => selected.some(s => s.serverId === server.id)).map(server => server.title);
   const summary = `Connectors: ${names.length > 0 ? names.join(', ') : 'none'}${value === undefined ? ' (Space defaults)' : ''}`;
   return <fieldset className="mcp-picker" disabled={disabled} aria-describedby={`${id}-help`}>
     <legend>Connectors</legend>

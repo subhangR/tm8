@@ -121,6 +121,15 @@ import {
   type AgentCredentialHomePort,
 } from './agent-credentials.js';
 import { resolveMemberCredentialHome } from './member-credential-home.js';
+import {
+  asClaudeConnectorChoice,
+  claudeConnectorsUnavailable,
+  CLAUDE_CONNECTOR_NAME_PREFIX,
+  CLAUDE_CONNECTORS_UNAVAILABLE_WORDS,
+  pluginServersAt,
+  widerAllowlist,
+  type ClaudeConnectorsUnavailable,
+} from './claude-connectors.js';
 import { ANTIGRAVITY_BINARY, ANTIGRAVITY_INSTALL, assertAntigravityLogin } from '../credentials/antigravity.js';
 import {
   resolveSessionCredentials,
@@ -1452,6 +1461,61 @@ export class SpawnService {
     return launch.agentTool === 'claude-code' && !this.env.TM8_AGENT_CMD?.trim() && !directApiSessionProvider(launch, this.env);
   }
 
+  /**
+   * The recorded claude.ai connectors, for a resume by the SAME person. They
+   * act with that person's account, so anyone else gets the session without
+   * them, and never their own account's instead.
+   */
+  private resumedConnectors(auth: GraphAuth, sessionId: string, posture: SessionLaunchPosture | null): Pick<SpawnRequest, 'claudeConnectors'> {
+    const recorded = asClaudeConnectorChoice(posture?.harnessChoice?.claudeConnectors);
+    if (!recorded) return {};
+    if (this.graph.launcher?.(auth).identityId === recorded.by) return { claudeConnectors: recorded };
+    this.logger?.info('SpawnService: resumed by someone else, so without the claude.ai connectors it was given', { sessionId });
+    return {};
+  }
+
+  /**
+   * The last word on the chosen claude.ai connectors, once the login is known:
+   * refuses rather than start a session that lacks what was switched on, or
+   * holds more. Returns the plugin servers that must step aside for them.
+   */
+  private assertClaudeConnectors(
+    auth: GraphAuth,
+    launch: ResolvedLaunchConfig,
+    credentials: ResolvedSessionCredentials,
+    cwd: string,
+    resume = false,
+  ): string[] {
+    const chosen = launch.harnessChoice?.claudeConnectors;
+    if (!chosen) return [];
+    const launcher = this.graph.launcher?.(auth);
+    const home = credentials.credentialHome;
+    const source = credentials.launch.effectiveCredentialSources?.anthropic ?? (home ? 'member' : 'node');
+    const why = launcher?.identityId !== chosen.by ? 'someone-else' as const : claudeConnectorsUnavailable({
+      agentTool: launch.agentTool,
+      plainClaude: this.managesClaudeHarness(launch),
+      source,
+      memberHome: home,
+      // Asked when they were switched on. A session that comes back runs as its launcher, without the admin bit.
+      nodeAdmin: resume || launcher.nodeAdmin,
+      env: this.env,
+    });
+    const names = chosen.picks.map(({ name }) => name.replace(CLAUDE_CONNECTOR_NAME_PREFIX, '')).join(', ');
+    if (why) {
+      throw new SpawnError(`This session cannot use ${names} from your Claude account. ${CLAUDE_CONNECTORS_UNAVAILABLE_WORDS[why]}`,
+        'conflict', { reason: 'claude_connectors_unavailable', why });
+    }
+    const configDir = claudePluginConfigDir(home?.configDir, this.env);
+    const wider = widerAllowlist(configDir, cwd, this.env.HOME ?? homedir());
+    if (wider) {
+      throw new SpawnError(
+        `${wider} has its own allowedMcpServers, so this session would get more connectors than the ones you chose (${names}). ` +
+          'Remove that setting, or launch without connectors from your Claude account.',
+        'conflict', { reason: 'claude_connectors_unavailable', why: 'wider-allowlist' });
+    }
+    return pluginServersAt(configDir, chosen.picks.map(({ url }) => url));
+  }
+
   private installedClaudePluginsFor(
     launch: ResolvedLaunchConfig,
     credentialConfigDir: string | undefined,
@@ -2038,6 +2102,34 @@ export class SpawnService {
   }
 
   /**
+   * Whose claude.ai connectors a start of this shape could use: the config
+   * home to ask (null: Claude Code's default one), or why there are none. It
+   * resolves the login exactly as a boot does, and starts nothing.
+   */
+  async claudeConnectorLogin(auth: GraphAuth, input: { spaceId: string; model: string | null; source: CredentialSource | null }): Promise<
+    { configDir: string | null; source: 'member' | 'node'; env: NodeJS.ProcessEnv } | { unavailable: ClaudeConnectorsUnavailable }
+  > {
+    const launch = {
+      agentTool: 'claude-code', model: input.model, harnessSurface: 'minimal',
+      credentialSources: { anthropic: input.source }, spaceCredentialIds: {},
+    } as unknown as ResolvedLaunchConfig;
+    const resolved = await resolveSessionCredentials({ auth, spaceId: input.spaceId, launch, modelOnly: true }, {
+      ...(this.spaceCredentials ? { spaceCredentials: this.spaceCredentials } : {}),
+      resolveMemberHome: (source) => this.resolveCredentialHome(auth, launch.agentTool, launch.model, source),
+      resolveMemberGitHub: async () => null,
+      materializeApiKeyHome: async ({ provider }) => ({ provider, homeDir: '', configDir: '' }),
+    });
+    const home = resolved.credentialHome;
+    const source = resolved.launch.effectiveCredentialSources?.anthropic ?? (home ? 'member' : 'node');
+    const why = claudeConnectorsUnavailable({
+      agentTool: launch.agentTool, plainClaude: this.managesClaudeHarness(launch), source, memberHome: home,
+      nodeAdmin: this.graph.launcher?.(auth).nodeAdmin ?? false, env: this.env,
+    });
+    if (why) return { unavailable: why };
+    return { configDir: source === 'member' ? home!.configDir : null, source: source as 'member' | 'node', env: this.env };
+  }
+
+  /**
    * The first setting of this start that it could not have, and why, or null. It asks what an admission and the first
    * steps of a boot ask, in their words, and starts nothing. For a loop: whoever saves it is told, and when it runs
    * nobody is there to choose again.
@@ -2501,6 +2593,7 @@ export class SpawnService {
         : credentials.launch;
       spaceCredentialIds = credentials.spaceCredentialIds;
       const { credentialHome, gitHubCredential } = credentials;
+      const connectorShadows = this.assertClaudeConnectors(auth, launch, credentials, cwd);
       const manifestPath = this.manifestPathFor(sessionId);
       // The base command is built FIRST and recorded in the manifest; the system
       // prompt is then derived FROM that manifest and appended to produce the
@@ -2534,6 +2627,7 @@ export class SpawnService {
           sandboxUnavailable: sandbox.unavailable,
           installedClaudePlugins: installedPlugins,
           equippedClaudePlugins: effectiveClaudePlugins,
+          connectorShadows,
           ...(skillOverrides ? { skillOverrides } : {}),
           ...(noChrome === false ? { noChrome } : {}),
         })),
@@ -3383,6 +3477,7 @@ export class SpawnService {
       ...(launchSelection.selectionReasons ? { selectionReasons: launchSelection.selectionReasons } : {}),
       ...(launchSelection.invalid ? { selectionReplayInvalid: true } : {}),
       ...(launchSelection.contextBudgets ? { contextBudgets: launchSelection.contextBudgets } : {}),
+      ...this.resumedConnectors(auth, sessionId, recordedPosture),
     };
     // NOT routed. A resume continues a conversation the agent already has, and
     // switching models underneath it would hand a transcript written by one
@@ -3728,6 +3823,7 @@ export class SpawnService {
       );
       spaceCredentialIds = credentials.spaceCredentialIds;
       const { credentialHome, gitHubCredential } = credentials;
+      const connectorShadows = this.assertClaudeConnectors(auth, launch, credentials, cwd, true);
       credentials.launch.generalBrowser = launch.generalBrowser;
       await this.repointSpaceCredentials(auth, sessionId, credentials, recorded.unreadable);
       // R2 (session_credential_binding): re-entering `spawning` reset the binding to `pending`, which
@@ -3755,6 +3851,7 @@ export class SpawnService {
           sandboxUnavailable: sandbox.unavailable,
           installedClaudePlugins: installedPlugins,
           equippedClaudePlugins: effectiveClaudePlugins,
+          connectorShadows,
           ...(skillOverrides ? { skillOverrides } : {}),
           ...(noChrome === false ? { noChrome } : {}),
         })),

@@ -182,6 +182,8 @@ export interface LaunchProjectOption {
   trusted: boolean;
   /** Why it cannot, when it cannot. Rendered as the disabled reason (L6). */
   untrustedReason?: string;
+  /** Where it is, when the viewer may see that; it names a project that has only an id. */
+  detail?: string;
 }
 
 export const ADDITIONAL_PROJECTS_UNAVAILABLE_REASON =
@@ -650,10 +652,18 @@ export interface LaunchConfig {
    * pair.
    */
   mcpSelections?: import("../mcp/port").McpSelection[];
+  /**
+   * Connectors of the person's OWN claude.ai account for this launch
+   * (`launch.claudeConnectors`). Absent or empty: none, which is every launch
+   * nobody switched one on for.
+   */
+  claudeConnectors?: readonly { name: string; url: string }[];
   selection?: {
     readonly memoryIds?: readonly EntityId[];
     readonly skillIds?: readonly EntityId[];
     readonly referenceIds?: readonly EntityId[];
+    /** Teammates the agent is told it can ask; ignored for a dispatcher, which has them all. */
+    readonly teammateIds?: readonly EntityId[];
   };
   /**
    * Why each group this launch does NOT select was left to its defaults
@@ -1117,16 +1127,19 @@ export function buildSpawnInput(args: {
     ? { ...config.selection, skillIds: routed.skillIds }
     : config.selection;
   if (config.mcpSelections !== undefined) input.mcpSelections = config.mcpSelections;
+  if (config.claudeConnectors?.length) input.claudeConnectors = config.claudeConnectors.map(({ name, url }) => ({ name, url }));
   if (selection) {
     /* EXACT, and alone: `selection` IS the working set and `memoryIds` ADDS to
        it, so the node refuses both together. Copied, never sliced — a
        truncated exact set would be a different set than the one ticked, and
        the node's own limit refusal is the honest answer to an oversized one. */
     const { memoryIds, skillIds, referenceIds } = selection;
+    const teammateIds = config.selection?.teammateIds;
     input.selection = {
       ...(memoryIds ? { memoryIds: [...memoryIds] } : {}),
       ...(skillIds ? { skillIds: [...skillIds] } : {}),
       ...(referenceIds ? { referenceIds: [...referenceIds] } : {}),
+      ...(teammateIds ? { teammateIds: [...teammateIds] } : {}),
     };
   } else if (config.memoryIds?.length) {
     input.memoryIds = config.memoryIds.slice(0, MEMORY_IDS_MAX);

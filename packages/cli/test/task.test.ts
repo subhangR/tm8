@@ -466,6 +466,27 @@ describe('task tick', () => {
     expect(seen[0]?.body).toMatchObject({ criterionIds: ['f2'], done: false });
   });
 
+  it('--add puts points at the end of what the task says now, and reads again when somebody wrote in between', async () => {
+    const at = (version: number, texts: string[]) => ({ status: 200, body: { data: { id: TASK, kind: 'task', version, content: { kind: 'task', acceptanceCriteria: texts.map((text, n) => ({ id: `f${n}`, text, done: n === 0 })) } } } });
+    const conflict = { status: 409, body: { error: { code: 'version_conflict', message: 'newer', requestId: 'r', retryable: false } } };
+    replyFor = (n) => [at(7, ['old']), conflict, at(8, ['old', 'from another session']), at(9, ['old', 'from another session', 'Colour the coast'])][n]!;
+    const out = await drive(['task', 'tick', TASK, '--add', 'Colour the coast']);
+    expect(out.code).toBe(0);
+    expect(seen.map((one) => one.method)).toEqual(['GET', 'PATCH', 'GET', 'PATCH']);
+    const sent = seen[3]!.body as { expectedVersion: number; content: { acceptanceCriteria: { text: string; done: boolean }[] } };
+    expect(sent.expectedVersion).toBe(8);
+    expect(sent.content.acceptanceCriteria.map((one) => [one.text, one.done])).toEqual([['old', true], ['from another session', false], ['Colour the coast', false]]);
+  });
+
+  it('--add with ids, --untick or --expect-version is refused before anything is sent', async () => {
+    for (const more of [['f1'], ['--untick'], ['--expect-version', '7']]) {
+      const out = await drive(['task', 'tick', TASK, '--add', 'Colour the coast', ...more]);
+      expect(out.code).toBe(2);
+      expect(out.stderr).toContain('--add');
+    }
+    expect(seen).toHaveLength(0);
+  });
+
   it('refuses locally without a criterion id or --expect-version, and names where the ids live', async () => {
     const noIds = await drive(['task', 'tick', TASK, '--expect-version', '7']);
     expect(noIds.code).toBe(2);

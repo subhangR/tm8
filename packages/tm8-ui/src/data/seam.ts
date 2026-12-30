@@ -2,6 +2,7 @@ import type { FormsPendingForSessionsResult } from '@tm8/contract';
 import type { SkillPort } from '../skills/port';
 import type { ManagedPort } from '../managed/port';
 import type { JevPort } from '../jev/port';
+import type { ClaudeConnectorsView } from '@tm8/contract';
 import type { LaunchDefaultsPort } from '../launch-selection/port';
 import type { FormsOps } from '../forms/ops-port';
 import type { FixtureJevScenario } from './fixtures/jev-fixture';
@@ -1198,6 +1199,15 @@ export interface Seam {
      * edited, and the launch sends no selection.
      */
     launchDefaults?: LaunchDefaultsPort;
+    /**
+     * `launch.claudeConnectors`: the connectors of the person's own claude.ai
+     * account, for the login this launch would run on. Answers at once; while
+     * `checking`, ask again. Absent: this node cannot say.
+     */
+    claudeConnectors?(
+      spaceId: SpaceId,
+      ask: { model?: string | null; source?: 'member' | 'space' | 'node' | null; again?: boolean },
+    ): Promise<ClaudeConnectorsView>;
     /**
      * `forms.*` — the questionnaire block's real port is built on it
      * (`forms/real-port.ts`). Optional like `skills`: a seam without it gets
