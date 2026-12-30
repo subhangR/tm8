@@ -625,6 +625,18 @@ function EntityBrowser() {
              [+ | kind icon ▾]: the + creates the current kind, the icon
              half is the kind menu. */
           toolbarInline={pinnedRail}
+          {...(getKind(kind).list.map ? {
+            toolbarStart: (
+              <button
+                type="button"
+                className="tws-browser-map"
+                title={`Map of all ${nounPlural}`}
+                onClick={() => gate.navigateTo({ type: 'kind', ref: kind, mode: 'graph' })}
+              >
+                Map
+              </button>
+            ),
+          } : {})}
           toolbarEnd={navigator ? undefined : (
             <NewBox
               noun={noun}

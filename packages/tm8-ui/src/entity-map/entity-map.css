@@ -1,0 +1,423 @@
+/* ==========================================================================
+   ENTITY MAP — a collection as the graph of its own hierarchy, and the
+   settings of the entity that is open. Colours are tokens only.
+   ========================================================================== */
+
+/* --- the List | Map switch ------------------------------------------------ */
+.cv2-root .em-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border-bottom: 1px solid var(--pn-line);
+  background: var(--pn-surface);
+}
+/* `.ev-list > *` stretches the list panel; the bar above it must not stretch. */
+.cv2-root .ev-list > .em-bar--list {
+  flex: none;
+  justify-content: flex-end;
+}
+.cv2-root .em-bar__count {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-3);
+}
+.cv2-root .em-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--pn-r-md);
+  background: var(--pn-active);
+}
+.cv2-root .em-switch button {
+  appearance: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  min-height: 28px;
+  padding: 0 var(--pn-space-3);
+  border-radius: var(--pn-r-sm);
+  font: inherit;
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-2);
+}
+.cv2-root .em-switch button[aria-pressed='true'] {
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font-weight: 600;
+}
+
+/* --- the map -------------------------------------------------------------- */
+.cv2-root .em-map {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--pn-paper);
+}
+.cv2-root .em-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cv2-root .em-canvas {
+  position: relative;
+}
+.cv2-root .em-wires {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cv2-root .em-wires path {
+  fill: none;
+  stroke: var(--pn-line-2);
+  stroke-width: 2;
+}
+.cv2-root .em-wires path[data-state='source'] {
+  stroke: var(--pn-info);
+  stroke-width: 3;
+}
+.cv2-root .em-wires path[data-state='aside'] {
+  opacity: 0.45;
+}
+.cv2-root .em-node {
+  appearance: none;
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  padding: 0 var(--pn-space-3) 0 var(--pn-space-2);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-lg);
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cv2-root .em-node:hover {
+  background: var(--pn-hover);
+}
+.cv2-root .em-node[data-state='open'] {
+  border-color: var(--pn-ink);
+  box-shadow: 0 0 0 1px var(--pn-ink);
+}
+.cv2-root .em-node[data-state='source'] {
+  border-color: var(--pn-info);
+  background: var(--pn-info-soft);
+}
+.cv2-root .em-node[data-state='aside'] {
+  opacity: 0.55;
+}
+.cv2-root .em-node__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cv2-root .em-node__name {
+  font-size: var(--pn-fs-body);
+  font-weight: 600;
+  line-height: var(--pn-lh-tight);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.cv2-root .em-node__sub {
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cv2-root .em-fold {
+  appearance: none;
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-card);
+  color: var(--pn-ink-2);
+  font: inherit;
+  font-size: var(--pn-fs-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+/* The thumb's target, without a bigger circle on the wire. */
+.cv2-root .em-fold::after {
+  content: '';
+  position: absolute;
+  inset: -10px -14px -10px -6px;
+}
+.cv2-root .em-loose {
+  padding: var(--pn-space-4) var(--pn-space-5) var(--pn-space-8);
+}
+.cv2-root .em-loose h3 {
+  margin: 0;
+  font-size: var(--pn-fs-title);
+}
+.cv2-root .em-loose p {
+  margin: 2px 0 var(--pn-space-3);
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-3);
+}
+.cv2-root .em-loose__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: var(--pn-space-3);
+}
+.cv2-root .em-node--loose {
+  position: static;
+  min-height: 56px;
+}
+.cv2-root .em-empty {
+  padding: var(--pn-space-12) var(--pn-space-5);
+  text-align: center;
+  color: var(--pn-ink-3);
+}
+
+/* --- one entity's settings ------------------------------------------------ */
+.cv2-root .em-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pn-surface);
+  color: var(--pn-ink);
+}
+.cv2-root .em-panel__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  padding: var(--pn-space-3) var(--pn-space-4) var(--pn-space-2);
+}
+.cv2-root .em-panel__head > div {
+  flex: 1;
+  min-width: 0;
+}
+.cv2-root .em-panel__head h2 {
+  margin: 0;
+  font-size: var(--pn-fs-h3);
+  line-height: var(--pn-lh-tight);
+  overflow-wrap: anywhere;
+}
+.cv2-root .em-close {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--pn-ink-3);
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+}
+.cv2-root .em-tabs {
+  flex: none;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 var(--pn-space-2);
+  border-bottom: 1px solid var(--pn-line);
+}
+.cv2-root .em-tabs button {
+  appearance: none;
+  flex: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  cursor: pointer;
+  min-height: 40px;
+  padding: 0 var(--pn-space-2);
+  font: inherit;
+  font-size: var(--pn-fs-body);
+  color: var(--pn-ink-3);
+}
+.cv2-root .em-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--pn-ink);
+  color: var(--pn-ink);
+  font-weight: 600;
+}
+.cv2-root .em-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--pn-space-4);
+}
+.cv2-root .em-panel__body h3 {
+  margin: var(--pn-space-5) 0 var(--pn-space-2);
+  font-size: var(--pn-fs-body);
+}
+.cv2-root .em-note {
+  margin: var(--pn-space-1) 0 var(--pn-space-3);
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-3);
+}
+.cv2-root .em-panel__head .em-note {
+  margin: 0;
+}
+.cv2-root .em-gap {
+  margin-top: var(--pn-space-5);
+}
+.cv2-root .em-sum p {
+  margin: 0;
+  font-size: var(--pn-fs-body);
+}
+.cv2-root .em-sum .em-note {
+  font-size: var(--pn-fs-sm);
+}
+.cv2-root .em-meter {
+  height: 6px;
+  margin: var(--pn-space-2) 0 var(--pn-space-1);
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-active);
+  overflow: hidden;
+}
+.cv2-root .em-meter i {
+  display: block;
+  height: 100%;
+  background: var(--pn-info);
+}
+.cv2-root .em-down {
+  list-style: none;
+  margin: 0 0 var(--pn-space-3);
+  padding: 0;
+  display: grid;
+  gap: var(--pn-space-2);
+}
+.cv2-root .em-down button {
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--pn-r-md);
+  background: var(--pn-info-soft);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: var(--pn-fs-body);
+  text-align: left;
+  cursor: pointer;
+}
+.cv2-root .em-down small {
+  display: block;
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-2);
+}
+.cv2-root .em-down--plain button {
+  border-color: var(--pn-line);
+  background: var(--pn-card);
+}
+.cv2-root .em-prose {
+  font-size: var(--pn-fs-body);
+  margin-bottom: var(--pn-space-4);
+}
+.cv2-root .em-btn {
+  appearance: none;
+  min-height: 34px;
+  padding: 0 var(--pn-space-3);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-md);
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: var(--pn-fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cv2-root .em-btn--main {
+  border-color: transparent;
+  background: var(--pn-brand);
+  color: var(--pn-paper);
+}
+.cv2-root .em-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.cv2-root .em-field,
+.cv2-root .em-form label {
+  display: block;
+  font-size: var(--pn-fs-body);
+  font-weight: 600;
+}
+.cv2-root .em-form label {
+  margin-bottom: var(--pn-space-4);
+}
+.cv2-root .em-form small {
+  display: block;
+  font-size: var(--pn-fs-sm);
+  font-weight: 400;
+  color: var(--pn-ink-3);
+}
+.cv2-root .em-field select,
+.cv2-root .em-form input,
+.cv2-root .em-form textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: var(--pn-space-1);
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-md);
+  background: var(--pn-paper);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: var(--pn-fs-body);
+  font-weight: 400;
+}
+.cv2-root .em-form textarea {
+  resize: vertical;
+  line-height: var(--pn-lh-body);
+}
+.cv2-root .em-problem {
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-block);
+}
+.cv2-root .em-acts {
+  display: flex;
+  gap: var(--pn-space-2);
+}
+.cv2-root :is(.em-node, .em-fold, .em-btn, .em-close, .em-switch button, .em-tabs button, .em-down button):focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: 2px;
+}
+
+/* The sheet covers the lower part of the map, so the open node is brought to
+   the strip above it, and the last row has room to get there. */
+.mobile-frame .em-stage[data-open] {
+  padding-bottom: 60vh;
+}
+.mobile-frame .em-node {
+  scroll-margin: var(--pn-space-4) var(--pn-space-5);
+}
+
+/* --- the phone: thumb-sized controls, and 16px where iOS would zoom -------- */
+.mobile-frame .em-switch button,
+.msheet .em-btn,
+.mobile-frame .em-bar .em-btn {
+  min-height: 40px;
+}
+.msheet .em-tabs button {
+  min-height: 44px;
+}
+.msheet .em-panel__head {
+  padding-top: var(--pn-space-2);
+}
+.msheet .em-panel__head h2 {
+  display: none;
+}
+.msheet .em-field select,
+.msheet .em-form input,
+.msheet .em-form textarea {
+  min-height: 44px;
+  font-size: 16px;
+}

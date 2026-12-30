@@ -792,6 +792,16 @@ export interface ListConfig {
    */
   tree?: { by: 'hierarchy'; guideLines: boolean; messagePulse?: boolean };
   /**
+   * THE MAP (`?mode=graph`): the whole collection drawn as a graph of its own
+   * hierarchy, with each entity's settings beside it (`entity-map/`). Presence
+   * IS the declaration, as for `board`; a kind without it keeps the list.
+   *
+   * What travels down the parent link differs by kind, so the words do too:
+   * `link` names the parent from the child's side ("Builds on"), `verb` is the
+   * same thing mid-sentence, and `passes` says what a child gets from it.
+   */
+  map?: { by: 'hierarchy'; link: string; verb: string; passes: string };
+  /**
    * THE ROWS THIS LIST'S ROWS LAUNCHED, nested under them (331). Names the
    * kind loaded alongside the list (`work_session`) through
    * `launchedRowsFilter`; each drawn with ITS kind's anatomy. Needs `tree`.

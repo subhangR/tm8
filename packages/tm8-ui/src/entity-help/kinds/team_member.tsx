@@ -119,7 +119,8 @@ export const TEAM_MEMBER_HELP: KindHelpModule = {
           <p>
             A teammate’s parent is its leader, so the tree view of this list <em>is</em> the org chart. Nobody draws it
             separately. Move a teammate under another and the structure changes. A second affiliation outside the main
-            line is a <code>member_of</code> edge.
+            line is a <code>member_of</code> edge. The memories, skills and connectors of the teammates above it come
+            down to it, and the <b>Map</b> beside this list shows who builds on whom.
           </p>
         ),
       },
@@ -228,7 +229,7 @@ export const TEAM_MEMBER_HELP: KindHelpModule = {
       participates_in: 'The session it is playing right now, or played before. One teammate, many of these.',
       'relates_to:incoming': 'Sessions that ran as this teammate. The panel’s recent sessions list reads these.',
       equips: 'A skill it brings into every session it launches.',
-      'remembers:outgoing': 'Its working set. These memories are injected into each session it spawns.',
+      'remembers:outgoing': 'Its working set. These memories are injected into each session it spawns, and into those of teammates below it.',
       assigned_to: 'A task handed to this teammate.',
       'member_of:outgoing': 'A second team it also belongs to. Its main line is its parent, its leader.',
       'member_of:incoming': 'Teammates who count this one as a second team, outside their own main line.',
