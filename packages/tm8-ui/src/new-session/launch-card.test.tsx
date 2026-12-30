@@ -1,21 +1,16 @@
 // @vitest-environment jsdom
 /**
- * The launch card v3 (mock 01a0df08) in the Run popup — the card itself.
+ * The launch dialog: the task, the notes, five icons, Launch.
  *
- * What must hold: the title row is one line with + and the pinned task, and
- * + says why nothing more can go in full yet; the notes ride as promptExtra
- * and nothing is written onto the task; the strip is ONE row of type groups
- * with files first, each group a view of the selection; Attach adds several
- * at once, each to its group; uploads land in Files, can fail and be retried,
- * and hold Launch; Launch and Dispatch commit on their first press, and the
- * card collapses to one launching line (or hands off to the host through
- * `onLaunchStarted`); Dispatch refuses what the node can't carry yet and reads
- * an undelivered result as a warning; a timed-out spawn is checked before any
- * retry; Escape unwinds a menu, the drawer, then the card; a closed card
- * keeps a draft.
+ * What must hold: every icon says its value as its name and a number only for
+ * what is on; a panel stays open while things are changed in it; what is set
+ * behind an icon is what is sent; a refusal is never hidden behind one; the
+ * notes ride as promptExtra and nothing is written onto the task; Launch
+ * commits on its first press and the dialog collapses to one line (or hands
+ * off through `onLaunchStarted`); a timed-out spawn is checked before any
+ * retry; Escape closes a panel, then the dialog; a closed dialog keeps a draft.
  *
- * jsdom has no layout, so none of this says anything about clipping or the
- * card's width — the screenshots on the PR do.
+ * jsdom has no layout, so none of this says anything about clipping or width.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, waitFor, within } from '@testing-library/react';
@@ -28,8 +23,8 @@ import { controlledUpload, file, renderPopup } from './launch-test-kit';
 
 beforeEach(() => { localStorage.clear(); });
 
-describe('the title row', () => {
-  it('is + then the task, pinned; the peek is read-only and never edits the task', async () => {
+describe('the head', () => {
+  it('names the task; its text is read-only and never edits the task', async () => {
     const view = renderPopup({ loadDescription: () => Promise.resolve('Reconnect drops after 30s.'), canEditSubject: true });
     expect(view.getByTestId('lcd3-subject').textContent).toContain('Wire the launch flow');
     fireEvent.click(view.getByTestId('lcd3-subject'));
@@ -45,23 +40,6 @@ describe('the title row', () => {
     expect(view.queryByTestId('lcd3-edit-subject')).toBeNull();
   });
 
-  it('+ says why nothing more can be sent in full, and the search still filters by type', async () => {
-    const view = renderPopup();
-    await view.ready();
-    const plus = view.getByTestId('lcd3-add-full');
-    expect(plus.getAttribute('aria-disabled')).toBe('true');
-    expect(plus.getAttribute('title')).toMatch(/in-full channel/);
-    fireEvent.click(plus);
-    const menu = view.getByTestId('lcd3-full-menu');
-    expect(menu.textContent).toMatch(/in-full channel/);
-    fireEvent.click(within(menu).getByTestId('lcd3-full-type'));
-    expect(within(menu).getByTestId('lcd3-full-types').textContent).toMatch(/Memories/);
-    expect(within(menu).queryByTestId('lcd3-full-type-file')).toBeNull();
-    fireEvent.click(within(menu).getByTestId('lcd3-full-type-task'));
-    expect(within(menu).getByTestId('lcd3-full-type').textContent).toContain('Tasks');
-    expect(within(menu).getByTestId('lcd3-full-add-ent-task-2')).toBeTruthy();
-    expect(within(menu).queryByTestId('lcd3-full-add-ent-doc-other')).toBeNull();
-  });
 });
 
 describe('the notes', () => {
@@ -86,107 +64,104 @@ describe('the notes', () => {
   });
 });
 
-describe('the strip', () => {
-  it('is one row of type groups, files first, each shown only when it has a row', async () => {
+describe('the icons', () => {
+  it('say their value, and carry a number only for what is on', async () => {
     const view = renderPopup();
     await view.ready();
-    const kinds = [...view.getByTestId('lcd3-strip').querySelectorAll('[data-testid^="lcd3-group-"]')]
-      .map((el) => el.getAttribute('data-testid'));
-    expect(kinds).toEqual(['lcd3-group-file', 'lcd3-group-memory', 'lcd3-group-skill', 'lcd3-group-doc']);
-    expect(view.queryByTestId('lcd3-group-task')).toBeNull();
+    expect(view.says('robot')).toBe('forge, Claude Sonnet 5, effort high');
+    expect(view.says('connectors')).toBe('Connectors: none on');
+    expect(view.says('place')).toBe('tm8-ui, own worktree');
+    expect(view.says('attached')).toBe('Attached: 1 file, 1 memory, 1 doc');
+    expect(view.getByTestId('lcd-i-attached').textContent).toBe('3');
+    expect(view.getByTestId('lcd-i-connectors').textContent).toBe('');
   });
 
-  it('a group opens its rows with where each came from; unticking a default turns the chip amber and rides the spawn', async () => {
+  it('open one panel at a time, which stays open while things are changed and closes on Done', async () => {
     const view = renderPopup();
-    const menu = await view.openGroup('doc');
-    expect(within(menu).getByTestId('lcd3-row-ent-doc-spec').textContent).toContain('linked to the task');
-    fireEvent.click(within(within(menu).getByTestId('lcd3-row-ent-doc-spec')).getByRole('menuitemcheckbox'));
-    expect(view.getByTestId('lcd3-group-doc').getAttribute('data-edited')).toBe('true');
-    const input = await view.spawn();
-    expect(input.selection?.referenceIds).toEqual(['ent-file-log']);
+    view.panel('robot');
+    fireEvent.click(view.getByTestId('lcd-bot-tm-scout'));
+    fireEvent.click(view.getByTestId('nsx-effort-low'));
+    expect(view.getByTestId('lcd-panel-robot')).toBeTruthy();
+    view.panel('place');
+    expect(view.queryByTestId('lcd-panel-robot')).toBeNull();
+    fireEvent.click(view.getByTestId('lcd-panel-place-done'));
+    expect(view.queryByTestId('lcd-panel-place')).toBeNull();
+    expect(document.activeElement).toBe(view.getByTestId('lcd-i-place'));
   });
 
-  it('files and docs share one selection group on the wire; an untouched launch sends no selection', async () => {
+  it('what is set behind the robot is what runs', async () => {
     const view = renderPopup();
-    await view.ready();
-    const input = await view.spawn();
-    expect(input.selection).toBeUndefined();
+    view.panel('robot');
+    fireEvent.click(view.getByTestId('lcd-bot-tm-scout'));
+    fireEvent.click(view.getByTestId('nsx-effort-low'));
+    fireEvent.click(view.getByTestId('lcd-verb-coordinator'));
+    expect(await view.spawn()).toMatchObject({ teamMemberId: 'tm-scout', reasoningEffort: 'low', mode: 'coordinator' });
   });
 
-  it('"↑ in full" says why a file never can, and why nothing can yet', async () => {
+  it('the place: another folder, another branch, or no project at all', async () => {
     const view = renderPopup();
-    const files = await view.openGroup('file');
-    expect(within(files).getByTestId('lcd3-row-full-ent-file-log').getAttribute('title')).toMatch(/file references/);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    const docs = await view.openGroup('doc');
-    expect(within(docs).getByTestId('lcd3-row-full-ent-doc-spec').getAttribute('title')).toMatch(/in-full channel/);
-  });
-
-  it('+ Add in a group adds from that type only', async () => {
-    const view = renderPopup();
-    const menu = await view.openGroup('memory');
-    expect(within(menu).queryByTestId('lcd3-group-add-ent-doc-other')).toBeNull();
-    fireEvent.click(within(menu).getByTestId('lcd3-group-add-mem-extra'));
-    const input = await view.spawn();
-    expect(input.selection?.memoryIds).toEqual(['ent-mem-tokens', 'mem-extra']);
+    view.panel('place');
+    fireEvent.change(view.getByTestId('lcd-base-ref'), { target: { value: 'release' } });
+    expect(view.says('place')).toBe('tm8-ui, own worktree from release');
+    expect((await view.spawn()).workdir).toEqual({ mode: 'worktree', baseRef: 'release' });
+    view.panel('place');
+    fireEvent.click(view.getByTestId('nsx-copy-project'));
+    expect(view.says('place')).toBe('tm8-ui, shared folder');
+    fireEvent.click(view.getByTestId('nsx-workdir-scratch'));
+    expect(view.says('place')).toBe('No project');
+    expect(view.queryByTestId('nsx-copy')).toBeNull();
   });
 });
 
-describe('Attach', () => {
-  it('takes several picks at once, each into its own group; the task itself is never offered', async () => {
+describe('what it reads', () => {
+  it('an untouched launch sends no selection', async () => {
     const view = renderPopup();
     await view.ready();
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    const menu = view.getByTestId('lcd3-attach-menu');
-    expect(within(menu).queryByTestId('lcd3-attach-row-task-9')).toBeNull();
-    expect(within(menu).getByTestId('lcd3-attach-row-ent-doc-spec').getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(within(menu).getByTestId('lcd3-attach-row-ent-doc-other'));
-    fireEvent.click(within(menu).getByTestId('lcd3-attach-row-mem-extra'));
-    fireEvent.click(within(menu).getByTestId('lcd3-attach-row-sk-extra'));
-    expect(within(menu).getByTestId('lcd3-attach-add').textContent).toBe('Add 3');
-    fireEvent.click(within(menu).getByTestId('lcd3-attach-add'));
-    expect(view.queryByTestId('lcd3-attach-menu')).toBeNull();
+    expect((await view.spawn()).selection).toBeUndefined();
+  });
+
+  it('says where each came from; unticked, it stays in the list and out of the launch', async () => {
+    const view = renderPopup();
+    await view.ready();
+    view.panel('attached');
+    expect(view.getByTestId('lcd3-row-ent-doc-spec').textContent).toContain('linked to the task');
+    view.tick('ent-doc-spec');
+    expect(view.says('attached')).toBe('Attached: 1 file, 1 memory');
+    expect((await view.spawn()).selection?.referenceIds).toEqual(['ent-file-log']);
+    view.panel('attached');
+    view.tick('ent-doc-spec');
+    expect(view.says('attached')).toContain('1 doc');
+  });
+
+  it('adds what is found, never the task itself; skills are a row of their own', async () => {
+    const view = renderPopup();
+    await view.ready();
+    view.panel('attached');
+    fireEvent.focus(view.getByTestId('lcd-context-attached-find'));
+    expect(view.queryByTestId('lcd-context-attached-add-task-9')).toBeNull();
+    expect(view.queryByTestId('lcd-context-attached-add-sk-extra')).toBeNull();
+    fireEvent.click(view.getByTestId('lcd-context-attached-add-ent-doc-other'));
+    fireEvent.change(view.getByTestId('lcd-context-attached-find'), { target: { value: '7778' } });
+    expect(view.queryByTestId('lcd-context-attached-add-ent-task-2')).toBeNull();
+    fireEvent.click(view.getByTestId('lcd-context-attached-add-mem-extra'));
+    view.openRow('more', 'skills');
+    fireEvent.focus(view.getByTestId('lcd-context-skills-find'));
+    fireEvent.click(view.getByTestId('lcd-context-skills-add-sk-extra'));
     const input = await view.spawn();
     expect(input.selection?.referenceIds).toEqual(['ent-doc-spec', 'ent-file-log', 'ent-doc-other']);
     expect(input.selection?.memoryIds).toEqual(['ent-mem-tokens', 'mem-extra']);
     expect(input.selection?.skillIds).toEqual(['ent-sk-review', 'sk-extra']);
   });
 
-  it('an unticked default is SUGGESTED first in Attach, and one click ticks it back', async () => {
-    const view = renderPopup();
-    const menu = await view.openGroup('doc');
-    fireEvent.click(within(within(menu).getByTestId('lcd3-row-ent-doc-spec')).getByRole('menuitemcheckbox'));
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    const attach = view.getByTestId('lcd3-attach-menu');
-    const first = within(attach).getAllByRole('menuitemcheckbox')[0]!;
-    expect(first.getAttribute('data-testid')).toBe('lcd3-attach-suggested-ent-doc-spec');
-    fireEvent.click(first);
-    await waitFor(() => expect(view.getByTestId('lcd3-group-doc').getAttribute('data-edited')).toBeNull());
-  });
-
-  it('its type filter replaces the results while open, and keeps the picks across types', async () => {
+  it('offers the other teammates, and one that is picked is sent as someone to ask', async () => {
     const view = renderPopup();
     await view.ready();
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    const menu = view.getByTestId('lcd3-attach-menu');
-    fireEvent.click(within(menu).getByTestId('lcd3-attach-row-mem-extra'));
-    fireEvent.click(within(menu).getByTestId('lcd3-attach-type'));
-    expect(within(menu).queryByTestId('lcd3-attach-row-mem-extra')).toBeNull();
-    expect(menu.textContent).toContain('1 selected — kept while you switch type');
-    fireEvent.click(within(menu).getByTestId('lcd3-attach-type-skill'));
-    expect(within(menu).getByTestId('lcd3-attach-row-sk-extra')).toBeTruthy();
-    expect(within(menu).queryByTestId('lcd3-attach-row-ent-doc-other')).toBeNull();
-    expect(within(menu).getByTestId('lcd3-attach-add').textContent).toBe('Add 1');
-  });
-
-  it('offers teammates as a type, drawn but not sendable yet, with the reason', async () => {
-    const view = renderPopup();
-    await view.ready();
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    const row = within(view.getByTestId('lcd3-attach-menu')).getByTestId('lcd3-attach-row-tm-scout');
-    expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(row.getAttribute('title')).toMatch(/can’t take teammates/);
-    expect(within(view.getByTestId('lcd3-attach-menu')).queryByTestId('lcd3-attach-row-tm-forge')).toBeNull();
+    view.panel('attached');
+    fireEvent.focus(view.getByTestId('lcd-context-attached-find'));
+    expect(view.queryByTestId('lcd-context-attached-add-tm-forge')).toBeNull(); // it runs the launch
+    fireEvent.click(view.getByTestId('lcd-context-attached-add-tm-scout'));
+    expect(view.says('attached')).toContain('1 teammate');
+    expect((await view.spawn()).selection).toEqual({ teammateIds: ['tm-scout'] });
   });
 });
 
@@ -195,10 +170,11 @@ describe('files from this computer', () => {
     const { upload, complete } = controlledUpload();
     const view = renderPopup({ upload });
     await view.ready();
+    view.panel('attached');
     const picked = file('launch-card-sketch.png');
     fireEvent.change(view.getByTestId('lcd3-file-input'), { target: { files: [picked] } });
     expect(upload).toHaveBeenCalledWith(picked);
-    expect(view.getByTestId('lcd3-upload-upload:1').textContent).toContain('uploading…');
+    expect(view.getByTestId('lcd3-upload-upload:1').textContent).toContain('Uploading…');
     expect(view.getByTestId('nsx-send').getAttribute('aria-disabled')).toBe('true');
     expect(view.getByRole('alert').textContent).toContain('Waiting for 1 upload');
     await complete(0, 'file-1', 'launch-card-sketch.png');
@@ -210,10 +186,12 @@ describe('files from this computer', () => {
     const { upload, failAt, complete } = controlledUpload();
     const view = renderPopup({ upload });
     await view.ready();
+    view.panel('attached');
     fireEvent.change(view.getByTestId('lcd3-file-input'), { target: { files: [file('big.har')] } });
-    const key = view.getByTestId('lcd3-strip').querySelector('[data-testid^="lcd3-upload-upload:"]')!.getAttribute('data-testid')!.slice('lcd3-upload-'.length);
+    const key = view.getByTestId('lcd-panel-attached').querySelector('[data-testid^="lcd3-upload-upload:"]')!.getAttribute('data-testid')!.slice('lcd3-upload-'.length);
     await failAt(0, 'too large');
-    expect(view.getByTestId(`lcd3-upload-${key}`).getAttribute('title')).toContain('too large');
+    expect(view.getByTestId(`lcd3-upload-${key}`).textContent).toContain('too large');
+    expect(view.getByTestId('lcd-alert-uploads').textContent).toContain('did not upload');
     fireEvent.click(view.getByTestId(`lcd3-upload-retry-${key}`));
     expect(upload).toHaveBeenCalledTimes(2);
     await complete(1, 'file-2', 'big.har');
@@ -229,85 +207,47 @@ describe('files from this computer', () => {
     expect(upload).toHaveBeenCalledWith(dropped);
   });
 
-  it('with no upload path, Attach’s Files row is refused with the reason', () => {
+  it('with no upload path, it says so', () => {
     const view = renderPopup();
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    const row = view.getByTestId('lcd3-attach-files');
-    expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(row.textContent).toContain('no upload path');
+    view.panel('attached');
+    expect(view.getByTestId('lcd3-no-upload').textContent).toContain('cannot be uploaded from here');
+    expect(view.queryByTestId('lcd3-attach-files')).toBeNull();
   });
 });
 
-describe('the verb switch', () => {
-  it('sets the KIND of session — worker, coordinator, dispatcher', async () => {
-    const view = renderPopup();
-    expect(view.getByTestId('lcd-verb').textContent).toContain('RUN');
-    fireEvent.click(view.getByTestId('lcd-verb'));
-    fireEvent.click(view.getByTestId('lcd-verb-coordinator'));
-    expect((await view.spawn()).mode).toBe('coordinator');
-  });
-
-  it('opens on the opening verb’s mode', () => {
+describe('the role', () => {
+  it('opens on the opening verb’s, and is what is sent', async () => {
     const view = renderPopup({ mode: 'coordinator', verbLabel: 'Coordinate' });
-    expect(view.getByTestId('lcd-verb').textContent).toContain('COORDINATE');
+    view.panel('robot');
+    expect(view.getByTestId('lcd-verb-coordinator').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(view.getByTestId('lcd-verb-worker'));
+    expect((await view.spawn()).mode).toBe('worker');
   });
 
   const WITH_MODES = [
     { id: 'tm-forge', label: 'forge', agentTool: 'claude-code', model: 'claude-sonnet-5', mode: 'worker' },
     { id: 'tm-router', label: 'router', agentTool: 'claude-code', model: 'claude-sonnet-5', mode: 'dispatcher' },
   ];
-
-  it('DISPATCH offers only dispatcher-capable teammates, and moves onto one', async () => {
-    const view = renderPopup({ teammates: WITH_MODES });
-    fireEvent.click(view.getByTestId('lcd-verb'));
+  const asDispatcher = (over: Parameters<typeof renderPopup>[0]) => {
+    const view = renderPopup(over);
+    view.panel('robot');
     fireEvent.click(view.getByTestId('lcd-verb-dispatcher'));
-    await waitFor(() => expect(view.getByTestId('nsx-team').getAttribute('aria-label')).toBe('Teammate: router'));
-    fireEvent.click(view.getByTestId('nsx-team'));
-    const names = within(view.getByTestId('nsx-team-menu')).getAllByRole('menuitemradio').map((b) => b.textContent);
-    expect(names.some((n) => n?.includes('forge'))).toBe(false);
-  });
+    return view;
+  };
 
-  it('DISPATCH hides the Teammates type from Attach: a dispatcher gets the whole roster', async () => {
-    const view = renderPopup({ teammates: WITH_MODES });
-    await view.ready();
-    fireEvent.click(view.getByTestId('lcd-verb'));
-    fireEvent.click(view.getByTestId('lcd-verb-dispatcher'));
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    fireEvent.click(view.getByTestId('lcd3-attach-type'));
-    expect(view.queryByTestId('lcd3-attach-type-teammate')).toBeNull();
-  });
-
-  it('RUN keeps the Teammates type in Attach', async () => {
-    const view = renderPopup({ teammates: WITH_MODES });
-    await view.ready();
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    fireEvent.click(view.getByTestId('lcd3-attach-type'));
-    expect(view.getByTestId('lcd3-attach-type-teammate')).toBeTruthy();
-  });
-
-  it('DISPATCH refuses when the node doesn’t say which teammates can dispatch', () => {
-    const view = renderPopup();
-    fireEvent.click(view.getByTestId('lcd-verb'));
-    fireEvent.click(view.getByTestId('lcd-verb-dispatcher'));
-    expect(view.getByTestId('nsx-send').getAttribute('title')).toMatch(/doesn’t say which teammates can run as a dispatcher/);
-  });
-
-  it('DISPATCH locks access at Full access, with the node’s reason', async () => {
-    const view = renderPopup({ teammates: WITH_MODES });
-    fireEvent.click(view.getByTestId('lcd-verb'));
-    fireEvent.click(view.getByTestId('lcd-verb-dispatcher'));
-    const access = view.getByTestId('nsx-perm');
-    expect(access.getAttribute('aria-disabled')).toBe('true');
-    expect(access.getAttribute('title')).toMatch(/forces it for dispatchers/);
-    fireEvent.click(access);
-    expect(view.queryByTestId('nsx-perm-menu')).toBeNull();
+  it('a host that cannot hand over starts a dispatcher itself: only teammates that can, with full access', async () => {
+    const view = asDispatcher({ teammates: WITH_MODES });
+    await waitFor(() => expect(view.says('robot')).toMatch(/^router, /));
+    expect(view.queryByTestId('lcd-bot-tm-forge')).toBeNull();
+    fireEvent.click(view.getByTestId('lcd-g-access'));
+    expect(view.queryByTestId('nsx-perm')).toBeNull();
+    expect(view.getByTestId('lcd-panel-robot').textContent).toMatch(/forces it for dispatchers/);
     expect((await view.spawn()).mode).toBe('dispatcher');
   });
 
-  it('the drawer no longer carries a Session mode select', () => {
-    const view = renderPopup();
-    fireEvent.click(view.getByTestId('lcd-advanced-toggle'));
-    expect(view.queryByTestId('lcd-mode')).toBeNull();
+  it('refuses when the node doesn’t say which teammates can dispatch, in sight of the closed panel', () => {
+    const view = asDispatcher({});
+    expect(view.getByTestId('lcd-alert-refusal').textContent).toMatch(/doesn’t say which teammates can run as a dispatcher/);
   });
 });
 
@@ -458,162 +398,134 @@ describe('a spawn that timed out', () => {
 });
 
 describe('Dispatch', () => {
-  it('is absent unless a host wires it', () => {
-    expect(renderPopup().queryByTestId('launch-dispatch')).toBeNull();
-  });
-
-  it('commits on its first press, sends only the notes, and closes on success', async () => {
-    const onDispatch = vi.fn(async () => ({ delivery: 'delivered', dispatcherSpawned: false }));
+  const dispatching = (onDispatch: NonNullable<Parameters<typeof renderPopup>[0]>['onDispatch']) => {
     const view = renderPopup({ onDispatch });
+    view.panel('robot');
+    fireEvent.click(view.getByTestId('lcd-verb-dispatcher'));
+    return view;
+  };
+
+  it('hands the task over with the notes and nothing else, and closes on success', async () => {
+    const onDispatch = vi.fn(async () => ({ delivery: 'delivered', dispatcherSpawned: false }));
+    const view = dispatching(onDispatch);
+    expect(view.queryByTestId('nsx-team-menu')).toBeNull();
+    expect(view.queryByTestId('lcd-i-place')).toBeNull();
+    expect(view.getByTestId('nsx-send').textContent).toContain('Dispatch');
     fireEvent.change(view.getByTestId('lcd3-notes'), { target: { value: 'route to a UI person' } });
-    fireEvent.click(view.getByTestId('launch-dispatch'));
+    fireEvent.click(view.getByTestId('nsx-send'));
     await waitFor(() => expect(view.onDismiss).toHaveBeenCalled());
     expect(onDispatch).toHaveBeenCalledWith('route to a UI person', expect.any(String));
-  });
-
-  it('with no dispatcher read, its state is unknown — neither grey nor glowing — and the tooltip says so', () => {
-    const view = renderPopup({ onDispatch: vi.fn() });
-    const button = view.getByTestId('launch-dispatch');
-    expect(button.getAttribute('data-live')).toBeNull();
-    expect(button.querySelector('[data-unknown]')).not.toBeNull();
-    expect(button.getAttribute('title')).toMatch(/doesn’t report its dispatchers/);
+    expect(view.onSpawn).not.toHaveBeenCalled();
   });
 
   it('an undelivered request is a warning, not a success', async () => {
-    const view = renderPopup({ onDispatch: vi.fn(async () => ({ delivery: 'undelivered', dispatcherSpawned: true })) });
-    fireEvent.click(view.getByTestId('launch-dispatch'));
+    const view = dispatching(vi.fn(async () => ({ delivery: 'undelivered', dispatcherSpawned: true })));
+    fireEvent.click(view.getByTestId('nsx-send'));
     await waitFor(() => expect(view.getByRole('alert').textContent).toContain('couldn’t deliver it to the dispatcher it just started'));
     expect(view.onDismiss).not.toHaveBeenCalled();
   });
 
-  it('refuses a coordinator or dispatcher kind, and notes over 4000 characters, with the reasons', () => {
-    const view = renderPopup({ onDispatch: vi.fn() });
+  it('refuses notes over 4000 characters, with the reason', () => {
+    const onDispatch = vi.fn();
+    const view = dispatching(onDispatch);
     fireEvent.change(view.getByTestId('lcd3-notes'), { target: { value: 'x'.repeat(4001) } });
-    expect(view.getByTestId('launch-dispatch').getAttribute('title')).toMatch(/at most 4000 characters/);
-    fireEvent.change(view.getByTestId('lcd3-notes'), { target: { value: '' } });
-    fireEvent.click(view.getByTestId('lcd-verb'));
-    fireEvent.click(view.getByTestId('lcd-verb-coordinator'));
-    const button = view.getByTestId('launch-dispatch');
-    expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(button.getAttribute('title')).toMatch(/can’t ask for a coordinator yet/);
-    fireEvent.click(button);
-    expect(view.props.onDispatch).not.toHaveBeenCalled();
+    expect(view.getByRole('alert').textContent).toMatch(/at most 4000 characters/);
+    fireEvent.click(view.getByTestId('nsx-send'));
+    expect(onDispatch).not.toHaveBeenCalled();
   });
 
   it('a retried dispatch reuses its key', async () => {
     const onDispatch = vi.fn()
       .mockImplementationOnce(() => Promise.reject(new Error('flaky')))
       .mockImplementation(async () => ({ delivery: 'delivered' }));
-    const view = renderPopup({ onDispatch });
-    fireEvent.click(view.getByTestId('launch-dispatch'));
-    await waitFor(() => expect(onDispatch).toHaveBeenCalledTimes(1));
+    const view = dispatching(onDispatch);
+    fireEvent.click(view.getByTestId('nsx-send'));
     await waitFor(() => expect(view.getByRole('alert')).toBeTruthy());
-    fireEvent.click(view.getByTestId('launch-dispatch'));
+    fireEvent.click(view.getByTestId('nsx-send'));
     await waitFor(() => expect(onDispatch).toHaveBeenCalledTimes(2));
     expect(onDispatch.mock.calls[1]![1]).toBe(onDispatch.mock.calls[0]![1]);
   });
 });
 
 describe('the keyboard', () => {
-  it('Escape closes a menu first, then the drawer, then the popup', () => {
+  it('⌘. opens the last panel, Escape closes a panel first, then the dialog', () => {
     const view = renderPopup();
-    fireEvent.click(view.getByTestId('lcd3-attach'));
+    fireEvent.keyDown(document, { key: '.', metaKey: true });
+    expect(view.getByTestId('lcd-panel-more')).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(view.queryByTestId('lcd3-attach-menu')).toBeNull();
-    fireEvent.click(view.getByTestId('lcd-advanced-toggle'));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(view.getByTestId('lcd-drawer').getAttribute('data-open')).toBeNull();
+    expect(view.queryByTestId('lcd-panel-more')).toBeNull();
     expect(view.onDismiss).not.toHaveBeenCalled();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(view.onDismiss).toHaveBeenCalled();
   });
 });
 
-describe('the bottom band', () => {
-  it('access starts on the teammate’s default and sends none until changed', async () => {
+describe('behind the robot', () => {
+  it('permissions start on the teammate’s own and are sent only when changed', async () => {
     const view = renderPopup();
-    expect(view.getByTestId('nsx-perm').getAttribute('aria-label')).toMatch(/Default/);
     expect((await view.spawn()).accessMode).toBeUndefined();
+    view.openRow('robot', 'access');
+    fireEvent.click(view.getByTestId('nsx-perm-plan'));
+    expect(view.says('robot')).toContain('Plan');
+    expect((await view.spawn()).accessMode).toBe('plan');
+    fireEvent.click(view.getByTestId('lcd-i-robot'));
   });
 
-  it('the effort menu offers exactly the stops the model takes', () => {
+  it('effort offers exactly the stops the model takes', () => {
     const view = renderPopup();
-    fireEvent.click(view.getByTestId('nsx-effort'));
-    const stops = within(view.getByTestId('lcd-effort-menu')).getAllByRole('menuitemradio').map((b) => b.textContent?.replace('✓', ''));
-    expect(stops).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
+    view.panel('robot');
+    expect(within(view.getByTestId('nsx-effort')).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
   });
 
-  it('the model button wears the company of the picked model, not of the tool it runs on', () => {
-    const view = renderPopup();
-    const company = () => view.getByTestId('nsx-model').querySelector('[data-tool-kind]')?.getAttribute('data-tool-kind');
-    expect(company()).toBe('claude');
-    for (const [label, kind] of [['Grok 4.7', 'grok'], ['Kimi K3.1 Pro', 'kimi'], ['OpenAI GPT 6.2 Sol', 'codex']] as const) {
-      fireEvent.click(view.getByTestId('nsx-model'));
-      fireEvent.click(within(view.getByTestId('nsx-model-menu')).getByText(label));
-      expect(company(), label).toBe(kind);
-    }
-  });
-
-  it('a teammate saved with a retired model opens on the replacement and says why; Ultra says what it costs', () => {
+  it('a teammate saved with a retired model says so over the row, with the way to change it; Ultra says what it costs', () => {
     const view = renderPopup({ teammates: [{ id: 'tm-codex', label: 'Codex Teammate', agentTool: 'codex', model: 'gpt-6.2-sol', modelNote: 'GPT 5.6 was retired.' }] });
-    expect(view.getByTestId('nsx-model').getAttribute('aria-label')).toBe('Model: OpenAI GPT 6.2 Sol');
-    expect(view.getByTestId('launch-model-note').textContent).toBe('GPT 5.6 was retired.');
-    fireEvent.click(view.getByTestId('nsx-effort'));
-    expect(view.getByTestId('lcd-effort-menu').textContent).toContain('Ultra · starts helper agents · most costly');
+    expect(view.says('robot')).toContain('OpenAI GPT 6.2 Sol');
+    const line = view.getByTestId('lcd-alert-model');
+    expect(line.textContent).toContain('GPT 5.6 was retired.');
+    fireEvent.click(within(line).getByRole('button', { name: 'Change' }));
+    expect(view.getByTestId('nsx-effort-ultra').getAttribute('title')).toContain('starts helper agents · most costly');
   });
 });
 
 describe('remembered picks, per teammate', () => {
   it('a successful launch remembers them, and the next popup for that teammate restores them', async () => {
     const first = renderPopup();
-    fireEvent.click(first.getByTestId('nsx-effort'));
-    fireEvent.click(within(first.getByTestId('lcd-effort-menu')).getByRole('menuitemradio', { name: 'Low' }));
+    first.panel('robot');
+    fireEvent.click(first.getByTestId('nsx-effort-low'));
     await first.spawn();
     first.unmount();
     const second = renderPopup();
-    await waitFor(() => expect(second.getByTestId('nsx-effort').getAttribute('aria-label')).toBe('Reasoning effort: Low'));
+    await waitFor(() => expect(second.says('robot')).toContain('effort low'));
     expect((await second.spawn()).reasoningEffort).toBe('low');
   });
 });
 
-describe('present-only: the card draws what this launch carries', () => {
+describe('a remembered model that takes no effort', () => {
+  it('does not leave the next model without one', async () => {
+    const first = renderPopup();
+    first.pickModel('Claude Haiku 4.5');
+    expect((await first.spawn()).reasoningEffort).toBeUndefined();
+    first.unmount();
+    const second = renderPopup();
+    await waitFor(() => expect(second.says('robot')).toContain('Haiku 4.5'));
+    second.pickModel('Claude Opus 5.5');
+    expect((await second.spawn()).reasoningEffort).toBe('high');
+  });
+});
+
+describe('nothing to say is not said', () => {
   const EMPTY = { items: [], total: 0, budget: null, floor: 1.5, minEntries: 1 };
 
-  it('nothing attached ⇒ just Attach: no group chips and no placeholder sentence', async () => {
-    const view = renderPopup({
-      selection: { load: async () => ({ ...LAUNCH_DEFAULTS, memories: EMPTY, skills: EMPTY, references: EMPTY }) },
-    });
-    await waitFor(() => expect(view.queryByTestId('lcd3-strip-empty')).toBeNull());
-    expect(view.getByTestId('lcd3-attach')).toBeTruthy();
-    expect(view.getByTestId('lcd3-strip').children).toHaveLength(0);
-    expect(view.getByTestId('launch-card').textContent).not.toMatch(/None\.|Empty\.|Nothing else|Nothing attached/);
+  it('nothing attached: no number, and no line', async () => {
+    const view = renderPopup({ selection: { load: async () => ({ ...LAUNCH_DEFAULTS, memories: EMPTY, skills: EMPTY, references: EMPTY }) } });
+    await waitFor(() => expect(view.getByTestId('nsx-send').getAttribute('aria-disabled')).toBe('false'));
+    expect(view.says('attached')).toBe('Attach files, memories or tasks');
+    expect(view.getByTestId('lcd-i-attached').textContent).toBe('');
+    expect(view.queryByRole('alert')).toBeNull();
   });
 
-  it('a group whose every row is unticked leaves the card once its menu closes — and stays one click away in Attach', async () => {
-    const view = renderPopup();
-    const menu = await view.openGroup('memory');
-    fireEvent.click(within(menu).getByRole('menuitemcheckbox'));
-    expect(view.getByTestId('lcd3-group-memory')).toBeTruthy(); // its menu is still open
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(view.queryByTestId('lcd3-group-memory')).toBeNull());
-    expect(view.getByTestId('lcd3-attach-suggested-count').textContent).toContain('1 suggested');
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    expect(view.queryByTestId('lcd3-attach-row-ent-mem-tokens')).toBeNull(); // listed once, under Suggested
-    fireEvent.click(view.getByTestId('lcd3-attach-suggested-ent-mem-tokens'));
-    await waitFor(() => expect(view.getByTestId('lcd3-group-memory')).toBeTruthy());
-    expect(view.queryByTestId('lcd3-attach-suggested-count')).toBeNull();
-  });
-
-  it('the in-full lane is not drawn while nothing is in full; + stays', () => {
-    const view = renderPopup();
-    expect(view.queryByTestId('lcd3-full-lane')).toBeNull();
-    expect(view.getByTestId('lcd3-add-full')).toBeTruthy();
-  });
-
-  it('connectors: the block is hidden at count 0 but the picker stays mounted', () => {
-    const view = renderPopup();
-    const slot = view.getByTestId('lcd3-connectors');
-    expect(slot.hidden).toBe(true);
+  it('the connector list stays mounted while it is closed', () => {
+    expect(renderPopup().getByTestId('lcd-panel-connectors').hidden).toBe(true);
   });
 });
 
@@ -690,13 +602,13 @@ describe('a press in flight', () => {
   });
 });
 
-describe('the advanced drawer', () => {
+describe('the ··· panel', () => {
   it('reads the plugin facts when it first opens — not at open, and not again on every render', async () => {
     const loadInstalledPlugins = vi.fn(async () => ({ installed: ['sales@synced'] }));
     const view = renderPopup({ loadInstalledPlugins });
     await view.ready();
     expect(loadInstalledPlugins).not.toHaveBeenCalled();
-    fireEvent.click(view.getByTestId('lcd-advanced-toggle'));
+    fireEvent.click(view.getByTestId('lcd-i-more'));
     await waitFor(() => expect(loadInstalledPlugins).toHaveBeenCalledTimes(1));
     fireEvent.change(view.getByTestId('lcd3-notes'), { target: { value: 'a re-render' } });
     fireEvent.change(view.getByTestId('lcd3-notes'), { target: { value: 'another' } });
@@ -755,8 +667,7 @@ describe('round 3: a press and what is still on the card', () => {
     const view = renderPopup({ onSpawn: vi.fn(() => new Promise<void>(() => {})) });
     await view.ready();
     await waitFor(() => expect(view.getByTestId('nsx-send').getAttribute('aria-disabled')).toBe('false'));
-    fireEvent.click(view.getByTestId('nsx-model'));
-    expect(view.getByTestId('nsx-model-menu')).toBeTruthy();
+    view.panel('robot');
     fireEvent.keyDown(document, { key: 'Enter', metaKey: true });
     await view.findByTestId('lcd3-launching');
     act(() => { vi.advanceTimersByTime(DETACH_AFTER_MS); });
@@ -800,12 +711,14 @@ describe('round 3: a press and what is still on the card', () => {
 describe('round 3: connectors', () => {
   const portWith = (catalog: () => Promise<never>) => ({ catalog }) as unknown as McpPort;
 
-  it('a connector read that FAILED shows its line and Retry — the block is not hidden', async () => {
+  it('a connector read that FAILED says so in the list, with Retry', async () => {
     const port = portWith(() => Promise.reject(new Error('down')));
     const view = renderPopup({}, (card) => <McpProvider port={port}>{card}</McpProvider>);
-    const slot = view.getByTestId('lcd3-connectors');
-    await waitFor(() => expect(slot.hidden).toBe(false));
-    expect(within(slot).getByRole('alert').textContent).toContain('Retry connectors');
+    fireEvent.click(view.getByTestId('lcd-i-connectors'));
+    const list = view.getByTestId('lcd-panel-connectors');
+    expect(list.hidden).toBe(false);
+    await waitFor(() => expect(within(list).getByRole('alert').textContent).toContain('Retry connectors'));
+    expect(view.queryByTestId('lcd3-connectors-empty')).toBeNull();
   });
 
   it('while connectors are still read, an untouched pick never holds Launch, and the block stays hidden', async () => {
@@ -814,9 +727,8 @@ describe('round 3: connectors', () => {
     const port = portWith(() => new Promise<never>(() => {}));
     const view = renderPopup({}, (card) => <McpProvider port={port}>{card}</McpProvider>);
     await view.ready();
-    expect(view.getByTestId('nsx-send').getAttribute('title')).not.toMatch(/connectors/i);
     expect(view.getByTestId('nsx-send').getAttribute('aria-disabled')).toBe('false');
-    expect(view.getByTestId('lcd3-connectors').hidden).toBe(true);
+    expect(view.getByTestId('lcd-panel-connectors').hidden).toBe(true);
   });
 });
 
@@ -861,7 +773,7 @@ describe('round 4', () => {
     fireEvent.keyDown(document, { key: '.', metaKey: true });
     await act(async () => { await Promise.resolve(); });
     expect(loadInstalledPlugins).not.toHaveBeenCalled();
-    expect(view.getByTestId('lcd-drawer').getAttribute('data-open')).toBeNull();
+    expect(view.queryByTestId('lcd-panel-more')).toBeNull();
   });
 
   it('after a handoff to a host that keeps the card mounted, what is typed next is kept as a draft', async () => {

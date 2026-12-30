@@ -27,7 +27,7 @@ import {
 
 export type StripKind = 'file' | 'memory' | 'skill' | 'teammate' | 'task' | 'doc' | 'artifact' | 'drawing';
 
-/** The strip's groups: the three selection groups, plus teammates (Decision 7 — not sendable until `selection.teammateIds`). */
+/** The strip's groups: the three selection groups, plus the teammates the agent can ask (`selection.teammateIds`). */
 export type StripGroupKey = SpawnSelectionGroup | 'teammates';
 
 export interface StripKindDef {
@@ -63,16 +63,6 @@ export function stripKindOf(group: StripGroupKey, kind: string): StripKind {
   return (STRIP_KINDS.some((def) => def.kind === kind) ? kind : 'doc') as StripKind;
 }
 
-/** Only these can be sent in full (rev 3): files, artifacts and drawings have no text to inline. */
-export const IN_FULL_KINDS: readonly StripKind[] = ['memory', 'skill', 'task', 'doc'];
-
-export const NOT_IN_FULL_REASON: Readonly<Partial<Record<StripKind, string>>> = {
-  file: 'Files go in as file references, never inlined.',
-  teammate: 'A teammate goes in as a roster entry, never inlined.',
-  artifact: 'An artifact has no text to inline — it stays in the strip.',
-  drawing: 'A drawing has no text to inline — it stays in the strip.',
-};
-
 export type StripSource = 'default' | 'added' | 'jev';
 
 export interface StripRow {
@@ -88,8 +78,6 @@ export interface StripRow {
   jev: 'picked' | 'left-out' | null;
   /** Jev's words for the row, when it said any. */
   jevWhy: string | null;
-  /** Why this row can't reach the launch yet (teammates: no `selection.teammateIds`). */
-  unsent?: string;
 }
 
 export interface StripGroup {

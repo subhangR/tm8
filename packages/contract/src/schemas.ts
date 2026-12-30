@@ -1,3 +1,4 @@
+import { CLAUDE_CONNECTORS_LIMIT } from './claude-connectors.js';
 import { McpServerEntitySchema, McpSelectionsSchema } from './mcp.js';
 import { ToolEntitySchema, ToolRunSchema } from './tools.js';
 import { BridgeDeliverySchema, BridgeEntitySchema, MessageBridgeViewSchema } from './bridges.js';
@@ -4315,6 +4316,10 @@ const executionSpawnInputObject = z.object({
   jevRunId: SpawnUuidSchema.optional(),
   harnessSurface: z.enum(['minimal', 'inherit']).optional(),
   plugins: z.array(z.string().trim().min(1).max(200)).max(64).optional(),
+  claudeConnectors: z.array(z.object({
+    name: z.string().min(1).max(200),
+    url: z.string().url().max(2000),
+  }).strict()).max(CLAUDE_CONNECTORS_LIMIT).optional(),
   cols: TerminalDimSchema,
   rows: TerminalDimSchema,
 }).strict();

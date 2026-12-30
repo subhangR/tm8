@@ -274,4 +274,16 @@ export {
 } from './context-index.js';
 
 export { resolveMemberCredentialHome } from './member-credential-home.js';
+export { resolveAgentBinary, withAgentBinDirs } from './manifest.js';
+export {
+  asClaudeConnectorChoice,
+  claudeConnectorSettings,
+  claudeConnectorsUnavailable,
+  CLAUDE_CONNECTOR_NAME_PREFIX,
+  CLAUDE_CONNECTORS_UNAVAILABLE_WORDS,
+  isConnectorPick,
+  pluginServersAt,
+  widerAllowlist,
+} from './claude-connectors.js';
+export type { ClaudeConnectorChoice, ClaudeConnectorPick, ClaudeConnectorsUnavailable } from './claude-connectors.js';
 export { applyAgentCredentialEnv } from './agent-credential-injection.js';

@@ -6820,6 +6820,16 @@ export interface ExecutionSpawnInput extends CommandContext {
    */
   plugins?: string[];
   /**
+   * Connectors of the caller's OWN claude.ai account this session may use
+   * (`launch.claudeConnectors` lists them). Absent: none, as always. The
+   * session gets exactly these and acts with the caller's account, so only a
+   * person names them, and only for a claude-code session on their own Claude
+   * login (or the node's, for its admin); anything else is refused. Recorded as
+   * `launch.harnessChoice.claudeConnectors`; a resume by the same person keeps
+   * them, a child session never gets them.
+   */
+  claudeConnectors?: import('./claude-connectors.js').ClaudeConnectorPick[];
+  /**
    * The terminal geometry the client has measured for the pane this session
    * will be shown in, so the PTY BOOTS at the real width instead of the 80x24
    * default. Load-bearing, not cosmetic: a full-screen agent TUI lays its
