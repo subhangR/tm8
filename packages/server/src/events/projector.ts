@@ -1472,6 +1472,7 @@ export class PgEntityProjector implements EntityProjector {
             ? (r.tm_mode as (typeof TEAM_MEMBER_MODES)[number])
             : null,
           permissionMode: r.tm_permission_mode,
+          avatar: r.tm_avatar,
         };
       case 'work_session':
         return {

@@ -2055,6 +2055,7 @@ export function stateOf(row: EntityRow, ctx: AssemblyContext): EntityState {
         // picker can filter "coordinators only" without a per-row round trip.
         mode: teamMemberMode(row.team_member_mode),
         permissionMode: row.team_member_permission_mode,
+        avatar: row.team_member_avatar,
       };
     case 'work_session':
       return {

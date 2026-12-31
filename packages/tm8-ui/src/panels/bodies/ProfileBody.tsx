@@ -24,6 +24,7 @@ import { presentSession, presentationStyle } from '../../terminal/session-presen
 import { toSessionRow } from '../../terminal/session-row';
 import { EmptyBody } from '../detail/PanelStates';
 import { HollowInline, HollowStat } from '../honesty/HollowValue';
+import { BotBlock } from '../../bots/BotBlock';
 import './profile-body.css';
 
 /**
@@ -83,6 +84,7 @@ export const PROFILE_BLOCKS = [
   'epistemics',
   'peer-rows',
   'skill-equipment',
+  'bot',
 ] as const;
 
 export type ProfileBlockName = (typeof PROFILE_BLOCKS)[number];
@@ -152,6 +154,8 @@ export interface ProfileBodyProps {
    * falls back to the read-only `equipped` list.
    */
   skillEquipment?: ReactNode;
+  /** Save another bot for this teammate. Intent only, like `memoryAuthoring`; absent ⇒ no picker. */
+  onPickBot?: ((avatar: string) => Promise<void>) | undefined;
 }
 
 
@@ -166,6 +170,7 @@ export function ProfileBody({
   memoryAuthoring,
   onMarkMemory,
   skillEquipment,
+  onPickBot,
 }: ProfileBodyProps) {
   if (blocks.length === 0) {
     return (
@@ -206,6 +211,7 @@ export function ProfileBody({
           memoryAuthoring={memoryAuthoring}
           onMarkMemory={onMarkMemory}
           skillEquipment={skillEquipment}
+          onPickBot={onPickBot}
         />
       ))}
     </div>
@@ -221,6 +227,7 @@ function ProfileBlock({
   memoryAuthoring,
   onMarkMemory,
   skillEquipment,
+  onPickBot,
 }: {
   detail: EntityDetail;
   block: ProfileBlockRef;
@@ -230,12 +237,17 @@ function ProfileBlock({
   memoryAuthoring?: MemoryAuthoring | null;
   onMarkMemory?: ((mark: MemoryMarkKind) => void) | null;
   skillEquipment?: ReactNode;
+  onPickBot?: ((avatar: string) => Promise<void>) | undefined;
 }) {
   const params = block.params ?? {};
   const body = (() => {
     switch (block.block) {
       case 'identity':
         return <IdentityBlock detail={detail} params={params} />;
+      case 'bot': {
+        const state = record(detail.state);
+        return <BotBlock name={detail.title} model={scalar(state.model)} avatar={scalar(state.avatar)} onPick={onPickBot} />;
+      }
       case 'bio':
         return <BioBlock detail={detail} params={params} />;
       case 'stat-tiles':
