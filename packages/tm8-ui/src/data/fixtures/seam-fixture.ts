@@ -3845,6 +3845,9 @@ export function createFixtureSeam(): FixtureSeam {
           parentId: input.parentId ?? null,
           ...(input.position !== undefined ? { position: input.position } : {}),
           ...(input.kind === 'memory' ? { excerpt: derivedTitle } : {}),
+          /* The node starts every lifecycle kind in To Do; without it a teammate
+             made here is missing from the desktop list, which opens on that tier. */
+          ...(input.kind === 'team_member' ? { category: 'to_do' as const } : {}),
           state: defaultStateFor(input),
         });
         if (input.kind === 'graph') {

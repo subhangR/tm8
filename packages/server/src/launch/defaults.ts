@@ -126,7 +126,7 @@ export function registerLaunchDefaultsHandler(registry: HandlerRegistry, deps: F
       const memories: Draft[] = memoryRows.map((row) => ({
         entityId: row.entityId,
         kind: 'memory',
-        via: row.fromTeammate ? 'teammate' : 'task',
+        via: row.depth === null ? 'task' : row.depth === 0 ? 'teammate' : 'inherited',
         fallbackTitle: 'Memory',
         measure: (header) => {
           const text = rendered.get(row.entityId);

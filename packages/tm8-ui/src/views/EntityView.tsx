@@ -111,6 +111,8 @@ import { storySurfaceFor } from './storySurface';
 import { launchContextSurfaceFor } from './launchContextSurface';
 import { crossSpaceRefsSurfaceFor } from './crossSpaceRefsSurface';
 import { AuxEntityPanel } from './auxPanel';
+import { EntityMap, LayoutSwitch, MapInspector, modelCaption } from '../entity-map';
+import { nextMutationId } from '../authoring/commands';
 import { opensInCraft, withEntityKind } from './openEntityOnPhone';
 import { representedThreadMessageCount } from './message-thread';
 import { useChatCounts } from '../entity-chat';
@@ -162,10 +164,13 @@ export interface EntityViewProps {
   /**
    * §1.1 mode wiring: the shell holds the layout mode (it is route state) and
    * this screen passes it through to the panel. Absent ⇒ the kind's registry
-   * default. READ-ONLY since the view switcher was removed (2026-08-19) —
-   * nothing on this screen writes a mode back, so there is no `onMode`.
+   * default. The general view switcher was removed (2026-08-19); the one thing
+   * here that writes a mode back is the List | Map pair of a kind that
+   * declares `list.map`, through `onMode`.
    */
   mode?: CollectionMode;
+  /** Absent ⇒ the List | Map pair is not drawn: it would press and do nothing. */
+  onMode?(mode: CollectionMode | undefined): void;
   /**
    * W3 — the board's grouping, route state exactly like `mode`: the shell
    * holds it and this screen passes it through. Absent ⇒ the panel's local
@@ -275,16 +280,30 @@ export function EntityView(props: EntityViewProps) {
    */
   const { oneSurface } = useMobileSurface();
 
+  /**
+   * THE MAP HOLDS ITS OWN SELECTION. The screen stack's top is an ADDRESS
+   * (`e/{id}`), and writing it would replace `mode=graph` with the entity's
+   * page: opening a node would take the map away.
+   */
+  const mapMode = props.mode === 'graph' && getKind(kind).list.map != null;
+  const [mapSelected, setMapSelected] = useState<EntityId | null>(null);
+  /** The entity just created from the map, whose settings open on its name. */
+  const [mapFresh, setMapFresh] = useState<EntityId | null>(null);
+
   const screen = useScreenStack(screenKeyOf.kind(kind));
-  const selectedId = screen.selected;
+  const selectedId = mapMode ? mapSelected : screen.selected;
   const setSelectedId = useCallback(
     (id: EntityId | null) => {
+      if (mapMode) {
+        setMapSelected(id);
+        return;
+      }
       if (id === null) screen.clear();
       else screen.open(id);
     },
     // `screen` is rebuilt each render; its key is the only identity that
     // matters and it is derived from `kind`.
-    [kind], // eslint-disable-line react-hooks/exhaustive-deps
+    [kind, mapMode], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const [aux, setAux] = useState<AuxTarget | null>(null);
   /*
@@ -346,6 +365,8 @@ export function EntityView(props: EntityViewProps) {
   useEffect(() => {
     setAux(null);
     setDetailTab('content');
+    setMapSelected(null);
+    setMapFresh(null);
   }, [kind]);
 
   useEffect(() => {
@@ -534,7 +555,10 @@ export function EntityView(props: EntityViewProps) {
     // the create commits before the user types. `placeholderNameFor` settles both.
     placeholderTitle: placeholderNameFor(config, placeholderTitleFor(config.label)),
     commands: data.seam.commands,
-    onCreated: (id) => setSelectedId(id as EntityId),
+    onCreated: (id) => {
+      if (mapMode) setMapFresh(id as EntityId);
+      setSelectedId(id as EntityId);
+    },
   });
 
   // Esc walks DOWN one level per press — the canvas's own law, extended one
@@ -546,6 +570,8 @@ export function EntityView(props: EntityViewProps) {
       // A focused terminal, an open sheet, or the doc editor's own esc-cancels
       // owns its Esc; only act when the event reaches the document unclaimed.
       if (event.defaultPrevented) return;
+      /* A dialog over the map (a new memory) is the topmost rung. */
+      if (mapMode && document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       event.preventDefault();
       if (aux !== null) {
         setAux(null);
@@ -559,13 +585,14 @@ export function EntityView(props: EntityViewProps) {
        */
       setAux(null);
       setDetailTab('content');
-      screen.pop();
+      if (mapMode) setMapSelected(null);
+      else screen.pop();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
     // `screen.pop` is stable per key; `kind` is that key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, aux, kind]);
+  }, [selectedId, aux, kind, mapMode]);
 
   /** Opening is a read: it navigates and records a read mark, and never
       settles an attention request (Attention v2 — see `open-entity.ts`). */
@@ -727,7 +754,10 @@ export function EntityView(props: EntityViewProps) {
     detail,
     spaceId: data.spaceId,
     commands: data.seam.commands,
-    onCreated: (id) => setSelectedId(id),
+    onCreated: (id) => {
+      if (mapMode) setMapFresh(id);
+      setSelectedId(id);
+    },
     /* The topic lives in the DETAIL and the echo carries only the summary —
        without this the header renames and the hub body keeps the old topic. */
     onSaved: (id) => props.data.refetchDetail(id),
@@ -1018,6 +1048,107 @@ export function EntityView(props: EntityViewProps) {
     />
   ) : null);
 
+  /** The whole collection: a map with a missing page is a wrong map. */
+  const mapRows = mapMode ? data.rowsFor(kind)() : [];
+  const mapPage = mapMode ? data.pageStateOf(kind)() : null;
+  useEffect(() => {
+    if (mapPage?.hasMore && !mapPage.loading) data.loadMore(kind)();
+  }, [data, kind, mapPage?.hasMore, mapPage?.loading]);
+
+  const needDetail = useCallback((id: string) => data.pull?.(id), [data]);
+  const layoutSwitch = config.list.map && props.onMode ? (
+    <LayoutSwitch
+      label={`${config.labelPlural} layout`}
+      mapped={mapMode}
+      onChange={(mapped) => props.onMode?.(mapped ? 'graph' : undefined)}
+    />
+  ) : null;
+
+  const openMappedPage = () => {
+    if (!selectedId) return;
+    if (openPhonePage && oneSurface) {
+      /* After the push, never before: see `openRelated`. */
+      openPhonePage(selectedId, kind);
+      setMapSelected(null);
+      return;
+    }
+    navStore.getState().navigate({
+      view: 'entity',
+      entityId: selectedId,
+      origin: config.slug ? { slug: config.slug, mode: 'graph' } : null,
+    });
+  };
+
+  const inspector = mapMode && selectedId ? (
+    <MapInspector
+      detail={detail ?? null}
+      config={config}
+      rows={mapRows}
+      fresh={mapFresh === selectedId}
+      detailOf={(id) => data.detailOf(id as EntityId) ?? null}
+      need={needDetail}
+      commands={data.seam.commands}
+      {...(data.launch.loadLaunchDefaults ? { loadDefaults: data.launch.loadLaunchDefaults } : {})}
+      memoryAuthoring={memoryWorkingSet.authoring}
+      onSaved={(id) => {
+        setMapFresh(null);
+        props.data.refetchDetail(id);
+      }}
+      onLink={async (parentId) => {
+        if (!detail) return;
+        const result = await data.seam.commands.moveEntity(selectedId, {
+          parentId,
+          position: mapRows.filter((row) => row.parentId === parentId).length,
+          expectedVersion: detail.version,
+          clientMutationId: nextMutationId(),
+        });
+        data.reconcileCommand(result);
+        props.data.refetchDetail(selectedId);
+      }}
+      {...(config.list.quickCreate ? { onAddChild: () => verbs.onAction('add-child') } : {})}
+      onSelect={(id) => selectFromList(id)}
+      onOpenEntity={(id) => {
+        openRelated(id as EntityId);
+        if (oneSurface) setMapSelected(null);
+      }}
+      onOpenPage={openMappedPage}
+      {...(oneSurface ? {} : { onClose: () => { setSelectedId(null); setAux(null); } })}
+    />
+  ) : null;
+
+  const map = mapMode ? (
+    <section className="em-map" id="entity-view-list" aria-label={`${config.labelPlural} map`}>
+      <div className="em-bar">
+        <span className="em-bar__count" aria-live="polite">
+          {mapPage?.loading && mapRows.length === 0
+            ? 'Loading…'
+            : `${mapRows.length} ${(mapRows.length === 1 ? config.label : config.labelPlural).toLowerCase()}`}
+        </span>
+        {layoutSwitch}
+        {config.list.quickCreate ? (
+          <button type="button" className="em-btn em-btn--main" onClick={() => void createFlow.create()}>
+            New {config.label.toLowerCase()}
+          </button>
+        ) : null}
+      </div>
+      <EntityMap
+        rows={mapRows}
+        loading={mapPage?.loading ?? false}
+        selectedId={selectedId}
+        onSelect={(id) => {
+          setMapFresh(null);
+          selectFromList(id);
+        }}
+        noun={config.label.toLowerCase()}
+        nouns={config.labelPlural.toLowerCase()}
+        verb={config.list.map!.verb}
+        captionOf={modelCaption}
+        covered={oneSurface}
+        {...(config.list.quickCreate ? { onCreate: () => void createFlow.create() } : {})}
+      />
+    </section>
+  ) : null;
+
   /*
    * The aux column's CONTAINER, chosen by arrangement.
    *
@@ -1048,7 +1179,7 @@ export function EntityView(props: EntityViewProps) {
       data-kind={kind}
       data-mode={selectedId ? 'detail' : 'list'}
       data-aux={aux ? aux.sort : 'none'}
-      data-layout={boardMode ? 'board' : 'columns'}
+      data-layout={boardMode ? 'board' : mapMode ? 'map' : 'columns'}
       /* The solved widths reach the stylesheet as custom properties rather than
          as inline widths on each column, so the CSS keeps owning the floors and
          the borders while this file owns the arithmetic. */
@@ -1211,8 +1342,18 @@ export function EntityView(props: EntityViewProps) {
         the floating create button and the narrowing cluster below are gone
         from this shell.
       */}
+      {map}
+      {/* The sheet makes everything behind it inert, the memory composer at this
+          root included, so it steps aside while a memory is being written. */}
+      {oneSurface && inspector && !memoryWorkingSet.composer.open ? (
+        <MobileSheet title={detail?.title ?? config.label} onDismiss={() => setSelectedId(null)} testId="entity-map-sheet">
+          {inspector}
+        </MobileSheet>
+      ) : null}
+      {mapMode ? null : (<>
       {oneSurface && !selectedId ? (
         <PhoneEntityList
+          {...(layoutSwitch ? { layoutSwitch } : {})}
           config={config}
           spaceId={data.spaceId}
           {...needsMeListSource(attentionApi, kind, data, {
@@ -1235,6 +1376,7 @@ export function EntityView(props: EntityViewProps) {
       ) : null}
       {oneSurface ? null : (
       <section className="ev-list" id="entity-view-list" aria-label={`${config.labelPlural} list`}>
+        {layoutSwitch ? <div className="em-bar em-bar--list">{layoutSwitch}</div> : null}
         {/* A kind whose list is its own table (`list.surface`): the loops
             table reads `loops.list`, whose rows carry what a summary cannot. */}
         {config.list.surface === 'loops' ? (
@@ -1329,6 +1471,7 @@ export function EntityView(props: EntityViewProps) {
         )}
       </section>
       )}
+      </>)}
 
       {/* The phone's create is the list header's ＋ now (PhoneEntityList) —
           the same `createFlow`, so there is still one create path. */}
@@ -1356,7 +1499,7 @@ export function EntityView(props: EntityViewProps) {
         bar asks, and the same counts the desktop tab strip is given. No kind is
         named here and no action id is (§15.2).
       */}
-      {oneSurface && selectedId && detail ? (
+      {oneSurface && selectedId && detail && !mapMode ? (
         <EntityFab
           label={`${getKind(detail.kind).label} actions`}
           items={panelMenuItems({
@@ -1403,7 +1546,7 @@ export function EntityView(props: EntityViewProps) {
           there is no neighbour. It measured 8x384 in the tap census — the
           single worst target on Tasks, and a control a thumb can only be
           disappointed by. */}
-      {boardMode || oneSurface ? null : (
+      {boardMode || oneSurface || (mapMode && !selectedId) ? null : (
         <PanelResizer
           side="right"
           label={`${config.label} detail`}
@@ -1435,7 +1578,7 @@ export function EntityView(props: EntityViewProps) {
         invisible list still reads the space-wide attention store on
         every phone screen, and the phone is where that costs the most.
       */}
-      {boardMode || (oneSurface && !selectedId) ? null : (
+      {boardMode || (oneSurface && !selectedId) || (mapMode && (oneSurface || !selectedId)) ? null : (
         <main
           className="ev-detail"
           aria-label={`${config.label} detail`}
@@ -1450,7 +1593,7 @@ export function EntityView(props: EntityViewProps) {
               combined into one row. Deliberately NOT filtered to `kind` —
               attention lives on entities, so a doc waiting on you must show
               while the Tasks list is open. */}
-          {detailPanel ? <MessagesDoorProvider value={messagesDoor}>{detailPanel}</MessagesDoorProvider> : (attentionApi ? (
+          {inspector ? inspector : detailPanel ? <MessagesDoorProvider value={messagesDoor}>{detailPanel}</MessagesDoorProvider> : (attentionApi ? (
             /* Attention v2 (chapter 4): the SAME list as the top-bar popover.
                A host rendered without the shell's store shows an empty column. */
             <div className="att-centre" data-testid="attention-inbox">

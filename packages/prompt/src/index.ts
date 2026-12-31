@@ -107,6 +107,8 @@ export interface PromptManifest {
         role?: string | undefined;
         identity?: string | undefined;
         memory?: readonly unknown[] | undefined;
+        /** `memory.rule` alone is read here: who may change what it remembers (513). */
+        capabilities?: Readonly<Record<string, unknown>> | undefined;
       }
     | undefined;
   project?: { id?: string; name?: string; workingDir?: string } | null | undefined;

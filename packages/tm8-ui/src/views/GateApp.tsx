@@ -45,6 +45,7 @@ import { screenKeyOf, screenStackStore, topOf, useScreenStackStore } from '../st
 import type { ScreenKey } from '../stores/screenStackStore';
 import { insideTalk, isDirectlyBelow } from '../stores/phoneHistory';
 import { openEntityOnPhone, withEntityKind, type NavigateOptions } from './openEntityOnPhone';
+import { withMode } from '../entity-map/with-mode';
 import { attachRouter, navStore, routeOf, selectAutoOpenSession, useNavStore } from '../stores/navStore';
 import { chatAboutTarget } from './useChatAbout';
 import { EntityChatDock, EntityChatSlot, openEntityChat, type EntityChatSlotProps } from '../entity-chat';
@@ -2318,6 +2319,9 @@ export function GateApp(props: GateAppProps = {}) {
     () => data.menu.config.groups.find((g) => g.id === 'channels' || g.id === 'chats')?.id ?? null,
     [data.menu.config],
   );
+  /* A KIND'S MAP (`k/{slug}?mode=graph`): a screen of Work beside its lists, as
+     the agents board is. Work's browser column has no room to draw one. */
+  const onKindMap = navView.view === 'kind' && navView.mode === 'graph' && kindBySlug(navView.slug)?.list.map != null;
   const activeGroupId = useMemo(() => {
     /* Board v2 has no menu group — its tab is the client-appended seat, so it
        is claimed off the ROUTE, exactly as its screen mount is. */
@@ -2637,10 +2641,11 @@ export function GateApp(props: GateAppProps = {}) {
     /* `k/{slug}` and `e/{id}` move only when Work hosts the kind; the other
        kinds keep their screens. An entity whose kind is not read yet waits
        (the landing effect above is already reading it). */
+    if (onKindMap) return null;
     if (navView.view === 'kind') return isWorkspaceKind(kindBySlug(navView.slug)?.kind) ? redirect : null;
     if (navView.view === 'entity') return isWorkspaceKind(data.detailOf(navView.entityId)?.kind) ? redirect : null;
     return null;
-  }, [threeModes, shell, navView, data]);
+  }, [threeModes, shell, navView, onKindMap, data]);
   useEffect(() => {
     if (!desktopRedirect || !data.spaceId || !viewerMemberId) return;
     const state = navStore.getState();
@@ -2702,7 +2707,7 @@ export function GateApp(props: GateAppProps = {}) {
      §2). An open flag with no switcher on screen would latch and pop it open
      the next time Home mounts it, so it never outlives the slot. Needs you and
      the agents board have no tabs, so there is no workspace to switch there. */
-  const workspaceSwitcherShown = !threeModes || (activeGroupId === WORKSPACE_TABS_TAB_ID && navView.view !== 'needsYou' && navView.view !== 'agents');
+  const workspaceSwitcherShown = !threeModes || (activeGroupId === WORKSPACE_TABS_TAB_ID && navView.view !== 'needsYou' && navView.view !== 'agents' && !onKindMap);
   const workspaceSwitcherOpen = useStore(workspaceList, (s) => s.open);
   useEffect(() => {
     if (!workspaceSwitcherShown && workspaceSwitcherOpen) workspaceList.setState({ open: false });
@@ -3415,6 +3420,7 @@ export function GateApp(props: GateAppProps = {}) {
           {...(needsYouScreen ? { pinnedMode: 'needs-you' } : {})}
           /* Four columns need the width, so the board has no panel beside it, as the Crafts home has none. */
           {...(navView.view === 'agents' ? { pinnedMode: 'agents' } : {})}
+          {...(onKindMap ? { pinnedMode: 'kind-map' } : {})}
         >
         <div className="shell-body">
           {/* THE CHAT SLOT's interim host (entity chat §3.1): a sheet from the
@@ -3724,6 +3730,9 @@ export function GateApp(props: GateAppProps = {}) {
                  a mode now enters only from a `?mode=` address or a menu
                  target that carries one. */
               {...(activeTarget.mode !== undefined ? { mode: activeTarget.mode } : {})}
+              onMode={(mode) => {
+                if (activeTarget.type === 'kind') navigateTo(withMode(activeTarget, mode));
+              }}
               /* W3 — the board's grouping rides the target exactly as `mode`
                  does, so a grouped board survives reload and its URL is the
                  board someone else opens. */

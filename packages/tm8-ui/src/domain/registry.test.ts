@@ -617,6 +617,9 @@ describe('the WLT §3 survival list ↔ ListConfig field matrix (LLD §15.1)', (
       /* Opened 2026-10-17 (331, task 01a14af9): the rows a list's rows
          LAUNCHED, nested under them — the chat list's sessions. */
       'launches',
+      /* Opened 2026-12-30: the hierarchy as a graph, with each entity's
+         settings beside it. `tree` stays the list's own nesting. */
+      'map',
       'tile',
       'liveCount',
       'quickCreate',

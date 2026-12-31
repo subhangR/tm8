@@ -80,6 +80,8 @@ export interface PhoneEntityListProps {
   onTerminate?: (id: string) => void;
   onComplete?: (id: string) => void;
   onArchive?: (id: string) => void;
+  /** The List | Map pair, for a kind that has a map (`list.map`). */
+  layoutSwitch?: ReactNode;
 }
 
 /** Hold this long for the action sheet (mockup: ~450ms, cancels past 8px of travel). */
@@ -577,6 +579,7 @@ export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
           <span className="pl-count" data-testid="phone-list-count" aria-live="polite">
             {countText}
           </span>
+          {props.layoutSwitch}
           <button
             ref={tuneRef}
             type="button"

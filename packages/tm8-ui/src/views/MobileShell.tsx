@@ -55,6 +55,7 @@ import type { DispatchSelection, LaunchSelection } from './LaunchSheet';
 import { ChannelView } from './ChannelView';
 import { InboxView } from './InboxView';
 import { openEntityOnPhone, withEntityKind, type NavigateOptions } from './openEntityOnPhone';
+import { withMode } from '../entity-map/with-mode';
 import { readFleetEntity } from '../chat-home/fleet/use-fleet-entities';
 import type { HomeGate } from './HomeScreen';
 import { PhoneChat, PhoneHome } from './PhoneHome';
@@ -1296,6 +1297,7 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
          * DEF-013, which was that toggle's touch target.
          */
         {...(activeTarget.mode !== undefined ? { mode: activeTarget.mode } : {})}
+        onMode={(mode) => props.navigateTo(withMode(activeTarget, mode))}
         {...(activeTarget.groupBy !== undefined ? { groupBy: activeTarget.groupBy } : {})}
         onGroupBy={(g) => props.navigateTo({ ...activeTarget, groupBy: g })}
         /* THE PHONE LIST'S SORT AND NARROWING ARE ROUTE STATE (t-lists), the

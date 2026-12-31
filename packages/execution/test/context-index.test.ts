@@ -393,6 +393,14 @@ describe('I5b: memory collapse (§10 Q1)', () => {
     expect(collapse.borrowed).toBe(0);
   });
 
+  it('collapses what came down from a parent teammate before the teammate’s own', () => {
+    const texts = Array.from({ length: 10 }, (_, i) => statement('i', i));
+    const via = [...Array(5).fill('teammate'), ...Array(5).fill('inherited')] as ContextVia[];
+    const collapse = collapseMemories({ texts, ids: texts.map((_, i) => `mem-${i}`), via, legacy: [], cap: BYTE_BUDGETS.memoryInjection });
+    expect(collapse.collapsed.length).toBeGreaterThan(0);
+    expect(collapse.collapsed.every((i) => via[i] === 'inherited')).toBe(true);
+  });
+
   it('with a Jev rank: lowest score first, and a critical memory never collapses', () => {
     const texts = Array.from({ length: 12 }, (_, i) => statement('j', i));
     const ids = texts.map((_, i) => `mem-${i}`);

@@ -43,7 +43,13 @@ export async function projectLaunchContext(
   const [visible, jev] = await Promise.all([
     db.query<{ id: string; kind: string; title: string; teammate_remembers: boolean; remembering_tasks: string[] }>(
       claims,
-      `select e.id, e.kind,
+      `with recursive lineage as (
+         select t.id, t.parent_id, 0 as depth from public.entities t where t.id = $2 and t.kind = 'team_member'
+         union all
+         select p.id, p.parent_id, l.depth + 1 from lineage l join public.entities p on p.id = l.parent_id
+          where p.kind = 'team_member' and p.deleted_at is null and l.depth < 16
+       )
+       select e.id, e.kind,
               coalesce(case e.kind
                 when 'task' then t.title
                 when 'doc' then d.title
@@ -61,7 +67,7 @@ export async function projectLaunchContext(
                 when 'graph' then gr.title
               end, e.kind) as title,
               exists (select 1 from public.edges r
-                       where r.type = 'remembers' and r.src_id = $2 and r.dst_id = e.id) as teammate_remembers,
+                       where r.type = 'remembers' and r.src_id in (select id from lineage) and r.dst_id = e.id) as teammate_remembers,
               array(select r.src_id::text from public.edges r
                      where r.type = 'remembers' and r.src_id = any($3::uuid[])
                        and r.dst_id = e.id) as remembering_tasks
@@ -107,7 +113,8 @@ export async function projectLaunchContext(
     } else if (c.role === 'memory') {
       // Not recorded at launch (the §6 audit will record it); read from the
       // graph's `remembers` edges now, which is what put it in the launch
-      // unless those edges have changed since.
+      // unless those edges have changed since. The teammate's memories include
+      // those of the teammates it builds on.
       // Only a teammate or task the viewer can read may be named as the source.
       source = row.teammate_remembers && teammateVisible
         ? 'teammate'
