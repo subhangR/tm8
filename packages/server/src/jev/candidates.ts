@@ -37,7 +37,7 @@ import { redactSecretTokens, type ContextVia, type ResolvedSkillRow } from '@tm8
 
 import type { Querier } from '../db/types.js';
 import { ENTITY_COLUMNS, ENTITY_FROM, titleOf, type EntityRow } from '../facade/entity-read.js';
-import { loadMemoryDefaults, loadReferenceDefaults, loadSkillDefaults } from '../facade/spawn-defaults.js';
+import { loadMemoryDefaults, loadReferenceDefaults, loadSkillDefaults, loadTeammateLineage } from '../facade/spawn-defaults.js';
 import { loadMemoriesById, renderMemoryText } from '../facade/spawn-memories.js';
 import { fail } from '../http/errors.js';
 import { clip, HEADER_TEXT_LIMIT } from '../headers/derive.js';
@@ -311,7 +311,8 @@ export async function loadTeammates(q: Querier, spaceId: string, measure: Measur
 // ---------------------------------------------------------------------------
 
 /**
- * ① the teammate's `remembers` working set, ② the subject task's `remembers`
+ * ① the teammate's `remembers` working set, with that of the teammates it
+ * builds on, ② the subject task's `remembers`
  * set, ③ every live memory in the space — all NON-SUPERSEDED, the same rule
  * spawn applies to a working set (a superseded memory is known-replaced
  * context; its successor is the candidate).
@@ -323,11 +324,12 @@ export async function loadMemories(
   taskId: string | null,
 ): Promise<CandidateSet> {
   const defaults = new Set((await loadMemoryDefaults(q, spaceId, teamMemberId, taskId ? [taskId] : [])).map((row) => row.entityId));
+  const lineage = await loadTeammateLineage(q, spaceId, teamMemberId);
   const rows = await q.query<{ id: string; from_teammate: boolean; from_task: boolean; total: string | number }>(
     `with pool as (
        select m.entity_id as id, e.updated_at,
               exists (select 1 from public.edges r
-                       where r.type = 'remembers' and r.src_id = $2 and r.dst_id = m.entity_id) as from_teammate,
+                       where r.type = 'remembers' and r.src_id = any($2::uuid[]) and r.dst_id = m.entity_id) as from_teammate,
               ($3::uuid is not null and exists (select 1 from public.edges r
                        where r.type = 'remembers' and r.src_id = $3 and r.dst_id = m.entity_id)) as from_task
          from public.memories m
@@ -340,7 +342,7 @@ export async function loadMemories(
        from pool
       order by (from_teammate or from_task) desc, updated_at desc, id
       limit ${CANDIDATE_LIMIT}`,
-    [spaceId, teamMemberId, taskId],
+    [spaceId, lineage, taskId],
   );
   const headers = await resolveHeaderViews(q, spaceId, rows.map((row) => row.id));
   // The WHOLE statement with its marks, exactly as spawn injects it: that is

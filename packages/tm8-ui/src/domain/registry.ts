@@ -1319,6 +1319,15 @@ const ROWS: readonly KindConfig[] = [
       },
       inlineEdit: { title: true },
       tree: { by: 'hierarchy', guideLines: true },
+      /* Memories, skills and connectors all resolve through the parent chain
+         at spawn, so the org tree is also the map of who knows what. */
+      map: {
+        by: 'hierarchy',
+        link: 'Builds on',
+        verb: 'builds on',
+        passes: 'Its memories, skills and connectors come down from the teammate it builds on.',
+        rules: true,
+      },
     }),
     panel: {
       archetype: 'profile',
@@ -1354,7 +1363,7 @@ const ROWS: readonly KindConfig[] = [
              because §15.2 is enforced there by `no-kind-literals.test.ts`: the
              create/save flows must reach a kind through the registry, so the
              row that declares the block also declares what the block authors. */
-          params: { edgeType: 'remembers', direction: 'outgoing', dstKind: 'memory', count: true },
+          params: { edgeType: 'remembers', suggestedType: 'may_remember', direction: 'outgoing', dstKind: 'memory', count: true },
         },
         {
           block: 'session-rows',

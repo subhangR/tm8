@@ -40,9 +40,8 @@ function launch(mode: ChatMode, chatId = CHAT): ChatLaunchConfigInput {
 }
 
 /**
- * The resolver no longer queries anything; `query` remains only so a
- * reintroduced project lookup has something to hit (and be caught by) rather
- * than throwing an unrelated TypeError.
+ * The resolver queries one thing, the teammate's own settings (513). No row
+ * means no switches; a reintroduced project lookup is caught by its own test.
  */
 function fakeDb(): Db {
   return {
@@ -57,6 +56,29 @@ function fakeDb(): Db {
     end: async () => undefined,
   } as unknown as Db;
 }
+
+describe('a teammate that goes without tools', () => {
+  const prepare = async (toolsOff: string[], input = launch('build')) => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'tm8-chat-data-'));
+    const db = { ...fakeDb(), query: async () => [{ capabilities: { launch: { toolsOff } } }] } as unknown as Db;
+    const config = await createChatLaunchConfigResolver({
+      mcpBindings: { bind: async () => [] }, db, dataDir, baseUrl: 'http://127.0.0.1:4610', mcpCliPath: '/tmp/tm8-mcp.js',
+    })(input);
+    const hidden = JSON.parse(await readFile(config.mcpConfigPath, 'utf8')).mcpServers.tm8.env.TM8_CHAT_HIDDEN_TOOLS.split(',');
+    return { config, hidden };
+  };
+
+  it('its chat has neither the program\u2019s tools nor tm8\u2019s own that do the same', async () => {
+    const { config, hidden } = await prepare(['edit', 'web']);
+    expect(config.availableTools).toEqual(['Read', 'Glob', 'Grep', 'Bash', 'TodoWrite', 'Skill']);
+    expect(config.allowedTools).toContain('Read(/**)');
+    expect(config.allowedTools.filter((rule) => /Edit|Write|Web|repo_write|repo_edit|repo_multi_edit|web_/.test(rule) && rule !== 'TodoWrite')).toEqual([]);
+    expect(hidden).toEqual(expect.arrayContaining(['repo_multi_edit', 'web_fetch', 'web_search']));
+    const { config: whole } = await prepare([]);
+    expect(whole.availableTools).toEqual(chatProviderToolPolicy('build').availableTools);
+    expect(whole.allowedTools).toContain('mcp__tm8__repo_multi_edit');
+  });
+});
 
 describe('chat launch composition', () => {
   const MODES: readonly ChatMode[] = ['ask', 'explain', 'plan', 'build', 'orchestrate', 'craft'];
@@ -492,7 +514,7 @@ describe('chat launch composition', () => {
       db, dataDir, baseUrl: 'http://127.0.0.1:4610', mcpCliPath: '/tmp/tm8-mcp.js',
     });
     await resolver(launch('ask'));
-    expect(queries).toEqual([]);
+    expect(queries.filter((sql) => /project/i.test(sql))).toEqual([]);
   });
 
   it('keeps the same bound directory across a post-interrupt resume', async () => {

@@ -260,6 +260,13 @@ export const EDGE_KINDS: Readonly<Record<string, EdgeKinds>> = {
     description: 'This member or teammate adopted that entity locally.',
     acyclic: false,
   },
+  // 513: what an agent suggested a teammate remember. Kept, it becomes `remembers`.
+  may_remember: {
+    src: ['team_member'],
+    dst: ['memory'],
+    description: 'Suggested memory: an agent thinks this teammate should remember that. It reaches no session until a person keeps it.',
+    acyclic: false,
+  },
   relates_to: {
     src: ['*'],
     dst: ['*'],

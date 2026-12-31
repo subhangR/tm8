@@ -27,6 +27,29 @@
   border-color: var(--pn-brand-2);
 }
 
+/* The door to a kind's map, beside the new box and as tall as it. */
+.tws-browser-map {
+  appearance: none;
+  flex: none;
+  height: 28px;
+  padding: 0 var(--pn-space-2);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-2);
+  font: inherit;
+  font-size: var(--pn-fs-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+.tws-browser-map:hover {
+  background: var(--pn-hover);
+}
+.tws-browser-map:focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: 1px;
+}
+
 /* Both segments: the same tactile press. */
 .tws-browser-new__plus,
 .cv2-root .tws-browser .tws-browser-new .tch-rootcell--menu .tch-rootcell__label {

@@ -584,3 +584,23 @@ describe('recurring work is a loop (loops design 01a182d4 §8)', () => {
     }
   });
 });
+
+describe('the memory rule (513)', () => {
+  const compose = (rule?: string) => composePrompt(
+    { ...base, agent: { ...base.agent, ...(rule ? { capabilities: { memory: { rule } } } : {}) } } as PromptManifest,
+    { baseUrl: 'http://127.0.0.1:7777' } as PromptRuntime,
+  ).system;
+
+  it('says nothing where nobody set one, so those prompts are as they were', () => {
+    expect(compose()).not.toContain('memory_rule');
+    expect(compose('later')).not.toContain('memory_rule');
+  });
+
+  it('tells the agent how its memories change', () => {
+    expect(compose('self')).toContain(`tm8 edge create ${MEMBER} remembers <memory-id>`);
+    expect(compose('self')).not.toContain('waits for a person');
+    expect(compose('ask')).toContain('It waits for a person to keep it.');
+    expect(compose('owner')).toContain('Only a person changes what you remember.');
+    expect(compose('owner')).not.toContain('entity create memory');
+  });
+});

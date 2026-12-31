@@ -5,7 +5,7 @@ import { McpSessionBindings, type McpBindingClaims } from '../mcp/session-bindin
 import { resolveHeaders } from '../headers/resolve.js';
 import { loadDispatcherRoster } from '../launch/roster.js';
 import { loadSpaceTools } from '../launch/tools.js';
-import { loadMemoryDefaults, loadReferenceDefaults, loadSkillDefaults, loadTeammateDefaults } from './spawn-defaults.js';
+import { loadMemoryDefaults, loadReferenceDefaults, loadSkillDefaults, loadTeammateDefaults, loadTeammateLineage } from './spawn-defaults.js';
 import { loadMemoriesById, renderMemoryText, type MemoryRow } from './spawn-memories.js';
 import { loadSkillsById } from '../skills/equipment.js';
 import { linkSession } from '../jev/store.js';
@@ -246,7 +246,7 @@ function renderMemories(
   rows: MemoryRow[],
   requestedIds: string[],
   requestedVia: 'selection' | 'requested' = 'requested',
-): { texts: string[]; ids: string[]; via: Array<'teammate' | 'task' | 'selection' | 'requested'> } {
+): { texts: string[]; ids: string[]; via: Array<'teammate' | 'inherited' | 'task' | 'selection' | 'requested'> } {
   const render = renderMemoryText;
   const emitted = new Set<string>();
   const out: string[] = [];
@@ -255,13 +255,14 @@ function renderMemories(
   // `agent.memory`, which may also carry the legacy jsonb remainder (no ids).
   const ids: string[] = [];
   // How each id entered the set, for the manifest's context audit.
-  const via: Array<'teammate' | 'task' | 'selection' | 'requested'> = [];
-  // 1. The persona's own working set.
+  const via: Array<'teammate' | 'inherited' | 'task' | 'selection' | 'requested'> = [];
+  // 1. The persona's own working set, then what the teammates it builds on
+  //    remember. The query orders rows by depth, so nearer knowledge is first.
   for (const r of rows) {
-    if (!r.remembered || r.superseded) continue;
+    if (r.depth === null || r.superseded) continue;
     out.push(render(r));
     ids.push(r.entity_id);
-    via.push('teammate');
+    via.push(r.depth === 0 ? 'teammate' : 'inherited');
     emitted.add(r.entity_id);
   }
   // 2. Task working sets (D9): what the spawn tasks remember, after the
@@ -510,7 +511,8 @@ export class DbGraphPort implements GraphPort {
       // column; any jsonb remainder (written by a not-yet-updated editor path)
       // is still injected so a write never silently vanishes. Task working
       // sets (D9: remembers(task → memory)) ride the same query — what a
-      // spawn task remembers reaches the session automatically. Requested
+      // spawn task remembers reaches the session automatically, and so does what
+      // the teammates this one builds on remember (`parent_id`). Requested
       // `memoryIds` (D3a) are validated hard — a spawn that names a memory the
       // caller cannot read, or that is not a memory, must refuse rather than
       // quietly inject less than was asked.
@@ -536,9 +538,10 @@ export class DbGraphPort implements GraphPort {
       const memoriesSelected = selectedMemoryIds !== undefined;
       const requestedIds = selectedMemoryIds ?? input.memoryIds ?? [];
       const spawnTaskIds = input.taskIds ?? [];
+      const lineage = memoriesSelected ? [] : await loadTeammateLineage(q, input.spaceId, input.teamMemberId);
       const memoryRows = memoriesSelected ? await loadMemoriesById(q, input.spaceId, requestedIds) : await q.query<MemoryRow>(
         `select m.entity_id, m.statement, e.version,
-                (r.dst_id is not null) as remembered,
+                r.depth,
                 exists (select 1 from public.edges t
                          where t.type = 'remembers' and t.src_id = any($4::uuid[])
                            and t.dst_id = m.entity_id) as task_remembered,
@@ -553,16 +556,17 @@ export class DbGraphPort implements GraphPort {
                 m.created_at
            from public.memories m
            join public.entities e on e.id = m.entity_id and e.deleted_at is null
-           left join public.edges r
-             on r.type = 'remembers' and r.src_id = $1 and r.dst_id = m.entity_id
+           left join lateral (
+             select (min(array_position($1::uuid[], own.src_id)) - 1)::int as depth from public.edges own
+              where own.type = 'remembers' and own.src_id = any($1::uuid[]) and own.dst_id = m.entity_id) r on true
           where e.space_id = $2
-            and (r.dst_id is not null
+            and (r.depth is not null
                  or m.entity_id = any($3::uuid[])
                  or exists (select 1 from public.edges t2
                              where t2.type = 'remembers' and t2.src_id = any($4::uuid[])
                                and t2.dst_id = m.entity_id))
-          order by m.created_at, m.entity_id`,
-        [input.teamMemberId, input.spaceId, requestedIds, spawnTaskIds],
+          order by r.depth nulls last, m.created_at, m.entity_id`,
+        [lineage, input.spaceId, requestedIds, spawnTaskIds],
       );
       const foundIds = new Set(memoryRows.map((r) => r.entity_id));
       const missing = requestedIds.filter((id) => !foundIds.has(id));

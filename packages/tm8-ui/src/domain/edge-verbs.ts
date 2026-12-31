@@ -78,6 +78,7 @@ export const EDGE_VERBS: Readonly<Record<string, EdgeVerb>> = {
   launched_by: { out: 'Launched by', in: 'Launched' },
   likes: { out: 'Likes', in: 'Liked by' },
   member_of: { out: 'Member of', in: 'Has member' },
+  may_remember: { out: 'Suggested to remember', in: 'Suggested to' },
   messaged: { out: 'Messaged', in: 'Heard from', both: 'Talked with' },
   mounts: { out: 'Mounts', in: 'Mounted in' },
   participates_in: { out: 'Participates in', in: 'Acting as' },

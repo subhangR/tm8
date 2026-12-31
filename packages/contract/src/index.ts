@@ -24,6 +24,7 @@ export * from './skill-reference.js';
 export * from './launch-suggest.js';
 export * from './launch-defaults.js';
 export * from './claude-connectors.js';
+export * from './teammate-rules.js';
 export * from './chat-defaults.js';
 export * from './chat-runtime.js';
 export * from './membership.js';

@@ -401,6 +401,26 @@ function commandsNamed(text: string): number {
 }
 
 /**
+ * How this teammate's own memories change, said only where someone set the rule
+ * (`capabilities.memory.rule`, 513): an unset rule leaves the prompt as it was.
+ * The database holds the rule whatever the agent reads here; this is so it
+ * learns the way in, or does not spend a turn on a refusal.
+ */
+function memoryRuleLine(agent: NonNullable<PromptManifest['agent']>): string | null {
+  const memory = agent.capabilities?.memory;
+  const rule = typeof memory === 'object' && memory !== null ? (memory as { rule?: unknown }).rule : null;
+  const save =
+    'save it: `tm8 entity create memory "<what holds>" --content ' +
+    `'{"mechanism":"<how you know>","subjectScope":"<where it holds>","doesNotEstablish":"<what it does not show>"}'\`, ` +
+    `then \`tm8 edge create ${agent.teamMemberId ? esc(agent.teamMemberId) : '<team-member-id>'} remembers <memory-id>\`.`;
+  const learned = 'When you learn something your next session should know, and no memory above says it, ';
+  if (rule === 'self') return learned + save;
+  if (rule === 'ask') return `${learned}${save} It waits for a person to keep it. Only a person changes or removes a memory you have.`;
+  if (rule === 'owner') return 'Only a person changes what you remember. If you learn something your next session should know, say it in your closing report.';
+  return null;
+}
+
+/**
  * Compose the v2.0 envelope for any mode: identity and persona, the base, one
  * role layer, the coordinated modifier for coordinated-* modes, and the repo
  * line when the cwd has a code graph. Called by `composePrompt` once the
@@ -446,6 +466,8 @@ export function composePromptV2(
     for (const m of memory) s.push(serializeMemoryEntry(m));
     s.push('</memory>');
   }
+  const memoryRule = memoryRuleLine(agent);
+  if (memoryRule) s.push(`<memory_rule>${memoryRule}</memory_rule>`);
   // Trusted constants, rendered as written (spec §2.1): entity-escaping our own
   // `<task-id>` placeholders buys no containment and costs the agent legibility.
   const layers = [BASE_PROMPT_V2, roleLayerV2(mode)];

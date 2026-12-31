@@ -199,6 +199,35 @@ export function useMemoryWorkingSet(port: MemoryWorkingSetPort): MemoryWorkingSe
     })();
   }, [commands, holderId, onChanged, onError]);
 
+  /**
+   * KEEP IS ONE WRITE. The node takes the suggestion away in the statement that
+   * writes the `remembers` edge (513), so there is no half where both stand.
+   */
+  const settle = useCallback((key: string, write: () => Promise<unknown>, refused: string) => {
+    if (!holderId) return;
+    setPending((current) => [...current, key]);
+    void (async () => {
+      try {
+        await write();
+        onChanged(holderId);
+      } catch (error) {
+        onError(refused, String((error as { message?: string })?.message ?? error));
+      } finally {
+        setPending((current) => current.filter((id) => id !== key));
+      }
+    })();
+  }, [holderId, onChanged, onError]);
+
+  const onKeep = useCallback((edge: { id: string; memoryId: string }) => {
+    settle(edge.id, () => commands.createEdge({
+      clientMutationId: nextMutationId(), srcId: holderId!, dstId: edge.memoryId as EntityId, type: edgeType,
+    }), 'The memory was not kept');
+  }, [commands, edgeType, holderId, settle]);
+
+  const onDrop = useCallback((edge: { id: string }) => {
+    settle(edge.id, () => commands.deleteEdge(edge.id, { clientMutationId: nextMutationId() }), 'The memory was not dropped');
+  }, [commands, settle]);
+
   const onAdd = useCallback(() => { setOpen(true); }, []);
 
   const authoring = useMemo<MemoryAuthoring | null>(() => {
@@ -212,10 +241,12 @@ export function useMemoryWorkingSet(port: MemoryWorkingSetPort): MemoryWorkingSe
     return {
       onAdd,
       onForget,
+      onKeep,
+      onDrop,
       ...(port.refusal ? { refusal: port.refusal } : {}),
       pending,
     };
-  }, [edgeType, holderId, memberKind, onAdd, onForget, pending, port.refusal]);
+  }, [edgeType, holderId, memberKind, onAdd, onDrop, onForget, onKeep, pending, port.refusal]);
 
   return {
     authoring,

@@ -100,7 +100,8 @@ beforeAll(async () => {
     const s = ids.space = await space(c, 'Defaults', OWNER);
     ids.strangerSpace = await space(c, 'Elsewhere', STRANGER);
 
-    ids.parent = await teammate(c, s, 'Lead');
+    ids.chief = await teammate(c, s, 'Chief');
+    ids.parent = await teammate(c, s, 'Lead', ids.chief);
     ids.teammate = await teammate(c, s, 'Draco', ids.parent);
     ids.task = await entity(c, s, 'task');
     await c.query(`insert into public.tasks(entity_id, title) values ($1, 'Fix login')`, [ids.task]);
@@ -114,6 +115,17 @@ beforeAll(async () => {
     ids.mNew = await memory(c, s, 'current claim');
     await edge(c, s, ids.mNew, ids.mOld, 'supersedes');
     ids.mSpace = await memory(c, s, 'space memory, nobody remembers it');
+    // Suggested by an agent and not kept (513): no launch loads it, Draco's or one that builds on Draco.
+    ids.mSuggested = await memory(c, s, 'suggested memory, nobody kept it');
+    await edge(c, s, ids.teammate, ids.mSuggested, 'may_remember');
+    await edge(c, s, ids.parent, ids.mSuggested, 'may_remember');
+    // Draco builds on Lead, and Lead on Chief: their memories come down the line.
+    ids.mChief = await memory(c, s, 'chief memory');
+    await edge(c, s, ids.chief, ids.mChief, 'remembers');
+    ids.mLead = await memory(c, s, 'lead memory');
+    await edge(c, s, ids.parent, ids.mLead, 'remembers');
+    await edge(c, s, ids.parent, ids.mWorking, 'remembers'); // both remember it: listed once, as Draco's
+    await edge(c, s, ids.parent, ids.mOld, 'remembers'); // superseded: never comes down
 
     ids.sEquipped = await skill(c, s, 'deploy-runbook');
     await edge(c, s, ids.teammate, ids.sEquipped, 'equips');
@@ -163,12 +175,28 @@ function call(
 const idsOf = (group: LaunchDefaultsResult['memories']) => group.items.map((item) => item.entityId);
 
 describe('launch.defaults — spawn’s defaults, per group', () => {
-  it('memories: the teammate’s and the task’s remembers, minus superseded, with where each came from', async () => {
+  it('memories: the teammate’s remembers, those of the teammates it builds on (nearest first), and the task’s, minus superseded', async () => {
     const result = await call({ teamMemberId: ids.teammate!, subjectId: ids.task! });
-    expect(result.memories.items.map((i) => [i.entityId, i.via])).toEqual([[ids.mWorking, 'teammate'], [ids.mTask, 'task']]);
-    expect(result.memories.total).toBe(2);
+    expect(result.memories.items.map((i) => [i.entityId, i.via])).toEqual([
+      [ids.mWorking, 'teammate'], [ids.mLead, 'inherited'], [ids.mChief, 'inherited'], [ids.mTask, 'task'],
+    ]);
+    expect(result.memories.total).toBe(4);
     expect(result.taskId).toBe(ids.task);
     expect(result.warnings).toEqual([]);
+  });
+
+  it('memories come down only: a teammate never gets those of one that builds on it', async () => {
+    const result = await call({ teamMemberId: ids.chief! });
+    expect(result.memories.items.map((i) => [i.entityId, i.via])).toEqual([[ids.mChief, 'teammate']]);
+  });
+
+  it('a spawn with nothing selected injects the same memories, in the same order, each with where it came from', async () => {
+    const result = await call({ teamMemberId: ids.teammate!, subjectId: ids.task! });
+    const context = await new DbGraphPort(db).loadSpawnContext({ identityId: OWNER, nodeAdmin: false, requestId: randomUUID() }, {
+      spaceId: ids.space!, teamMemberId: ids.teammate!, taskIds: [ids.task!],
+    });
+    expect(context.teamMember.memoryIds).toEqual(idsOf(result.memories));
+    expect(context.contextAudit?.memoryVia).toEqual(result.memories.items.map((i) => i.via));
   });
 
   it('skills: the task’s equips the persona lacks, then the persona’s and its ancestors’', async () => {
@@ -256,7 +284,7 @@ describe('launch.defaults is lenient', () => {
   it('a subject in another space is unreadable: no task defaults, a warning', async () => {
     const result = await call({ teamMemberId: ids.teammate!, subjectId: ids.strangerSpace! });
     expect(result.taskId).toBeNull();
-    expect(idsOf(result.memories)).toEqual([ids.mWorking]);
+    expect(idsOf(result.memories)).toEqual([ids.mWorking, ids.mLead, ids.mChief]);
     expect(result.warnings).toEqual([expect.stringMatching(/not a live entity/)]);
   });
 
@@ -329,7 +357,7 @@ describe('launch.defaults measures what launch.suggest measures', () => {
     });
     expect(result.contextIndex).toBe('on');
     expect(result.memories.budget).toBe(12288);
-    expect(result.memories.items.length).toBe(2);
+    expect(result.memories.items.length).toBe(4);
     expect(result.warnings).toEqual([expect.stringMatching(/Interaction Profile could not be resolved/)]);
   });
 

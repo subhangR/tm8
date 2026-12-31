@@ -71,6 +71,7 @@ export const EDGE_FAMILIES: Readonly<Record<string, FamilyRow>> = {
   launched_by: { out: 'sessions', in: 'launched' },
   likes: 'people',
   member_of: 'people',
+  may_remember: 'files',
   messaged: 'sessions',
   mounts: 'sessions',
   participates_in: { out: 'sessions', in: 'people' },

@@ -29,8 +29,9 @@
  * back in each entry because a zero-red mutation is usually a mutation that
  * failed to apply. ===
  */
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, within } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 import type { ActorSummary, EntityDetail, EntityId } from '@tm8/contract';
 import {
   REASONS as DOMAIN_REASONS,
@@ -45,8 +46,11 @@ import {
   FIXTURE_SPACE_ID,
   fixtureDetails,
   presenceHollowReason,
+  sessionStale,
   taskUuidTitle,
 } from '../../fixtures';
+import { McpProvider } from '../../mcp/context';
+import type { McpPort } from '../../mcp/port';
 import { MobileSurfaceProvider } from '../../mobile';
 import { EntityDetailPanel, type ControlHost, type DetailReasons } from '../index';
 import { PANEL_TABS, panelActionContext, panelMenuItems, type PanelTab } from './chrome';
@@ -84,6 +88,8 @@ function controlHost(): ControlHost {
   };
 }
 
+type Wrapper = (props: { children: ReactNode }) => ReactNode;
+
 /**
  * The panel inside the phone shell. `MobileSurfaceProvider` is the ONLY thing
  * that turns `oneSurface` on — there is no provider on any desktop path — so
@@ -91,7 +97,7 @@ function controlHost(): ControlHost {
  * helper below is the same mount with the wrapper removed and nothing else
  * changed.
  */
-function onPhone(over: Partial<React.ComponentProps<typeof EntityDetailPanel>> = {}) {
+function onPhone(over: Partial<React.ComponentProps<typeof EntityDetailPanel>> = {}, wrapper?: Wrapper) {
   const host = document.createElement('div');
   host.className = 'msheet-host';
   document.body.append(host);
@@ -108,10 +114,11 @@ function onPhone(over: Partial<React.ComponentProps<typeof EntityDetailPanel>> =
         />
       </MobileSurfaceProvider>
     </div>,
+    wrapper ? { wrapper } : {},
   );
 }
 
-function onDesktop(over: Partial<React.ComponentProps<typeof EntityDetailPanel>> = {}) {
+function onDesktop(over: Partial<React.ComponentProps<typeof EntityDetailPanel>> = {}, wrapper?: Wrapper) {
   return render(
     <EntityDetailPanel
       detail={TASK}
@@ -121,6 +128,7 @@ function onDesktop(over: Partial<React.ComponentProps<typeof EntityDetailPanel>>
       onAction={() => {}}
       {...over}
     />,
+    wrapper ? { wrapper } : {},
   );
 }
 
@@ -456,5 +464,53 @@ describe('a doc on a phone is its body', () => {
     expect(getByTestId('panel-header')).not.toBeNull();
     expect(getByTestId('attachment-strip')).not.toBeNull();
     expect(getByTestId('panel-footer')).not.toBeNull();
+  });
+});
+
+/**
+ * CONNECTORS OVER THE BODY. The block is a few rows tall and does not scroll
+ * with a body that owns its height, so on a phone it took the top of every
+ * session: Transcript and Terminal started under it. A task page scrolls as one
+ * column and keeps it; a desktop panel keeps it on both.
+ */
+describe('Connectors never stand over a body that owns its height on a phone', () => {
+  const SESSION: EntityDetail = fixtureDetails[sessionStale.id]!;
+  const sessionControls = (): ControlHost => ({
+    ...controlHost(),
+    kind: 'work_session',
+    capabilitiesOf: () => SESSION.capabilities,
+  });
+  const withConnectors = () => {
+    const catalog = vi.fn(async () => ({
+      canRegister: true,
+      canAttach: true,
+      defaults: [],
+      attachedServerIds: [],
+      servers: [{
+        id: 'server', version: 1, title: 'Calendar', description: '', transport: 'http', auth: 'none',
+        approved: true, enabled: true, canManage: true, canAttach: true, accounts: [],
+      }],
+    }));
+    const port = { catalog } as unknown as McpPort;
+    const wrapper = ({ children }: { children: ReactNode }) => <McpProvider port={port}>{children}</McpProvider>;
+    return { catalog, wrapper };
+  };
+
+  it('a session on a phone draws no Connectors block, and reads no catalog for one', async () => {
+    const { catalog, wrapper } = withConnectors();
+    const { getByTestId, queryByRole } = onPhone({ detail: SESSION, controls: sessionControls() }, wrapper);
+    expect(getByTestId('entity-detail-panel').dataset.archetype).toBe('terminal');
+    /* Let a catalog read answer, if anything had asked for one. */
+    await act(async () => {});
+    expect(queryByRole('region', { name: 'Entity connectors' })).toBeNull();
+    expect(catalog).not.toHaveBeenCalled();
+  });
+
+  it('a task on a phone, and a session on a desktop, keep it', async () => {
+    const phone = onPhone({}, withConnectors().wrapper);
+    expect(await phone.findByRole('region', { name: 'Entity connectors' })).not.toBeNull();
+    phone.unmount();
+    const desktop = onDesktop({ detail: SESSION, controls: sessionControls() }, withConnectors().wrapper);
+    expect(await desktop.findByRole('region', { name: 'Entity connectors' })).not.toBeNull();
   });
 });

@@ -76,7 +76,10 @@ import {
   type AgentCredentialProvider,
 } from './agent-credentials.js';
 import { redactSecretsDeep } from './secret-redaction.js';
-import { assignMcpServerKeys, shortIntentTitle, storedLaunchModel } from '@tm8/contract';
+import {
+  assignMcpServerKeys, shortIntentTitle, storedLaunchModel, toolSwitchesHeldBy, toolSwitchRefusal, toolsOffOf,
+  type ToolSwitch,
+} from '@tm8/contract';
 
 /** Fallback when neither the request nor the persona names a model. */
 export const DEFAULT_MODEL = 'sonnet';
@@ -354,6 +357,12 @@ export interface ResolvedLaunchConfig {
    * on. Absent here means off. Independent of `harnessSurface`.
    */
   readHints?: boolean;
+  /**
+   * The tools the teammate goes without (`capabilities.launch.toolsOff`). Read
+   * off the teammate at every launch and resume, never off the request, so
+   * nobody launching it can hand one back. Absent means none.
+   */
+  toolsOff?: readonly ToolSwitch[];
 }
 
 /** An explicit per-launch harness pick; either half may be absent. */
@@ -413,6 +422,7 @@ export function memberLaunchPreferences(capabilities: Record<string, unknown> | 
   plugins: string[] | null;
   mcpServers: Record<string, Record<string, unknown>> | null;
   readHints: boolean | null;
+  toolsOff: ToolSwitch[];
 } {
   const raw = capabilities?.launch;
   const launch = typeof raw === 'object' && raw !== null && !Array.isArray(raw)
@@ -424,6 +434,7 @@ export function memberLaunchPreferences(capabilities: Record<string, unknown> | 
     plugins,
     mcpServers: asMcpServers(launch.mcpServers),
     readHints: asReadHints(launch.readHints),
+    toolsOff: toolsOffOf(capabilities),
   };
 }
 
@@ -635,6 +646,11 @@ export function resolveLaunchConfig(
     agentTool === 'claude-code' &&
     (asReadHints(env.TM8_READ_HINTS) ?? preferences.readHints ?? false);
 
+  // An operator's wrapper is a command line of its own: no flag of ours reaches it.
+  const switchesHeld = env.TM8_AGENT_CMD?.trim() ? [] : toolSwitchesHeldBy(agentTool, model);
+  const refusal = toolSwitchRefusal(preferences.toolsOff, agentTool, switchesHeld);
+  if (refusal) throw new SpawnError(refusal, 'invalid_input', { agentTool, toolsOff: preferences.toolsOff });
+
   return {
     ...(request.mcpSelections !== undefined ? {mcpSelections:request.mcpSelections} : {}),
     mode,
@@ -656,8 +672,22 @@ export function resolveLaunchConfig(
       ? { mcpServers: preferences.mcpServers }
       : {}),
     readHints,
+    ...(preferences.toolsOff.length > 0 ? { toolsOff: preferences.toolsOff } : {}),
   };
 }
+
+/** What Claude Code calls the tools behind each switch, under every name it has used. */
+const CLAUDE_SWITCH_TOOLS: Readonly<Record<ToolSwitch, readonly string[]>> = {
+  edit: ['Edit', 'Write', 'NotebookEdit'],
+  web: ['WebFetch', 'WebSearch'],
+  helpers: ['Agent', 'Task', 'Workflow'],
+};
+
+/** What Codex calls them. It has no switch for `edit` (`toolSwitchesHeldBy`). */
+const CODEX_SWITCH_CONFIG: Readonly<Partial<Record<ToolSwitch, readonly string[]>>> = {
+  web: ['web_search="disabled"'],
+  helpers: ['features.multi_agent=false', 'features.multi_agent_v2=false'],
+};
 
 /**
  * The posture a spawn answers with (the receipt's access-mode, credential and
@@ -1216,6 +1246,11 @@ export function buildAgentCommand(
   }
   // Flag-level hooks merge with the user's own hooks rather than replace them.
   if (launch.readHints === true) settings.hooks = readHintHookSettings();
+  // A bare tool name under `deny` takes the tool out of the session altogether,
+  // `--dangerously-skip-permissions` included.
+  if (launch.toolsOff?.length) {
+    settings.permissions = { deny: launch.toolsOff.flatMap((tool) => CLAUDE_SWITCH_TOOLS[tool]) };
+  }
   if (Object.keys(settings).length > 0) {
     args.push('--settings', shellQuote(JSON.stringify(settings)));
   }
@@ -1237,6 +1272,7 @@ export function buildCodexArgs(
   args.push('-c', 'mcp_servers={}', '-c', 'features.apps=false', '-c', 'features.plugins=false');
   // Codex saves the shell's whole environment, GitHub token included, to a file it never deletes. Skipping it costs a little start-up time.
   args.push('-c', 'features.shell_snapshot=false');
+  for (const setting of (launch.toolsOff ?? []).flatMap((tool) => CODEX_SWITCH_CONFIG[tool] ?? [])) args.push('-c', setting);
   for (const [name, config] of Object.entries(agentMcpBridgeConfig(launch))) {
     args.push('-c', `mcp_servers.${name}.command=${JSON.stringify(config.command)}`);
     args.push('-c', `mcp_servers.${name}.args=${JSON.stringify(config.args)}`);
