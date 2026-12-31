@@ -100,7 +100,7 @@ const FAILED: readonly (string | null)[] = ['failure', 'timed_out', 'cancelled',
 const PASSED: readonly (string | null)[] = ['success', 'neutral', 'skipped'];
 
 /** One check run in one word. Null: it ended in a way that is neither, such as `stale`. */
-function verdictOf(run: CheckRunFacts): CiStatus | null {
+export function verdictOf(run: Pick<CheckRunFacts, 'status' | 'conclusion'>): CiStatus | null {
   if (FAILED.includes(run.conclusion)) return 'failing';
   if (run.status !== 'completed') return 'pending';
   return PASSED.includes(run.conclusion) ? 'passing' : null;
@@ -454,41 +454,9 @@ export class GithubClient {
       return { ok: false, reason: 'unauthorized', detail: 'graphql requires a token' };
     }
     const [owner, name] = repo.split('/');
-    const sent = await this.send(
-      '/graphql',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        // Variables, never interpolation. `owner`/`name` come from a stored row
-        // a client's link-pr call put there.
-        body: JSON.stringify({
-          query: REVIEW_THREADS_QUERY,
-          variables: { owner, name, number },
-        }),
-      },
-      signal,
-    );
-    if (!sent.ok) return sent;
-    const failure = classifyFailure(sent.response);
-    if (failure) return failure;
-
-    let body: GraphqlReviewThreadsResponse;
-    try {
-      body = (await sent.response.json()) as GraphqlReviewThreadsResponse;
-    } catch (error) {
-      return {
-        ok: false,
-        reason: 'unavailable',
-        detail: `unreadable body: ${error instanceof Error ? error.message : String(error)}`,
-      };
-    }
-    // GraphQL answers 200 with an `errors` array. Treating that as success
-    // would record "zero unresolved threads" for a query that never ran, and a
-    // silently-empty diff reads exactly like "the reviewer is happy".
-    if (Array.isArray(body.errors) && body.errors.length > 0) {
-      const detail = body.errors.map((e) => e.message ?? 'error').join('; ').slice(0, 300);
-      return { ok: false, reason: 'unavailable', detail: `graphql: ${detail}` };
-    }
+    const res = await this.graphql<GraphqlReviewThreadsResponse>(REVIEW_THREADS_QUERY, { owner, name, number }, signal);
+    if (!res.ok || res.notModified === true) return res;
+    const body = res.value;
     const nodes = body.data?.repository?.pullRequest?.reviewThreads?.nodes;
     if (!Array.isArray(nodes)) {
       return { ok: false, reason: 'not_found', detail: 'no review threads in graphql response' };
@@ -513,6 +481,55 @@ export class GithubClient {
       });
     }
     return { ok: true, value: threads, etag: null };
+  }
+
+  /** Variables, never interpolation: `owner` and `name` come from a stored row a client's link-pr call put there. */
+  async graphql<T extends { errors?: { message?: string }[] }>(
+    query: string,
+    variables: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<GithubOutcome<T>> {
+    if (!this.token) {
+      return { ok: false, reason: 'unauthorized', detail: 'graphql requires a token' };
+    }
+    const sent = await this.send(
+      '/graphql',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }) },
+      signal,
+    );
+    if (!sent.ok) return sent;
+    const failure = classifyFailure<T>(sent.response);
+    if (failure) return failure;
+
+    let body: T;
+    try {
+      body = (await sent.response.json()) as T;
+    } catch (error) {
+      return {
+        ok: false,
+        reason: 'unavailable',
+        detail: `unreadable body: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+    // GraphQL answers 200 with an `errors` array. Treating that as success
+    // would record "zero unresolved threads" for a query that never ran, and a
+    // silently-empty diff reads exactly like "the reviewer is happy".
+    if (Array.isArray(body.errors) && body.errors.length > 0) {
+      const detail = body.errors.map((e) => e.message ?? 'error').join('; ').slice(0, 300);
+      return { ok: false, reason: 'unavailable', detail: `graphql: ${detail}` };
+    }
+    return { ok: true, value: body, etag: null };
+  }
+
+  /**
+   * One GET about a repository: `/repos/{repo}{rest}`. For `github-pull-request.ts`, which writes every `rest` itself.
+   * `.` and `..` match the character class of a name and would walk the API path, as in `github-write.ts`.
+   */
+  async ofRepository<T>(repo: string, rest: string, signal?: AbortSignal): Promise<GithubOutcome<T>> {
+    if (!REPO_RE.test(repo) || repo.split('/').some((part) => part === '.' || part === '..')) {
+      return { ok: false, reason: 'not_found', detail: `unroutable repo: ${repo}` };
+    }
+    return this.get<T>(`/repos/${repo}${rest}`, signal);
   }
 
   /**

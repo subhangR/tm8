@@ -2256,6 +2256,28 @@ const ROWS: Record<OperationName, Row> = {
       'these are the facts tm8 stored when it last asked GitHub; a merge asks GitHub again',
     ],
   },
+  'tracking.pr.files': {
+    cmd: null,
+    sum: 'Read the changed files of one pull request with their edits from GitHub, a page at a time',
+    authz: 'space',
+    input: 'none',
+    tags: ['github', 'prs', 'diff', 'files', 'review'],
+    reason: 'ui_board_only',
+    notes: [
+      'for people only: it reads with their own GitHub login; an agent has `gh pr diff` and `git diff`',
+    ],
+  },
+  'tracking.pr.conversation': {
+    cmd: null,
+    sum: 'Read the description, comments, reviews, review comments and checks of one pull request from GitHub',
+    authz: 'space',
+    input: 'none',
+    tags: ['github', 'prs', 'comments', 'checks', 'review'],
+    reason: 'ui_board_only',
+    notes: [
+      'for people only: it reads with their own GitHub login; an agent has `gh pr view --comments`',
+    ],
+  },
 
   // ── edges ────────────────────────────────────────────────────────────────
   'edges.list': {
