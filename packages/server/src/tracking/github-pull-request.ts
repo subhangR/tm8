@@ -174,7 +174,9 @@ async function checksOf(client: GithubClient, repo: string, sha: string | null, 
   const items = res.value.map((run): PullRequestCheck => {
     const verdict = verdictOf(run);
     return {
-      name: run.name, result: verdict === 'failing' ? 'failed' : verdict === 'pending' ? 'running' : 'passed', conclusion: run.conclusion, url: run.detailsUrl,
+      name: run.name, result: verdict === 'failing' ? 'failed' : verdict === 'pending' ? 'running' : 'passed', conclusion: run.conclusion,
+      // Whoever ran the check wrote this address.
+      url: run.detailsUrl && /^https?:\/\//i.test(run.detailsUrl) ? run.detailsUrl : null,
       startedAt: iso(run.startedAt), endedAt: iso(run.completedAt),
     };
   });

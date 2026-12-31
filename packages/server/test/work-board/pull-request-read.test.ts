@@ -147,7 +147,7 @@ describe('the conversation', () => {
       '/repos/octo/widgets/issues/7/comments': [{ id: 1, user: { login: 'mira' }, body: 'Ready', created_at: AT }],
       '/repos/octo/widgets/pulls/7/reviews': [{ state: 'APPROVED', user: { login: 'noor' }, body: '', submitted_at: AT }, { state: 'COMMENTED', body: ' ' }, { state: 'PENDING', body: 'not sent' }, { state: 'CHANGES_REQUESTED', body: 'No', submitted_at: AT }],
       '/repos/octo/widgets/pulls/7/comments': [line(20), line(21, { in_reply_to_id: 20 }), line(22, { side: 'LEFT' })],
-      [`/repos/octo/widgets/commits/${SHA}/check-runs`]: { total_count: 2, check_runs: [{ id: 1, name: 'a', status: 'completed', conclusion: 'success' }, { id: 2, name: 'b', status: 'completed', conclusion: 'failure', details_url: 'https://x.test' }] },
+      [`/repos/octo/widgets/commits/${SHA}/check-runs`]: { total_count: 2, check_runs: [{ id: 1, name: 'a', status: 'completed', conclusion: 'success', details_url: 'javascript:alert(1)' }, { id: 2, name: 'b', status: 'completed', conclusion: 'failure', details_url: 'https://x.test' }] },
       '/graphql': { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [{ isResolved: true, isOutdated: false, comments: { nodes: [{ fullDatabaseId: '20' }] } }] } } } } },
     }) });
     const answer = await conversation();

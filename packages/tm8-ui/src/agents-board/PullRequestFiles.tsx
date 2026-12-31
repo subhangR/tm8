@@ -59,6 +59,11 @@ export function Files({ github, talk }: { github: OnGitHub; talk: Conversation }
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const box = useRef<HTMLElement>(null);
   const whenNear = useWhenNear(box);
+  useEffect(() => {
+    // Some panels leave room above what they scroll, and the name that stays in sight would stay below that room.
+    const scroller = scrollerOf(box.current!);
+    if (scroller) box.current!.style.setProperty('--ab-top', `calc(-1 * ${getComputedStyle(scroller).paddingTop || '0px'})`);
+  }, []);
 
   const threads = useMemo(() => {
     const by = new Map<string, PullRequestLineThread[]>();

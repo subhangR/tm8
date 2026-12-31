@@ -14,7 +14,7 @@
 .ab-pr section { min-width: 0; scroll-margin-top: var(--pn-space-4); }
 .ab-pr h4 { margin: 0 0 var(--pn-space-1); font-size: var(--pn-fs-sm); font-weight: 600; }
 .ab-pr__sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: var(--pn-space-6) var(--pn-space-8); }
-.ab-pr .ab-stale { margin: 0; justify-content: space-between; }
+.ab-pr .ab-stale { margin: 0; padding: var(--pn-space-2) var(--pn-space-3); justify-content: space-between; }
 .ab-pr .ab-stale > span { flex: 1 1 260px; min-width: 0; }
 
 .ab-edits { flex: none; font-family: var(--pn-mono); font-size: var(--pn-fs-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -62,9 +62,7 @@ a.ab-by__at:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 
 /* ---- the edits of one file ---- */
 .ab-file { container: ab-file / inline-size; margin-top: var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); scroll-margin-top: 0; }
 /* It stays in sight while its lines go by, so nobody asks which file this is. */
-.ab-file__head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--pn-space-3); min-height: 32px; padding: 0 var(--pn-space-3); border-radius: var(--pn-r-sm); background: var(--pn-surface); }
-/* A panel leaves room above what it scrolls, and what stays in sight would stay below that room. */
-.pn-body .ab-file__head { top: -12px; }
+.ab-file__head { position: sticky; top: var(--ab-top, 0); z-index: 2; display: flex; align-items: center; gap: var(--pn-space-3); min-height: 32px; padding: 0 var(--pn-space-3); border-radius: var(--pn-r-sm); background: var(--pn-surface); }
 .ab-file__fold { appearance: none; display: flex; flex: 1; align-items: center; gap: var(--pn-space-2); min-width: 0; min-height: 32px; margin: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--pn-ink); cursor: pointer; }
 .ab-file__fold[aria-expanded='false'] .ab-mark, .ab-thread__head[aria-expanded='false'] .ab-mark { transform: rotate(-90deg); }
 .ab-file__fold[aria-expanded='true'] .ab-path__name { font-weight: 600; }
