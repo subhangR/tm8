@@ -3218,6 +3218,10 @@ export function GateApp(props: GateAppProps = {}) {
      left header and icon rail — and the top bar is not drawn. The legacy bar
      (the rollback) and a boot that never became ready keep the top bar. */
   const framed = threeModes && !LEGACY_BAR && data.ready && !!data.spaceId;
+  /* TM8 Symphony has the window to itself from the first moment, also while a Space is still being read.
+     A Space that cannot be opened says why on its card, with the app's own bar over it as the way out. */
+  const bootFailed = bootBlocking && !data.ready;
+  const inSymphony = navView.view === 'symphony' && !bootFailed;
   const onGraph = activeTarget?.type === 'view' && activeTarget.ref === 'graph' && navView.view !== 'newSession' && navView.view !== 'boardV2';
   /* A Space may have put more than the graph into that group of its menu. Those screens are Observe's too. */
   const observing = onGraph || (activeGroupId === OBSERVE_GROUP_ID && navView.view !== 'newSession');
@@ -3353,7 +3357,7 @@ export function GateApp(props: GateAppProps = {}) {
         {/* D31: Work is the landing, so a boot that fails (sign-in, a refused
             Space, an unreachable node) on the Work route lands here, where
             the honest boot cards are. */}
-        {framed ? null : <TopBar
+        {framed || inSymphony ? null : <TopBar
           /* ONE ROW (owner, 2026-09-26): on the current bar the status strip
              is the right zone's lead, and the tabs move left beside the
              switcher. The legacy bar ignores the slot. */
@@ -3418,7 +3422,7 @@ export function GateApp(props: GateAppProps = {}) {
         />}
 
         {/* The legacy bar has no seat for the strip, so it keeps its own row. */}
-        {LEGACY_BAR ? statusStrip('row') : null}
+        {LEGACY_BAR && !inSymphony ? statusStrip('row') : null}
 
         <FramedBody
           framed={framed && !symphonyScreen}
@@ -3515,7 +3519,7 @@ export function GateApp(props: GateAppProps = {}) {
             observeScreen({ withNav: !framed })
           ) : data.ready && needsYouScreen ? (
             needsYouScreen
-          ) : symphonyScreen ? (
+          ) : symphonyScreen && !bootFailed ? (
             symphonyScreen
           ) : data.ready && agentsScreen ? (
             agentsScreen

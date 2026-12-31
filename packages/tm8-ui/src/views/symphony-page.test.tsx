@@ -28,8 +28,9 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 /** A session that the fixture Space has, so what it leads to opens. */
 const WORK = session(1, { id: sessionLive.id as never, title: 'Draw the map' });
 
-function mount(path: string, { served = true, work = WORK }: { served?: boolean; work?: typeof WORK } = {}) {
+function mount(path: string, { served = true, work = WORK, opens }: { served?: boolean; work?: typeof WORK; opens?: () => Promise<never> } = {}) {
   const seam = createFixtureSeam();
+  if (opens) seam.openSpace = opens;
   seam.telemetry = telemetryPort();
   if (served) {
     seam.commands.workBoard = workPort({
@@ -52,6 +53,18 @@ describe('TM8 Symphony', () => {
     expect((await rows()).length).toBeGreaterThan(0);
     expect(screen.queryByTestId('tws-rail')).toBeNull();
     expect(screen.queryByTestId('app-frame')).toBeNull();
+  });
+
+  it('never has the old bar over it, also while a Space is still being read', async () => {
+    mount('/symphony', { opens: () => new Promise<never>(() => undefined) });
+    await bar();
+    expect(screen.queryByTestId('space-tab-bar')).toBeNull();
+  });
+
+  it('a Space that cannot be opened says so, with the bar of the app as the way out', async () => {
+    mount('/symphony', { opens: () => Promise.reject(Object.assign(new Error('This Space is closed to you.'), { code: 'forbidden' })) });
+    expect(await screen.findByText(/This Space is closed to you/, {}, { timeout: 5_000 })).toBeTruthy();
+    expect(screen.queryByTestId('space-tab-bar')).not.toBeNull();
   });
 
   it('leaves the app as it was, with the agents on its rail, and opens it for a Space', async () => {
