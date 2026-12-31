@@ -376,6 +376,9 @@ export const OPERATIONS = [
   // The pull requests of a Space by what they need, and one of them with its checks one by one (478; work-board.ts).
   { name: 'tracking.pr.list',        method: 'GET',    path: '/v2/spaces/:spaceId/tracking/pr',             kind: 'read',    status: 'v1' },
   { name: 'tracking.pr.get',         method: 'GET',    path: '/v2/tracking/pr/:id',                         kind: 'read',    status: 'v1' },
+  // What GitHub has of it now, with the person's own login (pull-request-read.ts): the edits by file, and what was said.
+  { name: 'tracking.pr.files',       method: 'GET',    path: '/v2/tracking/pr/:id/files',                   kind: 'read',    status: 'v1', humanOnly: true },
+  { name: 'tracking.pr.conversation', method: 'GET',   path: '/v2/tracking/pr/:id/conversation',            kind: 'read',    status: 'v1', humanOnly: true },
 
   // edges
   { name: 'edges.list',              method: 'GET',    path: '/v2/edges',                                   kind: 'read',    status: 'v1' },

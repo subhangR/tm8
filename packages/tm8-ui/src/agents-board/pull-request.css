@@ -1,0 +1,108 @@
+/* THE PAGE OF ONE PULL REQUEST (prefix ab-, beside agents-board.css): its head in one line, its files and their edits, and
+   what was said. It answers to its own width, as everything here does. */
+
+.ab-pr__parts { display: flex; flex-direction: column; gap: var(--pn-space-8); }
+.ab-pr .ab-pr__head { margin: 0; }
+.ab-pr__line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-1) var(--pn-space-4); width: 100%; }
+.ab-pr__line > .pn-btn { margin-left: auto; }
+.ab-pr__line > .ab-num { font-size: var(--pn-fs-body); }
+.ab-pr__refs { min-width: 0; color: var(--ab-mute); }
+.ab-pr__refs .ab-code { color: var(--pn-ink); }
+.ab-pr__ran { text-decoration: none; }
+.ab-pr__ran:hover .ab-state__word { text-decoration: underline; text-underline-offset: 3px; }
+.ab-pr .ab-pr__why { font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); }
+.ab-pr section { min-width: 0; scroll-margin-top: var(--pn-space-4); }
+.ab-pr h4 { margin: 0 0 var(--pn-space-1); font-size: var(--pn-fs-sm); font-weight: 600; }
+.ab-pr__sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: var(--pn-space-6) var(--pn-space-8); }
+.ab-pr .ab-stale { margin: 0; padding: var(--pn-space-2) var(--pn-space-3); justify-content: space-between; }
+.ab-pr .ab-stale > span { flex: 1 1 260px; min-width: 0; }
+
+.ab-edits { flex: none; font-family: var(--pn-mono); font-size: var(--pn-fs-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ab-edits > [data-tone='add'] { color: var(--ab-run); }
+.ab-edits > [data-tone='del'] { color: var(--ab-block); }
+
+/* ---- text somebody wrote on GitHub ---- */
+.ab-by + .ab-written { margin-top: 2px; }
+.ab-written { max-width: 84ch; min-width: 0; font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); overflow-wrap: anywhere; }
+.ab-written > [data-cut] { overflow: hidden; mask-image: linear-gradient(black 78%, transparent); }
+.ab-written > .ab-door { margin-top: var(--pn-space-1); font-size: var(--pn-fs-sm); }
+/* The lists of tm8 have no marks. The ones in a text have. */
+.ab-pr .ab-written :is(ul, ol) { margin: 0 0 var(--pn-space-3); padding-left: var(--pn-space-5); list-style: disc; }
+.ab-pr .ab-written ol { list-style: decimal; }
+.ab-pr .ab-written li:has(> input[type="checkbox"]) { list-style: none; }
+.ab-pr .ab-written p { margin: 0 0 var(--pn-space-3); }
+.ab-pr .ab-written li > p { margin: 0; }
+.ab-pr .ab-written :is(h1, h2, h3, h4, h5, h6) { display: block; margin: var(--pn-space-4) 0 var(--pn-space-2); padding: 0; border: 0; font-size: var(--pn-fs-body); font-weight: 600; }
+.ab-pr .ab-written .md-root > :first-child { margin-top: 0; }
+.ab-pr .ab-written .md-root > :last-child { margin-bottom: 0; }
+.ab-by { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--pn-space-2); }
+.ab-by__at { font-size: var(--pn-fs-label); color: var(--ab-mute); text-decoration: none; }
+a.ab-by__at:hover { text-decoration: underline; }
+a.ab-by__at:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.ab-talk > li { padding: var(--pn-space-3) 0; }
+.ab-talk > li:first-child { padding-top: 0; }
+.ab-talk > li:last-child { padding-bottom: 0; }
+.ab-talk > li + li { border-top: 1px solid var(--pn-line); }
+.ab-talk + .ab-note { margin-top: var(--pn-space-3); }
+
+/* ---- the list of files ---- */
+.ab-files > li + li { border-top: 1px solid var(--pn-line); }
+.ab-files button { appearance: none; box-sizing: border-box; display: flex; align-items: center; gap: var(--pn-space-3); width: 100%; min-height: 28px; margin: 0; padding: 2px 0; border: 0; background: none; font: inherit; text-align: left; color: var(--pn-ink); cursor: pointer; }
+.ab-files button:hover { background: var(--pn-hover); }
+:is(.ab-files button, .ab-file__fold, .ab-thread__head):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
+/* The end of a path says which file it is, so what is cut is its beginning. */
+.ab-path { display: flex; flex: 1; min-width: 0; font-family: var(--pn-mono); font-size: var(--pn-fs-label); white-space: nowrap; }
+.ab-path__dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ab-mute); }
+.ab-path__name { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ab-files__what { flex: none; font-size: var(--pn-fs-label); color: var(--ab-mute); }
+.ab-talks { position: relative; display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: var(--pn-fs-label); color: var(--ab-mute); font-variant-numeric: tabular-nums; }
+.ab-talks[data-open] { color: var(--ab-wait); font-weight: 600; }
+.ab-files__foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-2); margin: var(--pn-space-3) 0; }
+
+/* ---- the edits of one file ---- */
+.ab-file { container: ab-file / inline-size; margin-top: var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); scroll-margin-top: 0; }
+/* It stays in sight while its lines go by, so nobody asks which file this is. */
+.ab-file__head { position: sticky; top: var(--ab-top, 0); z-index: 2; display: flex; align-items: center; gap: var(--pn-space-3); min-height: 32px; padding: 0 var(--pn-space-3); border-radius: var(--pn-r-sm); background: var(--pn-surface); }
+.ab-file__fold { appearance: none; display: flex; flex: 1; align-items: center; gap: var(--pn-space-2); min-width: 0; min-height: 32px; margin: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--pn-ink); cursor: pointer; }
+.ab-file__fold[aria-expanded='false'] .ab-mark, .ab-thread__head[aria-expanded='false'] .ab-mark { transform: rotate(-90deg); }
+.ab-file__fold[aria-expanded='true'] .ab-path__name { font-weight: 600; }
+.ab-file__body { border-top: 1px solid var(--pn-line); }
+.ab-pr .ab-file__say { padding: var(--pn-space-3); color: var(--ab-mute); }
+.ab-file .ab-file__say + .kit-diff__body { border-top: 1px solid var(--pn-line); }
+.ab-file__wait { height: calc(var(--ab-lines) * 1.5 * var(--pn-fs-mono)); border-top: 1px solid var(--pn-line); }
+.cv2-root .ab-file .kit-diff__body { border-radius: 0 0 var(--pn-r-sm) var(--pn-r-sm); }
+/* As high as a line of code, so the empty box before it is as high as the lines will be. */
+.cv2-root .ab-file .kit-diff__hunk { height: calc(1.5 * var(--pn-fs-mono)); padding-block: 0; line-height: calc(1.5 * var(--pn-fs-mono)); overflow: hidden; }
+/* Every line is as wide as the longest, so its colour does not end where the file is scrolled to. */
+.ab-lines-of { width: max-content; min-width: 100%; }
+/* What was said stands under its line, in tm8's own letters, and does not go away sideways with the code. */
+.ab-note-at { position: sticky; left: 0; box-sizing: border-box; width: 100cqi; padding: var(--pn-space-2) var(--pn-space-3); display: flex; flex-direction: column; gap: var(--pn-space-2); border-block: 1px solid var(--pn-line); background: var(--pn-card); font-family: var(--pn-ui); font-size: var(--pn-fs-sm); color: var(--pn-ink); white-space: normal; }
+.ab-note-at + .ab-note-at { border-top: 0; }
+.ab-file__body > .ab-note-at { border-top: 0; }
+.ab-thread { min-width: 0; max-width: 88ch; padding: var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); }
+.ab-thread[data-settled] { padding: 0 var(--pn-space-3); }
+.ab-thread[data-settled]:has([aria-expanded='true']) { padding-bottom: var(--pn-space-3); }
+.ab-thread > .ab-quiet { margin-bottom: var(--pn-space-2); font-size: var(--pn-fs-label); overflow-wrap: anywhere; }
+.ab-thread .ab-written, .cv2-root .ab-thread .ab-written .md-root { font-size: var(--pn-fs-sm); }
+.ab-thread .ab-talk > li { padding: var(--pn-space-2) 0; }
+.ab-thread .ab-talk > li:first-child { padding-top: 0; }
+.ab-thread .ab-talk > li:last-child { padding-bottom: 0; }
+.ab-thread__head { appearance: none; display: flex; align-items: center; gap: var(--pn-space-2); width: 100%; min-height: 30px; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--pn-fs-label); text-align: left; color: var(--ab-mute); cursor: pointer; }
+.ab-thread__what { flex: none; font-weight: 600; }
+.ab-thread__peek { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-thread__more { flex: none; }
+.ab-thread__under { margin: 0 0 var(--pn-space-3); padding: var(--pn-space-2); overflow: hidden; border-radius: var(--pn-r-xs); background: var(--pn-hover); font-family: var(--pn-mono); font-size: var(--pn-fs-label); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ab-gone { display: flex; flex-direction: column; gap: var(--pn-space-2); margin-top: var(--pn-space-4); }
+
+/* ---- narrow ---- */
+@container ab (max-width: 679px) {
+  .ab-pr__line > .pn-btn { margin-left: 0; }
+  .ab-pr__parts { gap: var(--pn-space-6); }
+}
+
+/* ---- a phone: code goes on in the next line, and nothing moves sideways ---- */
+.cv2-root[data-shell='mobile'] .ab-lines-of { width: auto; min-width: 0; }
+.cv2-root[data-shell='mobile'] .ab-note-at { position: static; width: auto; }
+.cv2-root[data-shell='mobile'] .ab-file .kit-diff__hunk { height: auto; }
+.cv2-root[data-shell='mobile'] .ab-file .kit-diff__num { width: 32px; padding: 0 4px; }
+.cv2-root[data-shell='mobile'] :is(.ab-files button, .ab-file__head, .ab-file__fold, .ab-thread__head) { min-height: var(--mobile-touch-min); }

@@ -102,6 +102,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     'packages/server/src/membership/handlers.ts',
     // Merging a pull request (474): the one human-only door that also asks its person.
     'packages/server/src/facade/handlers/w2/entities-commands-tracking.ts',
+    // The edits and the conversation of a pull request, read with the person's own GitHub login.
+    'packages/server/src/work-board/pull-request-read.ts',
     // 472: only a person approves a product craft's pages.
     'packages/server/src/crafts/handlers.ts',
   ];

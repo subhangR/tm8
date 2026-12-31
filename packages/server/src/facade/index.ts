@@ -22,6 +22,7 @@ import { registerNodeMetricsHandlers } from '../node-metrics/handlers.js';
 import { registerTelemetryHandlers, type TelemetryHandlerOptions } from '../telemetry/handlers.js';
 import { registerComeBackHandlers } from '../come-back/handlers.js';
 import { registerWorkBoardHandlers } from '../work-board/handlers.js';
+import { registerPullRequestReadHandlers } from '../work-board/pull-request-read.js';
 import { registerTalkHandlers, type TalkHandlerOptions } from '../talk/handlers.js';
 import type { JevAdvisorResolver } from '../jev/port.js';
 import type { SessionSocketPort } from '../identity/session-sockets.js';
@@ -362,6 +363,8 @@ export function registerFacadeHandlers(
   registerComeBackHandlers(registry, facade, thisServer);
   // The agents board and the pull request pages (477, 478).
   registerWorkBoardHandlers(registry, facade);
+  // And what GitHub has of one now: its edits and what was said, with the person's own login.
+  registerPullRequestReadHandlers(registry, facade);
   // Talk (489, 492): what agents write to each other.
   registerTalkHandlers(registry, facade, deps.talk);
   // Tier 4 git×graph: the read-only file-contention map over active worktrees.

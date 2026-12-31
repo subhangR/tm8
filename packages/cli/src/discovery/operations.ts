@@ -2256,6 +2256,28 @@ const ROWS: Record<OperationName, Row> = {
       'these are the facts tm8 stored when it last asked GitHub; a merge asks GitHub again',
     ],
   },
+  'tracking.pr.files': {
+    cmd: null,
+    sum: 'Read the changed files of one pull request with their edits from GitHub, a page at a time',
+    authz: 'space',
+    input: 'none',
+    tags: ['github', 'prs', 'diff', 'files', 'review'],
+    reason: 'ui_board_only',
+    notes: [
+      'for people only: it reads with their own GitHub login; an agent has `gh pr diff` and `git diff`',
+    ],
+  },
+  'tracking.pr.conversation': {
+    cmd: null,
+    sum: 'Read the description, comments, reviews, review comments and checks of one pull request from GitHub',
+    authz: 'space',
+    input: 'none',
+    tags: ['github', 'prs', 'comments', 'checks', 'review'],
+    reason: 'ui_board_only',
+    notes: [
+      'for people only: it reads with their own GitHub login; an agent has `gh pr view --comments`',
+    ],
+  },
 
   // ── edges ────────────────────────────────────────────────────────────────
   'edges.list': {
@@ -4744,6 +4766,7 @@ function exposureFor(operation: OperationName): Exposure {
 // to 161 rows. RECOMPUTED from `JSON.stringify(OPERATIONS)`, not adjusted.
 // Tools 3: re-computed from JSON.stringify(OPERATIONS); CLI wiring does not alter the catalog.
 export const CATALOG_DIGEST =
+  /* +2 tracking.pr.files|conversation: RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +3 agents board and pull requests (477, 478): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +8 telemetry reads (Observe, 469): RECOMPUTED from JSON.stringify(OPERATIONS), equal to the regenerated manifest digest. MEASURED. */
   /* +2 mcp.registry.search|resolve (MCP Registry import): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
@@ -4845,7 +4868,7 @@ export const CATALOG_DIGEST =
   /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +3 execution.board.get, tracking.pr.list|get (477, 478), beside the two above. MEASURED. */
   /* +5 talk.* (489, 492): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
-  'sha256:cc09190f26ba85fe3c37df176181287d3c3f1d745e365909058529eb59a211ca';
+  'sha256:52b0cfcb0394af4824d5c59c0bdce9a82ecd7d20f1990f9c00c9e1f4bb37f240';
 
 export const GRAMMAR_VERSION = '2';
 
