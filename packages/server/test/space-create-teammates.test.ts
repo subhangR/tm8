@@ -121,11 +121,12 @@ describe('spaces.create default teammates', () => {
     expect(seedNames(db)).toEqual([
       HOUSE_TEAMMATE_NAMES.worker,
       HOUSE_TEAMMATE_NAMES.coordinator,
+      HOUSE_TEAMMATE_NAMES.planner,
+      HOUSE_TEAMMATE_NAMES.researcher,
       HOUSE_TEAMMATE_NAMES.reviewer,
-      HOUSE_TEAMMATE_NAMES.helper,
-      HOUSE_TEAMMATE_NAMES.teammateManager,
-      HOUSE_TEAMMATE_NAMES.graphArchitect,
+      HOUSE_TEAMMATE_NAMES.tester,
       HOUSE_TEAMMATE_NAMES.crafter,
+      HOUSE_TEAMMATE_NAMES.helper,
       HOUSE_TEAMMATE_NAMES.dreamer,
       HOUSE_TEAMMATE_NAMES.dispatcher,
     ]);
@@ -133,7 +134,9 @@ describe('spaces.create default teammates', () => {
     const created = (name: string) =>
       db.calls.find(({ fn, args }) => fn === 'public.create_team_member' && args[1] === name)?.args;
     expect(created('Coordinator')?.slice(5, 8)).toEqual(['claude-opus-5-5[1m]', 'claude-code', 'coordinator']);
-    expect(created('Graph Architect')?.slice(5, 8)).toEqual(['claude-opus-5-5[1m]', 'claude-code', 'worker']);
+    for (const name of ['Planner', 'Researcher', 'Tester']) {
+      expect(created(name)?.slice(5, 8)).toEqual(['claude-opus-5-5[1m]', 'claude-code', 'worker']);
+    }
     expect(created('Crafter')?.slice(5, 8)).toEqual(['claude-opus-5-5[1m]', 'claude-code', 'worker']);
     // The Crafter's persona: it builds pages and keeps the craft workspace.
     expect(String(created('Crafter')?.[4])).toMatch(/pages[\s\S]*workspace/);
@@ -144,7 +147,11 @@ describe('spaces.create default teammates', () => {
     expect(crafter).toContain('`tm8 workspace crafts --space <space-id>`');
     expect(crafter).toContain('`tm8 workspace crafts open|close|move <craft-id>`');
     expect(crafter).not.toContain('workspace --craft');
-    expect(created('TM8 Helper')?.slice(5, 8)).toEqual(['claude-sonnet-5', 'claude-code', 'worker']);
+    // The two merged roles left their jobs behind: blueprints with the Crafter,
+    // drafting teammates with the Helper (on the top model for that reason).
+    expect(crafter).toContain('every edge a relation tm8 really has');
+    expect(created('TM8 Helper')?.slice(5, 8)).toEqual(['claude-opus-5-5[1m]', 'claude-code', 'worker']);
+    expect(String(created('TM8 Helper')?.[4])).toMatch(/tm8 help[\s\S]*draft it: a name, the persona in full/);
     expect(created('Dispatcher')?.slice(5, 8)).toEqual(['claude-opus-5-5[1m]', 'claude-code', 'dispatcher']);
     // A brand-new space has nothing to retire.
     expect(db.calls.filter(({ fn }) => fn === 'public.delete_entity')).toEqual([]);
