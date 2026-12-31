@@ -1,20 +1,30 @@
 /**
- * ONE PULL REQUEST: what stops the merge, its checks one by one, whose work it is, and what tm8 did with each failure.
- * It is the body of the pull request's own page, wherever that opens: a tab of Work, a panel, or a page on a phone.
+ * ONE PULL REQUEST, so that a person can review it without leaving: how it stands in one line, its description, its files
+ * with their edits and the review comments in them, the conversation, what tm8 knows of it, and its checks.
+ * It is the body of the pull request's own page, wherever that opens: the dialog or a tab of Symphony, a tab of Work, a
+ * panel, or a page on a phone.
+ *
+ * TWO READS STAND BEHIND IT. What tm8 stored (`tracking.pr.get`) decides everything about the merge, as it does in the
+ * confirmation. What GitHub has now (`on-github.ts`) is for the eyes. Without the second the page still shows the first.
  *
  * THERE IS ONE MERGE, the confirmation every pull request panel has, and the button here opens it. It names the commit, asks
  * GitHub again and refuses with its own words, so nothing is decided on what this page read a minute ago. Where the page does
  * not call it ready although nothing stops the merge, the confirmation says so in the same words (`onDoubt`).
  */
-import { useEffect, useMemo, type ReactNode } from 'react';
-import { groupOf, pullRequestState, shortCommit, type PullRequestPage as Page, type PullRequestThread } from '@tm8/contract';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { groupOf, pullRequestState, shortCommit, whyNotRead, type PullRequestCheck, type PullRequestPage as Page, type PullRequestThread, type WorkTone } from '@tm8/contract';
 import { absTime, useNow } from '../kit/time';
-import { when } from '../observability/words';
+import { readAt, when } from '../observability/words';
+import { gitHubText } from './github-text';
+import { useOnGitHub, type Conversation, type OnGitHub } from './on-github';
 import { Commit, Door, Face, Facts, Marks, Stale, State, useFirst, waitingFor } from './parts';
 import type { WorkBoardPort } from './port';
+import { Edits, Files } from './PullRequestFiles';
+import { Comments, NotReadNote, Written } from './PullRequestTalk';
 import { pullRequestRead, useWork } from './reads';
-import { agoOf, checkTook, checkWord, lastAsked, mergeDoubt, needsOf, nextMove, storyOf } from './words';
+import { agoOf, checkTook, checkWord, checksSaid, lastAsked, mergeDoubt, needsOf, nextMove, storyOf } from './words';
 import './agents-board.css';
+import './pull-request.css';
 
 /** The merge confirmation of the panel around the page. */
 export interface MergeDoor {
@@ -37,11 +47,16 @@ export interface PullRequestPageProps {
   titled?: boolean;
 }
 
+/** What tm8 hears of it. When this changes, GitHub has something new to say. */
+const stampOf = ({ pullRequest: pr }: Page): string => [pr.headSha, pr.state, pr.openThreads].join(' ');
+
 export function PullRequestPage({ id, port, onOpenEntity, merge, rowState, stored, titled }: PullRequestPageProps) {
   const now = useNow();
   const read = useMemo(() => pullRequestRead(port), [port]);
   const live = useWork(read, id, port.onMoved);
-  const over = rowState === 'merged' || rowState === 'closed' ? rowState : null;
+  const github = useOnGitHub(port, id, live.data && stampOf(live.data));
+  const seen = github.conversation?.state;
+  const over = rowState === 'merged' || rowState === 'closed' ? rowState : seen === 'merged' || seen === 'closed' ? seen : null;
   const page = useMemo(() => (live.data && over ? { ...live.data, pullRequest: { ...live.data.pullRequest, state: over } } : live.data), [live.data, over]);
   const doubt = page && mergeDoubt(page.pullRequest, now);
   const onDoubt = merge?.onDoubt;
@@ -52,51 +67,79 @@ export function PullRequestPage({ id, port, onOpenEntity, merge, rowState, store
       {/* A server that is older than this page did not fail: what it stores is all there is to show. */}
       {missing?.kind === 'unserved' ? null : waitingFor(live)}
       {missing ? stored : null}
-      {titled && page ? <h2 className="ab-pr__title"><span className="ab-num">#{page.pullRequest.number}</span> {page.pullRequest.title ?? 'Without a title'}</h2> : null}
-      {page ? <><Stale live={live} at={page.readAt} /><Read page={page} now={now} onOpenEntity={onOpenEntity} onMerge={merge?.open} /></> : null}
+      {titled && page ? <h2 className="ab-pr__title">{page.pullRequest.title ?? github.conversation?.title ?? 'Without a title'}</h2> : null}
+      {page ? <><Stale live={live} at={page.readAt} /><Read page={page} github={github} now={now} onOpenEntity={onOpenEntity} onMerge={merge?.open} /></> : null}
     </div>
   );
 }
 
 const Out = ({ href, children }: { href: string; children: string }) => <a className="ab-door" href={href} target="_blank" rel="noreferrer">{children}</a>;
 
-function Read({ page, now, onOpenEntity, onMerge }: { page: Page; now: number; onMerge: (() => void) | undefined } & Pick<PullRequestPageProps, 'onOpenEntity'>) {
+/**
+ * The checks tm8 stored are the ones its merge goes by, so they stand here. Where it has none, or has them of an older
+ * commit, these are the ones GitHub gave just now.
+ */
+function checksOf({ pullRequest: pr, checks }: Page, talk: Conversation | null): { checks: readonly PullRequestCheck[]; sha: string | null; more: boolean } {
+  const other = talk?.headSha?.toLowerCase() !== pr.headSha?.toLowerCase();
+  return talk?.checks && (checks.length === 0 || other) ? { checks: talk.checks.items, sha: talk.headSha, more: talk.checks.more } : { checks, sha: pr.headSha, more: false };
+}
+const IN_ONE_WORD: Readonly<Record<Conversation['state'], { word: string; tone: WorkTone }>> = {
+  open: { word: 'Open', tone: 'run' }, draft: { word: 'Draft', tone: 'idle' }, merged: { word: 'Merged', tone: 'merged' }, closed: { word: 'Closed', tone: 'idle' },
+};
+
+function Read({ page, github, now, onOpenEntity, onMerge }: { page: Page; github: OnGitHub; now: number; onMerge: (() => void) | undefined } & Pick<PullRequestPageProps, 'onOpenEntity'>) {
   const { pullRequest: pr, commit, tasks } = page;
+  const talk = github.conversation;
+  const box = useRef<HTMLDivElement>(null);
   const state = pullRequestState(pr, now);
   const move = nextMove(pr, now);
   const open = pr.state === 'open' || pr.state === 'draft';
   // The confirmation has a way for a commit whose checks nobody knows. For everything else that is in the way it has none.
   const mergeable = open && ['merge', 'look', 'unread'].includes(groupOf(pr, now));
+  // tm8 could not read it, and this person can: then its state is what GitHub just told them.
+  const word = pr.fetchedAt === null && talk ? IN_ONE_WORD[talk.state] : state;
+  const why = pr.fetchedAt === null && talk ? ['You can see it, and tm8 itself has not read it.', whyNotRead(pr)].filter(Boolean).join(' ') : state.why;
+  const ran = checksOf(page, talk);
+  const headRef = pr.headRef ?? talk?.headRef;
+  const baseRef = pr.baseRef ?? talk?.baseRef;
+  const moved = open && pr.headSha && talk?.headSha && talk.headSha.toLowerCase() !== pr.headSha.toLowerCase() ? talk.headSha : null;
   const named = (entity: { id: string; title: string | null }, none: string) => (
     onOpenEntity ? <Door open={() => onOpenEntity(entity.id)}>{entity.title ?? none}</Door> : <>{entity.title ?? none}</>);
   return (
-    <>
+    <div className="ab-pr__parts" ref={box}>
       <header className="ab-pr__head">
-        <p className="ab-pr__state"><State word={state.word} tone={state.tone} strong /></p>
-        <p className="ab-pr__why">{state.why}{open ? <> <b data-person={move.person || undefined}>Who acts now: {move.text}</b></> : null}</p>
-        {mergeable && onMerge ? <button type="button" className="pn-btn pn-btn--primary" onClick={onMerge}>{`Merge${pr.headSha ? ` ${shortCommit(pr.headSha)}` : ''}…`}</button> : null}
-        <Facts label="The pull request" items={[
-          { label: 'On GitHub', value: <Out href={pr.url}>{`${pr.repository} #${pr.number}`}</Out> },
-          { label: 'Branch', value: pr.headRef ? <><code className="ab-code">{pr.headRef}</code>{pr.baseRef ? <> into <code className="ab-code">{pr.baseRef}</code></> : null}</> : 'Not recorded' },
-          { label: 'Newest commit', value: pr.headSha ? <><Commit sha={pr.headSha} />{commit ? <> {named({ id: commit.id, title: commit.message.split('\n', 1)[0] || null }, 'Open the commit')}</> : null}</> : 'Not recorded' },
-          { label: 'tm8 last asked GitHub', value: <span title={pr.lastPolledAt ? absTime(pr.lastPolledAt) : undefined}>{lastAsked(pr, now).text}</span> },
-        ]} />
-      </header>
-      <div className="ab-split">
-        <div className="ab-split__main">
-          <Checks page={page} />
-          <Threads threads={page.threads} />
-          <Story page={page} />
+        <div className="ab-pr__line">
+          <a className="ab-door ab-num" href={pr.url} target="_blank" rel="noreferrer" title={`${pr.repository} #${pr.number}, on GitHub`}>#{pr.number}</a>
+          <State word={word.word} tone={word.tone} strong />
+          {headRef ? <span className="ab-pr__refs"><code className="ab-code">{headRef}</code>{baseRef ? <> into <code className="ab-code">{baseRef}</code></> : null}</span> : null}
+          {talk ? <Edits {...talk} /> : null}
+          <button type="button" className="ab-door ab-pr__ran" onClick={() => box.current?.querySelector('[aria-label="Checks"]')?.scrollIntoView({ block: 'start' })}><State {...checksSaid(ran.checks)} /></button>
+          <Out href={pr.url}>On GitHub</Out>
+          {mergeable && onMerge ? <button type="button" className="pn-btn pn-btn--primary" onClick={onMerge}>{`Merge${pr.headSha ? ` ${shortCommit(pr.headSha)}` : ''}…`}</button> : null}
         </div>
-        <aside className="ab-split__side" aria-label="What it needs, and whose work it is">
-          {open ? <section><h3>What the merge needs</h3><Marks label="What the merge needs" items={needsOf(pr, now)} /></section> : null}
+        <p className="ab-pr__why">{why}{open ? <> <b data-person={move.person || undefined}>Who acts now: {move.text}</b></> : null}</p>
+        {moved ? <p className="ab-note">GitHub has a newer commit, <Commit sha={moved} />. What tm8 says about the merge is about <Commit sha={pr.headSha!} />, which it read last.</p> : null}
+      </header>
+      {github.failure ? <NotReadNote failure={github.failure} readAgain={github.readAgain}>{talk ? `This is from ${readAt(talk.readAt)}. ` : null}</NotReadNote> : null}
+      {!talk && !github.failure ? <p className="ab-note" role="status">Reading its edits and comments from GitHub…</p> : null}
+      {talk ? (
+        <>
+          {gitHubText(talk.text) === '' ? null : <section aria-label="Description"><h3>Description</h3><Written text={talk.text} lines={10} /></section>}
+          <Files github={github} talk={talk} />
+          <Comments talk={talk} />
+        </>
+      ) : github.failure ? <Threads threads={page.threads} /> : null}
+      <section aria-label="In tm8">
+        <h3>In tm8</h3>
+        <div className="ab-pr__sides">
+          {open ? <section><h4>What the merge needs</h4><Marks label="What the merge needs" items={needsOf(pr, now)} /></section> : null}
           <section>
-            <h3>Its task{tasks.length > 1 ? 's' : ''}</h3>
+            <h4>Its task{tasks.length > 1 ? 's' : ''}</h4>
             {tasks.length === 0 ? <p className="ab-note">No task tracks it. tm8 reads its checks by itself once one does.</p>
               : <ul className="ab-plain">{tasks.map((t) => <li key={t.id}>{named(t, 'A task without a title')} <span className="ab-quiet">{t.status.replace(/_/g, ' ')}</span></li>)}</ul>}
           </section>
           <section>
-            <h3>Its agent</h3>
+            <h4>Its agent</h4>
             {pr.session === null ? <p className="ab-note">tm8 knows no agent session it belongs to. A person may have made it.</p> : (
               <div className="ab-who">
                 <Face teammate={pr.session.teammate} />
@@ -108,21 +151,31 @@ function Read({ page, now, onOpenEntity, onMerge }: { page: Page; now: number; o
             )}
           </section>
           <section>
-            <h3>Not recorded</h3>
-            <p className="ab-note">Reviews by agents, test runs before the pull request, its files, and where it runs.</p>
+            <h4>What tm8 read</h4>
+            <Facts label="What tm8 read" stacked items={[
+              { label: 'Newest commit', value: pr.headSha ? <><Commit sha={pr.headSha} />{commit ? <> {named({ id: commit.id, title: commit.message.split('\n', 1)[0] || null }, 'Open the commit')}</> : null}</> : 'Not recorded' },
+              { label: 'tm8 last asked GitHub', value: <span title={pr.lastPolledAt ? absTime(pr.lastPolledAt) : undefined}>{lastAsked(pr, now).text}</span> },
+              talk ? { label: 'Edits and comments', value: <>{readAt(talk.readAt)} <Door open={github.readAgain}>Read again</Door></> } : null,
+            ]} />
           </section>
-        </aside>
-      </div>
-    </>
+          <Story page={page} />
+          <section>
+            <h4>Not recorded</h4>
+            <p className="ab-note">Reviews by agents, test runs before the pull request, and where it runs.</p>
+          </section>
+        </div>
+      </section>
+      <Checks {...ran} state={pr.state} />
+    </div>
   );
 }
 
-function Checks({ page: { pullRequest: pr, checks } }: { page: Page }) {
+function Checks({ checks, sha, state, more: cut }: ReturnType<typeof checksOf> & { state: Page['pullRequest']['state'] }) {
   const { shown, more } = useFirst(checks, 30);
   return (
     <section aria-label="Checks">
       <h3>Checks{checks.length > 0 ? <span className="ab-count">{checks.length}</span> : null}</h3>
-      {checks.length === 0 ? <p className="ab-note">{pr.headSha ? <>tm8 has none for commit <Commit sha={pr.headSha} />.</> : 'None is recorded.'}{pr.state === 'open' ? ' Look at it on GitHub before you merge.' : ''}</p> : (
+      {checks.length === 0 ? <p className="ab-note">{sha ? <>tm8 has none for commit <Commit sha={sha} />.</> : 'None is recorded.'}{state === 'open' ? ' Look at it on GitHub before you merge.' : ''}</p> : (
         <ul className="ab-checks">
           {shown.map((check) => {
             const { word, tone } = checkWord(check);
@@ -137,10 +190,12 @@ function Checks({ page: { pullRequest: pr, checks } }: { page: Page }) {
         </ul>
       )}
       {more}
+      {cut ? <p className="ab-note">GitHub has more checks than the first {checks.length}.</p> : null}
     </section>
   );
 }
 
+/** The review comments that tm8 stored, for when GitHub's own do not come. They have no lines of edits to stand at. */
 function Threads({ threads }: { threads: readonly PullRequestThread[] }) {
   const openOnes = threads.filter((t) => !t.resolved);
   const resolved = threads.length - openOnes.length;
@@ -166,7 +221,7 @@ function Threads({ threads }: { threads: readonly PullRequestThread[] }) {
 function Story({ page }: { page: Page }) {
   return (
     <section aria-label="What happened">
-      <h3>What happened</h3>
+      <h4>What happened</h4>
       <ol className="ab-story">
         {storyOf(page).map((line) => (
           <li key={line.id} data-tone={line.tone}>

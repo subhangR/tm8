@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pill, type PillTone } from './Pill';
 import {
   fileRowCount,
@@ -123,7 +123,7 @@ function hunkLabel(header: string, index: number, noun: string): string {
   return heading === '' ? `Select ${noun} ${index}` : `Select ${noun} ${index}: ${heading}`;
 }
 
-function FileRows({ rows, selection }: { rows: readonly Row[]; selection?: DiffHunkSelection }) {
+function FileRows({ rows, selection, under }: { rows: readonly Row[]; selection?: DiffHunkSelection; under?: (line: DiffLine) => ReactNode }) {
   const noun = selection?.noun ?? 'hunk';
   return (
     <>
@@ -148,21 +148,52 @@ function FileRows({ rows, selection }: { rows: readonly Row[]; selection?: DiffH
             {row.hunk.header}
           </div>
         ) : (
-          <div key={i} className={`kit-diff__row kit-diff__row--${row.line.kind}`}>
-            <span className="kit-diff__num" aria-hidden>
-              {row.line.oldLine ?? ''}
-            </span>
-            <span className="kit-diff__num" aria-hidden>
-              {row.line.newLine ?? ''}
-            </span>
-            <span className="kit-diff__marker">
-              {row.line.kind === 'add' ? '+' : row.line.kind === 'del' ? '-' : ' '}
-            </span>
-            <span className="kit-diff__code">{row.line.text || ' '}</span>
-          </div>
+          <Fragment key={i}>
+            <div className={`kit-diff__row kit-diff__row--${row.line.kind}`}>
+              <span className="kit-diff__num" aria-hidden>
+                {row.line.oldLine ?? ''}
+              </span>
+              <span className="kit-diff__num" aria-hidden>
+                {row.line.newLine ?? ''}
+              </span>
+              <span className="kit-diff__marker">
+                {row.line.kind === 'add' ? '+' : row.line.kind === 'del' ? '-' : ' '}
+              </span>
+              <span className="kit-diff__code">{row.line.text || ' '}</span>
+            </div>
+            {under?.(row.line)}
+          </Fragment>
         ),
       )}
     </>
+  );
+}
+
+/**
+ * THE ROWS OF ONE FILE, for a surface that draws its own file heads: a pull
+ * request, whose files come a page at a time and fold one by one. The same
+ * rows, the same cap and the same expander as below.
+ *
+ * `under` puts something below a line, such as a review comment. It is asked
+ * for every rendered line, so it should be a lookup.
+ */
+export function DiffFileBody({ file, maxLines, under }: { file: DiffFile; maxLines: number; under?: (line: DiffLine) => ReactNode }) {
+  const [whole, setWhole] = useState(false);
+  const rows = useMemo(() => rowsOf(file, 0), [file]);
+  const hidden = whole ? 0 : Math.max(0, rows.length - maxLines);
+  return (
+    <>
+      <FileRows rows={hidden > 0 ? rows.slice(0, maxLines) : rows} under={under} />
+      {hidden > 0 ? <MoreLines hidden={hidden} onPress={() => setWhole(true)} /> : null}
+    </>
+  );
+}
+
+function MoreLines({ hidden, onPress }: { hidden: number; onPress: () => void }) {
+  return (
+    <button type="button" className="kit-diff__more" data-testid="kit-diff-more" onClick={onPress}>
+      Show {n(hidden)} more {hidden === 1 ? 'line' : 'lines'}
+    </button>
   );
 }
 
@@ -270,16 +301,7 @@ export function DiffView({
             ) : (
               <div className="kit-diff__body">
                 <FileRows rows={shown === rows.length ? rows : rows.slice(0, shown)} selection={selection} />
-                {hidden > 0 ? (
-                  <button
-                    type="button"
-                    className="kit-diff__more"
-                    data-testid="kit-diff-more"
-                    onClick={() => expand(i)}
-                  >
-                    Show {n(hidden)} more {hidden === 1 ? 'line' : 'lines'}
-                  </button>
-                ) : null}
+                {hidden > 0 ? <MoreLines hidden={hidden} onPress={() => expand(i)} /> : null}
               </div>
             )}
           </div>

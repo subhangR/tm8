@@ -47,7 +47,7 @@ export type ObserveReads = ReturnType<typeof observeReads>;
  */
 export interface ReadFailure { kind: 'refused' | 'unserved' | 'failed'; text: string }
 
-function failureOf(error: unknown): ReadFailure {
+export function failureOf(error: unknown): ReadFailure {
   const code = (error as { code?: unknown } | null)?.code;
   const text = error instanceof Error ? error.message : String(error);
   return { kind: code === 'forbidden' ? 'refused' : code === 'not_implemented' || code === 'not_found' ? 'unserved' : 'failed', text };

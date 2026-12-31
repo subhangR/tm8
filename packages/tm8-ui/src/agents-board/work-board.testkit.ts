@@ -67,7 +67,7 @@ export function workPort(answers: Partial<Omit<WorkBoardPort, 'onMoved' | 'onSte
   const none = () => Promise.reject(Object.assign(new Error('no such operation'), { code: 'not_implemented' }));
   const listening = new Set<() => void>();
   return {
-    board: none, pullRequests: none, pullRequest: none, find: none, doing: none, inside: none, onStep: () => () => undefined, ...answers,
+    board: none, pullRequests: none, pullRequest: none, conversation: none, files: none, find: none, doing: none, inside: none, onStep: () => () => undefined, ...answers,
     onMoved: (moved) => { listening.add(moved); return () => { listening.delete(moved); }; },
     move: () => listening.forEach((moved) => moved()),
   };

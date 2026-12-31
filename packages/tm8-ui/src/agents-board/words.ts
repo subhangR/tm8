@@ -17,12 +17,19 @@ export function agoOf(at: string, now: number): string {
 }
 
 /** "1 of 14 checks failed". Null: tm8 has none for the newest commit. */
-export function checksLine(pr: WorkPullRequest): string | null {
+export function checksLine(pr: Pick<WorkPullRequest, 'checks'>): string | null {
   const { passed, failed, running } = pr.checks;
   const total = passed + failed + running;
   if (total === 0) return null;
   const all = total === 1 ? '1 check' : `${total} checks`;
   return failed > 0 ? `${failed} of ${all} failed` : running > 0 ? `${running} of ${all} still ${running === 1 ? 'runs' : 'run'}` : `${passed} of ${all} passed`;
+}
+
+/** The same of checks one by one, with the colour of the worst. */
+export function checksSaid(checks: readonly PullRequestCheck[]): { word: string; tone: WorkTone } {
+  const many = (result: PullRequestCheck['result']) => checks.filter((c) => c.result === result).length;
+  const counts = { passed: many('passed'), failed: many('failed'), running: many('running') };
+  return { word: checksLine({ checks: counts }) ?? 'No checks known', tone: counts.failed > 0 ? 'block' : counts.running > 0 ? 'info' : checks.length === 0 ? 'idle' : 'done' };
 }
 
 /** tm8 asks about a quiet pull request once an hour (306). What is much older than that is said to be. */

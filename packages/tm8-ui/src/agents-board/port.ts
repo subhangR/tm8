@@ -5,7 +5,7 @@
  */
 import {
   parseTalkParty,
-  type AgentFacts, type AgentsBoard, type CollectionResult, type DurableWorkspaceEvent, type PullRequestList, type PullRequestPage, type TalkMap, type TalkParty,
+  type AgentFacts, type AgentsBoard, type CollectionResult, type DurableWorkspaceEvent, type PullRequestConversation, type PullRequestFiles, type PullRequestList, type PullRequestPage, type TalkMap, type TalkParty,
 } from '@tm8/contract';
 import type { HttpClient } from '../data/real/http';
 
@@ -24,6 +24,9 @@ export interface WorkBoardPort {
   board(spaceId: string): Promise<AgentsBoard>;
   pullRequests(spaceId: string): Promise<PullRequestList>;
   pullRequest(id: string): Promise<PullRequestPage>;
+  /** What GitHub has of it now, with this person's own login: what was said, and its files with their edits, a page at a time. */
+  conversation(id: string): Promise<PullRequestConversation>;
+  files(id: string, page: number): Promise<PullRequestFiles>;
   /** Agents of any age with these words in their name, the last one active first. */
   find(spaceId: string, words: string): Promise<FoundAgent[]>;
   /** What every agent does that works, by its session. */
@@ -67,6 +70,8 @@ export function createWorkBoardPort(http: Pick<HttpClient, 'call'>, onEvent: (cb
     board: (spaceId) => http.call('execution.board.get', { params: { spaceId } }),
     pullRequests: (spaceId) => http.call('tracking.pr.list', { params: { spaceId } }),
     pullRequest: (id) => http.call('tracking.pr.get', { params: { id } }),
+    conversation: (id) => http.call('tracking.pr.conversation', { params: { id } }),
+    files: (id, page) => http.call('tracking.pr.files', { params: { id }, query: { page } }),
     find: async (spaceId, words) => agentsOf(await http.call<CollectionResult>('collections.query', { body: { spaceId, kinds: ['work_session'], filters: { words }, sort: 'activityAt_desc', limit: FOUND_MAX } })),
     doing: async (spaceId) => new Map((await atWork(spaceId)).filter((p) => p.kind === 'session').map((p) => [parseTalkParty(p.key)!.id, { step: p.step, helpers: p.inside?.atWork ?? 0 }])),
     inside: async (spaceId, session) => {
