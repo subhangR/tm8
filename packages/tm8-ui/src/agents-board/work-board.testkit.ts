@@ -1,8 +1,9 @@
 /** ANSWERS FOR TESTS of the agents board, the pull requests and the page of one, and for nothing else: nobody did this work. */
 import {
-  AgentsBoardSchema, PullRequestListSchema, PullRequestPageSchema,
-  type AgentsBoard, type BoardSession, type PullRequestCheck, type PullRequestList, type PullRequestPage, type PullRequestRow, type PullRequestSession, type WorkAsk, type WorkPullRequest,
+  AgentsBoardSchema, PullRequestConversationSchema, PullRequestFilesSchema, PullRequestListSchema, PullRequestPageSchema,
+  type AgentsBoard, type BoardSession, type PullRequestCheck, type PullRequestFile, type PullRequestLineThread, type PullRequestList, type PullRequestPage, type PullRequestRow, type PullRequestSession, type WorkAsk, type WorkPullRequest,
 } from '@tm8/contract';
+import type { Conversation } from './on-github';
 import type { WorkBoardPort } from './port';
 
 export const NOW = Date.parse('2026-12-22T14:00:00.000Z');
@@ -60,6 +61,22 @@ export const check = (name: string, some: Partial<PullRequestCheck> = {}): PullR
 });
 export const page = (pullRequest: PullRequestRow, some: Partial<PullRequestPage> = {}): PullRequestPage => PullRequestPageSchema.parse({
   readAt: back(0), pullRequest, commit: null, checks: [], threads: [], tasks: pullRequest.task ? [pullRequest.task] : [], sentBack: [], merge: null, ...some,
+});
+
+/** What GitHub has of one now: nothing was said about it, and it changes one file. */
+export const talk = (some: Partial<Conversation> = {}): Conversation => PullRequestConversationSchema.parse({
+  read: true, readAt: back(0), title: 'Change 1', url: 'https://github.com/octo/widgets/pull/1', author: 'mira', createdAt: back(180), state: 'open', text: 'Draws the map.',
+  headRef: 'change-1', baseRef: 'main', headSha: HEAD, files: 1, additions: 2, deletions: 1,
+  comments: { items: [], more: false }, reviews: { items: [], more: false }, threads: { items: [], more: false }, checks: { items: [], more: false }, ...some,
+}) as Conversation;
+export const file = (path: string, some: Partial<PullRequestFile> = {}): PullRequestFile => ({
+  path, oldPath: null, status: 'modified', additions: 2, deletions: 1, noEdits: null,
+  patch: '@@ -10,3 +10,4 @@ function draw() {\n   const gap = 1;\n-  line(old);\n+  line(first);\n+  line(second);\n   end();', ...some,
+});
+export const filesPage = (files: PullRequestFile[], page = 1, more = false) => PullRequestFilesSchema.parse({ read: true, page, files, more });
+export const thread = (some: Partial<PullRequestLineThread> = {}): PullRequestLineThread => ({
+  path: 'src/map.ts', side: 'new', line: 12, firstLine: 12, resolved: false, outdated: false, under: '+  line(second);',
+  comments: [{ author: 'noor', text: 'Draw a **gap** as a gap.', at: back(50), url: 'https://github.com/octo/widgets/pull/1#r1' }], ...some,
 });
 
 /** A server that gives these answers. What it is not given it does not have. */

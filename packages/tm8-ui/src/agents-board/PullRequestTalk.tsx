@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { PULL_REQUEST_TALK_MAX, type PullRequestLineThread, type PullRequestRemark, type PullRequestReview, type WorkTone } from '@tm8/contract';
 import { absTime, useNow } from '../kit/time';
 import { Markdown } from '../kit/Markdown';
+import { readAt } from '../observability/words';
 import { gitHubText } from './github-text';
 import type { Conversation, NotRead } from './on-github';
 import { Mark, State } from './parts';
@@ -21,7 +22,7 @@ export function whyNotOnGitHub(failure: NotRead): string {
       : `GitHub does not show its edits and comments to everybody. To see those of a private repository, ${CONNECT}.`;
     case 'refused': return failure.ownLogin ? 'GitHub does not take your login any more. Connect it again under Settings, Agent logins.' : `GitHub wants a login for this: ${CONNECT}.`;
     case 'limit': {
-      const at = failure.again ? ` It answers again at ${new Date(failure.again).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.` : '';
+      const at = failure.again ? ` It answers again at ${readAt(failure.again)}.` : '';
       return `GitHub was asked too often and gives nothing for now.${at}${failure.ownLogin ? '' : ` To be allowed more, ${CONNECT}.`}`;
     }
     case 'silent': return 'GitHub gave no answer.';
@@ -93,6 +94,9 @@ export function Comments({ talk }: { talk: Conversation }) {
 
 export const isOpenThread = (thread: PullRequestLineThread): boolean => thread.resolved !== true && !thread.outdated;
 
+/** Its beginning without the signs of Markdown. */
+const inOneLine = (text: string): string => gitHubText(text).replace(/[*`]|^[#>\s]+/gm, '').replace(/\s+/g, ' ').trim();
+
 /** One review comment and its answers. Settled ones are one line until somebody wants them. `where`: it does not stand at its line. */
 export function LineThread({ thread, where }: { thread: PullRequestLineThread; where?: string | undefined }) {
   const settled = !isOpenThread(thread);
@@ -106,7 +110,7 @@ export function LineThread({ thread, where }: { thread: PullRequestLineThread; w
         <button type="button" className="ab-thread__head" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Mark art="chevron" size={12} />
           <span className="ab-thread__what">{what}</span>
-          <span className="ab-thread__peek">{first!.author ?? 'Somebody'}: {gitHubText(first!.text).replace(/[*_`#>]|\s+/g, ' ').trim()}</span>
+          <span className="ab-thread__peek">{first!.author ?? 'Somebody'}: {inOneLine(first!.text)}</span>
           {answers > 0 ? <span className="ab-thread__more">{answers} {answers === 1 ? 'answer' : 'answers'}</span> : null}
         </button>
       ) : null}
