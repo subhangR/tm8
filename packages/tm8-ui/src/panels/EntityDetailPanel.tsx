@@ -1740,7 +1740,10 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
               at all while the save is clean, so this costs the body no height
               in the ordinary case. */}
           <AuthoringHost save={save}>
-            {tab === "content" && !isTombstone && config.mcpEquipment && !props.omitConnectors && <McpEquipment key={detail.id} targetId={detail.id} />}
+            {/* NOT OVER A BODY THAT OWNS ITS HEIGHT ON A PHONE (`bodyOwnsBottom`):
+                the block took the top of a session's transcript and terminal,
+                above the surface row that is the page's header there. */}
+            {tab === "content" && !isTombstone && config.mcpEquipment && !props.omitConnectors && !(oneSurface && bodyOwnsBottom) && <McpEquipment key={detail.id} targetId={detail.id} />}
             {/*
               ATTACHMENTS RIDE IN THE CONTENT BODY — not in a fifth tab. D3
               fixes the panel at four tabs for every kind (user ruling
