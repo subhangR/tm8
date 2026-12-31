@@ -1,9 +1,11 @@
 /** SMALL PARTS OF THE SYMPHONY: its icons, and what was made on a task, as boxes with a look inside and as a dialog that opens it whole. */
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { EntityId, EntitySummary } from '@tm8/contract';
 import { getKind } from '../domain';
 import { KindIcon } from '../domain/KindIcon';
 import { Markdown } from '../kit';
+import { useMobileSurface } from '../mobile';
+import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 
 const ART = {
@@ -120,6 +122,12 @@ export function EntityDialog({ opened, host, onOpen, onTab, onClose }: {
   opened: Opened; host: HostedColumnBundle; onOpen(id: EntityId): void; onTab(opened: Opened): void; onClose(): void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  /* A pull request is read from the top to the bottom, so its title and its buttons stand in the one row there is. Its messages and links are in the tab. */
+  const { oneSurface } = useMobileSurface();
+  const oneRow = opened.kind === 'pull_request' && !oneSurface;
+  const [title, setTitle] = useState<HTMLElement | null>(null);
+  const [verbs, setVerbs] = useState<HTMLElement | null>(null);
+  const chrome = useMemo<EmbeddedChrome>(() => ({ titleSlot: title, verbsSlot: verbs, kindSlot: null, statsSlot: null, commonVerbsSlot: null, menuSlot: null, dangerSlot: null, omitFooter: true }), [title, verbs]);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     box.current?.focus();
@@ -139,11 +147,11 @@ export function EntityDialog({ opened, host, onOpen, onTab, onClose }: {
     <div className="dk-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div ref={box} className="dk-dialog" role="dialog" aria-modal="true" aria-label={labelOf(opened.kind)} tabIndex={-1} data-testid="symphony-dialog" data-kind={opened.kind}>
         <div className="dk-dialog__bar">
-          <span className="dk-quiet">{labelOf(opened.kind)}</span>
+          {oneRow ? <><div className="dk-dialog__title" ref={setTitle} /><div className="dk-slot" ref={setVerbs} /></> : <span className="dk-quiet">{labelOf(opened.kind)}</span>}
           <button type="button" className="dk-link" onClick={() => onTab(opened)} data-testid="symphony-to-tab">Open in a new tab</button>
           <IconButton art="close" label="Close" onPress={onClose} />
         </div>
-        <div className="dk-dialog__body"><HostedEntityColumn {...host} key={opened.id} entityId={opened.id} omitConnectors onOpenEntity={onOpen} onClose={onClose} /></div>
+        <div className="dk-dialog__body"><HostedEntityColumn {...host} key={opened.id} entityId={opened.id} omitConnectors embeddedChrome={oneRow ? chrome : null} onOpenEntity={onOpen} onClose={onClose} /></div>
       </div>
     </div>
   );

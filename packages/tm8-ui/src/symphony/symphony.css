@@ -151,6 +151,14 @@
 .dk-dialog { width: min(1080px, 100%); height: min(880px, 100%); display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: var(--pn-x-page-bg); box-shadow: 0 24px 70px rgb(0 0 0 / .3); outline: 0; }
 .dk-dialog__bar { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--pn-line); }
 .dk-dialog__bar > .dk-quiet { flex: 1; }
+.dk-dialog__title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.dk-dialog__bar > .dk-link { flex: none; }
+/* There is room for words here, and merging is not a thing to guess from an arrow. */
+.dk-dialog__bar .pn-btn--mark { width: auto; min-width: 0; padding-inline: 10px; font: inherit; font-weight: 600; }
+.dk-dialog__bar .pn-btn--mark > span { display: none; }
+.dk-dialog__bar .pn-btn--mark::after { content: attr(title); }
+/* What is attached to a pull request shows. The box to attach more would stand over its edits. */
+.dk-dialog[data-kind='pull_request'] .fn-plus { display: none; }
 .dk-dialog__body { flex: 1; min-height: 0; display: flex; }
 .dk-dialog__body > * { flex: 1; min-width: 0; min-height: 0; }
 

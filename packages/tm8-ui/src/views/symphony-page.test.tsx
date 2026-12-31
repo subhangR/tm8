@@ -195,6 +195,18 @@ describe('TM8 Symphony', () => {
     expect(screen.getAllByTestId('symphony-tab')).toHaveLength(2);
   });
 
+  it('a pull request has one row over it: its title, its buttons and the way out, and no second head', async () => {
+    mount('/symphony');
+    await rows();
+    fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-shelf="pulls"] button`)!);
+    const box = (await screen.findAllByTestId('symphony-bar-output', {}, { timeout: 5_000 }))[0]!;
+    fireEvent.click(box);
+    const dialog = await screen.findByTestId('symphony-dialog');
+    expect(dialog.dataset['kind']).toBe('pull_request');
+    await waitFor(() => expect(dialog.querySelector('.dk-dialog__title')!.textContent).not.toBe(''));
+    expect(within(dialog).queryByRole('tab')).toBeNull();
+  });
+
   it('a task has points: one is added, ticked and taken away, on what the task says at that moment', async () => {
     const { seam } = mount('/symphony');
     const row = (await rows())[0]!;
