@@ -1,6 +1,6 @@
 /** THE TOWN FROM ABOVE, drawn flat on a canvas. It works in every browser. */
-import { modelLook } from '../../bots/resolve';
-import { drawings, groundOf, type Drawings, type Picture } from './drawings';
+import type { BotLook } from '../../bots/resolve';
+import { drawings, groundOf, NECK, type Drawings, type Picture, type Stance } from './drawings';
 import { PLACES, scatter, teamAt } from './model';
 import type { Isle } from './sea';
 import { HELPERS, pilesOf, type Marks, type OpenView } from './view';
@@ -56,6 +56,11 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
     const put = (p: Picture, x: number, z: number, size = 1) => { const w = p.w * s * size, h = p.h * s * size; g.drawImage(p.canvas, X(x) - w / 2, Y(z) - h, w, h); };
     const shade = (x: number, z: number, r: number) => { g.globalAlpha = .16; g.fillStyle = paint.of('ink'); oval(x, z, r, .42); g.fill(); g.globalAlpha = 1; };
     const mark = (x: number, z: number, r: number, squash = .76, colour = 'paper') => { g.strokeStyle = paint.of(colour); g.lineWidth = Math.max(2, .15 * s); oval(x, z, r, squash); g.stroke(); };
+    const bot = (look: BotLook, stance: Stance, shut: boolean, x: number, z: number, size: number, step: 0 | 1, nod = 0) => {
+      const head = art.head(look, stance === 'asks' ? 'asks' : shut ? 'shut' : 'own', s * size > 13);
+      put(art.body(look.company, stance, step), x, z, size);
+      if (head) { const w = head.w * s * size, h = head.h * s * size; g.drawImage(head.canvas, X(x) - w / 2, Y(z) - (NECK - (stance === 'rests' ? .2 : 0) - head.drop - nod) * s * size - h, w, h); }
+    };
     /* What stands further down the screen is in front, so it is drawn last. */
     const standing: { z: number; draw(): void }[] = [];
     const stand = (z: number, draw: () => void) => standing.push({ z, draw });
@@ -85,7 +90,7 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
       for (const kid of team.kids) { const at = land.memberAt(kid); if (at) { g.moveTo(X(x), Y(z)); g.lineTo(X(at[0]), Y(at[1])); } }
       g.stroke();
       oval(x, z, 1.35); g.fill();
-      stand(z - .1, () => put(art.flag(head.company), x, z - .3));
+      stand(z - .1, () => put(art.flag(head.look.company), x, z - .3));
     }
     for (const { x, z, spot, team } of land.desks()) {
       if (!seen(x, z, 4)) continue;
@@ -100,15 +105,15 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
     for (const walker of land.walkers.values()) {
       const { agent, x, z, size, moving, age } = walker;
       if (!seen(x, z, 3)) continue;
-      const mood = moving ? 'works' : agent.mood, step = (moving ? Math.trunc(time * 8) % 2 : mood === 'works' ? Math.trunc(age * 3) % 2 : 0) as 0 | 1;
+      const mood = moving ? 'walks' : agent.mood, step = (moving ? Math.trunc(time * 8) % 2 : mood === 'quiet' ? 0 : Math.trunc(age * 3) % 2) as 0 | 1;
       stand(z, () => {
         shade(x, z, .5 * size);
         if (picked === agent.id || over === agent.id) mark(x, z, .85 * size, .7);
-        put(art.robot(agent.company, agent.work, mood, step), x, z - (mood === 'asks' ? Math.abs(Math.sin(time * 4)) * .35 : 0), 1.25 * size);
+        bot(agent.look, mood === 'quiet' ? 'stands' : mood, mood === 'quiet', x, z - (mood === 'asks' ? Math.abs(Math.sin(time * 4)) * .35 : 0), 1.25 * size, step, mood === 'quiet' ? .05 : 0);
       });
-      if (!moving && !walker.gone) HELPERS.slice(0, agent.helpers).forEach(([dx, dz], n) => stand(z + dz * size, () => put(art.robot(agent.company, agent.work, 'works', (Math.trunc(age * 3 + n) % 2) as 0 | 1), x + dx * size, z + dz * size, .62 * size)));
+      if (!moving && !walker.gone) HELPERS.slice(0, agent.helpers).forEach(([dx, dz], n) => stand(z + dz * size, () => bot(agent.look, 'works', false, x + dx * size, z + dz * size, .62 * size, (Math.trunc(age * 3 + n) % 2) as 0 | 1)));
     }
-    for (const { mate, x, z } of land.resting) if (seen(x, z, 3)) stand(z, () => { shade(x, z, .5); put(art.robot(modelLook(mate.model).company, 'build', 'rests', 0), x, z, 1.1); });
+    for (const { look, x, z } of land.resting) if (seen(x, z, 3)) stand(z, () => { shade(x, z, .5); bot(look, 'rests', true, x, z, 1.1, 0); });
 
     standing.sort((a, b) => a.z - b.z);
     for (const one of standing) one.draw();

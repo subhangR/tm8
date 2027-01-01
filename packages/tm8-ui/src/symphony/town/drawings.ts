@@ -1,15 +1,23 @@
-/** THE FLAT DRAWINGS: robots, desks, trees, the symbol of each place, and the ground they stand on. The ground serves both views. */
-import type { BotCompany } from '../../bots/resolve';
-import { PLACES, type Mood, type TownPlace, type Work } from './model';
+/** THE FLAT DRAWINGS: the bots of `src/bots`, desks, trees, the symbol of each place, and the ground they stand on. The ground serves both views. */
+import { botPicture } from '../../bots/bot-picture';
+import type { BotCompany, BotLook } from '../../bots/resolve';
+import { PLACES, type TownPlace } from './model';
 import { rowOf, type Land } from './land';
 import { darker, lighter, mix, rgb, type Paint } from './paint';
 
 /** Width and height are of the land. Its foot is in the middle of the lower edge. */
 export interface Picture { canvas: HTMLCanvasElement; w: number; h: number }
+/** The head of a bot, whose neck ends `drop` above the lower edge. */
+export interface Head extends Picture { drop: number }
+/** What the eyes of a bot say: its own, asking, or shut. */
+export type Eyes = 'own' | 'asks' | 'shut';
+export type Stance = 'stands' | 'works' | 'walks' | 'asks' | 'rests';
 type Ctx = CanvasRenderingContext2D;
 type Dot = readonly [number, number];
 
 const SHARP = 26;
+/** How high the neck is. */
+export const NECK = .98;
 const box = (g: Ctx, c: string, x: number, y: number, w: number, h: number, r = .12) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 const disc = (g: Ctx, c: string, x: number, y: number, r: number, squash = 1) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, r * squash, 0, 0, 7); g.fill(); };
 const through = (g: Ctx, dots: readonly Dot[]) => { g.beginPath(); dots.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
@@ -17,26 +25,19 @@ const poly = (g: Ctx, c: string, ...dots: Dot[]) => { g.fillStyle = c; through(g
 const line = (g: Ctx, c: string, w: number, ...dots: Dot[]) => { g.strokeStyle = c; g.lineWidth = w; through(g, dots); g.stroke(); };
 const ring = (g: Ctx, c: string, w: number, x: number, y: number, r: number) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
 
-/** The hat says what kind of work it does. Its colour is the model's, like the body. */
-const HAT: Readonly<Record<Work, (g: Ctx, c: string, d: string) => void>> = {
-  lead: (g, c, d) => { box(g, c, -.46, -2.16, .92, .34, .1); box(g, d, -.6, -1.88, 1.2, .13, .06); },
-  find: (g, c, d) => { box(g, c, -.36, -2.18, .72, .36, .14); box(g, d, -.74, -1.88, 1.48, .13, .06); },
-  design: (g, c, d) => { g.save(); g.rotate(-.06); disc(g, c, .04, -1.94, .62, .34); disc(g, d, .14, -2.16, .08); g.restore(); },
-  build: (g, c, d) => { g.fillStyle = c; g.beginPath(); g.arc(0, -1.8, .5, Math.PI, 0); g.fill(); box(g, d, -.66, -1.87, 1.32, .13, .06); box(g, d, -.07, -2.34, .14, .5, .06); },
-  check: (g, c, d) => { g.fillStyle = c; g.beginPath(); g.arc(0, -1.8, .48, Math.PI, 0); g.fill(); box(g, d, .1, -1.92, .78, .13, .06); },
-  words: (g, c, d) => { box(g, c, -.44, -2.03, .88, .22, .08); line(g, d, .1, [.3, -1.95], [.64, -2.55]); },
-};
+/** How large half a head is beside its body, and how many dots it takes from close by and from far away. */
+const HEAD = .6, NEAR = 84, AWAY = 30;
 
 export function drawings(paint: Paint) {
   const c = paint.of, WOOD = c('wood'), CREAM = c('cream'), INK = c('ink'), SLATE = c('slate'), GOLD = c('gold'), PAPER = c('paper'), METAL = c('metal'), BRICK = c('brick');
-  const made = new Map<string, Picture>();
-  const picture = (key: string, w: number, h: number, draw: (g: Ctx) => void): Picture => {
+  const made = new Map<string, Picture>(), heads = new Map<string, Head | null>();
+  const picture = (key: string, w: number, h: number, draw: (g: Ctx) => void, sharp = SHARP): Picture => {
     const had = made.get(key);
     if (had) return had;
     const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!;
-    canvas.width = w * SHARP;
-    canvas.height = h * SHARP;
-    g.scale(SHARP, SHARP);
+    canvas.width = w * sharp;
+    canvas.height = h * sharp;
+    g.scale(sharp, sharp);
     g.translate(w / 2, h);
     g.lineCap = g.lineJoin = 'round';
     draw(g);
@@ -97,22 +98,41 @@ export function drawings(paint: Paint) {
   };
 
   return {
-    robot: (company: BotCompany, work: Work, mood: Mood | 'rests', step: 0 | 1) => picture(`robot ${company} ${work} ${mood} ${step}`, 2, 3, (g) => {
-      const colour = paint.company(company), deep = darker(colour, .28), y = step ? .06 : 0;
-      g.translate(0, -.08);
-      for (const s of [-1, 1]) line(g, INK, .2, [s * .2, -.5], [s * .2 + s * step * .12, -.1]);
-      for (const s of [-1, 1]) if (mood === 'asks') line(g, deep, .2, [s * .42, -.95], [s * .74, -1.42]); else line(g, deep, .2, [s * .44, -.95], [s * .56, -.55 + s * step * .1]);
-      box(g, colour, -.42, -1.12 + y, .84, .74, .24); box(g, CREAM, -.52, -1.88 + y, 1.04, .82, .26); box(g, INK, -.4, -1.7 + y, .8, .46, .16);
-      const eye = c(mood === 'asks' ? 'eye-asks' : mood === 'works' ? 'eye' : 'eye-off');
-      for (const s of [-1, 1]) if (mood === 'rests' || mood === 'quiet') line(g, eye, .08, [s * .24, -1.47 + y], [s * .1, -1.47 + y]); else disc(g, eye, s * .17, -1.47 + y, .09);
-      HAT[work](g, colour, deep);
-    }),
+    /** Null until it is drawn. `near`: with its neck rings and thin lines. */
+    head: (look: BotLook, eyes: Eyes, near: boolean): Head | null => {
+      const key = `${look.job} ${look.company} ${look.tier} ${eyes} ${near}`, had = heads.get(key);
+      if (had !== undefined) return had;
+      heads.set(key, null);
+      const of = botPicture(look, paint.finish, near ? 'full' : 'small', paint.bot, eyes === 'own' ? undefined : eyes === 'asks' ? c('eye-asks') : null);
+      const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!, k = ((near ? NEAR : AWAY) * HEAD) / 100, image = new Image();
+      canvas.width = Math.ceil(of.w * k);
+      canvas.height = Math.ceil(of.h * k);
+      image.onload = () => {
+        g.drawImage(image, 0, 0, of.w * k, of.h * k);
+        g.scale(k, k);
+        g.translate(-of.x, -of.y);
+        g.lineCap = 'round';
+        if (eyes === 'shut') for (const s of [-1, 1]) line(g, c('eye-off'), near ? 7 : 11, [s * of.eyes.x - 13, of.eyes.y], [s * of.eyes.x + 13, of.eyes.y]);
+        heads.set(key, { canvas, w: (of.w * HEAD) / 100, h: (of.h * HEAD) / 100, drop: ((of.y + of.h - of.neck) * HEAD) / 100 });
+      };
+      image.src = `data:image/svg+xml,${encodeURIComponent(of.svg)}`;
+      return null;
+    },
+    /** The body a head stands on, `NECK` high. */
+    body: (company: BotCompany, stance: Stance, step: 0 | 1) => picture(`body ${company} ${stance} ${step}`, 2.4, 1.8, (g) => {
+      const colour = paint.bot(company), deep = paint.bot(`${company}-deep`), foot = paint.bot('ink'), edge = paint.finish === 'toy' ? paint.bot('outline') : darker(colour, .28), rests = stance === 'rests';
+      g.translate(0, rests ? .12 : -.08);
+      for (const s of [-1, 1]) if (rests) { line(g, deep, .2, [s * .2, -.42], [s * .42, -.3]); disc(g, foot, s * .5, -.28, .15, .8); } else { const x = s * .19, up = stance === 'walks' && (s > 0) === (step > 0) ? .14 : 0; line(g, deep, .19, [x, -.45], [x, -.12 - up]); disc(g, foot, x, -.06 - up, .15, .62); }
+      const arm = (s: number, x: number, y: number) => { line(g, edge, .24, [s * .36, -.86], [x, y]); line(g, colour, .17, [s * .36, -.86], [x, y]); disc(g, deep, x, y, .13); };
+      box(g, edge, -.41, -1.04, .82, .74, .26); box(g, colour, -.37, -1, .74, .66, .22); box(g, deep, -.37, -.62, .74, .1, 0);
+      for (const s of [-1, 1]) if (stance === 'asks' && s > 0) arm(s, 1.02, -1.3 - step * .14); else if (stance === 'works') arm(s, s * .3, -.56 - ((s > 0) === (step > 0) ? .1 : 0)); else arm(s, s * .55, -.5 + (stance === 'walks' ? s * (step - .5) * .2 : 0));
+    }, NEAR),
     desk: (open: boolean) => picture(`desk ${open}`, 3, 2, (g) => {
       for (const x of [-1, 1]) line(g, darker(WOOD, .3), .16, [x, -.7], [x, -.12]);
       box(g, darker(WOOD, .2), -1.25, -.95, 2.5, .34, .1); box(g, WOOD, -1.25, -1.22, 2.5, .42, .12); box(g, PAPER, -.55, -1.36, .9, .42, .05); line(g, METAL, .06, [-.4, -1.24], [.2, -1.24]); line(g, METAL, .06, [-.4, -1.1], [.05, -1.1]);
       if (open) line(g, GOLD, .12, [.6, -1.3], [.85, -1.08]);
     }),
-    flag: (company: BotCompany) => picture(`flag ${company}`, 3.6, 6, (g) => { line(g, c('trunk'), .17, [0, -.1], [0, -5.6]); disc(g, GOLD, 0, -5.7, .2); box(g, paint.company(company), .08, -5.45, 1.6, 1.05, .1); }),
+    flag: (company: BotCompany) => picture(`flag ${company}`, 3.6, 6, (g) => { line(g, c('trunk'), .17, [0, -.1], [0, -5.6]); disc(g, GOLD, 0, -5.7, .2); box(g, paint.bot(company), .08, -5.45, 1.6, 1.05, .1); }),
     sprout: (kind: number) => picture(`sprout ${kind}`, 2, 2.6, (g) => { const leaf = darker(c(['leaf', 'leaf-2', 'leaf'][kind]!), .12); line(g, c('trunk'), .2, [0, -.1], [0, -.9]); disc(g, leaf, 0, -1.45, .78, 1.05); disc(g, lighter(leaf, .18), -.2, -1.72, .4); }),
     tree: (kind: number) => picture(`tree ${kind}`, 3.4, 4.2, (g) => {
       line(g, c('trunk'), .3, [0, -.1], [0, -1.3]);

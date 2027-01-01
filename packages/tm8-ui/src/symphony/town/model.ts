@@ -6,7 +6,8 @@ import type { BoardSession } from '@tm8/contract';
 import { doing, isOver, nameOf } from '../../agents-board/agents';
 import type { Doing } from '../../agents-board/port';
 import { jobOf, type FamilyId } from '../../bots/characters';
-import { jobForName, modelLook, type BotCompany } from '../../bots/resolve';
+import { botOf, jobForName, type BotLook } from '../../bots/resolve';
+import type { TeammateLook } from '../../bots/directory';
 import type { SymphonyTask } from '../symphony-model';
 
 /** Round the camp, always in these directions, so a person finds a place without looking for it. */
@@ -23,7 +24,7 @@ export const PLACE: Readonly<Record<TownPlace, { name: string; says: string; at:
   docs: { name: 'Library', says: 'The docs and artifacts, and the writing in progress.', at: [-1, .84] },
 };
 
-/** What kind of work it is. An agent wears it as a hat. */
+/** What kind of work it is. */
 export type Work = 'lead' | 'find' | 'design' | 'build' | 'check' | 'words';
 const HOME: Readonly<Record<Work, TownPlace>> = { lead: 'plan', find: 'find', design: 'design', build: 'build', check: 'test', words: 'docs' };
 const OF_FAMILY: Readonly<Record<FamilyId, Work>> = { lead: 'lead', build: 'build', check: 'check', data: 'find', make: 'design', ops: 'build', words: 'words', help: 'find' };
@@ -55,8 +56,8 @@ export interface TownAgent {
   name: string;
   /** What it stands at. */
   spot: string;
-  company: BotCompany;
-  work: Work;
+  /** The bot of its teammate, in the colours of the model it runs on. */
+  look: BotLook;
   mood: Mood;
   /** What it does at the moment, in its own words where they are known. */
   now: string;
@@ -135,12 +136,14 @@ export interface TownFacts {
   doing?: ReadonlyMap<string, Doing> | null | undefined;
   /** Who started a session: a chat or another session, as tm8 recorded it. */
   launchedBy?: ReadonlyMap<string, string | null> | undefined;
+  /** The teammates of the Space: a bot can be picked, and then the name does not say which it is. */
+  looks?: ReadonlyMap<string, TeammateLook> | undefined;
   now: number;
   /** The town as it was. Teams keep their names, and move only when most of their work has. */
   before?: Town | null | undefined;
 }
 
-export function townOf({ tasks, sessions, doing: steps, launchedBy, now, before }: TownFacts): Town {
+export function townOf({ tasks, sessions, doing: steps, launchedBy, looks, now, before }: TownFacts): Town {
   const kids = new Map<string, SymphonyTask[]>();
   for (const task of tasks.values()) if (task.parentId) kids.set(task.parentId, [...(kids.get(task.parentId) ?? []), task]);
   const live = new Map(sessions.filter((s) => !isOver(s)).map((s) => [s.id as string, s]));
@@ -161,7 +164,7 @@ export function townOf({ tasks, sessions, doing: steps, launchedBy, now, before 
     const asks = s.ask !== null || (task?.group === 'needs' && task.status !== 'blocked');
     if (spot === s.id) spots.set(s.id, { id: s.id, title: nameOf(s), place: HOME[workOfTitle(s.title ?? '') ?? work], task: null, agents: [s.id], asks, far: null });
     agents.set(s.id, {
-      id: s.id, session: s, name: s.teammate?.title ?? nameOf(s), spot, company: modelLook(s.model).company, work, mood: asks ? 'asks' : s.status === 'idle' ? 'quiet' : 'works',
+      id: s.id, session: s, name: s.teammate?.title ?? nameOf(s), spot, look: botOf(s.teammate && (looks?.get(s.teammate.id) ?? { name: s.teammate.title ?? '' }), s.model), mood: asks ? 'asks' : s.status === 'idle' ? 'quiet' : 'works',
       now: s.ask ? s.ask.words : doing(s, now, known), helpers: known?.helpers ?? 0, lead: null,
     });
   }
