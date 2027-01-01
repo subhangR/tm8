@@ -69,10 +69,10 @@ function chairAt(seats: number, chair: number): At {
 }
 export const BEDS = 42;
 function bedAt(bed: number): At {
-  const [r, of, from] = bed < 8 ? [4.2, 8, 0] : bed < 22 ? [6.8, 14, 8] : [9.2, 20, 22], a = ((bed - from) / of) * TAU + .35 + from;
+  const [r, of, from] = bed < 8 ? [4.4, 8, 0] : bed < 22 ? [7.5, 14, 8] : [10.4, 20, 22], a = ((bed - from) / of) * TAU + .35 + from;
   return [Math.sin(a) * r, Math.cos(a) * r];
 }
-const campFor = (mates: number): number => (mates <= 8 ? 6.4 : mates <= 22 ? 8.6 : 11);
+const campFor = (mates: number): number => (mates <= 8 ? 6.8 : mates <= 22 ? 9.8 : 12.6);
 
 /* ------------------------------------------------------------- the island */
 

@@ -238,7 +238,8 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     }
     jobs.sort((a, b) => a.first - b.first);
     for (const job of jobs) job.draw();
-    if (close) for (const { mate, x, z: at } of land.resting) { const [px, py] = over(0, x, at + .3); place(tag(`mate ${mate.id}`, 'mate', { title: cut(mate.name, 16) }, px, py + 2)); }
+    /* Where many rest, their names would lie over the heads of those in front, until one is close enough. */
+    if (z >= (land.resting.length > 8 ? 20 : 13)) for (const { mate, x, z: at } of land.resting) { const [px, py] = over(0, x, at + .3); place(tag(`mate ${mate.id}`, 'mate', { title: cut(mate.name, 16) }, px, py + 2)); }
   };
 
   /* -------------------------------------------------------------- the clock */
