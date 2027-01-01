@@ -4,11 +4,12 @@
  * for as long as it stays there. A team has a round of its own, beside the place where most of its work is. Units are of the
  * land, and both views use them. No React and no drawing here.
  */
+import { botOf, type BotLook } from '../../bots/resolve';
 import { PLACE, PLACES, scatter, teamAt, teamOf, type Town, type TownAgent, type TownPlace, type TownSpot } from './model';
 
 export type At = readonly [x: number, z: number];
 export interface Disc { x: number; z: number; r: number }
-export interface Mate { id: string; name: string; model: string | null }
+export interface Mate { id: string; name: string; model: string | null; avatar?: string | null | undefined }
 interface Yard { team: string | null; seats: number; x: number; z: number; r: number }
 interface Centre extends Disc { /** Where the round road passes it. */ gate: At }
 /** An agent on its way or at its desk. */
@@ -68,7 +69,7 @@ function chairAt(seats: number, chair: number): At {
 }
 export const BEDS = 42;
 function bedAt(bed: number): At {
-  const [r, of, from] = bed < 8 ? [3.6, 8, 0] : bed < 22 ? [5.9, 14, 8] : [8.2, 20, 22], a = ((bed - from) / of) * TAU + .35 + from;
+  const [r, of, from] = bed < 8 ? [4.2, 8, 0] : bed < 22 ? [6.8, 14, 8] : [9.2, 20, 22], a = ((bed - from) / of) * TAU + .35 + from;
   return [Math.sin(a) * r, Math.cos(a) * r];
 }
 const campFor = (mates: number): number => (mates <= 8 ? 6.4 : mates <= 22 ? 8.6 : 11);
@@ -120,7 +121,7 @@ export class Land {
   /** Goes up when the ground itself has changed. */
   shape = 0;
   walkers = new Map<string, Walker>();
-  resting: { mate: Mate; x: number; z: number; dir: number }[] = [];
+  resting: { mate: Mate; look: BotLook; x: number; z: number; dir: number }[] = [];
   free = 0;
 
   private seats = new Map<string, { place: TownPlace; seat: number }>();
@@ -307,7 +308,7 @@ export class Land {
     const spot = town.spots.get(agent.spot), at = spot && this.spotAt(spot.id);
     if (!spot || !at) return null;
     const n = spot.agents.indexOf(agent.id);
-    return { at: [at[0] + (n % 3) * 1.1 * (n % 2 ? 1 : -1), at[1] - .95 - Math.trunc(n / 3) * .9], place: spot.place };
+    return { at: [at[0] + outwards(n % 3) * 1.7, at[1] - .95 - Math.trunc(n / 3) * 1.5], place: spot.place };
   }
   sizeOf(agentId: string): number {
     const team = this.town && teamOf(this.town, agentId);
@@ -341,7 +342,7 @@ export class Land {
     }
     const resting = mates.filter((mate) => !busy.has(mate.id));
     this.free = resting.length;
-    this.resting = resting.flatMap((mate) => { const n = mates.indexOf(mate); if (n >= BEDS) return []; const [x, z] = bedAt(n); return [{ mate, x, z, dir: Math.atan2(-x, -z) * .35 }]; });
+    this.resting = resting.flatMap((mate) => { const n = mates.indexOf(mate); if (n >= BEDS) return []; const [x, z] = bedAt(n); return [{ mate, look: botOf(mate), x, z, dir: Math.atan2(-x, -z) * .35 }]; });
   }
 
   /** Along the round road, when the way leads to another place. */

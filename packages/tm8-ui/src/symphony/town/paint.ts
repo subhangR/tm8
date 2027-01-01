@@ -1,12 +1,13 @@
 /** THE COLOURS OF THE TOWN, read from the tokens of the page it stands on, so day and night are the theme's. */
-import type { BotCompany } from '../../bots/resolve';
+import { getBotFinish, type BotFinish } from '../../bots/finish-store';
 
 export interface Paint {
   night: boolean;
   /** A colour by the last part of its token: `grass` is `--pn-town-grass`. */
   of(name: string): string;
-  /** An agent wears the colour of the company whose model it runs on. */
-  company(company: BotCompany): string;
+  /** A colour of the bots: `claude` is `--pn-bot-claude`. */
+  bot(name: string): string;
+  finish: BotFinish;
 }
 
 const parts = (colour: string): number[] => {
@@ -29,6 +30,7 @@ export function paintOf(host: Element): Paint {
     night,
     /* Only the land and the water have a colour of the night. */
     of: (name) => kept(name, () => (night && read(`--pn-town-night-${name}`)) || read(`--pn-town-${name}`)),
-    company: (company) => kept(`bot ${company}`, () => read(`--pn-bot-${company}`)),
+    bot: (name) => kept(`bot ${name}`, () => read(`--pn-bot-${name}`)),
+    finish: getBotFinish(),
   };
 }

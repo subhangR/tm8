@@ -2,6 +2,7 @@
  * THE TOWN ON THE SCREEN: a view of the land, the camera over it, what is under the pointer, and the names that lie on it. It
  * runs by itself once it is open. The page around it tells it what the town is, and hears what was pressed.
  */
+import { subscribeBotFinish } from '../../bots/finish-store';
 import { PLACE, PLACES, percent, standsIn, type TownPlace } from './model';
 import { paintOf } from './paint';
 import { openFlatView } from './flat-view';
@@ -95,7 +96,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     };
     if (camera.zoom > 4.5) {
       for (const { land, x: ox, z: oz } of isles) {
-        for (const [id, walker] of land.walkers) if (!walker.gone) test(id, walker.x + ox, 1.2, walker.z + oz, 1.15 * walker.size, 11, .5);
+        for (const [id, walker] of land.walkers) if (!walker.gone) test(id, walker.x + ox, 1.6 * walker.size, walker.z + oz, 1.3 * walker.size, 11, .5);
         for (const { x, z, spot } of land.desks()) test(spot.id, x + ox, .8, z + oz, spot.place === 'done' ? 1 : 1.6, 8, 1);
       }
     }
@@ -205,7 +206,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     if (!town) return;
     const over = (height: number, x: number, at: number) => view.project(x + ox, height, at + oz);
     for (const [id, walker] of land.walkers) if (walker.agent.mood === 'asks' && !walker.gone) {
-      const [x, y] = over(3.9 * walker.size, walker.x, walker.z), one = tag(`asks ${id}`, 'asks', z > 15 ? { title: '?', note: 'Needs you' } : { title: '?' }, x, y);
+      const [x, y] = over(4.5 * walker.size, walker.x, walker.z), one = tag(`asks ${id}`, 'asks', z > 15 ? { title: '?', note: 'Needs you' } : { title: '?' }, x, y);
       one.y -= one.h;
       place(one, true);
     }
@@ -261,7 +262,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
   const fit = () => { W = host.clientWidth || 1; H = host.clientHeight || 1; view.resize(W, H); if (whole && ready) home('once'); };
   const size = new ResizeObserver(fit);
   size.observe(host);
-  const theme = new MutationObserver(() => { paint = paintOf(host); view.paint(paint); });
+  const repaint = () => { paint = paintOf(host); view.paint(paint); }, theme = new MutationObserver(repaint), unheard = subscribeBotFinish(repaint);
   for (let at: Element | null = host; at; at = at.parentElement) theme.observe(at, { attributes: true, attributeFilter: ['data-theme', 'data-tm8-foundation'] });
   view.resize(W, H);
   handle = requestAnimationFrame(tick);
@@ -298,6 +299,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
       cancelAnimationFrame(handle);
       size.disconnect();
       theme.disconnect();
+      unheard();
       for (const [type, hear] of listeners) host.removeEventListener(type, hear as EventListener);
       host.removeEventListener('wheel', onWheel);
       view.dispose();

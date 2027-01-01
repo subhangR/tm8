@@ -239,7 +239,10 @@ export const JOBS: readonly BotJob[] = [
     T(0, 0, 1.0, .09, ink, { a: [.02, PI - .02], sy: 1.24 }), B(-.98, -.12, .3, .56, .5, yellow, { rad: .13 }), B(.98, -.12, .3, .56, .5, yellow, { rad: .13 }), L([[.98, -.38], [.92, -.7], [.5, -.78]], .045, ink, { z: .78 }), S(.46, -.78, .1, red, { z: .8 })], { head: true }),
 ];
 
-export const jobOf = (id: string): BotJob | undefined => JOBS.find((job) => job.id === id);
+/** Nobody's bot: a head with nothing on it, for a run that no teammate is recorded for. It is not one to pick. */
+export const PLAIN = 'plain';
+const NOBODY = R('build', PLAIN, 'No teammate', 'Works without a teammate', []);
+export const jobOf = (id: string): BotJob | undefined => JOBS.find((job) => job.id === id) ?? (id === PLAIN ? NOBODY : undefined);
 export const familyOf = (id: FamilyId): Family => FAMILIES.find((family) => family.id === id)!;
 /** Where the top of the head is, above its middle. */
 export const topOf = (f: Family): number => Math.max(...f.pts.filter((p) => Math.abs(p[0]) < .15).map((p) => p[1]));

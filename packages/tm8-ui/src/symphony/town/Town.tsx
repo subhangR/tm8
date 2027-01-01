@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { BoardSession, EntityId, SpaceId } from '@tm8/contract';
 import { past } from '../../agents-board/agents';
 import { useWork, type WorkReads } from '../../agents-board/reads';
+import { useTeammateLooks } from '../../bots/directory';
 import { modelWords } from '../../bots/resolve';
 import { browserStorage } from '../../data/browser-store';
 import { useNow } from '../../kit/time';
@@ -18,6 +19,7 @@ import { Icon, IconButton, Outputs } from '../parts';
 import { RobotOf } from '../Robot';
 import type { SpaceTasks } from '../space-tasks';
 import { FarSpace, useLaunchers, type IsleOf } from './FarSpace';
+import type { Mate } from './land';
 import { PLACE, percent, standsIn, teamOf, townOf, type Town as TheTown, type TownAgent, type TownPlace, type TownSpot } from './model';
 import { Progress } from './Progress';
 import type { IsleFacts } from './sea';
@@ -58,9 +60,10 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
   const steps = useWork(reads.doing, null, reads.onStep).data;
   const spaceId = data.spaceId as SpaceId;
   const launchedBy = useLaunchers(data.seam, spaceId, sessions);
+  const looks = useTeammateLooks();
   const before = useRef<TheTown | null>(null);
-  const town = useMemo(() => { before.current = townOf({ tasks: here.tasks, sessions, doing: steps, launchedBy, now, before: before.current }); return before.current; }, [here.tasks, sessions, steps, launchedBy, now]);
-  const { teammates } = data.launch;
+  const town = useMemo(() => { before.current = townOf({ tasks: here.tasks, sessions, doing: steps, launchedBy, looks, now, before: before.current }); return before.current; }, [here.tasks, sessions, steps, launchedBy, looks, now]);
+  const { teammates } = data.launch, mates = useMemo(() => teammates.map(({ id, name, model }): Mate => ({ id, name, model, ...looks.get(id) })), [teammates, looks]);
   const { ready } = here;
   /* The other Spaces read themselves, and say what stands on their islands. */
   const [away, setAway] = useState<ReadonlyMap<string, IsleOf>>(new Map());
@@ -71,7 +74,7 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
   const [quiet, setQuiet] = useState(keptQuiet);
   const still = data.spaces.filter(({ id }) => id !== spaceId && active.get(id) === false).length;
   const turnQuiet = () => { setQuiet(!quiet); scene.current?.home(); try { browserStorage()?.setItem(QUIET_KEY, quiet ? '0' : '1'); } catch { /* Private mode: it lasts as long as the page. */ } };
-  const isles = useMemo<IsleOf[]>(() => [...(ready ? [{ spaceId, name: spaceName, town, mates: teammates, here }] : []), ...data.spaces.flatMap(({ id }) => (id !== spaceId && away.has(id) ? [away.get(id)!] : []))], [ready, spaceId, spaceName, town, teammates, here, data.spaces, away]);
+  const isles = useMemo<IsleOf[]>(() => [...(ready ? [{ spaceId, name: spaceName, town, mates, here }] : []), ...data.spaces.flatMap(({ id }) => (id !== spaceId && away.has(id) ? [away.get(id)!] : []))], [ready, spaceId, spaceName, town, mates, here, data.spaces, away]);
   const several = isles.length > 1;
   const [beside, setBeside] = useState<Beside>(null);
   /* On a narrow screen the list would lie over the map, so it waits for its button there. */

@@ -2,8 +2,8 @@
  * WHICH BOT A TEAMMATE IS: the character, from the picked one or the name; the
  * shell and the tier, from the model it runs on.
  */
-import { storedLaunchModel, type LaunchModelCatalogEntry, type LaunchModelEffort } from '@tm8/contract';
-import { jobOf, type EyeShape } from './characters';
+import { launchModelProvider, storedLaunchModel, type LaunchModelCatalogEntry, type LaunchModelEffort } from '@tm8/contract';
+import { jobOf, PLAIN, type EyeShape } from './characters';
 
 export type BotCompany = 'claude' | 'chatgpt' | 'gemini' | 'grok' | 'kimi' | 'deepseek' | 'other';
 export type BotTier = 1 | 2 | 3 | 4;
@@ -93,6 +93,16 @@ const BY_NAME: readonly (readonly [RegExp, string])[] = [
 export function jobForName(name: string): string {
   const words = name.toLowerCase();
   return BY_NAME.find(([word]) => word.test(words))?.[1] ?? 'worker';
+}
+
+export interface BotLook extends ModelLook { job: string }
+/**
+ * WHO SOMEBODY IS, as one bot, the same on every surface. `known`: the teammate as its Space has it. `run`: the model this
+ * run uses. A model nobody lists still says more than none, so the teammate's own is kept only when the run named nothing.
+ */
+export function botOf(known: { name: string; model?: string | null | undefined; avatar?: string | null | undefined } | null, run?: string | null): BotLook {
+  const model = run && launchModelProvider(run) ? run : known?.model ?? run;
+  return { job: known ? pickedJob(known.avatar) ?? jobForName(known.name) : PLAIN, ...modelLook(model) };
 }
 
 /** "Claude Opus 5.6", or the raw id of a model nobody lists. */

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AttentionRequest, BoardSession, EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
+import { addTeammateLooks, type TeammateLook } from '../../bots/directory';
 import { launchedByOf } from '../../domain';
 import type { GateData } from '../../views/useGateData';
 import { useSpaceTasks, type SpaceTasks } from '../space-tasks';
@@ -60,14 +61,15 @@ function FarTown({ data, spaceId, name, now, sessions, onIsle }: Omit<Props, 'qu
   const { load, ready, tasks } = here;
   useEffect(() => { const timer = setInterval(() => { if (!document.hidden) void load(); }, BUSY_MS); return () => clearInterval(timer); }, [load]);
   const launchedBy = useLaunchers(seam, spaceId, sessions);
-  const [mates, setMates] = useState<readonly Mate[]>([]);
+  const [mates, setMates] = useState<readonly Mate[]>([]), looks = useMemo(() => new Map(mates.map(({ id, name: called, model, avatar }): [string, TeammateLook] => [id, { name: called, model, avatar: avatar ?? null }])), [mates]);
+  useEffect(() => addTeammateLooks(looks), [looks]);
   useEffect(() => {
     let closed = false;
-    seam.query({ spaceId, kinds: ['team_member'], limit: 100 }).then(({ page }) => { if (!closed) setMates(page.items.map((e) => ({ id: e.id, name: e.title, model: e.state.kind === 'team_member' ? e.state.model ?? null : null }))); }, () => undefined);
+    seam.query({ spaceId, kinds: ['team_member'], limit: 100 }).then(({ page }) => { if (!closed) setMates(page.items.map((e) => ({ id: e.id, name: e.title, model: e.state.kind === 'team_member' ? e.state.model ?? null : null, avatar: e.state.kind === 'team_member' ? e.state.avatar ?? null : null }))); }, () => undefined);
     return () => { closed = true; };
   }, [seam, spaceId]);
   const before = useRef<Town | null>(null);
-  const town = useMemo(() => { before.current = townOf({ tasks, sessions, launchedBy, now, before: before.current }); return before.current; }, [tasks, sessions, launchedBy, now]);
+  const town = useMemo(() => { before.current = townOf({ tasks, sessions, launchedBy, looks, now, before: before.current }); return before.current; }, [tasks, sessions, launchedBy, looks, now]);
   const latest = useRef(here);
   latest.current = here;
   useEffect(() => { if (ready) onIsle(spaceId, { spaceId, name, town, mates, here: latest.current }); }, [ready, spaceId, name, town, mates, onIsle]);

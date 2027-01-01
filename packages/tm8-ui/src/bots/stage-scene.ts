@@ -1,7 +1,7 @@
 /** The lit little stage a bot stands on: one renderer, one bot, turned by hand. */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildBot, type BotModel, type BotModelLook } from './bot-model';
+import { roomLight } from './crowd';
 
 export interface BotScene {
   show(look: BotModelLook): void;
@@ -23,11 +23,9 @@ export function openBotScene(host: HTMLElement, { still }: { still: boolean }): 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, .1, 50);
   camera.position.set(0, 2, 11.2);
   camera.lookAt(0, .16, 0);
-  const room = new RoomEnvironment(), pmrem = new THREE.PMREMGenerator(renderer), light = pmrem.fromScene(room, .04);
+  const light = roomLight(renderer);
   scene.environment = light.texture;
   scene.environmentIntensity = .75;
-  room.dispose();
-  pmrem.dispose();
   const key = new THREE.DirectionalLight('white', 2);
   key.position.set(-3, 5, 5);
   key.castShadow = true;
