@@ -14,6 +14,7 @@
 .dt-tag > i > i { display: block; height: 100%; background: var(--pn-run); }
 .dt-tag--place, .dt-tag--team, .dt-tag--camp { grid-auto-flow: column; gap: 6px; align-items: baseline; padding: 3px 10px; border-radius: 99px; background: var(--pn-x-page-bg); box-shadow: 0 1px 3px rgb(0 0 0 / .22); font-weight: 600; }
 .dt-tag--place { font-size: var(--pn-fs-sm); }
+.dt-tag--new { grid-auto-flow: column; gap: 6px; align-items: baseline; padding: 3px 10px; border-radius: 99px; background: var(--pn-x-page-bg); box-shadow: 0 1px 3px rgb(0 0 0 / .22); font-weight: 600; }
 .dt-tag--small { padding: 1px 7px; font-size: var(--pn-fs-fine); }
 .dt-tag--camp { font-weight: 500; }
 .dt-tag--isle { max-width: 280px; padding: 5px 14px 6px; border-radius: 12px; background: var(--pn-x-page-bg); box-shadow: 0 2px 8px rgb(0 0 0 / .26); font-size: var(--pn-fs-body, 15px); font-weight: 600; }
@@ -70,7 +71,7 @@
 .dt-who { display: flex; align-items: center; gap: 10px; margin-top: 8px !important; }
 .dt-who > span:last-child { display: grid; }
 .dt-look dl { margin: 12px 0 0; display: grid; gap: 6px; }
-.dt-look dl > div { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; }
+.dt-look dl > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
 .dt-look dt { color: var(--dk-mute); }
 .dt-look dd { margin: 0; overflow-wrap: anywhere; }
 .dt-look > p { margin-top: 10px; }
@@ -79,6 +80,23 @@
 .dt-helpers li { padding: 3px 0; }
 .dt-said { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
 .dt-acts { display: flex; gap: 8px; margin-top: 16px !important; }
+.dt .dk-word[data-group='blocked'] { color: var(--pn-block); font-weight: 600; }
+.dt-letters li { padding: 5px 0; }
+.dt-letters li + li, .dt-loops li + li { border-top: 1px solid var(--pn-line); }
+.dt-letters p { margin: 0; overflow-wrap: anywhere; }
+.dt-loops button { width: 100%; display: grid; min-height: 44px; align-content: center; padding: 5px 6px; text-align: start; border-radius: 8px; }
+.dt-loops button:hover { background: var(--pn-hover); }
+.dt-loops [data-failed] { color: var(--pn-block); }
+.dt-fresh { margin-top: 10px; }
+/* What the desks mean: each as it stands on the map, its name, and how many there are. */
+.dt-desks { display: grid; gap: 2px; margin-top: 8px; }
+.dt-desks button { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 2px 8px 2px 4px; border-radius: 8px; text-align: start; }
+.dt-desks--signs li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 2px 8px 2px 4px; }
+.dt-desks + h3 { margin-top: 14px; }
+.dt-desks button:hover { background: var(--pn-hover); }
+.dt-desks canvas { flex: none; width: 52px; height: 50px; object-fit: contain; object-position: bottom; }
+.dt-desks span { flex: 1; min-width: 0; display: grid; }
+.dt-desks em { font-style: normal; color: var(--dk-mute); font-variant-numeric: tabular-nums; }
 @container dt (max-width: 620px) {
   .dt-top h1, .dt-isles { display: none; }
   .dt-side { inset: auto 8px 8px; width: auto; max-height: 56%; z-index: 4; }

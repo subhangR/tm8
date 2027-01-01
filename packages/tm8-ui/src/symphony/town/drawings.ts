@@ -1,9 +1,16 @@
 /** THE FLAT DRAWINGS: the bots of `src/bots`, desks, trees, the symbol of each place, and the ground they stand on. The ground serves both views. */
 import { botPicture } from '../../bots/bot-picture';
 import type { BotCompany, BotLook } from '../../bots/resolve';
+import { drawClock, drawMailbox, drawPlatform, drawThing } from './camp-drawings';
+import { drawDesk } from './desk-drawings';
+import type { Clock, FreshKind } from './extras';
+import type { Kind } from './kinds';
 import { PLACES, type TownPlace } from './model';
-import { rowOf, type Land } from './land';
+import { rowOf, type Land, type Pack } from './land';
 import { darker, lighter, mix, rgb, type Paint } from './paint';
+import { drawParcel, drawSign, type Sign } from './signs';
+import type { PullState } from './status';
+import { box, disc, line, poly, ring, type Ctx } from './strokes';
 
 /** Width and height are of the land. Its foot is in the middle of the lower edge. */
 export interface Picture { canvas: HTMLCanvasElement; w: number; h: number }
@@ -12,18 +19,10 @@ export interface Head extends Picture { drop: number }
 /** What the eyes of a bot say: its own, asking, or shut. */
 export type Eyes = 'own' | 'asks' | 'shut';
 export type Stance = 'stands' | 'works' | 'walks' | 'asks' | 'rests';
-type Ctx = CanvasRenderingContext2D;
-type Dot = readonly [number, number];
 
 const SHARP = 26;
 /** How high the neck is. */
 export const NECK = .98;
-const box = (g: Ctx, c: string, x: number, y: number, w: number, h: number, r = .12) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-const disc = (g: Ctx, c: string, x: number, y: number, r: number, squash = 1) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, r * squash, 0, 0, 7); g.fill(); };
-const through = (g: Ctx, dots: readonly Dot[]) => { g.beginPath(); dots.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
-const poly = (g: Ctx, c: string, ...dots: Dot[]) => { g.fillStyle = c; through(g, dots); g.closePath(); g.fill(); };
-const line = (g: Ctx, c: string, w: number, ...dots: Dot[]) => { g.strokeStyle = c; g.lineWidth = w; through(g, dots); g.stroke(); };
-const ring = (g: Ctx, c: string, w: number, x: number, y: number, r: number) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
 
 /** How large half a head is beside its body, and how many dots it takes from close by and from far away. */
 const HEAD = .6, NEAR = 84, AWAY = 30;
@@ -119,19 +118,25 @@ export function drawings(paint: Paint) {
       return null;
     },
     /** The body a head stands on, `NECK` high. */
-    body: (company: BotCompany, stance: Stance, step: 0 | 1) => picture(`body ${company} ${stance} ${step}`, 2.4, 1.8, (g) => {
+    body: (company: BotCompany, stance: Stance, step: 0 | 1, pack: Pack = null) => picture(`body ${company} ${stance} ${step} ${pack}`, 2.4, 1.8, (g) => {
       const colour = paint.bot(company), deep = paint.bot(`${company}-deep`), foot = paint.bot('ink'), edge = paint.finish === 'toy' ? paint.bot('outline') : darker(colour, .28), rests = stance === 'rests';
       g.translate(0, rests ? .12 : -.08);
       for (const s of [-1, 1]) if (rests) { line(g, deep, .2, [s * .2, -.42], [s * .42, -.3]); disc(g, foot, s * .5, -.28, .15, .8); } else { const x = s * .19, up = stance === 'walks' && (s > 0) === (step > 0) ? .14 : 0; line(g, deep, .19, [x, -.45], [x, -.12 - up]); disc(g, foot, x, -.06 - up, .15, .62); }
+      /* What it remembers is on its back. */
+      if (pack) { const full = pack === 'full'; box(g, c('trunk'), full ? -.62 : -.52, full ? -1.14 : -1.02, full ? 1.24 : 1.04, full ? .82 : .6, .2); if (full) line(g, c('leaf'), .24, [-.56, -1.16], [.56, -1.16]); }
       const arm = (s: number, x: number, y: number) => { line(g, edge, .24, [s * .36, -.86], [x, y]); line(g, colour, .17, [s * .36, -.86], [x, y]); disc(g, deep, x, y, .13); };
       box(g, edge, -.41, -1.04, .82, .74, .26); box(g, colour, -.37, -1, .74, .66, .22); box(g, deep, -.37, -.62, .74, .1, 0);
+      if (pack) for (const s of [-1, 1]) line(g, darker(c('trunk'), .2), .08, [s * .22, -.98], [s * .22, -.4]);
       for (const s of [-1, 1]) if (stance === 'asks' && s > 0) arm(s, 1.02, -1.3 - step * .14); else if (stance === 'works') arm(s, s * .3, -.56 - ((s > 0) === (step > 0) ? .1 : 0)); else arm(s, s * .55, -.5 + (stance === 'walks' ? s * (step - .5) * .2 : 0));
     }, NEAR),
-    desk: (open: boolean) => picture(`desk ${open}`, 3, 2, (g) => {
-      for (const x of [-1, 1]) line(g, darker(WOOD, .3), .16, [x, -.7], [x, -.12]);
-      box(g, darker(WOOD, .2), -1.25, -.95, 2.5, .34, .1); box(g, WOOD, -1.25, -1.22, 2.5, .42, .12); box(g, PAPER, -.55, -1.36, .9, .42, .05); line(g, METAL, .06, [-.4, -1.24], [.2, -1.24]); line(g, METAL, .06, [-.4, -1.1], [.05, -1.1]);
-      if (open) line(g, GOLD, .12, [.6, -1.3], [.85, -1.08]);
-    }),
+    desk: (kind: Kind, open: boolean) => picture(`desk ${kind} ${open}`, 3, 3.1, (g) => drawDesk(g, kind, open, paint)),
+    bag: () => picture('bag', 1.8, 1.7, (g) => { const bag = c('trunk'); box(g, bag, -.66, -1.3, 1.32, 1.1, .26); box(g, darker(bag, .18), -.4, -.78, .8, .42, .12); line(g, c('leaf'), .26, [-.6, -1.34], [.6, -1.34]); }),
+    sign: (sign: Sign) => picture(`sign ${sign}`, 1.6, 2, (g) => drawSign(g, sign, paint)),
+    parcel: (state: PullState) => picture(`parcel ${state}`, 1.8, 1.5, (g) => drawParcel(g, state, paint)),
+    thing: (what: FreshKind | 'letter') => picture(`thing ${what}`, 1.8, 1.5, (g) => drawThing[what](g, paint)),
+    platform: () => picture('platform', 6.8, 3.6, (g) => drawPlatform(g, paint)),
+    mailbox: (letters: number, long: boolean) => picture(`mail ${Math.min(letters, 5)} ${long}`, 2.4, 2.8, (g) => drawMailbox(g, letters, long, paint)),
+    clock: (state: Clock, turn: number) => picture(`clock ${state} ${turn}`, 2.4, 4.8, (g) => drawClock(g, state, turn / 24, paint)),
     flag: (company: BotCompany) => picture(`flag ${company}`, 3.6, 6, (g) => { line(g, c('trunk'), .17, [0, -.1], [0, -5.6]); disc(g, GOLD, 0, -5.7, .2); box(g, paint.bot(company), .08, -5.45, 1.6, 1.05, .1); }),
     sprout: (kind: number) => picture(`sprout ${kind}`, 2, 2.6, (g) => { const leaf = darker(c(['leaf', 'leaf-2', 'leaf'][kind]!), .12); line(g, c('trunk'), .2, [0, -.1], [0, -.9]); disc(g, leaf, 0, -1.45, .78, 1.05); disc(g, lighter(leaf, .18), -.2, -1.72, .4); }),
     tree: (kind: number) => picture(`tree ${kind}`, 3.4, 4.2, (g) => {

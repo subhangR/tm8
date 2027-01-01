@@ -3,8 +3,10 @@
  * runs by itself once it is open. The page around it tells it what the town is, and hears what was pressed.
  */
 import { subscribeBotFinish } from '../../bots/finish-store';
-import { PLACE, PLACES, percent, standsIn, type TownPlace } from './model';
+import { FRESH_MAX } from './extras';
+import { PLACE, PLACES, standsIn, type TownPlace } from './model';
 import { paintOf } from './paint';
+import { TASK_STATE, restWords } from './status';
 import { openFlatView } from './flat-view';
 import { Sea, type Isle, type IsleFacts } from './sea';
 import { STRAIGHT, type Camera, type Marks, type TownView } from './view';
@@ -14,6 +16,8 @@ export interface SceneDoors {
   /** An agent, a desk or a tree was pressed, or nothing. */
   onPick(id: string | null): void;
   onPlace(place: TownPlace, isle: string): void;
+  /** The platform with what is new, or the clock. */
+  onCamp(what: 'new' | 'clock', isle: string): void;
 }
 export interface TownScene {
   /** The islands, the one of the Space the person is in first. */
@@ -86,7 +90,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
   };
 
   /* ------------------------------------------------ what is under the pointer */
-  const pick = (px: number, py: number): { id: string } | { place: TownPlace; isle: string } | { place: null; isle: string } | null => {
+  const pick = (px: number, py: number): { id: string } | { camp: 'new' | 'clock'; isle: string } | { place: TownPlace; isle: string } | { place: null; isle: string } | null => {
     const on = view.ground(px, py), under = sea.isleAt(...on);
     if (isles.length > 1 && camera.zoom < FAR) return under ? { place: null, isle: under.id } : null;
     let best: string | null = null, near = Infinity;
@@ -97,12 +101,17 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     if (camera.zoom > 4.5) {
       for (const { land, x: ox, z: oz } of isles) {
         for (const [id, walker] of land.walkers) if (!walker.gone) test(id, walker.x + ox, 1.6 * walker.size, walker.z + oz, 1.3 * walker.size, 11, .5);
+        /* A mailbox belongs to its coordinator, and a robot that broke off to its desk. */
+        for (const team of land.town?.teams ?? []) { const box = land.mailboxAt(team.head); if (box) test(team.head, box[0] + ox, 1.2, box[1] + oz, .9, 9, .6); }
         for (const { x, z, spot } of land.desks()) test(spot.id, x + ox, .8, z + oz, spot.place === 'done' ? 1 : 1.6, 8, 1);
       }
     }
     if (best) return { id: best };
     if (!under) return null;
-    const x = on[0] - under.x, z = on[1] - under.z, team = camera.zoom > 4.5 ? under.land.teamAt(x, z) : null, place = under.land.placeAt(x, z);
+    const x = on[0] - under.x, z = on[1] - under.z, [fx, fz] = under.land.platform(), [cx, cz] = under.land.clockAt(), clock = view.project(cx + under.x, 2, cz + under.z);
+    if (under.land.pile.length > 0 && Math.abs(x - fx) < 3.5 && Math.abs(z - fz) < 2.4) return { camp: 'new', isle: under.id };
+    if (under.land.clock && Math.hypot(clock[0] - px, clock[1] - py) < Math.max(10, 1.8 * camera.zoom)) return { camp: 'clock', isle: under.id };
+    const team = camera.zoom > 4.5 ? under.land.teamAt(x, z) : null, place = under.land.placeAt(x, z);
     return team ? { id: team } : place ? { place, isle: under.id } : null;
   };
   const pointers = new Map<number, { x: number; y: number }>();
@@ -141,7 +150,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     pinch = null;
     if (pointers.size > 0 || !had || event.type !== 'pointerup' || moved >= 6 || turning) return;
     const at = spot(event), on = pick(at.x, at.y);
-    if (!on) doors.onPick(null); else if ('id' in on) doors.onPick(on.id); else if (on.place !== null) doors.onPlace(on.place, on.isle); else home(undefined, on.isle);
+    if (!on) doors.onPick(null); else if ('id' in on) doors.onPick(on.id); else if ('camp' in on) doors.onCamp(on.camp, on.isle); else if (on.place !== null) doors.onPlace(on.place, on.isle); else home(undefined, on.isle);
   };
   const onLeave = () => { marks.over = marks.place = marks.isle = null; };
   const onWheel = (event: WheelEvent) => { event.preventDefault(); const { x, y } = spot(event), by = event.deltaY * (event.deltaMode ? 18 : 1); zoomAt(x, y, Math.exp(-Math.max(-120, Math.min(120, by)) * (event.ctrlKey ? .01 : .0022))); };
@@ -154,7 +163,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
   const named = new Map<string, Tag>();
   let frame = 0;
   /** `words` are the lines of the tag. `bar` is how far something is, in percent. */
-  const tag = (key: string, kind: string, words: { title?: string; count?: number; note?: string; bar?: number }, x: number, y: number): Tag => {
+  const tag = (key: string, kind: string, words: { title?: string; count?: number | string; note?: string; bar?: number }, x: number, y: number): Tag => {
     let one = named.get(key);
     if (!one) { one = { el: document.createElement('div'), said: '', w: 0, h: 0, x: 0, y: 0, frame: 0 }; tags.append(one.el); named.set(key, one); }
     const said = `${kind}|${JSON.stringify(words)}`;
@@ -206,7 +215,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     if (!town) return;
     const over = (height: number, x: number, at: number) => view.project(x + ox, height, at + oz);
     for (const [id, walker] of land.walkers) if (walker.agent.mood === 'asks' && !walker.gone) {
-      const [x, y] = over(4.9 * walker.size, walker.x, walker.z), one = tag(`asks ${id}`, 'asks', z > 15 ? { title: '?', note: 'Needs you' } : { title: '?' }, x, y);
+      const [x, y] = over(4.9 * walker.size, walker.x, walker.z), one = tag(`asks ${id}`, 'asks', z > 15 ? { title: '?', note: walker.agent.asksYou ? 'Needs you' : walker.agent.word } : { title: '?' }, x, y);
       one.y -= one.h;
       place(one, true);
     }
@@ -223,15 +232,17 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
       place(plate, true);
     }
     if (z >= 6) { const [x, y] = over(0, 0, land.camp - .3), one = tag(`camp ${isle}`, 'camp', { title: 'Camp', ...(land.free ? { note: `${land.free} free` } : {}) }, x, y); one.y -= one.h * .7; place(one); }
-    if (z >= 5) for (const team of town.teams) { const round = land.roundAt(team.head); if (!round) continue; const [x, y] = over(0, round.x, round.z + round.r - .2), one = tag(`team ${team.head}`, 'team', { title: team.nick, count: team.kids.length + 1 }, x, y); one.y -= one.h / 2; place(one); }
+    const fresh = land.extras.fresh.length;
+    if (fresh > 0 && z >= 4.5) { const [fx, fz] = land.platform(), [x, y] = over(0, fx, fz + 2.1); place(tag(`new ${isle}`, z < 9 ? 'new dt-tag--small' : 'new', { title: 'New for you', count: fresh >= FRESH_MAX ? `${FRESH_MAX - 1}+` : fresh }, x, y)); }
+    if (z >= 5) for (const team of town.teams) { const round = land.roundAt(team.head); if (!round) continue; const [x, y] = over(0, round.x, round.z + round.r - .2), one = tag(`team ${team.head}`, 'team', { title: team.nick, count: team.kids.length + 1, ...(team.todo > 0 && z > 9 ? { note: `${team.todo} not started` } : {}) }, x, y); one.y -= one.h / 2; place(one); }
 
     /* Under a desk: who or what, how far, and from close by what is going on. */
     const close = z >= 13, jobs: { first: number; draw(): void }[] = [];
     for (const { x, z: at, spot, team } of land.desks()) {
       const on = spot.id === sel || spot.agents.includes(sel ?? '') || spot.id === marks.over || spot.agents.includes(marks.over ?? '');
-      if (!on && (!close || (spot.place === 'done' && z < 24))) continue;
+      if (!on && (!close || (team ? z < 18 : spot.place === 'done' && z < 24))) continue;
       const agent = town.agents.get(spot.agents[0] ?? ''), nick = team && agent ? town.nicks.get(agent.id) : undefined;
-      const words = { title: on ? cut(spot.title, 60) : nick ?? cut(spot.title, z > 22 ? 34 : 20), ...(spot.far && spot.place !== 'done' ? { bar: percent(spot.far) } : {}), ...(agent && (on || z > 24) ? { note: cut(nick && !on ? spot.title : agent.now, 44) } : {}) };
+      const words = { title: on ? cut(spot.title, 60) : nick ?? cut(spot.title, z > 22 ? 34 : 20), ...(spot.far && spot.place !== 'done' ? { bar: spot.far.percent } : {}), ...(agent && (on || z > (team ? 32 : 24)) ? { note: cut(nick && !on ? spot.title : [agent.now, on && spot.rest !== null ? restWords(spot.rest) : ''].filter(Boolean).join(', '), 60) } : on && spot.place !== 'done' ? { note: spot.broke?.word ?? TASK_STATE[spot.state].name } : {}) };
       const [px, py] = over(0, x, at + (spot.place === 'done' ? .5 : .75));
       if (px < -80 || px > W + 80 || py < 0 || py > H) continue;
       jobs.push({ first: on ? 0 : agent ? 1 : 2, draw: () => place(tag(`job ${spot.id}`, on ? 'job dt-tag--on' : 'job', words, px, py + 3), on) });

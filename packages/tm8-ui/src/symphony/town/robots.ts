@@ -93,19 +93,22 @@ export class Robots {
   }
   end(): void { for (const one of this.pools.values()) one.end(); }
 
-  add(id: string, look: BotLook, { x, y, z, dir, size, mood, moving, age }: Pose): void {
-    const asks = mood === 'asks' && !moving, works = mood === 'works' && !moving, rests = mood === 'rests', quiet = mood === 'quiet' && !moving;
+  /** Where its body stands, for what it carries. Null: it is out of sight. */
+  add(id: string, look: BotLook, { x, y, z, dir, size, mood, moving, age }: Pose): THREE.Matrix4 | null {
+    const asks = mood === 'asks' && !moving, works = mood === 'works' && !moving, rests = mood === 'rests', broke = mood === 'broke', quiet = (mood === 'quiet' || broke) && !moving;
     /* It looks at the person, unless it walks. */
     const had = this.faces.get(id) ?? dir, want = dir + (moving ? 0 : this.turn * .7) - had, face = had + Math.atan2(Math.sin(want), Math.cos(want)) * Math.min(1, this.seconds * 9 + .001);
     this.faces.set(id, face);
     BALL.center.set(x, y + 2 * size, z);
     BALL.radius = 5 * size;
-    if (!this.sight.intersectsSphere(BALL)) return;
+    if (!this.sight.intersectsSphere(BALL)) return null;
     const wide = (this.lens / this.eye.distanceTo(BALL.center)) * 2 * HEAD * SIZE * size, level = LEVELS.findIndex(({ from }) => wide >= from), body = this.body(look.company, level), head = this.head(look, level);
     const swing = Math.sin(age * 11) * .75, bob = moving ? Math.abs(Math.sin(age * 11)) * .06 : works ? Math.sin(age * 9) * .012 : Math.sin(age * 2) * .015;
     /* Who rests sits on the ground. */
     const sits = rests ? .2 : 0;
     BODY.compose(P.set(x, y + (asks ? Math.abs(Math.sin(age * 4)) * .4 : 0) - sits * SIZE * size, z), Q.setFromEuler(E.set(0, face, 0)), S.setScalar(SIZE * size));
+    /* One that broke off lies on its side. */
+    if (broke) BODY.multiply(PART.makeRotationZ(1.32)).multiply(PART.makeTranslation(.1, -.5, 0));
     if (level === FAR) body.all.add(BODY); else {
       body.body.add(at(0, bob, 0));
       for (const s of [-1, 1]) {
@@ -115,15 +118,16 @@ export class Robots {
           : at(s * JOINT.arm, JOINT.shoulder + bob, 0, works ? -1.15 - s * Math.sin(age * 18) * .16 : moving ? s * swing : rests ? -.6 : 0, 0, works ? -s * .12 : s * .2));
       }
     }
-    if (!head) return;
+    if (!head) return BODY;
     /* The person looks from above, so it lifts its face to them. One that works looks at its desk now and then, and one that is quiet hangs its head. */
     const nod = moving ? -.12 : quiet ? .06 : rests ? -.2 : works ? -.44 + Math.max(0, Math.sin(age * .7)) * .26 : -.5;
     at(0, JOINT.neck + bob, 0, nod * Math.min(1, this.tilt), asks ? 0 : Math.sin(age * .5) * .08, asks ? Math.sin(age * 4) * .07 : quiet ? .09 : 0);
     head.on.add(PART);
-    if (!head.seen) return;
-    const open = rests ? .14 : quiet ? .38 : this.seconds > 0 && (age + Math.abs(x) * 3) % 4.3 < .12 ? .1 : 1;
+    if (!head.seen) return BODY;
+    const open = rests || broke ? .14 : quiet ? .38 : this.seconds > 0 && (age + Math.abs(x) * 3) % 4.3 < .12 ? .1 : 1;
     PART.multiply(M.makeScale(1, open, 1).setPosition(0, head.eyeY * (1 - open), open < 1 ? .012 : 0));
     head.seen.add(PART, asks ? this.glow('asks', () => this.paint.of('eye-asks')) : quiet || rests ? this.glow('off', () => this.paint.of('eye-off')) : this.glow(look.company, () => this.paint.bot(`${look.company}-glow`)));
+    return BODY;
   }
 
   dispose(): void { for (const pool of this.pools.values()) pool.dispose(); this.light.dispose(); this.skin.dispose(); this.shine.dispose(); }

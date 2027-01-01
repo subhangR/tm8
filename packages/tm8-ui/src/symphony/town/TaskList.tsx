@@ -5,16 +5,16 @@ import type { GateData } from '../../views/useGateData';
 import { readOutputs, useKept } from '../outputs';
 import { Outputs, useSeen } from '../parts';
 import { RobotOf } from '../Robot';
-import { GROUPS } from '../symphony-model';
 import type { IsleOf } from './FarSpace';
-import { percent, type Town, type TownAgent, type TownSpot } from './model';
+import { type Town, type TownAgent, type TownSpot } from './model';
 import { Progress } from './Progress';
+import { TASK_STATE, TASK_STATES, restWords } from './status';
 
 const SHOWN = 10;
 /** Sessions are started on a task, so what has or had one is the work. What waits for the person is first, and what is done last. */
 export function workIn(town: Town): { spot: TownSpot; agent: TownAgent | null }[] {
-  const rank = (spot: TownSpot): number => (spot.asks ? 0 : spot.task ? GROUPS.indexOf(spot.task.group) : 1);
-  return [...town.spots.values()].filter((spot) => spot.asks || spot.agents.length > 0 || spot.task?.session)
+  const rank = (spot: TownSpot): number => (spot.asks ? -1 : TASK_STATES.indexOf(spot.state));
+  return [...town.spots.values()].filter((spot) => spot.asks || spot.state === 'blocked' || spot.agents.length > 0 || spot.task?.session)
     .sort((a, b) => rank(a) - rank(b) || ((a.task?.activityAt ?? '~') < (b.task?.activityAt ?? '~') ? 1 : -1))
     .map((spot) => ({ spot, agent: town.agents.get(spot.agents[0] ?? '') ?? null }));
 }
@@ -39,14 +39,16 @@ function Line({ spot, agent, isle, data, onPick, onPeek }: { spot: TownSpot; age
   const box = useRef<HTMLLIElement>(null);
   const seen = useSeen(box);
   const { task, far } = spot;
-  const group = task?.group ?? 'working';
+  const { name, group } = TASK_STATE[spot.state];
+  /* What the agent waits for, or that nobody is there. That somebody works is what one expects. */
+  const who = spot.state === 'done' || spot.asks ? null : agent ? (agent.mood === 'works' ? null : agent.word) : spot.broke?.word ?? (spot.state === 'started' ? 'Nobody works on it' : null);
   return (
     <li ref={box} data-testid="town-task">
       <button type="button" className="dt-work__task" onClick={() => onPick(spot.id)}>
         <RobotOf session={agent?.session ?? task?.session ?? null} size={22} />
         <span className="dt-work__title">{spot.title}</span>
-        <span className="dk-word" data-group={group}>{task?.word ?? (spot.asks ? 'Asks you' : 'Working')}</span>
-        {far && group !== 'done' ? <span className="dt-far"><Progress far={far} /><span>{percent(far)}%</span></span> : null}
+        <span className="dk-word" data-group={spot.asks ? 'needs' : spot.state === 'blocked' ? 'blocked' : group}>{spot.asks ? 'Asks you' : name}</span>
+        {(far && spot.state !== 'done') || who ? <span className="dt-far">{far ? <Progress far={far} /> : null}<span>{[far ? `${far.percent}%` : null, spot.rest === null ? null : restWords(spot.rest), far && who ? who[0]!.toLowerCase() + who.slice(1) : who].filter(Boolean).join(', ')}</span></span> : null}
       </button>
       {seen && task ? <Made spaceId={isle.spaceId} taskId={task.id} sessionId={(task.session?.id ?? null) as EntityId | null} data={data} onPeek={onPeek} /> : null}
     </li>

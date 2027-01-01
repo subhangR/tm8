@@ -53,7 +53,7 @@ if (query.get('page') === '1') showPage(); else showScene();
 function showScene() {
   host.className = 'dt-map';
   host.style.cssText = 'position:fixed;inset:0;overflow:hidden';
-  const scene = openScene(host, { onPick: (picked) => scene.mark(picked), onPlace: () => undefined }, { still: query.get('still') === '1' });
+  const scene = openScene(host, { onPick: (picked) => scene.mark(picked), onPlace: () => undefined, onCamp: () => undefined }, { still: query.get('still') === '1' });
   void scene.setMode((query.get('mode') ?? '3d') as Mode).then((done) => { scene.show(facts); Object.assign(window, { town: { scene, done, facts, ready: true } }); });
 }
 

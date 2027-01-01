@@ -1,7 +1,13 @@
 /** THE SOLIDS OF THE TOWN: the symbol of each place, desks and trees, each put together from simple shapes into one. */
 import * as THREE from 'three';
+import { campSolids } from './camp-solids';
+import { furnish } from './desk-solids';
+import type { Kind } from './kinds';
 import type { TownPlace } from './model';
 import { darker, lighter, type Paint } from './paint';
+import { parcelSolid, signSolid } from './sign-solids';
+import type { Sign } from './signs';
+import type { PullState } from './status';
 
 type Spot3 = readonly [number, number, number];
 interface Heap { position: number[]; normal: number[]; color: number[] }
@@ -25,7 +31,7 @@ export class Solid {
   /** Boxes, rods and cones stand on `y`. */
   box(c: string, w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0): this { return this.add(new THREE.BoxGeometry(w, h, d), c, [x, y + h / 2, z], [rx, ry, rz]); }
   rod(c: string, top: number, foot: number, h: number, x: number, y: number, z: number, sides = 10, rx = 0, rz = 0): this { return this.add(new THREE.CylinderGeometry(top, foot, h, sides), c, [x, y + h / 2, z], [rx, 0, rz]); }
-  ball(c: string, r: number, x: number, y: number, z: number, detail = 1, squash = 1): this { const shape = new THREE.IcosahedronGeometry(r, detail); shape.scale(1, squash, 1); return this.add(shape, c, [x, y, z]); }
+  ball(c: string, r: number, x: number, y: number, z: number, detail = 1, squash = 1, deep = 1): this { const shape = new THREE.IcosahedronGeometry(r, detail); shape.scale(1, squash, deep); return this.add(shape, c, [x, y, z]); }
   dome(c: string, r: number, x: number, y: number, z: number, sides = 22): this { return this.add(new THREE.SphereGeometry(r, sides, 9, 0, 6.29, 0, 1.571), c, [x, y, z]); }
   cone(c: string, r: number, h: number, x: number, y: number, z: number, sides = 8, rz = 0, ry = 0): this { return this.add(new THREE.ConeGeometry(r, h, sides), c, [x, y, z], [0, ry, rz]); }
   ring(c: string, r: number, thick: number, x: number, y: number, z: number, rx = 0): this { return this.add(new THREE.TorusGeometry(r, thick, 8, 28), c, [x, y, z], [rx, 0, 0]); }
@@ -133,11 +139,9 @@ export function solidsOf(paint: Paint) {
 
   return {
     symbol: (place: TownPlace) => one(SYMBOL[place]),
-    desk: (open: boolean) => one((s) => {
-      s.box(WOOD, 2.5, .16, 1.15, 0, .86, 0).box(D(WOOD, .12), 2.1, .36, .08, 0, .5, .42).box(PAPER, .85, .05, .62, -.35, 1.02, .08, .12);
-      for (const x of [-1.1, 1.1]) s.box(D(WOOD, .2), .14, .86, .95, x, 0, 0);
-      if (open) s.box(PAPER, .7, .05, .5, .55, 1.02, -.05, -.2).bar(GOLD, .05, [.3, 1.12, .3], [.75, 1.16, .12]);
-    }),
+    desk: (kind: Kind, open: boolean) => one((s) => furnish(s, kind, open, paint)),
+    sign: (sign: Sign) => one((s) => signSolid(s, sign, paint)),
+    parcel: (state: PullState) => one((s) => parcelSolid(s, state, paint)),
     round: () => one((s) => s.rod(c('round-edge'), 1, 1, .07, 0, 0, 0, 56).rod(c('round'), .965, .965, .1, 0, 0, 0, 56)),
     podium: () => one((s) => s.rod(c('round-edge'), 1.35, 1.45, .36, 0, 0, 0, 28).rod(c('spoke'), 1.25, 1.25, .38, 0, 0, 0, 28)),
     pole: () => one((s) => s.rod(c('trunk'), .07, .09, 5.9, 0, 0, 0, 8).ball(GOLD, .16, 0, 5.9, 0)),
@@ -153,5 +157,9 @@ export function solidsOf(paint: Paint) {
     books: (count: number) => one((s) => { const all = ['book', 'book-2', 'book-3', 'metal', 'stone'].map(c); for (let i = 0; i < count; i += 1) { const turn = ((i % 3) - 1) * .2; s.box(all[(i + count) % 5]!, 1.3, .3, .95, 0, i * .31, 0, turn).box(PAPER, 1.2, .18, .97, .08, i * .31 + .06, 0, turn); } }),
     camp: () => one((s) => { for (let i = 0; i < 9; i += 1) { const a = (i / 9) * 6.283; s.ball(STONE, .34, Math.sin(a) * 1.25, .12, Math.cos(a) * 1.25, 1, .75); } s.bar(D(c('trunk'), .1), .17, [-.75, .18, .3], [.7, .5, -.3]).bar(c('trunk'), .17, [.75, .18, .3], [-.7, .5, -.3]); }),
     flame: () => one((s) => { s.glow = true; s.cone(c('fire'), .55, 1.7, 0, 1.1, 0, 7).cone(c('note'), .34, 1.15, 0, .95, .22, 7).cone(c('fire'), .3, 1, .38, .8, -.1, 6); }),
+    ...campSolids(one, paint),
+    /** What a teammate remembers, on its back. It stands on its body. */
+    pack: () => one((s) => { const bag = c('trunk'); s.box(bag, .62, .5, .26, 0, .56, -.42); for (const x of [-.18, .18]) s.box(D(bag, .2), .08, .46, .05, x, .58, .33); }),
+    'pack-full': () => one((s) => { const bag = c('trunk'); s.box(bag, .86, .68, .4, 0, .54, -.5).box(D(bag, .15), .46, .26, .18, 0, .46, -.74).bar(c('leaf'), .14, [-.52, .98, -.44], [.52, .98, -.44]); for (const x of [-.18, .18]) s.box(D(bag, .2), .08, .46, .05, x, .58, .33); }),
   };
 }

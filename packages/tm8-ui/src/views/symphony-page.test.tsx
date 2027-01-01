@@ -418,10 +418,32 @@ describe('TM8 Symphony', () => {
     expect(within(town).getByTestId('town-side').textContent).toContain(taskQueued.title);
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(within(town).queryByTestId('town-side')).toBeNull());
+    /* What a desk means, how many of it there are, and which. */
+    fireEvent.click(within(town).getByTestId('town-desks'));
+    const many = within(town).getAllByTestId('town-desk').find((one) => Number(one.querySelector('em')!.textContent) > 0)!;
+    const count = Number(many.querySelector('em')!.textContent);
+    fireEvent.click(many);
+    expect(within(town).getAllByTestId('town-row')).toHaveLength(count);
+    fireEvent.click(within(town).getByTestId('town-close'));
+    expect(within(town).getAllByTestId('town-desk').length).toBeGreaterThan(count);
     fireEvent.click(within(town).getByTestId('town-working'));
     fireEvent.click(within(town).getByTestId('town-row'));
     fireEvent.click(within(town).getByTestId('town-open'));
     await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/tasks/${taskQueued.id}`));
+  });
+});
+
+describe('the pile in Town', () => {
+  it('has what is new for this person, and what is opened from it is marked as seen and leaves it', async () => {
+    const { seam } = mount('/symphony/town');
+    const town = await screen.findByTestId('symphony-town', {}, { timeout: 5_000 });
+    const many = async () => Number((await within(town).findByTestId('town-new', {}, { timeout: 5_000 })).querySelector('strong')!.textContent);
+    const before = await many(), seen = vi.spyOn(seam.commands, 'markSeen');
+    expect(before).toBeGreaterThan(1);
+    fireEvent.click(within(town).getByTestId('town-new'));
+    fireEvent.click(within(town).getByTestId('town-side').querySelector<HTMLElement>('li button')!);
+    await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    expect(await many()).toBe(before - 1);
   });
 });
 
