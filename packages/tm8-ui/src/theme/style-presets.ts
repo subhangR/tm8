@@ -25,6 +25,8 @@ import { chooseStyle, chooseStylePair } from './style-sync';
 
 /** What the UI calls a built-in. Ids never change; these may. */
 const BUILTIN_DISPLAY_TITLES: Readonly<Record<string, string>> = {
+  'builtin:factory-light': 'Factory Light',
+  'builtin:factory-dark': 'Factory Dark',
   'builtin:chatgpt-light': 'Soft Light',
   'builtin:chatgpt-dark': 'Soft Dark',
   'builtin:native-light': 'Blue Light',
@@ -34,6 +36,7 @@ const BUILTIN_DISPLAY_TITLES: Readonly<Record<string, string>> = {
 };
 
 const PRESET_NAMES: Readonly<Record<string, { name: string; hint: string }>> = {
+  'builtin:factory-light': { name: 'Factory', hint: 'Pastel sidebar, white cards and a green accent' },
   'builtin:chatgpt-light': { name: 'Soft', hint: 'Neutral greys with a graphite accent' },
   'builtin:native-light': { name: 'Blue', hint: 'System font with a blue accent' },
 };

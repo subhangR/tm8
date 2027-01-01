@@ -4,7 +4,7 @@
  * once signed in, the one-time legacy migration, and the live events.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHATGPT_DARK, CHATGPT_LIGHT, type DurableWorkspaceEvent, type StyleDoc, type StylePrefsView } from '@tm8/contract';
+import { CHATGPT_DARK, FACTORY_DARK, FACTORY_LIGHT, type DurableWorkspaceEvent, type StyleDoc, type StylePrefsView } from '@tm8/contract';
 
 import {
   ACTIVE_STYLE_ELEMENT_ID,
@@ -134,7 +134,7 @@ describe('style sync — §3.6 resolution', () => {
     startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
     await settle();
     expect(getStyleState().source).toBe('os');
-    expect(getStyleState().ref).toBe(CHATGPT_LIGHT.id);
+    expect(getStyleState().ref).toBe(FACTORY_LIGHT.id);
     expect(fake.setPrefs).not.toHaveBeenCalled();
   });
 
@@ -185,7 +185,7 @@ describe('style sync — §10.1 legacy migration', () => {
     startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
     await settle();
     expect(fake.setPrefs).toHaveBeenCalledWith(
-      expect.objectContaining({ expectedRevision: 0, currentStyle: CHATGPT_DARK.id, followOs: false }),
+      expect.objectContaining({ expectedRevision: 0, currentStyle: FACTORY_DARK.id, followOs: false }),
     );
     expect(localStorage.getItem('tm8ui.theme')).toBeNull();
     expect(getStyleState().source).toBe('prefs');
@@ -199,7 +199,7 @@ describe('style sync — §10.1 legacy migration', () => {
     await settle();
     expect(fake.setPrefs).not.toHaveBeenCalled();
     expect(localStorage.getItem('tm8ui.theme')).toBeNull();
-    expect(getStyleState().ref).toBe(CHATGPT_LIGHT.id);
+    expect(getStyleState().ref).toBe(FACTORY_LIGHT.id);
   });
 
   it('a node that predates styles keeps the local choice and the legacy key', async () => {
@@ -210,7 +210,7 @@ describe('style sync — §10.1 legacy migration', () => {
     await settle();
     expect(fake.setPrefs).not.toHaveBeenCalled();
     expect(localStorage.getItem('tm8ui.theme')).toBe('dark');
-    expect(getStyleState().ref).toBe(CHATGPT_DARK.id);
+    expect(getStyleState().ref).toBe(FACTORY_DARK.id);
   });
 });
 
@@ -239,7 +239,7 @@ describe('style sync — the boot cache', () => {
       JSON.stringify({ docs: { current: { ref: STYLE_REF, doc: { nope: 1 } }, dark: null }, hash: 'x', followOs: false, revision: 3 }),
     );
     __resetStyleStoreForTests();
-    expect(getStyleState().ref).toBe(CHATGPT_LIGHT.id);
+    expect(getStyleState().ref).toBe(FACTORY_LIGHT.id);
   });
 });
 
@@ -297,6 +297,39 @@ describe('style sync — live events (§4.3)', () => {
   });
 });
 
+describe('style sync — a server older than the page', () => {
+  it('keeps a look the server refuses on this device, and records it once the server knows it', async () => {
+    const fake = fakeSeam({ prefs: prefsView({ revision: 2 }) });
+    const known = fake.setPrefs.getMockImplementation()!;
+    fake.setPrefs.mockRejectedValue(collab('invalid_input'));
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    await chooseStyle(FACTORY_DARK.id);
+    await settle();
+    expect(getStyleState().ref).toBe(FACTORY_DARK.id);
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    expect(getStyleState().ref).toBe(FACTORY_DARK.id);
+    fake.setPrefs.mockImplementation(known);
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    expect(getStyleState()).toMatchObject({ ref: FACTORY_DARK.id, revision: 3 });
+    expect(localStorage.getItem('tm8ui.style.waiting')).toBeNull();
+  });
+
+  it('a newer choice from another device wins over the one that waits', async () => {
+    const fake = fakeSeam({ prefs: prefsView({ revision: 2 }) });
+    fake.setPrefs.mockRejectedValue(collab('invalid_input'));
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    await chooseStyle(FACTORY_DARK.id);
+    fake.stylePrefs.mockResolvedValue({ prefs: prefsView({ revision: 3, currentStyle: CHATGPT_DARK.id }) });
+    fake.emit({ type: 'identity.style_prefs.updated', revision: 3 } as never);
+    await settle();
+    expect(getStyleState().ref).toBe(CHATGPT_DARK.id);
+  });
+});
+
 describe('style sync — writes', () => {
   it('use() paints at once and records the ref with expectedRevision', async () => {
     const fake = fakeSeam({ prefs: prefsView({ revision: 2 }), styles: { [STYLE_REF]: doc(PAPER_A) } });
@@ -315,7 +348,7 @@ describe('style sync — writes', () => {
     await settle();
     setTheme('dark');
     await settle();
-    expect(fake.setPrefs).toHaveBeenCalledWith(expect.objectContaining({ currentStyle: CHATGPT_DARK.id }));
+    expect(fake.setPrefs).toHaveBeenCalledWith(expect.objectContaining({ currentStyle: FACTORY_DARK.id }));
     expect(localStorage.getItem('tm8ui.theme')).toBeNull();
   });
 

@@ -9601,7 +9601,7 @@ export interface StylePrefsSetResult {
 
 export interface SpaceStyleDefaultView {
   spaceId: SpaceId;
-  /** `builtin:chatgpt-light` (`BUILTIN_STYLE_IDS.light`) when no row exists (revision 0). */
+  /** `builtin:factory-light` (`BUILTIN_STYLE_IDS.light`) when no row exists (revision 0). */
   defaultStyle: string;
   setBy: EntityId | null;
   revision: number;

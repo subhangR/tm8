@@ -37,7 +37,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { AGENTS_TITLE } from '../../agents-board';
-import { homeRailGroups, homeRootKinds, KindIcon, VIEW_ART, type KindConfig } from '../../domain';
+import { homeRailGroups, homeRootKinds, kindHint, KindIcon, VIEW_ART, type KindConfig } from '../../domain';
 import { VectorIcon } from '../../kit/VectorIcon';
 import { BrandMark } from '../../kit/BrandMark';
 import { browserSources, type BrowserSource } from '../adapters/browserSources';
@@ -46,6 +46,7 @@ import { useShellFrame } from './context';
 import { isRailCountKind, useRailCounts, type RailCounts } from './useRailCounts';
 import { RAIL_COLLAPSE_ART, RAIL_EXPAND_ART, RAIL_PIN_ART } from './railArt';
 import { RailAttention, RailPopoverButton, RailSettings, RailUser } from './RailStatus';
+import { Sidebar } from './Sidebar';
 import { useCustomKindsVersion } from '../../data/custom-kinds';
 import { isPinnedRailEnabled } from './navigatorFlag';
 /* MOVED, NOT FORKED (`railParts.tsx`): the merged navigator draws the same
@@ -64,13 +65,20 @@ export { HOLD_MS, useHold } from './railParts';
 /** The More kinds ⋯ — three dots on `VectorIcon`'s 16×16 grid (as Navigator's). */
 const MORE_ART = ['M4 8h.01', 'M8 8h.01', 'M12 8h.01'];
 
+/** The pinned-only layout opens to the labelled sidebar; every other case is the icon rail. */
 export function WorkspaceRail() {
+  const { spaceId } = useShellFrame();
+  const pinnedOnly = useMemo(() => isPinnedRailEnabled(), []);
+  const open = useStore(getRailStore(spaceId), (s) => s.sidebarOpen);
+  return pinnedOnly && open ? <Sidebar /> : <IconRail />;
+}
+
+function IconRail() {
   const customKinds = useCustomKindsVersion();
   const { spaceId, currentKind: browserKind, currentSource, selectSource, gate } = useShellFrame();
   const railStore = useMemo(() => getRailStore(spaceId), [spaceId]);
   const pins = useStore(railStore, (s) => s.pins);
   const lifted = useStore(railStore, (s) => s.lifted);
-  const expanded = useStore(railStore, (s) => s.expanded);
   const [announcement, setAnnouncement] = useState('');
   const counts: RailCounts = useRailCounts();
   const topRef = useRef<HTMLDivElement>(null);
@@ -78,6 +86,9 @@ export function WorkspaceRail() {
      every other kind and source waits in the More kinds popover. Read once
      per mount, as the navigator flag is. */
   const pinnedOnly = useMemo(() => isPinnedRailEnabled(), []);
+  /* The pinned-only rail's wide form is the sidebar, so here it is always the strip. */
+  const railExpanded = useStore(railStore, (s) => s.expanded);
+  const expanded = railExpanded && !pinnedOnly;
 
   const pinned = useMemo(() => workspacePinnedKinds(pins), [pins, customKinds]);
   const railRef = useRef<HTMLElement>(null);
@@ -115,7 +126,10 @@ export function WorkspaceRail() {
     [pinnedOnly, railStore, openKindNow],
   );
   const togglePin = useTogglePin(railRef, setAnnouncement);
-  const toggleExpanded = useCallback(() => railStore.getState().setExpanded(!railStore.getState().expanded), [railStore]);
+  const toggleExpanded = useCallback(() => {
+    if (pinnedOnly) railStore.getState().setSidebarOpen(true);
+    else railStore.getState().setExpanded(!railStore.getState().expanded);
+  }, [railStore, pinnedOnly]);
   /* ⌘\ collapses the PANEL in the pinned-only layout (the rail never hides). */
   const togglePanel = useCallback(
     () => railStore.getState().setCollapsed(!(railStore.getState().collapsed ?? false)),
@@ -276,8 +290,9 @@ export function WorkspaceRail() {
       {/* Keep Settings and account controls visible when the list scrolls. */}
       <div className="tws-rail-bottom" role="group" aria-label="Rail controls">
         <RailAttention expanded={expanded} />
-        <RailSettings expanded={expanded} />
-        <RailUser expanded={expanded} />
+        {/* Pinned only: one button for the person, and Settings is behind it. */}
+        {pinnedOnly ? null : <RailSettings expanded={expanded} />}
+        <RailUser expanded={expanded} places={pinnedOnly} />
         <RailTip label={expanded ? null : expandLabel} shortcut="⌘\">
           <button
             type="button"
@@ -310,10 +325,11 @@ export function WorkspaceRail() {
  * it onto the rail and out of this list while the card stays open, so several
  * can be pinned in a row. Focus stays in the card, on the next pin button.
  */
-function RailMoreKinds({
+export function RailMoreKinds({
   groups,
   currentKind,
   currentSource,
+  showSources = true,
   onOpenKind,
   onOpenSource,
   onTogglePin,
@@ -321,6 +337,8 @@ function RailMoreKinds({
   groups: readonly { id: string; label: string; kinds: readonly KindConfig[] }[];
   currentKind: string | null | undefined;
   currentSource: string | null | undefined;
+  /** False where the sources have rows of their own (the sidebar's Code). */
+  showSources?: boolean;
   onOpenKind(kind: string): void;
   onOpenSource(sourceId: string): void;
   onTogglePin(config: KindConfig): boolean;
@@ -334,7 +352,7 @@ function RailMoreKinds({
       (next ?? list.current)?.focus();
     }, 0);
   };
-  const sources: readonly BrowserSource[] = browserSources();
+  const sources: readonly BrowserSource[] = showSources ? browserSources() : [];
   const flat = groups.flatMap((group) => group.kinds);
   return (
     <div ref={list} className="tws-rail-more-list" tabIndex={-1} data-testid="tws-rail-kinds">
@@ -354,7 +372,10 @@ function RailMoreKinds({
                 onClick={() => onOpenKind(config.kind)}
               >
                 <KindIcon kind={config.kind} size={16} />
-                <span className="tws-rail-more-label">{config.labelPlural}</span>
+                <span className="tws-rail-more-text">
+                  <span className="tws-rail-more-label">{config.labelPlural}</span>
+                  {kindHint(config.kind) ? <span className="tws-rail-more-hint">{kindHint(config.kind)}</span> : null}
+                </span>
               </button>
               <button
                 type="button"

@@ -45,6 +45,12 @@ export const railLiftedKey = (spaceId: string) => `tm8.workspace.rail-lifted:${s
  */
 export const NAV_COLLAPSED_KEY = 'tm8.workspace.nav-collapsed';
 /** Whether the pinned rows are folded into one icon strip (§3A). Remembered. */
+/**
+ * The labelled sidebar of the pinned-only layout, open or closed to the icon
+ * strip. A new key for the reason above: `rail-expanded` was stored `false` by
+ * everyone who never pressed », and the sidebar starts open.
+ */
+export const SIDEBAR_OPEN_KEY = 'tm8.workspace.sidebar-open';
 export const NAV_PINS_FOLDED_KEY = 'tm8.workspace.nav-pins-folded';
 
 export interface RailState {
@@ -52,6 +58,8 @@ export interface RailState {
   /** Explicit per-section choices; a missing id follows the default-open rule. */
   open: Readonly<Record<string, boolean>>;
   expanded: boolean;
+  /** The pinned-only layout's sidebar: labels (true) or the icon strip. */
+  sidebarOpen: boolean;
   /** Kinds drawn first in the list, most recently unpinned first (Subhang, 2026-10-07). */
   lifted: readonly string[];
   /** The navigator's collapsed state; `null` ⇒ unchosen, the surface's default wins. */
@@ -61,6 +69,7 @@ export interface RailState {
   togglePin(kind: string): boolean;
   setOpen(sectionId: string, open: boolean): void;
   setExpanded(expanded: boolean): void;
+  setSidebarOpen(open: boolean): void;
   setCollapsed(collapsed: boolean): void;
   setPinsFolded(folded: boolean): void;
 }
@@ -114,6 +123,12 @@ export function loadWorkspaceRailLifted(spaceId: string): readonly string[] {
 
 export function loadWorkspaceRailExpanded(): boolean {
   return read(RAIL_EXPANDED_KEY) === true;
+}
+
+/** Open unless the viewer closed it, or the window is too narrow to hold it beside a list. */
+export function loadSidebarOpen(): boolean {
+  const parsed = read(SIDEBAR_OPEN_KEY);
+  return typeof parsed === 'boolean' ? parsed : typeof window === 'undefined' || window.innerWidth >= 1100;
 }
 
 /** `null` when nothing was ever stored — see `NAV_COLLAPSED_KEY`. */
@@ -185,6 +200,7 @@ export function createRailStore(spaceId: string): RailStore {
     pins: loadWorkspaceRailPins(spaceId),
     open: loadWorkspaceRailOpen(),
     expanded: loadWorkspaceRailExpanded(),
+    sidebarOpen: loadSidebarOpen(),
     lifted: loadWorkspaceRailLifted(spaceId),
     collapsed: loadNavCollapsed(),
     pinsFolded: loadNavPinsFolded(),
@@ -217,6 +233,10 @@ export function createRailStore(spaceId: string): RailStore {
        put a field on every persisted workspace for a column that may not
        ship; these stay local until the navigator lands, and then move with
        the same one-time import `legacyRail` already does. */
+    setSidebarOpen(sidebarOpen) {
+      write(SIDEBAR_OPEN_KEY, sidebarOpen);
+      set({ sidebarOpen });
+    },
     setCollapsed(collapsed) {
       write(NAV_COLLAPSED_KEY, collapsed);
       set({ collapsed });

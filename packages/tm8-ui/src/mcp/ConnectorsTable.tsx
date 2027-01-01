@@ -86,7 +86,7 @@ function AppCard({ server, state, admin, busy, connect, onOpen, onAction, onRetr
   </article>;
 }
 
-export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, loading, error, tab, setTab, sheet, setSheet, notice }: {
+export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, loading, error, tab, setTab, sheet, setSheet, notice, openId }: {
   catalog?: McpCatalog; port: McpPort; admin: boolean; busy: boolean;
   run(action: () => Promise<unknown>, success: string): Promise<void>;
   refresh(): void; loading: boolean; error?: string;
@@ -94,10 +94,12 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
   tab: Tab; setTab(tab: Tab): void; sheet: Sheet; setSheet(sheet: Sheet): void;
   /** The page's message line. Drawn above the apps, or inside the detail view while that covers the page. */
   notice?: ReactNode;
+  /** Opens this app's detail view at once. */
+  openId?: string;
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ConnectorFilter>(NO_FILTER);
-  const [active, setActive] = useState<string | null>(() => deepLinkedConnector());
+  const [active, setActive] = useState<string | null>(() => openId ?? deepLinkedConnector());
   /** The connector just added here: its drawer checks it once, as it opens. */
   const [justAdded, setJustAdded] = useState<string | null>(null);
   /** The card's Connect opened the detail view: it shows the account form at once. */

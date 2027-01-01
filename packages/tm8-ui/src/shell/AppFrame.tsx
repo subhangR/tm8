@@ -33,6 +33,8 @@ import { getBrowserSourceStore } from '../tab-workspace/runtime/browserSourceSto
 import { isWorkspaceKind, LAYOUT_BOUNDS } from '../tab-workspace/runtime/types';
 import { PanelResizer, usePanelWidth } from '../kit/PanelResizer';
 import { VectorIcon } from '../kit/VectorIcon';
+import { CornerButtons } from '../overview/CornerButtons';
+import { WithOverview } from '../overview/WithOverview';
 import '../tab-workspace/view/workspace.css';
 import './app-frame.css';
 
@@ -132,6 +134,8 @@ export function AppFrame({
   const navCollapsed = navigator && (navCollapsedStored ?? navCollapsedDefault);
   const pinnedRail = useMemo(() => isPinnedRailEnabled(), []) && pinnedMode !== undefined;
   const panelCollapsed = pinnedRail && (navCollapsedStored ?? false);
+  const sidebarOpen = useStore(getRailStore(spaceId), (s) => s.sidebarOpen);
+  const sidebar = pinnedRail && sidebarOpen;
   const { min: PANEL_MIN, initial: PANEL_DEFAULT, max: PANEL_MAX } = useMemo(panelBounds, []);
   const panelPref = usePanelWidth('frame.panel', PANEL_DEFAULT, PANEL_MIN);
   const panelWidth = Math.min(Math.max(panelPref.width, PANEL_MIN), PANEL_MAX);
@@ -218,12 +222,13 @@ export function AppFrame({
     '--tws-nav-w': navCollapsed
       ? 'var(--tws-rail-w-collapsed)'
       : `${inSlot || !hasPanel ? panelWidth : PANEL_DEFAULT}px`,
-    '--tws-rail-w': railExpanded ? 'var(--tws-rail-w-expanded)' : 'var(--tws-rail-w-collapsed)',
+    '--tws-rail-w': sidebar ? 'var(--tws-sidebar-w)' : railExpanded && !pinnedRail ? 'var(--tws-rail-w-expanded)' : 'var(--tws-rail-w-collapsed)',
   } as CSSProperties;
 
   return (
     <ShellFrameContext.Provider value={frame}>
       <FrameSlotsContext.Provider value={slots}>
+        <WithOverview>
         <div
           className="tws-root app-frame"
           data-panel={hasPanel ? 'on' : 'none'}
@@ -233,6 +238,7 @@ export function AppFrame({
           data-nav-collapsed={navCollapsed || undefined}
           data-nav-panel={inSlot ? 'slot' : undefined}
           data-rail-expanded={railExpanded || undefined}
+          data-sidebar={sidebar || undefined}
           data-pinned-rail={pinnedRail ? pinnedMode : undefined}
           data-panel-collapsed={panelCollapsed || undefined}
           style={style}
@@ -260,6 +266,7 @@ export function AppFrame({
               <div className="tws-mode-switcher-slot" data-testid="tws-mode-switcher-slot">{gate.modeSwitcherSlot}</div>
             ) : null}
             <div className="app-frame-top-host" ref={setTopHost} />
+            <CornerButtons />
           </div>
           {expanded ? null : navigator ? (
             <Navigator
@@ -315,6 +322,7 @@ export function AppFrame({
             </div>
           ) : null}
         </div>
+        </WithOverview>
       </FrameSlotsContext.Provider>
     </ShellFrameContext.Provider>
   );

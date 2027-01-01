@@ -20,3 +20,6 @@ export const RAIL_USER_ART: readonly string[] = KIND_ART.member;
 
 /** A pushpin: a More kinds row's pin button (the mobile drawer's Pin kinds mark). */
 export const RAIL_PIN_ART: readonly string[] = ['M5.5 2.75h5', 'M6.5 2.75v3.5L4.75 8.75h6.5L9.5 6.25v-3.5', 'M8 8.75v4.5'];
+
+/** A house: Home, in the sidebar. */
+export const RAIL_HOME_ART: readonly string[] = ['M2.6 7.4 8 2.8l5.4 4.6', 'M4 6.6v6.2h8V6.6', 'M6.6 12.8V9.4h2.8v3.4'];

@@ -356,17 +356,19 @@
   font-size: var(--pn-fs-label);
   line-height: 1;
 }
-/* "Space:" — says what the name is: smaller than the name, muted, never
-   truncated. The NAME is the title (Subhang 2026-10-17). */
+/* Read out, not drawn: the name, its ▾ and ‹ › need the width. */
 .cv2-root .tws-browser .tws-paneltop__label {
-  flex: none;
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-label);
-  font-weight: 500;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 /* The switcher's own wrapper pads 6px over 4px for the header it was built
    for; here it would sit the name a pixel below the row's centre line. */
 .cv2-root .tws-browser .tws-paneltop__space .shell-switcher {
+  display: flex;
+  min-width: 0;
   padding: 0;
 }
 .cv2-root .tws-browser .tws-paneltop__space .shell-switcher__space {
@@ -410,12 +412,13 @@
 .cv2-root .tws-browser .tws-quicknew__btn {
   flex: 1 1 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
-  height: 28px;
-  padding: 0 var(--pn-space-2);
+  height: 44px;
+  padding: 0 2px;
   background: transparent;
   border: 0;
   color: var(--tws-qn-ink);
@@ -1330,4 +1333,9 @@
   .cv2-root .tws-browser .lp[data-labelled] .pn-tt {
     transition: none;
   }
+}
+.cv2-root .tws-browser .tws-quicknew__name {
+  font-size: var(--pn-fs-micro);
+  font-weight: 500;
+  line-height: 1;
 }

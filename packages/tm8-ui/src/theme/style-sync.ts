@@ -45,16 +45,20 @@ import {
   applySelection,
   builtinEntry,
   clearLegacyTheme,
+  clearWaitingPair,
   currentSelection,
   entryFor,
   getStyleState,
   osSelection,
+  readWaitingPair,
   registerThemeWriter,
   selectStyle,
+  writeWaitingPair,
   type StyleEntry,
   type StyleEntryStatus,
   type StyleSelection,
   type Theme,
+  type WaitingPair,
 } from './style-store';
 
 export type StyleSyncSeam = Pick<Seam, 'identity' | 'onEvent' | 'onResync'> &
@@ -84,6 +88,7 @@ interface SyncState {
   known: Map<string, KnownStyle>;
   inflight: Set<string>;
   frame: number | null;
+  waiting: WaitingPair | null;
   alive: boolean;
 }
 
@@ -139,6 +144,11 @@ function entryForRef(s: SyncState, ref: string, slot: 'current' | 'dark' | 'defa
 /** §3.6, as a pure function of what this tab knows. `null` = keep the local pair. */
 function compose(s: SyncState): StyleSelection | null {
   if (s.prefs === undefined) return null;
+  if (s.waiting) {
+    const { currentStyle, darkStyle, followOs, revision } = s.waiting;
+    const current = builtinEntry(currentStyle);
+    if (current) return { current, dark: darkStyle ? builtinEntry(darkStyle) : null, followOs, revision, source: s.prefs ? 'prefs' : 'local' };
+  }
   if (s.prefs) {
     return {
       current: entryForRef(s, s.prefs.currentStyle, 'current'),
@@ -260,8 +270,37 @@ function adoptPrefs(s: SyncState, prefs: StylePrefsView | null): void {
      that disappears (revision 0) is only believed from a full read. */
   if (prefs && s.prefs && prefs.revision < known) return;
   s.prefs = prefs;
+  /* Chosen again since, here or on another device: the newer choice stands. */
+  if (s.waiting && s.waiting.revision !== (prefs?.revision ?? 0)) wait(s, null);
   fetchMissing(s);
   scheduleCommit(s);
+}
+
+/**
+ * A LOOK THE SERVER DOES NOT KNOW YET. The page can be newer than the running
+ * server, and then a built-in this page ships is refused. The choice is kept on
+ * this device, and every later start offers it to the server again.
+ */
+function wait(s: SyncState, pair: WaitingPair | null): void {
+  s.waiting = pair;
+  if (pair) writeWaitingPair(pair);
+  else clearWaitingPair();
+}
+
+const shipsAll = (pair: PrefsPatch): pair is PrefsPatch & { currentStyle: StyleRef } =>
+  !!pair.currentStyle && [pair.currentStyle, pair.darkStyle].every((ref) => !ref || !!builtinEntry(ref as StyleRef));
+
+async function offerWaiting(s: SyncState): Promise<void> {
+  const pair = readWaitingPair();
+  if (!pair) return;
+  if (pair.revision !== (s.prefs?.revision ?? 0) || !shipsAll(pair)) return wait(s, null);
+  s.waiting = pair;
+  scheduleCommit(s);
+  const { currentStyle, darkStyle, followOs, revision } = pair;
+  await s.seam.setStylePrefs?.({ currentStyle, darkStyle, followOs, expectedRevision: revision }).then(
+    (result) => adoptPrefs(s, result.prefs),
+    () => undefined,
+  );
 }
 
 /**
@@ -306,10 +345,12 @@ async function boot(s: SyncState): Promise<void> {
   if (prefs) {
     clearLegacyTheme();
     adoptPrefs(s, prefs);
+    await offerWaiting(s);
     return;
   }
   s.prefs = null;
-  await migrateLocalChoice(s);
+  if (readWaitingPair()) await offerWaiting(s);
+  else await migrateLocalChoice(s);
   fetchMissing(s);
   scheduleCommit(s);
 }
@@ -405,6 +446,7 @@ export function startStyleSync(seam: StyleSyncSeam, options: StyleSyncOptions): 
     known: new Map(),
     inflight: new Set(),
     frame: null,
+    waiting: null,
     alive: true,
   };
   sync = s;
@@ -494,15 +536,25 @@ async function writePrefs(s: SyncState, patch: (base: StyleSelection) => PrefsPa
   const set = s.seam.setStylePrefs;
   if (!set) return;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const base = currentSelection();
+    const input = patch(currentSelection());
     try {
-      const result = await set({ ...patch(base), expectedRevision: s.prefs?.revision ?? 0 });
+      const result = await set({ ...input, expectedRevision: s.prefs?.revision ?? 0 });
       adoptPrefs(s, result.prefs);
       return;
     } catch (error) {
       if (errorCode(error) === 'version_conflict' && attempt === 0) {
         await reloadPrefs(s);
         continue;
+      }
+      if (errorCode(error) === 'invalid_input' && !input.trustedCss && shipsAll(input)) {
+        wait(s, {
+          currentStyle: input.currentStyle,
+          darkStyle: (input.darkStyle ?? null) as StyleRef | null,
+          followOs: input.followOs ?? false,
+          revision: s.prefs?.revision ?? 0,
+        });
+        scheduleCommit(s);
+        return;
       }
       await reloadPrefs(s);
       scheduleCommit(s);

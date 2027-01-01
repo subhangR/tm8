@@ -333,3 +333,22 @@ export {
   staleSentence,
 } from './header';
 export type { HeaderDraft } from './header';
+export {
+  loopFacts,
+  OPEN_TASK_STATUSES,
+  OVERVIEW_LOOP_KIND,
+  OVERVIEW_SESSION_KIND,
+  OVERVIEW_TASK_KIND,
+  taskFacts,
+} from './overview';
+export type { RowTone } from './overview';
+export {
+  SIDEBAR_AGENT_KIND,
+  SIDEBAR_CHAT_KIND,
+  SIDEBAR_PEOPLE_KIND,
+  SIDEBAR_SKILL_KIND,
+  kindHint,
+  sidebarCodeKinds,
+  sidebarEverydayKinds,
+  sidebarPlaces,
+} from './sidebar';

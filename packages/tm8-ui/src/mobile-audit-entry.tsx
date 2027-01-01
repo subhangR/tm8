@@ -41,6 +41,7 @@ import './servers/server.css';
 import './transfer/transfer.css';
 import './join/join.css';
 import './styles/native.css';
+import './styles/factory.css';
 import { REAL_SEAM_STORAGE_KEY } from './views/realSeamFlag';
 import { installActiveStyle } from './theme/style-store';
 import { GateApp } from './views/GateApp';

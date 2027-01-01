@@ -14,6 +14,7 @@ import { visibleTabIds } from '../runtime/selectors';
 import type { KindId } from '../runtime/types';
 import { useWorkspace, useWorkspaceState } from './context';
 import { RestoreOffer } from './RestoreOffer';
+import { HomeChat } from './HomeChat';
 import './creation.css';
 
 /** Opens the tab-strip scope control (workstream D owns the popover). */
@@ -49,7 +50,7 @@ export function StartSurface({ restoreSlot = <RestoreOffer /> }: { restoreSlot?:
 
   return (
     <div className="tws-startsurface" data-testid="tws-start">
-      <HomeScreen shape="desk" data={gate.data} spaceId={spaceId} gate={gate.home} lands={lands} before={(
+      <HomeScreen shape="desk" data={gate.data} spaceId={spaceId} gate={gate.home} lands={lands} chat={<HomeChat />} before={(
         <>
           {restoreSlot}
           {hidden ? (

@@ -3445,6 +3445,8 @@ export function GateApp(props: GateAppProps = {}) {
              merged navigator starts as the 48px strip beside it — Craft looks
              exactly as it does today. Phase 2 puts the craft's pages and
              chats in the slot and is explicitly out of scope. */
+          /* Every screen sits in Work's shell; the modes below only name themselves. */
+          {...(isPinnedRailEnabled() ? { pinnedMode: 'screen' } : {})}
           {...(craftFramed ? { panelPlacement: 'column' as const, navCollapsedDefault: true } : {})}
           {...(settingsFramed ? { pinnedMode: 'settings' } : {})}
           {...(observing ? { pinnedMode: 'graph' } : {})}

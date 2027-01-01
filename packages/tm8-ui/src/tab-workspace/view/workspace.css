@@ -1158,3 +1158,26 @@
 @media (prefers-reduced-motion: reduce) {
   .cv2-root .tws-rail .tws-rail-btn { transition: none; }
 }
+
+/* More: each list's name over one plain line on what it holds. */
+.tws-rail-pop[data-pop='more'] {
+  width: 300px;
+}
+.tws-rail-more-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: var(--pn-lh-snug);
+}
+.tws-rail-more-hint {
+  overflow: hidden;
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tws-rail-pop[data-pop='more'] .tws-rail-more-open {
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--pn-space-1);
+}

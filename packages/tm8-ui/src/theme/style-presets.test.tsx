@@ -160,8 +160,8 @@ describe('the style library', () => {
       render(<StyleLibrary seam={null} spaceId={null} members={[]} onClose={() => {}} onOpenEditor={() => {}} />);
     });
     const names = (testId: string) => [...screen.getByTestId(testId).querySelectorAll('option')].map((o) => o.textContent);
-    expect(names('style-pair-light')).toEqual(['Soft Light', 'Blue Light']);
-    expect(names('style-pair-dark')).toEqual(['Soft Dark', 'Blue Dark']);
+    expect(names('style-pair-light')).toEqual(['Factory Light', 'Soft Light', 'Blue Light']);
+    expect(names('style-pair-dark')).toEqual(['Factory Dark', 'Soft Dark', 'Blue Dark']);
 
     await act(async () => {
       fireEvent.change(screen.getByLabelText('When this device is dark'), { target: { value: 'builtin:native-dark' } });

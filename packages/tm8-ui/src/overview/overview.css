@@ -1,0 +1,693 @@
+/* The overview panel, the two corner buttons, the space stepper and the plugins. Every colour is a token of the look. */
+.ov-frame {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+.ov-frame > .tws-root {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+/* --- the two buttons */
+.ov-corner {
+  flex: none;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0 var(--pn-space-2);
+}
+.cv2-root .ov-corner .ov-corner__btn {
+  position: relative;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  border-radius: var(--pn-r-sm);
+}
+.cv2-root .ov-corner .ov-corner__btn:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: var(--pn-active);
+  color: var(--pn-ink);
+}
+.ov-corner__dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pn-wait);
+  box-shadow: 0 0 0 2px var(--pn-paper);
+}
+
+/* --- ‹ | › */
+.ov-step {
+  flex: none;
+  display: flex;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 999px;
+  background: var(--pn-card);
+}
+.ov-step__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px 0 0 999px;
+  background: none;
+  color: var(--pn-ink-3);
+  cursor: pointer;
+}
+.ov-step__btn + .ov-step__btn {
+  border-left: 1px solid var(--pn-line-2);
+  border-radius: 0 999px 999px 0;
+}
+.ov-step__btn:hover {
+  background: var(--pn-hover);
+  color: var(--pn-ink);
+}
+
+/* --- the panel */
+.ov-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 372px;
+  min-height: 0;
+  border-left: 1px solid var(--pn-line);
+  background: var(--pn-paper);
+  color: var(--pn-ink);
+  font-size: var(--pn-fs-body);
+}
+@media (max-width: 1279px) {
+  .ov-panel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 40;
+    max-width: 100%;
+    box-shadow: var(--pn-sh-md);
+  }
+}
+.ov-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 var(--pn-space-3) 0 20px;
+  border-bottom: 1px solid var(--pn-line);
+}
+.ov-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ov-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 12px 4px;
+}
+.ov-views {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ov-views button {
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ov-views button:hover {
+  color: var(--pn-ink);
+}
+.ov-views button[aria-pressed='true'] {
+  background: var(--pn-active);
+  color: var(--pn-ink);
+}
+.ov-search,
+.ov-add {
+  flex: none;
+  box-sizing: border-box;
+  margin: 8px 16px 0;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 10px;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+}
+.ov-search {
+  height: 36px;
+  padding: 0 12px;
+}
+.ov-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0 6px 0 12px;
+  color: var(--pn-ink-3);
+}
+.ov-add:focus-within {
+  border-color: var(--pn-brand);
+}
+.ov-add input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--pn-ink);
+  font: inherit;
+}
+.ov-add button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pn-brand);
+  color: var(--pn-paper);
+  cursor: pointer;
+}
+.ov-add button:disabled {
+  background: none;
+  color: var(--pn-ink-3);
+  cursor: default;
+}
+.ov-add p {
+  flex-basis: 100%;
+  margin: 0 0 8px;
+  color: var(--pn-block);
+  font-size: var(--pn-fs-label);
+}
+.ov-list {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 0 20px;
+  overflow: hidden auto;
+}
+.ov-note {
+  margin: 16px 20px;
+  color: var(--pn-ink-3);
+  line-height: 1.5;
+}
+.ov-group {
+  margin-top: 10px;
+}
+.ov-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ov-group__head,
+.ov-more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 20px;
+  border: 0;
+  background: none;
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ov-group__head span,
+.ov-group__head svg,
+.ov-more {
+  color: var(--pn-ink-3);
+  font-weight: 400;
+}
+.ov-group__head[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.ov-more {
+  padding-left: 52px;
+}
+.ov-more:hover {
+  color: var(--pn-ink);
+}
+.ov-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 1px 12px;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--pn-r-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ov-row:hover {
+  background: var(--pn-hover);
+}
+.ov-panel :is(.ov-row, .ov-group__head, .ov-more, .ov-under__row, .ov-views button, .ov-add button):focus-visible,
+.ov-step__btn:focus-visible {
+  outline: 2px solid var(--pn-brand);
+  outline-offset: -2px;
+}
+.ov-row__title,
+.ov-row__says {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-row__time {
+  justify-self: end;
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-label);
+  line-height: 20px;
+}
+.ov-row__says {
+  grid-column: 2;
+  color: var(--pn-ink-3);
+  font-size: 13px;
+}
+.ov-row__says b {
+  color: var(--ov-tone, inherit);
+  font-weight: 500;
+}
+.ov-row__place {
+  justify-self: end;
+  max-width: 110px;
+  overflow: hidden;
+  color: var(--pn-ink-2);
+  font-size: var(--pn-fs-label);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-group li[data-tone='wait'] { --ov-tone: var(--pn-wait); }
+.ov-group li[data-tone='run'] { --ov-tone: var(--pn-run); }
+.ov-group li[data-tone='block'] { --ov-tone: var(--pn-block); }
+/* The ring says the state too, but never alone: its word stands beside it. */
+.ov-ring {
+  align-self: start;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin: 2px;
+  border: 2px solid var(--ov-tone, var(--pn-line-2));
+  border-radius: 50%;
+}
+li[data-tone='wait'] .ov-ring,
+li[data-tone='run'] .ov-ring {
+  border-top-color: var(--pn-line-2);
+}
+li[data-tone='run'] .ov-ring {
+  animation: ov-turn 1.6s linear infinite;
+}
+li[data-tone='done'] .ov-ring {
+  border-color: transparent;
+  background: var(--pn-line-2);
+  background-clip: padding-box;
+}
+@keyframes ov-turn {
+  to { transform: rotate(360deg); }
+}
+.ov-under {
+  position: relative;
+  margin: 0 20px 6px 52px;
+}
+.ov-under::before {
+  content: '';
+  position: absolute;
+  top: -22px;
+  bottom: 14px;
+  left: -22px;
+  width: 14px;
+  border: 1px solid var(--pn-line-2);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 8px;
+}
+.ov-under__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.ov-under__row:hover {
+  background: var(--pn-hover);
+}
+.ov-under__row svg {
+  flex: none;
+  margin-top: 2px;
+}
+.ov-under__row > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-under__row small {
+  display: block;
+  overflow: hidden;
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-label);
+  text-overflow: ellipsis;
+}
+
+/* --- the plugins */
+.plg-back {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  justify-content: center;
+  padding: 28px 24px;
+  background: var(--pn-scrim);
+}
+.plg {
+  display: flex;
+  flex-direction: column;
+  width: min(1180px, 100%);
+  min-height: 0;
+  border-radius: 18px;
+  outline: 0;
+  background: var(--pn-paper);
+  color: var(--pn-ink);
+  box-shadow: var(--pn-sh-md);
+  font-size: var(--pn-fs-body);
+  overflow: hidden;
+}
+.plg-head {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px 14px 28px;
+}
+.plg-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+}
+.plg-tabs {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--pn-active);
+}
+.plg-tabs button {
+  height: 32px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--pn-ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.plg-tabs button[aria-pressed='true'] {
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  box-shadow: var(--pn-sh-sm);
+}
+.plg-find {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(260px, 100%);
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 999px;
+  color: var(--pn-ink-3);
+}
+.plg-find:focus-within {
+  border-color: var(--pn-brand);
+}
+.plg-find--none {
+  visibility: hidden;
+}
+.plg-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--pn-ink);
+  font: inherit;
+}
+.plg-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 28px 32px;
+  overflow: hidden auto;
+}
+.plg-body h3 {
+  margin: 28px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.plg-ribbon {
+  position: relative;
+  margin: 0 -28px;
+}
+.plg-lines {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0;
+  overflow: hidden;
+}
+.plg-line {
+  display: flex;
+  width: max-content;
+  animation: plg-slide 90s linear infinite;
+}
+.plg-line:nth-child(2) {
+  animation-duration: 120s;
+  animation-direction: reverse;
+}
+.plg-line:hover,
+.plg-line:focus-within,
+.plg-ribbon[data-still] .plg-line {
+  animation-play-state: paused;
+}
+.plg-line__half {
+  display: flex;
+  gap: 8px;
+  padding-right: 8px;
+}
+@keyframes plg-slide {
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plg-line,
+  li[data-tone='run'] .ov-ring {
+    animation: none;
+  }
+}
+.plg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 18px 0 10px;
+  border: 1px solid var(--pn-line);
+  border-radius: 999px;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.plg-chip:hover {
+  border-color: var(--pn-line-2);
+  background: var(--pn-hover);
+}
+.plg-chip .mcp-logo {
+  width: 24px;
+  height: 24px;
+}
+.plg-pause {
+  position: absolute;
+  right: 28px;
+  bottom: -46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 50%;
+  background: var(--pn-card);
+  color: var(--pn-ink-2);
+  cursor: pointer;
+}
+.plg-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 14px;
+  padding-right: 48px;
+}
+.plg-cats button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--pn-ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.plg-cats button:hover {
+  background: var(--pn-hover);
+}
+.plg-cats button[aria-pressed='true'] {
+  background: var(--pn-ink);
+  color: var(--pn-paper);
+}
+.plg-attention {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--pn-active);
+  color: var(--pn-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.plg-attention > span:nth-child(2) {
+  flex: 1;
+  display: grid;
+}
+.plg-attention strong,
+.plg-row strong {
+  font-weight: 500;
+}
+.plg-attention em {
+  color: var(--pn-wait);
+  font-size: 13px;
+  font-style: normal;
+}
+.plg-attention small {
+  color: var(--pn-ink-3);
+  font-size: 13px;
+}
+.plg-row .mcp-logo,
+.plg-attention .mcp-logo {
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+}
+.plg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  column-gap: 28px;
+}
+.plg-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--pn-line);
+}
+.plg-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.plg-row p {
+  display: -webkit-box;
+  margin: 1px 0 0;
+  overflow: hidden;
+  color: var(--pn-ink-3);
+  font-size: 13px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.plg-row > button,
+.plg-said button {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 999px;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.plg-row > button:hover {
+  background: var(--pn-hover);
+}
+.plg-row__note {
+  flex: none;
+  color: var(--pn-ink-3);
+  font-size: 13px;
+}
+.plg-said {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--pn-active);
+}
+.plg-said[data-failed] {
+  color: var(--pn-block);
+}
+.plg :is(button, input):focus-visible {
+  outline: 2px solid var(--pn-brand);
+  outline-offset: 2px;
+}
+.plg-find input:focus-visible {
+  outline: 0;
+}
+/* The dialog's own two tabs stand for these. */
+.plg-yours .app-tabs > button:nth-of-type(-n + 2) {
+  display: none;
+}

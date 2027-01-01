@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** HOME WITH THE TABS KEPT: shown by the tm8 mark and by the bare address, and there again after a reload. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorkspaceRuntime } from './dispatch';
-import { leftOnHome, rememberHome, showHome } from './home';
+import { opensOnHome, rememberHome, showHome } from './home';
 import { createWorkspaceStore } from './store';
 
 let n = 0;
@@ -23,29 +23,26 @@ describe('Home', () => {
     expect(runtime.store.getState().tabs).toEqual(tabs);
   });
 
-  it('is where a window opens again that was left on it, until a tab is chosen', () => {
+  it('is where a new window opens, and one that was left on it, until a tab is chosen', () => {
     const runtime = windowOf();
     const stop = rememberHome(runtime);
-    expect(leftOnHome(runtime)).toBe(false);
+    expect(opensOnHome(runtime)).toBe(true);
     open(runtime, 'a');
-    expect(leftOnHome(runtime)).toBe(false);
-    showHome(runtime);
-    expect(leftOnHome(runtime)).toBe(true);
+    expect(opensOnHome(runtime)).toBe(false);
     // Another Space, or another person at this window, has its own.
-    expect(leftOnHome(windowOf())).toBe(false);
+    expect(opensOnHome(windowOf())).toBe(true);
+    showHome(runtime);
+    expect(opensOnHome(runtime)).toBe(true);
     open(runtime, 'a');
-    expect(leftOnHome(runtime)).toBe(false);
+    expect(opensOnHome(runtime)).toBe(false);
     stop();
     showHome(runtime);
-    expect(leftOnHome(runtime)).toBe(false);
+    expect(opensOnHome(runtime)).toBe(false);
   });
 
-  it('is not remembered where no tab is open: nothing was chosen there', () => {
-    const runtime = windowOf();
-    rememberHome(runtime);
-    open(runtime, 'a');
-    runtime.dispatch({ command: 'workspace.tabs.close', args: { tabId: runtime.store.getState().orderedTabIds[0]! }, source: 'click' });
-    expect(runtime.store.getState().presentation).toEqual({ surface: 'start' });
-    expect(leftOnHome(runtime)).toBe(false);
+  it('is not where a window opens that can remember nothing', () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    expect(opensOnHome(windowOf())).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

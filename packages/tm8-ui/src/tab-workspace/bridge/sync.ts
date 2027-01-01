@@ -61,7 +61,7 @@ import {
 } from '@tm8/contract';
 
 import type { WorkspaceBridgeFrame, WorkspaceSyncFrame } from '../../data/real/socket';
-import { leftOnHome } from '../runtime/home';
+import { opensOnHome } from '../runtime/home';
 import type { DispatchRecord, WorkspaceRuntime } from '../runtime/dispatch';
 import { flushDraftValues } from '../runtime/draftStore';
 import { newUuid } from '../runtime/store';
@@ -486,9 +486,8 @@ export class WorkspaceSync {
     this.baseRevision = frame.revision;
     confirm(this.queueOf(this.shownNow));
     this.markLoaded();
-    // A new window opens on the workspace's last active tab.
-    /* A window that was left on Home opens there again. */
-    this.rebuild(first && !leftOnHome(this.runtime));
+    // A new window opens on Home, and one that is loaded again on what it showed.
+    this.rebuild(first && !opensOnHome(this.runtime));
   }
 
   /** The new workspace's state landed: it becomes the base, the old one's draft values go. */

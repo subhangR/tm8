@@ -22,6 +22,8 @@ import chatgptLight from './chatgpt-light.json' with { type: 'json' };
 import chatgptDark from './chatgpt-dark.json' with { type: 'json' };
 import nativeLight from './native-light.json' with { type: 'json' };
 import nativeDark from './native-dark.json' with { type: 'json' };
+import factoryLight from './factory-light.json' with { type: 'json' };
+import factoryDark from './factory-dark.json' with { type: 'json' };
 
 import type { BuiltinStyle, BuiltinStyleId } from '../style.js';
 
@@ -36,15 +38,20 @@ export const CHATGPT_DARK = chatgptDark as unknown as BuiltinStyle;
    grey sidebar surface. Hand-made, not extracted: it has no tokens.css block. */
 export const NATIVE_LIGHT = nativeLight as unknown as BuiltinStyle;
 export const NATIVE_DARK = nativeDark as unknown as BuiltinStyle;
+/* Factory: a pastel sidebar, white cards and coloured teammate marks. Written
+   by `packages/tm8-ui/scripts/build-factory-style.mjs`; its component shapes
+   are in `packages/tm8-ui/src/styles/factory.css`. */
+export const FACTORY_LIGHT = factoryLight as unknown as BuiltinStyle;
+export const FACTORY_DARK = factoryDark as unknown as BuiltinStyle;
 
 /**
  * THE DEFAULT PAIR — what "light" and "dark" mean for a viewer who has not
  * chosen a style, for the light/dark toggle, and for the server's default
- * prefs. ChatGPT since 2026-10-14 (user ruling); Atelier before that.
+ * prefs. Factory since 2027-01-01; ChatGPT from 2026-10-14; Atelier before.
  */
 export const BUILTIN_STYLE_IDS = {
-  light: 'builtin:chatgpt-light',
-  dark: 'builtin:chatgpt-dark',
+  light: 'builtin:factory-light',
+  dark: 'builtin:factory-dark',
 } as const satisfies Record<string, BuiltinStyleId>;
 
 /**
@@ -68,6 +75,8 @@ export const RETIRED_BUILTIN_ALIASES: Readonly<Record<string, BuiltinStyleId>> =
 export const BUILTIN_STYLES: Readonly<Record<string, BuiltinStyle>> = {
   [ATELIER_LIGHT.id]: ATELIER_LIGHT,
   [ATELIER_DARK.id]: ATELIER_DARK,
+  [FACTORY_LIGHT.id]: FACTORY_LIGHT,
+  [FACTORY_DARK.id]: FACTORY_DARK,
   [CHATGPT_LIGHT.id]: CHATGPT_LIGHT,
   [CHATGPT_DARK.id]: CHATGPT_DARK,
   [NATIVE_LIGHT.id]: NATIVE_LIGHT,

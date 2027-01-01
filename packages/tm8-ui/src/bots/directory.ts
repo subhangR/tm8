@@ -37,3 +37,6 @@ export function useTeammateLook(id: string): TeammateLook | undefined {
   const read = useCallback(() => looks.get(id), [id]);
   return useSyncExternalStore(subscribe, read, read);
 }
+
+/** Everybody of the open Space. */
+export const useTeammateLooks = (): ReadonlyMap<string, TeammateLook> => useSyncExternalStore(subscribe, () => looks, () => looks);

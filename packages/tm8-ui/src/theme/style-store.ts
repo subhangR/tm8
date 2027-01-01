@@ -308,8 +308,45 @@ function writeCache(next: StyleState): void {
   }
 }
 
+/** A pair this device holds until the server knows its built-ins (`style-sync.ts`). */
+export interface WaitingPair {
+  currentStyle: StyleRef;
+  darkStyle: StyleRef | null;
+  followOs: boolean;
+  /** The prefs revision it was chosen over. */
+  revision: number;
+}
+
+const WAITING_PAIR_KEY = 'tm8ui.style.waiting';
+
+export function readWaitingPair(): WaitingPair | null {
+  try {
+    const pair = JSON.parse(window.localStorage.getItem(WAITING_PAIR_KEY) ?? 'null') as WaitingPair | null;
+    return pair && typeof pair.currentStyle === 'string' && typeof pair.revision === 'number' ? pair : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeWaitingPair(pair: WaitingPair): void {
+  try {
+    window.localStorage.setItem(WAITING_PAIR_KEY, JSON.stringify(pair));
+  } catch {
+    /* Blocked storage: the look holds until the page closes. */
+  }
+}
+
+export function clearWaitingPair(): void {
+  try {
+    window.localStorage.removeItem(WAITING_PAIR_KEY);
+  } catch {
+    /* As above. */
+  }
+}
+
 /** Forget the cache (sign-out: the next person on this device is not this one). */
 export function clearStyleCache(): void {
+  clearWaitingPair();
   try {
     window.localStorage.removeItem(STYLE_CACHE_KEY);
   } catch {
