@@ -16,11 +16,13 @@ import './home.css';
 export interface HomeProps {
   shape: 'desk' | 'phone';
   port: HomePort;
+  /** The box of a new chat. It is the one that is there first, and the other is a press away. */
+  chat?: ReactNode;
   /** What the shell has to say first: tabs that can come back, a filter that hides all of them. */
   before?: ReactNode;
 }
 
-export function Home({ shape, port, before }: HomeProps) {
+export function Home({ shape, port, chat, before }: HomeProps) {
   const [starting, setStarting] = useState<readonly Starting[]>([]);
   const onBegun = ({ agent }: Begun) => { if (agent) setStarting((all) => [agent, ...all]); };
   const box = <Box port={port} shape={shape} onBegun={onBegun} />;
@@ -30,7 +32,7 @@ export function Home({ shape, port, before }: HomeProps) {
       <div className="hm-in">
         {before}
         {shape === 'desk' && port.agents ? (
-          <><Stage reads={port.agents} doors={port.doors} starting={starting} needs={<NeedsYou doors={port.doors} />} box={box} />{work}</>
+          <><Stage reads={port.agents} doors={port.doors} starting={starting} needs={<NeedsYou doors={port.doors} />} box={box} chat={chat} />{work}</>
         ) : <><NeedsYou doors={port.doors} />{shape === 'phone' ? <>{port.agents ? <PocketOffice reads={port.agents} doors={port.doors} starting={starting} /> : null}{work}{box}</> : <>{box}{work}</>}</>}
       </div>
     </div>

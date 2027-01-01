@@ -28,6 +28,16 @@
 .lv-box .hm-btn--main { border-radius: 20px; }
 .lv-box .hm-box__runs { padding-left: 12px; font-size: 13px; }
 
+/* The chat box, as in a tab of its own, without the greeting over it. */
+.lv-box:has(.tws-home-chat) { width: min(860px, calc(100% - 40px)); }
+.lv-box :is(.tws-home-chat, .tch-kept-outlet, .tch-kept-outlet > div, .tch-root, .tch-conversation) { display: block; width: 100%; height: auto; min-height: 0; overflow: visible; background: none; }
+.lv-box .tch-transcript { display: none; }
+.lv-box .tch-transcript:has(.tch-wait) { display: block; padding: 0 0 8px; overflow: visible; text-align: center; }
+.lv-box .tch-composer-wrap { width: 100%; max-width: none; margin: 0; padding: 0; }
+.lv-box .tch-load { padding: 40px 0; border-radius: 28px; background: var(--pn-card); text-align: center; }
+.lv-other { display: block; margin: 8px auto 0; padding: 4px 12px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--pn-card) 70%, transparent); color: var(--pn-ink-2); font-size: 12.5px; }
+.lv-other:hover { color: var(--pn-ink); }
+
 /* What needs the person is a card at the side and no longer the page. */
 .lv-needs { position: absolute; z-index: 3; right: 20px; top: 66px; width: 312px; }
 .lv .hm-hero { min-height: 0; padding: 14px 16px 8px; border-radius: 22px; }

@@ -96,7 +96,7 @@ export function Office({ crew, small = false, onOpen, onNo3d }: { crew: Crew; /*
         /* The floor makes room for the question beside it, or under it where the page is narrow. */
         const narrow = box.clientWidth < 700, asked = needs && needs.offsetHeight > 20 ? needs : null;
         opened.resize(box.clientWidth, box.clientHeight, {
-          top: narrow ? asked ? asked.offsetTop + asked.offsetHeight + 40 : 130 : 40, right: !narrow && asked ? asked.offsetWidth * .62 : 14, bottom: narrow ? 170 : 128, left: 14,
+          top: narrow ? asked ? asked.offsetTop + asked.offsetHeight + 40 : 130 : 40, right: !narrow && asked ? asked.offsetWidth * .62 : 14, bottom: narrow ? 190 : 150, left: 14,
         });
       };
       const needs = box.closest('.lv')?.querySelector<HTMLElement>('.lv-needs');

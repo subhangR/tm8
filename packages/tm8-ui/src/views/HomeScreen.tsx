@@ -41,6 +41,8 @@ export interface HomeScreenProps {
   spaceId: string;
   gate: HomeGate;
   lands: HomeLands;
+  /** The box of a new chat with everything in it, where this shell has one. */
+  chat?: ReactNode;
   before?: ReactNode;
 }
 
@@ -54,7 +56,7 @@ export function HomeScreen(props: HomeScreenProps) {
   return <HomeOf key={props.gate.who} {...props} />;
 }
 
-function HomeOf({ shape, data, spaceId, gate, lands, before }: HomeScreenProps) {
+function HomeOf({ shape, data, spaceId, gate, lands, chat, before }: HomeScreenProps) {
   const { launch } = data;
   const { config, projectOptions, bind } = useLaunchComposerState({ teammates: launch.teammates, projects: launch.projects });
   const verdict = canLaunch(config, { projects: projectOptions, capacity: launch.capacity });
@@ -125,7 +127,7 @@ function HomeOf({ shape, data, spaceId, gate, lands, before }: HomeScreenProps) 
     compose: lands.compose && ((words) => latest.current.lands.compose?.(words) ?? false),
   }), [agents, who, viewerId, runner, refusal, begin, doors, openAgents, lands.compose !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <Home shape={shape} port={port} before={before} />;
+  return <Home shape={shape} port={port} chat={chat} before={before} />;
 }
 
 /** What went wrong, as a sentence of its own. */

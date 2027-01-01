@@ -34,13 +34,13 @@ const sessions = Array.from({ length: many }, (_, n): BoardSession => {
   const [name, model] = TEAM[(n * 5) % TEAM.length]!, project = Math.floor((n * n) % 11 / 2.3) % PROJECTS.length;
   return {
     id: id(5, n), title: WORK[n % WORK.length]!, teammate: { id: id(6, (n * 5) % TEAM.length), title: name }, model, agentTool: 'claude-code', project: { id: id(8, project), title: PROJECTS[project]! },
-    status: n % 6 === 4 ? 'idle' : 'running', statusSince: ago(n % 6 === 4 ? 25 : 2), outcome: 'open', endedKind: null, startedAt: ago(30 + n), endedAt: null, task: null, tasks: 0,
-    ask: n < asks ? { id: id(3, n), entityId: id(4, n), entityKind: 'form', words: 'Should the old prices stay until Friday?', person: null, at: ago(6), toMerge: false } : null, asks: n < asks ? 1 : 0, pullRequests: [], pulls: 0,
+    status: n % 6 === 4 ? 'idle' : 'running', statusSince: earlier(n % 6 === 4 ? 25 : 2), outcome: 'open', endedKind: null, startedAt: earlier(30 + n), endedAt: null, task: null, tasks: 0,
+    ask: n < asks ? { id: id(3, n), entityId: id(4, n), entityKind: 'form', words: 'Should the old prices stay until Friday?', person: null, at: earlier(6), toMerge: false } : null, asks: n < asks ? 1 : 0, pullRequests: [], pulls: 0,
   };
 });
-const board = (): AgentsBoard => ({ spaceId: id(1, 1), readAt: ago(0), since: ago(10_000), sessions, total: sessions.length, ended: 0 }) as AgentsBoard;
+const board = (): AgentsBoard => ({ spaceId: id(1, 1), readAt: earlier(0), since: earlier(10_000), sessions, total: sessions.length, ended: 0 }) as AgentsBoard;
 let tick = 0;
-const steps = () => new Map<string, Doing>(sessions.map((s, n) => [s.id, { step: { words: STEPS[(n + tick) % STEPS.length]!, at: ago((n + tick) % 9) }, helpers: n % 5 === 0 ? 2 : 0 }]));
+const steps = () => new Map<string, Doing>(sessions.map((s, n) => [s.id, { step: { words: STEPS[(n + tick) % STEPS.length]!, at: earlier((n + tick) % 9) }, helpers: n % 5 === 0 ? 2 : 0 }]));
 const never = () => Promise.reject(new Error('Sample page'));
 const agents = workReads({
   board: async () => board(), doing: async () => { tick += 1; return steps(); }, pullRequests: never, pullRequest: never, find: never, inside: never,
@@ -54,7 +54,7 @@ const port: HomePort = {
 };
 const waits = Array.from({ length: asks }, (_, n) => ({
   id: id(3, n), spaceId: id(1, 1), entityId: id(4, n), rootId: id(4, n), status: 'open', level: 'blocking', reason: 'Should the old prices stay until Friday?', points: 40, version: 1, assigneeId: null,
-  requestedBy: { id: id(6, 0), kind: 'team_member', displayName: 'Developer', avatar: null, isAgent: true }, acknowledgedBy: null, resolvedBy: null, resolutionNote: null, acknowledgedAt: null, resolvedAt: null, createdAt: ago(6), updatedAt: ago(6),
+  requestedBy: { id: id(6, 0), kind: 'team_member', displayName: 'Developer', avatar: null, isAgent: true }, acknowledgedBy: null, resolvedBy: null, resolutionNote: null, acknowledgedAt: null, resolvedAt: null, createdAt: earlier(6), updatedAt: earlier(6),
 }));
 const seam = {
   attentionRequests: async ({ status }: { status: string }) => ({ items: status === 'open' ? waits : [], nextCursor: null }),

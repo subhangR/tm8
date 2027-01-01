@@ -20,13 +20,14 @@ type View = (typeof VIEWS)[number]['id'];
 const KEPT = 'tm8.home.view';
 const keptView = (): View => { try { return VIEWS.find(({ id }) => id === localStorage.getItem(KEPT))?.id ?? 'office'; } catch { return 'office'; } };
 
-export function Stage({ reads, doors, starting, needs, box }: { reads: WorkReads; doors: HomeDoors; starting: readonly Starting[]; needs: ReactNode; box: ReactNode }) {
+export function Stage({ reads, doors, starting, needs, box, chat }: { reads: WorkReads; doors: HomeDoors; starting: readonly Starting[]; needs: ReactNode; box: ReactNode; chat?: ReactNode }) {
   const board = useWork(reads.board, null, reads.onMoved).data;
   const doing = useWork(reads.doing, null, reads.onStep).data;
   const team = useTeammateLooks();
   const now = useNow();
   const crew = crewOf({ board, doing, starting, team, now });
   const [view, setView] = useState<View>(keptView);
+  const [other, setOther] = useState(false);
   const [no3d, setNo3d] = useState(false);
   useEffect(() => { try { localStorage.setItem(KEPT, view); } catch { /* It holds until the page closes. */ } }, [view]);
   const open = (one: Person) => (one.mood === 'free' ? doors.openEntity(one.id as EntityId) : doors.openSession(one.id));
@@ -49,7 +50,8 @@ export function Stage({ reads, doors, starting, needs, box }: { reads: WorkReads
       {shown === 'desk' ? <FrontDesk crew={crew} onOpen={open} /> : null}
       <div className="lv-box" data-over-office>
         {shown === 'desk' ? <p className="lv-ask">What should we do next?</p> : null}
-        {box}
+        {chat && !other ? chat : box}
+        {chat ? <button type="button" className="lv-other" onClick={() => setOther(!other)}>{other ? 'Back to chat' : 'Launch an agent, or add a task or a doc'}</button> : null}
       </div>
     </div>
   );

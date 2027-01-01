@@ -81,3 +81,15 @@ describe('the views', () => {
     expect(screen.getByTestId('home-stage').dataset.view).toBe('desk');
   });
 });
+
+describe('the chat box', () => {
+  it('is the one that is there, and the other is a press away', () => {
+    render(<Stage reads={workReads(workPort({ board: async () => board([]) }), 'space')} doors={{ openEntity: vi.fn(), openView: vi.fn(), memberName: () => null, openSession: vi.fn(), openPullRequest: vi.fn(), openAgents: vi.fn() }} starting={[]} needs={null} box={<p>Old box</p>} chat={<p>Chat box</p>} />);
+    expect(screen.getByText('Chat box')).toBeTruthy();
+    expect(screen.queryByText('Old box')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Launch an agent/ }));
+    expect(screen.getByText('Old box')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }));
+    expect(screen.getByText('Chat box')).toBeTruthy();
+  });
+});

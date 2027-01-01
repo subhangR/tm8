@@ -3,8 +3,9 @@
  * `start` in front its content is Home, and every tab is where it was in the
  * strip. The address is the bare one, so Back leads to the tab that was in front.
  *
- * The node keeps which tab was in front last, and not that none was. So a window
- * remembers by itself that it was left on Home, for the reload.
+ * A new window opens on Home. The node keeps which tab was in front last, and not
+ * that none was, so a window remembers by itself which of the two it was left on,
+ * for the reload.
  */
 import { showStart } from '@tm8/contract/workspace';
 import type { WorkspaceRuntime } from './dispatch';
@@ -25,10 +26,11 @@ function session(): Storage | null {
   }
 }
 
-/** Whether this window showed Home when it was last on the screen. */
-export function leftOnHome(runtime: WorkspaceRuntime): boolean {
+/** Whether this window opens on Home: it is new, or it was left there. Where nothing can be remembered, the last tab comes as it always did. */
+export function opensOnHome(runtime: WorkspaceRuntime): boolean {
   try {
-    return session()?.getItem(keyOf(runtime)) === '1';
+    const kept = session();
+    return kept !== null && kept.getItem(keyOf(runtime)) !== '0';
   } catch {
     return false;
   }
@@ -41,9 +43,9 @@ export function rememberHome(runtime: WorkspaceRuntime): () => void {
     try {
       /* Without a tab there is nothing to choose between, and the empty start of every window is no choice either. */
       if (next.presentation.surface === 'start' && next.orderedTabIds.length > 0) session()?.setItem(keyOf(runtime), '1');
-      else if (next.presentation.surface === 'tab') session()?.removeItem(keyOf(runtime));
+      else if (next.presentation.surface === 'tab') session()?.setItem(keyOf(runtime), '0');
     } catch {
-      // Then a reload opens the tab that was in front last.
+      // Then a reload opens on Home.
     }
   });
 }
