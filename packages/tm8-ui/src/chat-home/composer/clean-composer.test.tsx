@@ -75,7 +75,7 @@ describe('the phone composer card is clean', () => {
 
   it('the foot is ＋ · settings · model · send — no team chip and no pills in the card', async () => {
     const { view } = await openNewChat(true);
-    expect(toolbarOf(view)).toEqual(['Add to this turn', 'Chat settings', 'Chat model', 'Send']);
+    expect(toolbarOf(view)).toEqual(['Speak instead of type', 'Add to this turn', 'Chat settings', 'Chat model', 'Send']);
     expect(view.queryByTestId('tch-turnpills')).toBeNull();
   });
 
@@ -125,7 +125,7 @@ describe('the phone composer card is clean', () => {
 
   it('desktop is unchanged: team chip in the foot, pills beside ＋, chips in the card', async () => {
     const { view, resolve } = await openNewChat(false);
-    expect(toolbarOf(view)).toEqual(['Add to this turn', 'Chat settings', 'Chat project', 'Coordinator team', 'Chat model', 'Send']);
+    expect(toolbarOf(view)).toEqual(['Speak instead of type', 'Add to this turn', 'Chat settings', 'Chat project', 'Coordinator team', 'Chat model', 'Send']);
     stageFile(view);
     expect(card(view).querySelector('.ri-attachments__list')).toBeTruthy();
     fireEvent.click(view.getByTestId('tch-add'));
