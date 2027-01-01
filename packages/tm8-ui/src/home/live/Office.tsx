@@ -36,10 +36,12 @@ export function Office({ crew, small = false, onOpen, onNo3d }: { crew: Crew; /*
 
   const [talking, setTalking] = useState<readonly string[]>([]);
   const turn = useRef(0);
+  const settled = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(settled.current), []);
   const choose = useCallback(() => {
     const box = host.current;
     if (!box || spots.current.size === 0) return;
-    const taken = [...(box.parentElement?.querySelectorAll('[data-over-office]') ?? [])].map((one) => {
+    const taken = [...(box.closest('.lv')?.querySelectorAll('[data-over-office]') ?? [])].map((one) => {
       const [a, b] = [one.getBoundingClientRect(), box.getBoundingClientRect()];
       return { l: a.left - b.left, r: a.right - b.left, t: a.top - b.top, b: a.bottom - b.top };
     });
@@ -83,6 +85,9 @@ export function Office({ crew, small = false, onOpen, onNo3d }: { crew: Crew; /*
         still: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false, small, finish,
         onPlaced: (next, unit) => {
           spots.current = next;
+          /* Who spoke may stand somewhere else now, so who speaks is chosen again when everybody has arrived. */
+          clearTimeout(settled.current);
+          settled.current = setTimeout(choose, 220);
           box.parentElement?.style.setProperty('--unit', `${unit.toFixed(1)}px`);
           box.parentElement?.toggleAttribute('data-names', unit >= NAMES_FROM);
           put();
@@ -93,20 +98,15 @@ export function Office({ crew, small = false, onOpen, onNo3d }: { crew: Crew; /*
       const fit = () => {
         if (!box.clientWidth || !box.clientHeight) return;
         if (small) { opened.resize(box.clientWidth, box.clientHeight, { top: 46, right: 4, bottom: 4, left: 4 }); return; }
-        /* The floor makes room for the question beside it, or under it where the page is narrow. */
-        const narrow = box.clientWidth < 700, asked = needs && needs.offsetHeight > 20 ? needs : null;
-        opened.resize(box.clientWidth, box.clientHeight, {
-          top: narrow ? asked ? asked.offsetTop + asked.offsetHeight + 40 : 130 : 40, right: !narrow && asked ? asked.offsetWidth * .62 : 14, bottom: narrow ? 190 : 150, left: 14,
-        });
+        const narrow = box.clientWidth < 700;
+        opened.resize(box.clientWidth, box.clientHeight, { top: narrow ? 184 : box.clientWidth < 1180 ? 124 : 72, right: 14, bottom: narrow ? 190 : 150, left: 14 });
       };
-      const needs = box.closest('.lv')?.querySelector<HTMLElement>('.lv-needs');
       watch = new ResizeObserver(fit);
       watch.observe(box);
-      if (needs) watch.observe(needs);
       fit();
     }).catch(() => { if (!gone) latest.current.onNo3d(); });
     return () => { gone = true; watch?.disconnect(); scene.current?.dispose(); scene.current = null; };
-  }, [finish, look, put, small]);
+  }, [finish, look, put, small, choose]);
   useEffect(() => { scene.current?.set(JSON.parse(key) as Plan); }, [key]);
 
   return (

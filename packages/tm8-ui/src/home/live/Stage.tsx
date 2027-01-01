@@ -1,6 +1,7 @@
 /**
  * HOME ON A COMPUTER: everybody who works, live, in the view the person picked, with
- * the question that waits and the box over it. The three views show the same people.
+ * the box over it. What waits for a person is theirs to open from the sidebar, and the
+ * agent that asks is orange. The three views show the same people.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
@@ -20,7 +21,7 @@ type View = (typeof VIEWS)[number]['id'];
 const KEPT = 'tm8.home.view';
 const keptView = (): View => { try { return VIEWS.find(({ id }) => id === localStorage.getItem(KEPT))?.id ?? 'office'; } catch { return 'office'; } };
 
-export function Stage({ reads, doors, starting, needs, box, chat }: { reads: WorkReads; doors: HomeDoors; starting: readonly Starting[]; needs: ReactNode; box: ReactNode; chat?: ReactNode }) {
+export function Stage({ reads, doors, starting, box, chat }: { reads: WorkReads; doors: HomeDoors; starting: readonly Starting[]; box: ReactNode; chat?: ReactNode }) {
   const board = useWork(reads.board, null, reads.onMoved).data;
   const doing = useWork(reads.doing, null, reads.onStep).data;
   const team = useTeammateLooks();
@@ -45,7 +46,6 @@ export function Stage({ reads, doors, starting, needs, box, chat }: { reads: Wor
       <div className="lv-views" role="group" aria-label="View" data-over-office>
         {VIEWS.map(({ id, name }) => <button key={id} type="button" aria-pressed={id === view} onClick={() => setView(id)}>{name}</button>)}
       </div>
-      <div className="lv-needs" data-over-office>{needs}</div>
       {shown === 'board' ? <Storyboard crew={crew} onOpen={open} openAgents={doors.openAgents} /> : null}
       {shown === 'desk' ? <FrontDesk crew={crew} onOpen={open} /> : null}
       <div className="lv-box" data-over-office>

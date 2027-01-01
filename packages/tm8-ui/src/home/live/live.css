@@ -38,30 +38,6 @@
 .lv-other { display: block; margin: 8px auto 0; padding: 4px 12px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--pn-card) 70%, transparent); color: var(--pn-ink-2); font-size: 12.5px; }
 .lv-other:hover { color: var(--pn-ink); }
 
-/* What needs the person is a card at the side and no longer the page. */
-.lv-needs { position: absolute; z-index: 3; right: 20px; top: 66px; width: 312px; }
-.lv .hm-hero { min-height: 0; padding: 14px 16px 8px; border-radius: 22px; }
-.lv .hm-calm, .lv .hm-art, .lv .hm-ask__room { display: none; }
-.lv .hm-calm:has(.hm-btn) { display: block; background: var(--pn-card); box-shadow: var(--pn-sh-pop); }
-.lv .hm-calm__title { font-size: 16px; letter-spacing: -0.01em; }
-.lv .hm-calm__sub { margin-top: 4px; font-size: 13px; }
-.lv .hm-calm__in { padding: 0; width: 100%; }
-.lv .hm-ask { background: color-mix(in srgb, var(--pn-paper) 94%, transparent); box-shadow: var(--pn-sh-pop); }
-.lv .hm-ask__in { width: 100%; }
-.lv .hm-ask__top { display: flex; align-items: center; gap: 7px; font-size: 13px; }
-.lv .hm-ask__top::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--pn-office-ask); }
-.lv .hm-ask__top span { margin-left: auto; font-size: 12px; }
-.lv .hm-ask .hm-ask__words { margin-top: 8px; max-height: 8.2em; overflow-y: auto; font-size: 15px; line-height: 1.36; letter-spacing: -0.008em; font-weight: 600; text-wrap: pretty; }
-.lv .hm-ask__who { margin-top: 8px; font-size: 12.5px; line-height: 1.4; }
-.lv .hm-ask__form { margin-top: 10px; }
-.lv .hm-ask__field { padding: 4px; border-radius: 15px; }
-.lv .hm-ask__field textarea { min-height: 34px; max-height: 96px; padding: 6px 4px 6px 10px; font-size: 14px; line-height: 22px; }
-.lv .hm-ask__send { height: 34px; padding: 0 13px; border-radius: 12px; font-size: 13.5px; }
-.lv .hm-ask__problem { margin-top: 8px; font-size: 13px; }
-.lv .hm-ask__more { gap: 0 2px; margin: 4px 0 0 -8px; }
-.lv .hm-ask__more .hm-link { min-height: 34px; padding: 0 8px; font-size: 13px; }
-.lv .hm-ask__more > .hm-btn { min-height: 34px; margin: 4px 6px 4px 8px; padding: 0 13px; border-radius: 12px; font-size: 13px; }
-
 /* On a phone. */
 .lv-pocket { position: relative; flex: none; height: clamp(250px, 42dvh, 380px); margin: 0 12px; border-radius: 24px; overflow: clip; background: var(--pn-office-sky); isolation: isolate; }
 .lv-pocket .of-says { max-width: 168px; font-size: 11.5px; }
@@ -93,12 +69,13 @@
 
 /* ------------------------------------------------------------- the storyboard */
 
-.lv[data-view='board'] { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) 312px; gap: 0 20px; padding: 0 24px; }
+.lv[data-view='board'] { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); gap: 0; padding: 0 24px; }
 .lv[data-view='board'] .lv-head { position: static; grid-area: 1 / 1; max-width: none; padding: 20px 0 16px; }
-.lv[data-view='board'] .sb { grid-area: 2 / 1 / 3 / 3; }
-.lv[data-view='board'] .lv-needs { position: static; grid-area: 2 / 2; width: auto; align-self: start; }
-.lv[data-view='board']:has(.hm-ask, .hm-calm .hm-btn) .sb { grid-column-end: 2; }
-.lv[data-view='board'] .lv-box { position: sticky; grid-area: 3 / 1 / 4 / 3; margin-top: 20px; }
+.lv[data-view='board'] .sb { grid-area: 2 / 1; }
+.lv[data-view='board'] .lv-box { position: sticky; grid-area: 3 / 1; margin-top: 20px; }
+/* The pictures fade out under the box. */
+.lv[data-view='board'] .lv-box { bottom: 0; padding-bottom: 14px; }
+.lv[data-view='board'] .lv-box::before { content: ''; position: absolute; z-index: -1; inset: -18px -100vw 0; background: linear-gradient(180deg, transparent, var(--pn-office-base) 46%); opacity: 0.9; pointer-events: none; }
 .sb { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); grid-auto-rows: 292px; grid-auto-flow: dense; gap: 14px; align-content: start; }
 .sb-frame { min-width: 0; animation: sb-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
 @keyframes sb-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
@@ -134,13 +111,13 @@
 .lv[data-view='desk'] .lv-box { position: relative; bottom: auto; }
 .lv-ask { position: relative; z-index: 1; margin: 0; padding: 22px 0 14px; text-align: center; font-size: 34px; line-height: 1.1; font-weight: 650; letter-spacing: -0.035em; }
 .lv[data-view='desk'] .lv-box::before { content: ''; position: absolute; z-index: -1; inset: 0 -60px -34px; border-radius: 44px 44px 30px 30px; background: linear-gradient(180deg, var(--pn-office-base), color-mix(in srgb, var(--pn-office-base) 70%, var(--pn-office-wood))); box-shadow: var(--pn-sh-pop); }
-.fd { display: flex; flex-direction: column; align-items: center; margin-bottom: -34px; }
+.fd { display: flex; flex-direction: column; align-items: center; margin-bottom: -26px; }
 .fd-row { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; }
-.fd-row + .fd-row { margin-top: -58px; }
+.fd-row + .fd-row { margin-top: calc(var(--bot) * -0.36); }
 .fd-row[data-back='0'] { --bot: 168px; }
 .fd-row[data-back='1'] { --bot: 142px; }
 .fd-row[data-back='2'] { --bot: 120px; }
-.fd-one { position: relative; margin-inline: -24px; animation: sb-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; animation-delay: calc(var(--n) * 40ms); }
+.fd-one { position: relative; margin-inline: calc(var(--bot) * -0.14); animation: sb-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; animation-delay: calc(var(--n) * 40ms); }
 .fd-one:has(button:is(:hover, :focus-visible)) { z-index: 3; }
 .fd-one button { position: relative; display: block; width: var(--bot); height: var(--bot); padding: 0; border: 0; background: none; color: var(--pn-ink); }
 .fd-one button > svg { width: 100%; height: 100%; animation: sb-bob calc(2.6s + var(--n) * 0.13s) ease-in-out infinite; animation-delay: calc(var(--n) * -0.7s); }
@@ -155,25 +132,18 @@
 }
 
 @container live (width >= 760px) { .sb-frame[data-lead] { grid-column: span 2; } }
-@container live (width >= 1180px) { .lv-title { font-size: 38px; } .lv-needs { width: 340px; } }
+@container live (width >= 1180px) { .lv-title { font-size: 38px; } }
 @container live (width < 700px) {
   .lv-head { max-width: none; top: 62px; left: 20px; }
   .lv-views { left: 16px; right: auto; top: 14px; }
   .lv-title { font-size: 24px; }
-  .lv-needs { left: 16px; right: 16px; top: 122px; width: auto; }
-  .lv .hm-ask .hm-ask__words { max-height: 2.8em; }
   .sb { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
-  .fd-row[data-back='0'] { --bot: 78px; } .fd-row[data-back='1'] { --bot: 66px; } .fd-row[data-back='2'] { --bot: 56px; }
+  .fd-row[data-back='0'] { --bot: 98px; } .fd-row[data-back='1'] { --bot: 86px; } .fd-row[data-back='2'] { --bot: 74px; }
+  .lv[data-view='board'] .lv-head { padding-top: 60px; }
+  .sb-frame[data-lead] .sb-words { font-size: 16px; }
   .lv-ask { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lv-live::before, .sb-frame, .sb-bot, .sb-words, .sb-lid::after, .fd-one, .fd-one button > svg { animation: none !important; }
   .of-says, .sb-frame > button { transition: none; }
 }
-
-/* With the office there, the question on a phone is a card under it, and being through with everything needs no picture. */
-.hm[data-shape='phone'] .hm-in:has(> .lv-pocket) > .lv-pocket { order: -1; margin-top: 4px; }
-.hm[data-shape='phone'] .hm-in:has(> .lv-pocket) > .hm-hero { margin-top: 10px; padding: 16px 18px 6px; border-radius: 24px; }
-.hm[data-shape='phone'] .hm-in:has(> .lv-pocket) :is(.hm-art, .hm-ask__room, .hm-calm:not(:has(.hm-btn))) { display: none; }
-.hm[data-shape='phone'] .hm-in:has(> .lv-pocket) > .hm-calm { min-height: 0; }
-.hm[data-shape='phone'] .hm-in:has(> .lv-pocket) .hm-ask .hm-ask__words { font-size: 18px; line-height: 1.3; letter-spacing: -0.01em; }
