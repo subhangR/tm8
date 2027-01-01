@@ -48,6 +48,7 @@
    attach read as the same kind of event, and only restates the margin the chip
    assumes from its list parent. */
 .tr-composer__error { margin: 9px 11px 0; }
+.tr-composer__held { margin: 9px 11px 0; color: var(--pn-ink-2); font-size: 12px; }
 
 .tr-surface__state {
   padding: var(--pn-space-5) var(--pn-space-4);

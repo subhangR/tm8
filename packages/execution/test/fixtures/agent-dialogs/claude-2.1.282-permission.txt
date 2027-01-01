@@ -1,0 +1,17 @@
+❯ Run with Bash: touch /work/x1
+
+⏺ Creating file at /work/x1
+  ⎿  $ touch /work/x1
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+
+   touch /work/x1
+   Create file at /work/x1
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /work from this project
+   3. No
+
+ Esc to cancel · Tab to amend
