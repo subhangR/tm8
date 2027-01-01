@@ -1,6 +1,6 @@
-import { Fragment, memo, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
-import { Markdown, MARKDOWN_COMPONENTS, type MarkdownComponents } from '../kit';
+import { Markdown, MARKDOWN_COMPONENTS, VectorIcon, type MarkdownComponents } from '../kit';
 import { EntityChip, type ChatEntityResolver } from './EntityChip';
 import { ExplanationToolCard } from './ExplanationToolCard';
 import { LedgerTree } from './ledger-tree';
@@ -17,10 +17,13 @@ import {
   segmentTurn,
   summarizeRun,
   type RunItem,
+  type StepLine,
   type StepView,
 } from './turn-step-lines';
 import { toolStepState, turnEndSeq, type ToolStepPart, type ToolStepState } from './turn-steps';
-import { StepErrorLine, TurnSteps } from './TurnSteps';
+import { sameFields, sameItems, useStable, useStableParts } from './stable';
+import { CHEVRON } from './step-icons';
+import { StepErrorLine, TurnSteps, type TurnStepsHead } from './TurnSteps';
 import { EditDiffCards } from './EditDiffCards';
 import type { ChatTurn, ChatTurnPart, ChatUsage } from './types';
 
@@ -85,7 +88,7 @@ export function TurnParts({
   toolNote,
   settled = false,
 }: TurnPartsProps) {
-  const projected = useMemo(() => projectTurnParts(parts), [parts]);
+  const projected = useStableParts(useMemo(() => projectTurnParts(parts), [parts]));
   /**
    * THE LEDGER, NOT THE CALLS. A turn says what happened to the graph, never
    * which tools it called (design ruling 1; graph-seeds R8):
@@ -96,8 +99,8 @@ export function TurnParts({
    *
    * Everything comes from the ledger fold (`ledger.ts`) — the same model the
    * sticky panel and the graph stage project — so the transcript can never
-   * disagree with them. No tool name, no box, no payload ever renders
-   * (`no-tool-boxes.test.tsx` pins all three bans).
+   * disagree with them. No tool name, no box, and no payload until a reader
+   * opens a step (`no-tool-boxes.test.tsx` pins all three bans).
    */
   const threadLedger = useMemo(() => {
     if (ledger) return ledger;
@@ -119,7 +122,7 @@ export function TurnParts({
 
   /* The read line anchors at the FIRST plain call, exactly where the chip row
      anchored: it fills in live, in place, as results land. */
-  const plainTools = useMemo(() => projected.filter(isStepTool), [projected]);
+  const plainTools = useStable(useMemo(() => projected.filter(isStepTool), [projected]), sameItems);
   const readAnchorSeq = plainTools[0]?.seq ?? null;
   const readPairs = useMemo(
     () => (turnLedger ? readCountPairs(turnLedger.reads) : []),
@@ -153,10 +156,11 @@ export function TurnParts({
   const endSeq = useMemo(() => turnEndSeq(parts), [parts]);
   const lastSeq = useMemo(() => parts.reduce((max, part) => Math.max(max, part.seq), -1), [parts]);
   const turnLive = !settled && !(endSeq >= 0 && endSeq === lastSeq);
-  const views = useMemo(
+  const freshViews = useMemo(
     () => buildStepViews(plainTools, { settled, endSeq, labels: threadLedger.labels }),
     [plainTools, settled, endSeq, threadLedger],
   );
+  const views = useStableViews(freshViews);
   const segments = useMemo(() => segmentTurn(projected), [projected]);
   /* One usage card per turn. A done frame's usage and a replayed usage part
      can both survive a reconnect's reconcile under different seqs; the turn
@@ -241,13 +245,15 @@ export function TurnParts({
       summarizeRun(
         segments.flatMap((segment) => (segment.kind === 'run' ? segment.items : [])),
         views,
-        receiptSeqs,
+        { ...receiptSeqs, readsSaid: readPairs.length > 0 },
       ),
-    [segments, views, receiptSeqs],
+    [segments, views, receiptSeqs, readPairs],
   );
   // A turn whose only run is the one it is in reads as open; a press folds it.
   const turnExpanded = turnOpen ?? (currentRunKey !== null && runKeys.length === 1);
   const runOpen = (key: string): boolean => turnOpen ?? key === currentRunKey;
+  const onToggle = useCallback(() => setTurnOpen(!turnExpanded), [turnExpanded]);
+  const head = useMemo(() => ({ summary: turnSummary, expanded: turnExpanded, onToggle }), [turnSummary, turnExpanded, onToggle]);
 
   /* The prose's id chips read the host through ONE stable ref: a text block
      must not re-render (and remount its links) on every streaming delta just
@@ -272,17 +278,15 @@ export function TurnParts({
         {receipt && receipt.rows.length > 0 ? (
           <TurnReceipt receipt={receipt} ledger={threadLedger} onOpenEntity={onOpenEntity} />
         ) : null}
-        <EditDiffCards steps={steps} settled={(part) => views.get(part.seq)?.state === 'completed'} />
+        <EditDiffCards steps={steps.filter((part) => views.get(part.seq)?.state === 'completed')} />
         {foldFailures(failed).map((group) => (
           <StepErrorLine key={`err:${group.first.seq}`} view={group.first} count={group.count} retried={group.retried} />
         ))}
-        <TurnSteps
-          lines={buildStepLines(items, views, drawn)}
-          head={
-            key === runKeys[0]
-              ? { summary: turnSummary, expanded: turnExpanded, onToggle: () => setTurnOpen(!turnExpanded) }
-              : undefined
-          }
+        <RunSteps
+          items={items}
+          views={views}
+          drawn={drawn}
+          head={key === runKeys[0] ? head : undefined}
           open={runOpen(key)}
           live={turnLive}
         />
@@ -345,6 +349,53 @@ export function TurnParts({
       })}
     </div>
   );
+}
+
+/** One run's step block, its lines kept while the run's own steps are the same. */
+function RunSteps({ items, views, drawn, head, open, live }: {
+  items: readonly RunItem[];
+  views: ReadonlyMap<number, StepView>;
+  drawn: ReadonlySet<number> | undefined;
+  head: TurnStepsHead | undefined;
+  open: boolean;
+  live: boolean;
+}) {
+  const lines = useStable(buildStepLines(items, views, drawn), sameLines);
+  return <TurnSteps lines={lines} head={head} open={open} live={live} />;
+}
+
+function sameLines(a: readonly StepLine[], b: readonly StepLine[]): boolean {
+  return a.length === b.length && a.every((line, i) => {
+    const other = b[i]!;
+    if (line.kind !== 'step' || other.kind !== 'step') return sameFields(line, other);
+    return sameItems(line.members, other.members) && sameFields({ ...line, members: null }, { ...other, members: null });
+  });
+}
+
+/** The words hold a function and a fresh entity list, so they are compared by
+ *  what they say; both lists come from the same call, which is compared too. */
+function sameView(a: StepView, b: StepView): boolean {
+  return sameFields({ ...a, words: null }, { ...b, words: null })
+    && a.words.category === b.words.category && a.words.active === b.words.active
+    && a.words.done === b.words.done && a.words.detail === b.words.detail;
+}
+
+/** Each step's view is the old one while it says the same, so one new step
+ *  leaves every line above it alone. */
+function useStableViews(next: ReadonlyMap<number, StepView>): ReadonlyMap<number, StepView> {
+  const kept = useRef(next);
+  if (kept.current !== next) {
+    let changed = kept.current.size !== next.size;
+    const merged = new Map<number, StepView>();
+    for (const [seq, view] of next) {
+      const old = kept.current.get(seq);
+      const same = old !== undefined && sameView(old, view);
+      if (!same) changed = true;
+      merged.set(seq, same ? old : view);
+    }
+    if (changed) kept.current = merged;
+  }
+  return kept.current;
 }
 
 /**
@@ -451,7 +502,7 @@ function ReadLine({
         onClick={() => setOpen((v) => !v)}
       >
         Read {sentence}
-        <span className="tch-ledger__caret" aria-hidden>{open ? '▴' : '▾'}</span>
+        <span className="tch-steps__chevron" aria-hidden><VectorIcon paths={CHEVRON} size={12} strokeWidth={1.6} /></span>
       </button>
       {open ? (
         <div id={regionId} className="tch-ledger__readtree" data-testid="chat-ledger-readtree">

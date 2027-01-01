@@ -1,6 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
+import { VectorIcon } from '../kit';
+import { StepDetail } from './StepDetail';
+import { CHEVRON, CROSS, STOP, stepIcon } from './step-icons';
 import {
+  commandLabel,
   stepsIn,
+  thoughtPreview,
   type RunSummary,
   type StepLine,
   type StepView,
@@ -10,13 +15,6 @@ import './turn-steps.css';
 /** D15 §2: a live run shows its latest five lines; the rest wait behind one
  *  "earlier" button. */
 export const STEP_TAIL = 5;
-
-const ICON: Record<Extract<StepLine, { kind: 'step' }>['state'], string> = {
-  completed: '✓',
-  running: '●',
-  error: '✕',
-  stopped: '■',
-};
 
 /** The turn's one step header (rules R2/R3, doc 01a0ddb5): the whole turn's
  *  summary and the only toggle for every run's list. */
@@ -41,10 +39,13 @@ export interface TurnStepsHead {
  *   anything running (D25), and draws nothing when it has neither.
  * - Not a live region: the status row under the conversation is the only
  *   thing that announces, so nothing is said twice (D15 §2).
- * - Never a box, never a tool name, never a payload (R8). The words come from
- *   `turn-steps.ts`, the same module the status row reads.
+ * - Never a tool name, and never a payload UNASKED (R8). The words come from
+ *   `turn-steps.ts`, the same module the status row reads. A press on a step
+ *   opens the command or input it sent and what came back, secrets masked.
+ * - Memoised: a run whose lines did not change is not drawn again while the
+ *   turn streams on below it.
  */
-export function TurnSteps({
+export const TurnSteps = memo(function TurnSteps({
   lines,
   head,
   open,
@@ -106,7 +107,7 @@ export function TurnSteps({
           {head.summary.retried > 0 ? (
             <span className="tch-steps__retried">{` · ${head.summary.retried} retried`}</span>
           ) : null}
-          <span className="tch-steps__caret" aria-hidden>{head.expanded ? '▾' : '▸'}</span>
+          <Chevron />
         </button>
       ) : null}
       {hidden > 0 ? (
@@ -139,71 +140,107 @@ export function TurnSteps({
       ) : null}
     </section>
   );
+});
+
+type ActionStep = Extract<StepLine, { kind: 'step' }>;
+
+/** The mark at the head of a line: what sort of work, or how it ended. */
+function StepIcon({ state, category }: { state: ActionStep['state']; category: string }) {
+  const paths = state === 'error' ? CROSS : state === 'stopped' ? STOP : stepIcon(category);
+  return <span className="tch-steps__icon" aria-hidden><VectorIcon paths={paths} size={14} /></span>;
+}
+
+function Chevron() {
+  return <span className="tch-steps__chevron" aria-hidden><VectorIcon paths={CHEVRON} size={12} strokeWidth={1.6} /></span>;
 }
 
 /**
- * `Thought ▸` — the agent's reasoning, one quiet line that opens inline to the
- * verbatim text (D15 §4). A button, not a `<details>`: that shape is banned
- * among the step lines with the payload disclosures it used to carry.
+ * One line: a step, or a group of them. Pressing a step opens what it ran and
+ * what came back (`StepDetail`); pressing a group lists its steps, each of
+ * which opens the same way. Nothing raw is drawn before that press.
  */
-function ActionLine({ line }: { line: Extract<StepLine, { kind: 'step' }> }) {
-  const [expanded, setExpanded] = useState(false);
+function ActionLine({ line }: { line: ActionStep }) {
+  const [open, setOpen] = useState(false);
   const id = useId();
   const { members, position } = line;
+  const first = members[0]!;
+  const group = members.length > 1;
   return (
     <li className="tch-steps__line" data-testid="chat-step-line"
       data-state={line.state} data-count={line.count} value={position}>
-      <span className="tch-steps__index" aria-hidden>
-        {position}{members ? '–' + members[members.length - 1]!.position : ''}
-      </span>
-      <span className="tch-steps__icon" aria-hidden>{ICON[line.state]}</span>
+      <StepIcon state={line.state} category={first.words.category} />
       <div className="tch-steps__action">
-        {members ? (
-          <button type="button" className="tch-steps__group" aria-expanded={expanded}
-            aria-controls={expanded ? id : undefined} onClick={() => setExpanded(v => !v)}>
-            {line.text} <span aria-hidden>{expanded ? '▾' : '▸'}</span>
-          </button>
-        ) : (
-          <span className="tch-steps__text">{line.text}</span>
-        )}
-        {line.detail ? <span className="tch-steps__detail">{line.detail}</span> : null}
-        {members && expanded ? (
+        <StepRow open={open} onToggle={() => setOpen((v) => !v)} controls={id}
+          text={line.text} detail={line.detail} code={line.code} />
+        {!open ? null : group ? (
           <ol id={id} start={position} className="tch-steps__members" aria-label={line.text}>
-            {members.map(member => (
-              <li key={member.seq} value={member.position}>
-                {member.words.done}
-                {member.words.detail ? <span className="tch-steps__detail">{member.words.detail}</span> : null}
-              </li>
-            ))}
+            {members.map((member) => <MemberLine key={member.seq} view={member} />)}
           </ol>
-        ) : null}
+        ) : <StepDetail id={id} part={first.part} state={first.state} />}
       </div>
     </li>
   );
 }
 
+function MemberLine({ view }: { view: StepView }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  // Under `Ran 4 commands`, "Ran a shell command" four times says nothing:
+  // the command is the line.
+  const command = commandLabel(view);
+  return (
+    <li value={view.position} data-testid="chat-step-member">
+      <StepRow open={open} onToggle={() => setOpen((v) => !v)} controls={id}
+        text={command ?? view.words.done} detail={command ? null : view.words.detail}
+        codeText={command !== null && view.words.detail === null} />
+      {open ? <StepDetail id={id} part={view.part} state={view.state} /> : null}
+    </li>
+  );
+}
+
+/** The pressable words. The button is the sentence alone, so its name stays
+ *  `Read 3 files`; CSS stretches its hit area over the whole row. */
+function StepRow({ open, onToggle, controls, text, detail, code = false, codeText = false }: {
+  open: boolean;
+  onToggle: () => void;
+  controls: string;
+  text: string;
+  detail: string | null;
+  code?: boolean;
+  codeText?: boolean;
+}) {
+  const detailId = useId();
+  return (
+    <div className="tch-steps__row">
+      <button type="button" className="tch-steps__toggle" aria-expanded={open}
+        aria-controls={open ? controls : undefined} aria-describedby={detail ? detailId : undefined} onClick={onToggle}>
+        {codeText ? <code>{text}</code> : text}
+      </button>
+      {detail ? (
+        <span id={detailId} className="tch-steps__detail">{code ? <code>{detail}</code> : detail}</span>
+      ) : null}
+      <Chevron />
+    </div>
+  );
+}
+
+/**
+ * `Thought  The build is fine.` — the agent's reasoning: its first sentence,
+ * opening in place to the verbatim text (D15 §4). A button, not a `<details>`:
+ * that shape is banned among the step lines.
+ */
 function ThoughtLine({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
     <li className="tch-steps__line tch-steps__line--thought" data-testid="chat-step-thought">
-      <span className="tch-steps__index" aria-hidden />
       <span className="tch-steps__icon" aria-hidden>·</span>
-      <span className="tch-steps__text">
-        <button
-          type="button"
-          className="tch-steps__thought-toggle"
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-          onClick={() => setOpen((v) => !v)}
-        >
-          Thought <span aria-hidden>{open ? '▾' : '▸'}</span>
-        </button>
-        {open ? (
-          // pre-wrap, not markdown: reasoning is quoted verbatim.
-          <p id={id} className="tch-steps__thought">{text}</p>
-        ) : null}
-      </span>
+      <div className="tch-steps__action">
+        <StepRow open={open} onToggle={() => setOpen((v) => !v)} controls={id}
+          text="Thought" detail={open ? null : thoughtPreview(text) || null} />
+        {/* pre-wrap, not markdown: reasoning is quoted verbatim. */}
+        {open ? <p id={id} className="tch-steps__thought">{text}</p> : null}
+      </div>
     </li>
   );
 }

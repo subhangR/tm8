@@ -401,7 +401,7 @@
   font-size: var(--pn-fs-micro);
 }
 
-.tch-thinking summary { cursor: pointer; font: var(--pn-fs-fine) var(--pn-mono); }
+.tch-thinking summary { cursor: pointer; font-size: var(--pn-fs-label); }
 .tch-thinking__text { white-space: pre-wrap; }
 .tch-thinking p { margin: 5px 0 0; padding-left: 10px; border-left: 2px solid var(--pn-line-2); }
 .tch-answer { font-size: var(--pn-fs-sm); }
@@ -693,10 +693,12 @@
 
 .tch-ledger__reads {
   display: flex;
-  gap: var(--pn-space-2);
-  align-items: baseline;
+  gap: var(--pn-space-1);
+  align-items: center;
+  align-self: flex-start;
   color: var(--pn-ink-3);
-  font: var(--pn-fs-fine) var(--pn-mono);
+  font: inherit;
+  font-size: var(--pn-fs-label);
 }
 
 /* The read line is a BUTTON (S3b): the expansion is its press destination.
@@ -709,9 +711,7 @@ button.tch-ledger__reads {
   text-align: left;
 }
 
-button.tch-ledger__reads:hover { color: var(--pn-ink-2); }
-
-.tch-ledger__caret { color: var(--pn-ink-4); }
+button.tch-ledger__reads:hover { color: var(--pn-ink); }
 
 /* The expanded tree, inline under its line — indented into the sentence's
    flow, never a card (the box stays gone). */

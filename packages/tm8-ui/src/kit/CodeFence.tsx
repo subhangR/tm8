@@ -8,17 +8,7 @@ import { fenceLabel, fenceLanguage, highlight, type Token } from './code-highlig
  * never changes, so colouring in moves nothing.
  */
 export function CodeFence({ info, code }: { info: string | null; code: string }) {
-  const [tokens, setTokens] = useState<readonly Token[] | null>(null);
   const [copied, setCopied] = useState(false);
-  const language = fenceLanguage(info);
-
-  useEffect(() => {
-    setTokens(null);
-    if (!language) return;
-    let live = true;
-    void highlight(code, language).then((next) => { if (live) setTokens(next); }, () => {});
-    return () => { live = false; };
-  }, [code, language]);
 
   useEffect(() => {
     if (!copied) return;
@@ -39,12 +29,30 @@ export function CodeFence({ info, code }: { info: string | null; code: string })
         </button>
       </span>
       <pre className="md-fence__pre">
-        <code>
-          {tokens
-            ? tokens.map((token, i) => (token.cls ? <span key={i} className={token.cls}>{token.text}</span> : token.text))
-            : code}
-        </code>
+        <code><CodeText code={code} info={info} /></code>
       </pre>
     </span>
+  );
+}
+
+/** Source text, coloured once its grammar loads. For a caller with its own frame. */
+export function CodeText({ info, code }: { info: string | null; code: string }) {
+  const [tokens, setTokens] = useState<readonly Token[] | null>(null);
+  const language = fenceLanguage(info);
+
+  useEffect(() => {
+    setTokens(null);
+    if (!language) return;
+    let live = true;
+    void highlight(code, language).then((next) => { if (live) setTokens(next); }, () => {});
+    return () => { live = false; };
+  }, [code, language]);
+
+  return (
+    <>
+      {tokens
+        ? tokens.map((token, i) => (token.cls ? <span key={i} className={token.cls}>{token.text}</span> : token.text))
+        : code}
+    </>
   );
 }

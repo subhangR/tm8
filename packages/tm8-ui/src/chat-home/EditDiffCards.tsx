@@ -1,6 +1,7 @@
-import { useId, useMemo, useState } from 'react';
+import { memo, useId, useMemo, useState } from 'react';
 import { DiffView } from '../kit';
 import { editDiffsOf, mergeEditDiffs, type EditDiff } from './edit-diff';
+import { sameItems } from './stable';
 import type { ToolStepPart } from './turn-steps';
 import './edit-diff.css';
 
@@ -17,25 +18,28 @@ const OPEN_AT_MOST = 14;
  * Not a tool box (no-tool-boxes law): there is no tool name and no payload
  * dump. Like `explain_*`, the change itself is the content.
  */
-export function EditDiffCards({ steps, settled }: { steps: readonly ToolStepPart[]; settled: (step: ToolStepPart) => boolean }) {
+export const EditDiffCards = memo(function EditDiffCards({ steps }: {
+  /** The run's completed calls. */
+  steps: readonly ToolStepPart[];
+}) {
   const files = useMemo(() => {
     const byPath = new Map<string, EditDiff>();
     for (const step of steps) {
-      if (!settled(step)) continue;
       for (const diff of editDiffsOf(step.name, step.args)) {
         const prior = byPath.get(diff.path);
         byPath.set(diff.path, prior ? mergeEditDiffs(prior, diff) : diff);
       }
     }
     return [...byPath.values()];
-  }, [steps, settled]);
+  }, [steps]);
   if (files.length === 0) return null;
   return (
     <div className="tch-edits" data-testid="chat-edit-diffs">
       {files.map((file) => <EditDiffCard key={file.path} file={file} />)}
     </div>
   );
-}
+  // The diffs are worked out line by line: only when the run's calls changed.
+}, (before, after) => sameItems(before.steps, after.steps));
 
 function EditDiffCard({ file }: { file: EditDiff }) {
   const [open, setOpen] = useState(file.added + file.removed <= OPEN_AT_MOST);
