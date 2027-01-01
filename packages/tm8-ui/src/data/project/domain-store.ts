@@ -740,6 +740,17 @@ export const selectConnectionsOf = (id: EntityId) => (s: DomainStoreState): Conn
     else grouped.set(key, { type: edge.type, direction, label: labelOf(edge.type, direction), edges: [edge] });
   }
 
+  /* What a group says of itself beside its edges: a count of what is not listed in it. Since the read, what came in counts too. */
+  for (const snapshot of snapshotGroups) {
+    if (!snapshot.summary) continue;
+    const key = `${snapshot.direction}:${snapshot.type}`;
+    const live = grouped.get(key) ?? { type: snapshot.type, direction: snapshot.direction, label: snapshot.label, edges: [] };
+    const read = new Set(snapshot.edges.map((edge) => edge.id));
+    const newest = snapshot.edges[0]?.createdAt ?? '';
+    const since = live.edges.filter((edge) => !read.has(edge.id) && edge.createdAt > newest).length;
+    grouped.set(key, { ...live, summary: { ...snapshot.summary, count: snapshot.summary.count + since }, ...(snapshot.nextCursor ? { nextCursor: snapshot.nextCursor } : {}) });
+  }
+
   const groups = [...grouped.values()];
   return {
     outgoing: groups.filter((group) => group.direction === 'outgoing'),

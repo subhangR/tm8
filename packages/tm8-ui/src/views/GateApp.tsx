@@ -13,7 +13,6 @@ import { LaunchOptionsProvider, useLaunchOptionsPort } from '../new-session/laun
 import { EntitySeenProvider } from '../seen-entities/EntitySeen';
 import { DetailFreshnessProvider } from '../panels/detail/freshness';
 import { McpProvider } from '../mcp/context';
-import { McpSettings } from '../mcp/McpSettings';
 import { PendingFormsProvider, usePendingFormsStoreFor } from '../forms/pending';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useStore } from 'zustand';
@@ -56,12 +55,8 @@ import { fetchNodeClaim, readCachedNodeClaim } from '../auth/session';
 import { CommandPalette, type PaletteView } from '../shell/CommandPalette';
 import { CopyLinkControl } from '../share';
 import { useShellKind } from '../mobile';
-import { MobileShell, type OpenByKind, type PlacedScreen } from './MobileShell';
+import type { OpenByKind, PlacedScreen } from './MobileShell';
 import { isUnbuiltViewRef } from './view-ref-screens';
-import { PromptsOverlay } from '../prompts';
-import { ProjectGitScreen } from '../git/ProjectGitScreen';
-import { BoardScreen } from '../board';
-import { BoardV2Screen } from '../board-v2';
 import {
   isWorkspaceKind,
   openInWorkspace,
@@ -85,8 +80,6 @@ import { useProjectNames } from '../project-file/projects';
 import { useRecentProjectFiles } from '../project-file/recent';
 import {
   CraftHeaderSwitcher,
-  CraftScreen,
-  CraftsHome,
   craftSourceFromSeam,
   craftsSourceFromSeam,
   craftTabsKey,
@@ -95,12 +88,9 @@ import {
   writeLastCraft,
   localOpenCraftsPort,
   serverOpenCraftsPort,
-  PhoneCraft,
   type CraftTarget,
-} from '../craft';
+} from '../craft/gate';
 import { CraftLaunchScope } from '../new-session/launch-scope';
-import { HelpScreen } from '../help';
-import { NewSessionScreen } from '../new-session';
 import { createKeyboardController, hintFor, NEW_KINDS, type KeyboardController, type KeyCommand, type Platform } from '../keyboard';
 import { ShortcutsOverlay } from '../shell/ShortcutsOverlay';
 import { allKinds, CHANNEL_KIND, CRAFT_KIND, KIND_ART, KindIcon, VIEW_ART, landingOfRoute, navViewOfName, routeViewOf } from '../domain';
@@ -116,10 +106,44 @@ import { CatchBoundary } from '../panels/detail/CatchBoundary';
 import {
   authoredFromHollowReason,
   presenceHollowReason,
-} from '../fixtures';
+} from '../fixtures/hollow-reasons';
 import type { IdentityView, Seam } from '../data/seam';
 import { adminAccessFor } from './admin-access';
 import { JoinScreen, arriveInSpace, clearPendingJoin, newJoinMutationId } from '../join';
+import {
+  SettingsShell,
+  WorkspaceView,
+  EntityView,
+  ChannelView,
+  SpaceAdminPage,
+  NodeAdminPage,
+  McpSettings,
+  CredentialsSection,
+  NodeCredentialsSection,
+  SpaceCredentialsSection,
+  FilesystemAccessSection,
+  CredentialsSetupDialog,
+  SpaceLinksSection,
+  BridgesSection,
+  McpTokensSection,
+  SavedLoginsSection,
+  CustomKindsSettings,
+  ProjectBranchesSection,
+  NewSpaceProjectDialog,
+  StyleEditorHost,
+  GraphScreen,
+  HelpScreen,
+  PromptsOverlay,
+  FilesExplorerScreen,
+  ProjectGitScreen,
+  BoardScreen,
+  BoardV2Screen,
+  NewSessionScreen,
+  CraftScreen,
+  CraftsHome,
+  PhoneCraft,
+  MobileShell,
+} from './gate-parts';
 import { useGateData } from './useGateData';
 import { useSidePanelKinds } from './useSidePanelKinds';
 import { useLaunchSheet } from './useLaunchSheet';
@@ -131,38 +155,28 @@ import { useTheme } from '../theme/useTheme';
 import { useStyleSync } from '../theme/useStyleSync';
 import { useCustomKindsSync } from '../data/custom-kinds';
 import { StylePicker } from '../theme/StylePicker';
-import { StyleEditorHost } from '../theme/StyleEditorHost';
 import { AccountMenu, AuthFlow, authTokenFor, noteServerOrigin, signOut, useAuthActions } from '../auth';
 import { spaceSessionFor } from '../auth/space-sessions';
-import { WorkspaceView } from './WorkspaceView';
-import { EntityView } from './EntityView';
 import { kindBySlug, slugOfKind } from '../domain';
-import { GraphScreen } from '../graph';
 import { AGENTS_TITLE, LazyAgentsScreen, workReads, type WorkDoors } from '../agents-board';
 import { SYMPHONY_TITLE, LazySymphonyScreen } from '../symphony';
 import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, talkReads, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
 import { AddServerDialog, LOCAL_SERVER, type AddServerInput, type UiServer } from '../servers';
-import { ChannelView } from './ChannelView';
 import { channelFeedPortFromGateData } from './channel-feed-port';
-import { SettingsShell, SpaceAdminPage, SETTINGS_SECTIONS, ownerRoleRef, settingsPortFromSeam } from '../settings-space';
+import { ownerRoleRef, settingsPortFromSeam } from '../settings-space/port';
+import { SETTINGS_SECTIONS } from '../settings-space/types';
 import { settingsNavGroups, settingsNavKeyOfRoute, settingsNavTargetOfKey } from '../settings-space/nav';
 import { FrameNav } from '../shell/FrameNav';
-import { NodeAdminPage } from '../settings-node/NodeAdminPage';
-import type { SettingsShellProps } from '../settings-space';
+import type { SettingsShellProps } from '../settings-space/types';
 import { governancePortFromSeam } from '../settings-governance';
-import { CustomKindsSettings } from './CustomKindsSettings';
-import { FilesExplorerScreen, filesExplorerPortFromSeam } from '../files-explorer';
+import { filesExplorerPortFromSeam } from '../files-explorer/port';
 import { InboxView } from './InboxView';
 import { StatusStrip } from '../status-strip';
 import { AttentionProvider, AttentionTopSegment, AttentionUndoToast, NeedsYouPage, type NeedsYouDoors } from '../attention';
 import { MessagesView } from './MessagesView';
 import { nodeKeyOf } from '../data/launch-cache';
+import { addressedSpaceOf, keptHere } from './kept-here';
 import {
-  CredentialsSection,
-  CredentialsSetupDialog,
-  FilesystemAccessSection,
-  NodeCredentialsSection,
-  SpaceCredentialsSection,
   credentialSetupState,
   credentialsPortFromSeam,
   credentialsSharePortFromSeam,
@@ -174,23 +188,15 @@ import {
   shouldOfferSetup,
   mayOfferSetupOnBoot,
   writeSetupDismissed,
-} from '../settings-credentials';
-import { SpaceLinksSection, spaceLinksPortFromSeam } from '../settings-space-links';
-import { BridgesSection } from '../bridges';
-import { McpTokensSection } from '../settings-mcp-tokens';
-import { SavedLoginsSection } from '../saved-logins';
+} from '../settings-credentials/gate';
+import { spaceLinksPortFromSeam } from '../settings-space-links/port';
 import { OBSERVE_PLACE, readLastSpace, readLastTarget, WORK_PLACE, writeLastTarget } from './last-place';
 import { desktopModes } from '../shell/desktop-modes';
 import { AppFrame, useFrameSlots, type AppFrameProps } from '../shell/AppFrame';
 import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
 import { RAIL_BELL_ART } from '../tab-workspace/view/railArt';
 import { FullViewScreen, hasFullView } from './entity-full/FullViewScreen';
-import {
-  NewSpaceProjectDialog,
-  ProjectBranchesSection,
-  type ProjectBranchesPort,
-  type ProjectOnboardingPort,
-} from '../projects';
+import type { ProjectBranchesPort, ProjectOnboardingPort } from '../projects';
 
 /**
  * §5.1's ruled side-panel defaults: left=tasks, right=sessions. These are the
@@ -595,6 +601,11 @@ export function GateApp(props: GateAppProps = {}) {
   /** The join code this boot arrived with, dismissable. See `GateAppProps`. */
   const [joinCode, setJoinCode] = useState<string | null>(props.pendingJoin ?? null);
 
+  /* What was there last time is the account's, so there is none without one. */
+  const keptOf = authAccount?.accountId;
+  const kept = useMemo(() => (keptOf ? keptHere(activeServer.id, keptOf) : undefined), [activeServer.id, keptOf]);
+  const [addressedAtBoot] = useState(addressedSpaceOf);
+
   const data = useGateData({
     leftKind: DEFAULT_LEFT_KIND,
     rightKind: DEFAULT_RIGHT_KIND,
@@ -608,6 +619,8 @@ export function GateApp(props: GateAppProps = {}) {
     // the transport presents it; elsewhere the pass above is all there is.
     spaceSession: spaceSessionFor(activeServer.id),
     cursorScope: `${activeServer.id}:${authAccount?.accountId ?? 'anonymous'}`,
+    ...(kept ? { kept } : {}),
+    addressedSpace: addressedAtBoot,
     ...(props.seam ? { seam: props.seam } : {}),
   });
   /* Forms waiting on sessions (decision 11): one store per space, read by

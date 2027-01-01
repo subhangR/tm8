@@ -62,6 +62,7 @@ import {
   workflowTypeOf,
   workflowVocabularyOf,
 } from '../domain';
+import { AsOf } from '../kit/AsOf';
 import {
   Avatar,
   Timestamp,
@@ -1160,6 +1161,7 @@ export function EntityListPanel(input: EntityListPanelProps) {
                   {/* The name only (Subhang 2026-10-17): each tier's count is
                       on its tab. */}
                   <span className="lp__headname">{config.labelPlural}</span>
+                  <AsOf at={tabCounts.find((c) => c.asOf !== undefined)?.asOf ?? null} note="lp__asof" className="lp__asof" />
                 </h2>
                 {/* ONE settings control beside the title; no `⋯` here. */}
                 {funnel}
@@ -1586,15 +1588,17 @@ function tabCount(
   props: EntityListPanelProps,
   config: KindConfig,
   tab: StatusCategoryTab,
-): { n: number; label: string; exact: boolean } {
+): { n: number; label: string; exact: boolean; asOf?: number | undefined } {
   const merged = bandFilter(tab.filter, tab, {}, config, props.ctx);
   if (merged === null) return { n: 0, label: '0', exact: true };
   const page = props.pageStateOf?.(merged);
   const loaded = props.rowsFor(merged).length;
   return {
     n: page?.total ?? loaded,
-    label: countLabel(loaded, page),
+    // Nothing has answered yet, so there is no number. A nought would be one.
+    label: page?.loading && loaded === 0 && page.total === undefined ? '–' : countLabel(loaded, page),
     exact: page?.total !== undefined,
+    asOf: page?.asOf,
   };
 }
 

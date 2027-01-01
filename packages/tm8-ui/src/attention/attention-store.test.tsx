@@ -519,3 +519,27 @@ describe('review fixes (S5a review, findings 1, 2, 4)', () => {
     expect(ref.api!.chipFor(summary('task-1', badge(1)))).not.toBeNull();
   });
 });
+
+describe('the names in the queue', () => {
+  const many = (over: (n: number) => Partial<AttentionRequest>) => Array.from({ length: 190 }, (_, n) => req({ entityId: `task-${n}`, ...over(n) }));
+
+  it('come with the requests, without a read for any of them', async () => {
+    const fake = fakeSeam(many((n) => ({ root: { kind: 'task', title: `Named ${n}` } })));
+    const ref = await ready(mount(fake));
+    expect(ref.api!.nameOf('task-7')).toEqual({ kind: 'task', title: 'Named 7' });
+    expect(ref.api!.queue('all', 'all').every((row) => row.title.startsWith('Named'))).toBe(true);
+    expect(fake.seam.query).not.toHaveBeenCalled();
+  });
+
+  it('of a server that does not say them are read many at a time, one read after the other', async () => {
+    const fake = fakeSeam(many(() => ({})));
+    let out = 0;
+    let most = 0;
+    const answer = vi.mocked(fake.seam.query).getMockImplementation()!;
+    vi.mocked(fake.seam.query).mockImplementation(async (input) => { out += 1; most = Math.max(most, out); await Promise.resolve(); out -= 1; return answer(input); });
+    const ref = await ready(mount(fake));
+    await waitFor(() => expect(ref.api!.nameOf('task-189')).toEqual({ kind: 'task', title: 'Title task-189' }));
+    expect(fake.seam.query).toHaveBeenCalledTimes(4);
+    expect(most).toBe(1);
+  });
+});

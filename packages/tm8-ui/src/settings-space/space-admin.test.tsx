@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { settingsPortFromSeam } from './port';
 import { SpaceAdminPage, SPACE_ADMIN_SECTIONS } from './SpaceAdminPage';
 import { SettingsShell } from './SettingsShell';

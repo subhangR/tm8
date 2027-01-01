@@ -1,6 +1,3 @@
-import { Suspense } from 'react';
-import { whenOpened } from '../observability/when-opened';
-import type { SymphonyScreenProps } from './SymphonyScreen';
+import { LOADING, part } from '../kit/part';
 
-const Screen = whenOpened('This page', async () => (await import('./SymphonyScreen')).SymphonyScreen);
-export const LazySymphonyScreen = (props: SymphonyScreenProps) => <Suspense fallback={<p role="status">Loading…</p>}><Screen {...props} /></Suspense>;
+export const LazySymphonyScreen = part('Symphony', () => import('./SymphonyScreen').then((m) => m.SymphonyScreen), LOADING);

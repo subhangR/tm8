@@ -19,7 +19,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AttachmentStrip, canThumbnail, PREVIEW_FAILED } from './AttachmentStrip';
 import { attachmentsPortFromSeam } from './port';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import type { FileRow } from './model';
 
 function row(over: Partial<FileRow> & Pick<FileRow, 'fileEntityId' | 'name' | 'mime'>): FileRow {

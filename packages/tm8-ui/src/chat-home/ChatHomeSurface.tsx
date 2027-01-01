@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo, useSyncExternalStore } from 'react';
+import { Suspense, useMemo, useSyncExternalStore } from 'react';
+import { THEIRS, part } from '../kit/part';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import {
@@ -48,10 +49,7 @@ export function chatJevPortFromSeam(seam: Seam): ChatJevPort | undefined {
   };
 }
 
-const SplitChatHomeScreen = lazy(async () => {
-  const module = await import('./ChatHomeScreen');
-  return { default: module.ChatHomeScreen };
-});
+const SplitChatHomeScreen = part('The chat', () => import('./ChatHomeScreen').then((m) => m.ChatHomeScreen), THEIRS);
 
 export interface ChatHomeSurfaceProps {
   seam: Seam;

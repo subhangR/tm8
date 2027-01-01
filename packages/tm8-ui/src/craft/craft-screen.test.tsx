@@ -34,7 +34,7 @@ import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
 import { createMemoryTarget } from '../routes';
 import { FIXTURE_SPACE_ID } from '../fixtures';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { getRailStore } from '../tab-workspace/runtime/railStore';
 import { NAVIGATOR_STORAGE_KEY } from '../tab-workspace/view/navigatorFlag';
 import { CraftScreen, type CraftTarget } from './CraftScreen';

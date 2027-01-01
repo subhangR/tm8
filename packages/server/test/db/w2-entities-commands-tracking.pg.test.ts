@@ -823,6 +823,43 @@ describe.sequential('W2.G02 entities, commands, and tracking PostgreSQL semantic
     expect(dead.items).toEqual([]);
   });
 
+  it('counts the messages on an entity, each once, and carries the newest ten and the way to the rest', async () => {
+    /* 14 on the channel, of which the session wrote 5; and 3 of its own on itself. */
+    const made = await database.transaction(async (client) => {
+      // Laid down as they are, without what a post sets off: who may write such an edge is not the question here.
+      await client.query('set local session_replication_role = replica');
+      const ids: string[] = [];
+      const post = async (anchor: string, from: string | null, at: number) => {
+        const { rows: [{ id }] } = await client.query<{ id: string }>('select internal.new_id() id') as { rows: [{ id: string }] };
+        await client.query(`insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'message',$3,$4)`, [id, fixture.spaceId, 900 + at, fixture.memberId]);
+        await client.query('insert into public.messages(entity_id,anchor_id,author_id,body) values($1,$2,$3,$4)', [id, anchor, fixture.memberId, `said ${at}`]);
+        for (const [to, type] of [[anchor, 'anchored_to'], ...(from ? [[from, 'authored_from']] : [])]) {
+          await client.query('insert into public.edges(space_id,src_id,dst_id,type,created_by,created_at) values($1,$2,$3,$4,$5,now() + make_interval(secs => $6))', [fixture.spaceId, id, to, type, fixture.memberId, at]);
+        }
+        ids.push(id);
+      };
+      for (let n = 0; n < 14; n += 1) await post(fixture.childTaskId, n < 5 ? fixture.workSessionId : null, n);
+      for (let n = 14; n < 17; n += 1) await post(fixture.workSessionId, fixture.workSessionId, n);
+      return ids;
+    });
+    const detail = await asApp(database, fixture.identityId, (q) => buildUniversalDetail(q, fixture.childTaskId, fixture.identityId));
+    const posted = detail.connections.incoming.find((group) => group.type === 'anchored_to')!;
+    expect(posted.summary).toEqual({ count: 14, operation: 'entities.connections' });
+    expect(posted.edges.map((edge) => edge.source.id)).toEqual(made.slice(4, 14).reverse());
+    const rest = await asApp(database, fixture.identityId, (q) => queryConnections(q, {
+      entityId: fixture.childTaskId, types: ['anchored_to'], direction: 'incoming', peerIds: [], peerKinds: ['message'], createdByIds: [],
+      createdAfter: null, createdBefore: null, sort: 'createdAt', order: 'desc', cursor: posted.nextCursor!, limit: 50,
+    }, fixture.identityId));
+    expect(rest.items.map((edge) => edge.source.id)).toEqual(made.slice(0, 4).reverse());
+
+    /* Few enough: they are all there, and nothing is counted. */
+    const session = await asApp(database, fixture.identityId, (q) => buildUniversalDetail(q, fixture.workSessionId, fixture.identityId));
+    const groups = new Map(session.connections.incoming.map((group) => [group.type, group]));
+    expect(groups.get('authored_from')!.edges).toHaveLength(8);
+    expect(groups.get('anchored_to')!.edges).toHaveLength(3);
+    expect(groups.get('authored_from')!.summary).toBeUndefined();
+  });
+
   it('returns finite hierarchy under corrupted cycles and exposes stable version/activity truth', async () => {
     const before = await asApp(database, fixture.identityId, (q) =>
       buildUniversalDetail(q, fixture.taskId, fixture.identityId));

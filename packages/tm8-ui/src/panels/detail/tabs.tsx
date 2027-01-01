@@ -12,7 +12,7 @@ import { relTime } from '../../kit/time';
 import { CONVERSATION_KIND, KindIcon, edgeVerb } from '../../domain';
 import { EmptyBody } from './PanelStates';
 import { useLinksCursor } from './linksCursor';
-import { conversationOf, groupByPeer, type Conversation } from './linksModel';
+import { conversationOf, groupByPeer, isMessageCount, type Conversation } from './linksModel';
 import {
   BlockedBanner,
   LinksGrouped,
@@ -218,7 +218,7 @@ export function ConnectionsTab({
   const parent = detail.hierarchy.parent;
   const children = detail.hierarchy.children.items;
   // Counted, never listed: a credential's sessions are its gated usage read.
-  const counted = groups.filter((group) => group.summary !== undefined && group.summary.count > 0);
+  const counted = groups.filter((group) => group.summary !== undefined && group.summary.count > 0 && !isMessageCount(group));
   const empty = !parent && children.length === 0 && peers.length === 0 && conversation.total === 0 && counted.length === 0;
   /* A filter whose family has since gone (the links changed under it) would
      draw an empty list with no way to see why; it reads as All instead. */

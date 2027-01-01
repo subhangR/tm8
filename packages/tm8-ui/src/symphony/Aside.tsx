@@ -9,7 +9,7 @@ import { useWork, type WorkReads } from '../agents-board/reads';
 import { PanelResizer, usePanelWidth } from '../kit/PanelResizer';
 import { useNow } from '../kit/time';
 import type { GateData } from '../views/useGateData';
-import { readOutputs, useKept } from './outputs';
+import { readOutputs, useOutputs } from './outputs';
 import { IconButton, Outputs, useSeen } from './parts';
 import { RobotOf } from './Robot';
 import { GROUPS, type SymphonyTask, type Tree } from './symphony-model';
@@ -78,6 +78,6 @@ function Kid({ kid, under, data, reads, onOpen, onPeek }: { kid: SymphonyTask; u
 function Made({ kid, data, onPeek }: { kid: SymphonyTask; data: GateData; onPeek(id: EntityId, kind?: string): void }) {
   const { seam } = data, spaceId = data.spaceId as SpaceId, sessionId = (kid.session?.id ?? null) as EntityId | null;
   const read = useCallback(() => readOutputs(seam, spaceId, kid.id, sessionId), [seam, spaceId, kid.id, sessionId]);
-  const made = useKept(seam, read, [kid.id, sessionId].filter(Boolean).join(' '));
+  const made = useOutputs(seam, read, [kid.id, sessionId].filter(Boolean).join(' '), spaceId, data.kept);
   return made && made.length > 0 ? <Outputs small all={made} data={data} onOpen={(e) => onPeek(e.id, e.kind)} /> : null;
 }

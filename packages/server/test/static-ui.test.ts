@@ -23,6 +23,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brotliCompressSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { HandlerRegistry } from '../src/facade/index.js';
@@ -43,6 +44,8 @@ function makeBundle(marker: string): string {
   writeFileSync(join(dir, 'index.html'), `<!doctype html><title>${marker}</title>`);
   mkdirSync(join(dir, 'assets'));
   writeFileSync(join(dir, 'assets', 'app.js'), `export const which = '${marker}';`);
+  writeFileSync(join(dir, 'assets', 'app.js.br'), brotliCompressSync(`export const which = '${marker}';`));
+  writeFileSync(join(dir, 'assets', 'plain.js'), 'export const packed = false;');
   return dir;
 }
 
@@ -77,6 +80,21 @@ describe('the product UI bundle at the root', () => {
     const res = await fetch(`${base}${path}`);
     return { status: res.status, text: await res.text() };
   };
+
+  it('sends the packed copy of an asset to whoever can open it, and the file itself to everybody else', async () => {
+    const ask = (path: string, accepts: string) => fetch(`${base}${path}`, { headers: { 'accept-encoding': accepts } });
+    const packed = await ask('/assets/app.js', 'gzip, deflate, br');
+    expect(packed.headers.get('content-encoding')).toBe('br');
+    expect(packed.headers.get('vary')).toBe('accept-encoding');
+    expect(packed.headers.get('content-type')).toMatch(/javascript/);
+    expect(await packed.text()).toContain("which = 'product'");
+    const plain = await ask('/assets/app.js', 'gzip');
+    expect(plain.headers.get('content-encoding')).toBeNull();
+    expect(await plain.text()).toContain("which = 'product'");
+    const none = await ask('/assets/plain.js', 'br');
+    expect(none.headers.get('content-encoding')).toBeNull();
+    expect(await none.text()).toContain('packed = false');
+  });
 
   it('serves the bundle at the root', async () => {
     const res = await body('/');

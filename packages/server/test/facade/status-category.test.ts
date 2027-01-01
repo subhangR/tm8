@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 import type { StatusCategory } from '@tm8/contract';
 import { EntitySummarySchema } from '@tm8/contract';
 import {
+  ENTITY_COLUMNS,
   toEntitySummary,
   type AssemblyContext,
   type EntityRow,
@@ -235,7 +236,7 @@ describe('buildWhere: the category predicate', () => {
     const { sql } = await sqlFor({});
     expect(sql.some((s) => s.includes(PREDICATE))).toBe(false);
     // ...but the column is still selected, or no summary could carry a category.
-    expect(sql.some((s) => s.includes('e.status_category'))).toBe(true);
+    expect(ENTITY_COLUMNS).toContain('e.status_category');
   });
 
   it('is absent when the filter is present but EMPTY — an empty list is not "match nothing"', async () => {

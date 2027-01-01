@@ -123,3 +123,10 @@ if (typeof Range !== 'undefined') {
     Range.prototype.getClientRects = () => Object.assign([], { item: () => null });
   }
 }
+
+/* Parts of the app that are loaded when they are first shown (`src/kit/part.tsx`) are there before the first test, and
+   what those bring along too: a render in a test is the whole thing at once, as it was when everything was one script. */
+beforeAll(async () => {
+  const parts = (globalThis as { __tm8Parts?: Set<() => Promise<unknown>> }).__tm8Parts;
+  for (let had = 0; parts && parts.size > had;) { had = parts.size; await Promise.allSettled([...parts].map((load) => load())); }
+});

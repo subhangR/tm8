@@ -17,7 +17,7 @@
  *   3. the body owns its own bottom edge, so the panel mounts no attachment
  *      strip and no footer under a conversation that ends at its composer.
  */
-import { render } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { EntityDetail } from '@tm8/contract';
 import { getKind } from '../domain';
@@ -78,18 +78,13 @@ describe('the composed surface is the chat screen', () => {
     onSwitchToTerminal: () => undefined,
   });
 
-  it('mounts a surface for a chat rather than returning nothing', async () => {
+  it('hands a chat to the chat surface rather than returning nothing', () => {
     const detail = chatDetail();
     const node = conversationSurfaceFor(detail, detail.id, host());
-    expect(node).not.toBeUndefined();
-    const view = render(<>{node}</>);
-    /* The arm is behind a route boundary (`lazy`), exactly like the other
-       three, so the first paint is its Suspense fallback. Asserting THAT is
-       the honest synchronous claim: something mounted, and it is the chat
-       chunk's loader rather than the panel's "unavailable in this view" alert
-       — which is what a missing arm would have rendered. */
-    expect(view.container.querySelector('.tch-load')).not.toBeNull();
-    expect(view.container.querySelector('.pn-surface-host-missing')).toBeNull();
-    view.unmount();
+    /* The kept chat's outlet, which falls back to the chat screen for this chat. The screen itself wants a whole seam and
+       has suites of its own. */
+    const { adoption: _adoption, fallback, chatId } = (node as ReactElement<{ adoption: unknown; chatId: string; fallback: ReactElement<{ children: ReactElement<{ routeThreadId?: string }> }> }>).props;
+    expect(chatId).toBe(detail.id);
+    expect(fallback.props.children.props.routeThreadId).toBe(detail.id);
   });
 });

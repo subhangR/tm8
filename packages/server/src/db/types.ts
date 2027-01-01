@@ -147,6 +147,14 @@ export interface Querier {
   /** Raw parameterised SQL. READS ONLY — every write goes through `rpc`. */
   query<R = Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<R[]>;
   /**
+   * `query`, for a statement that is asked again and again and costs more to
+   * plan than to run. The connection keeps its plan under `name`, made once for
+   * any parameters, so `sql` must be the same text every time and must read its
+   * rows by key: a plan that depends on the values belongs in `query`.
+   * Optional, so that a stand-in for tests can leave it out.
+   */
+  prepared?<R = Record<string, unknown>>(name: string, sql: string, params: readonly unknown[]): Promise<R[]>;
+  /**
    * Call one of Cygnus's SECURITY DEFINER functions from db/migrations/007.
    *
    * `fn` is a bare qualified name (`public.create_task`); args bind

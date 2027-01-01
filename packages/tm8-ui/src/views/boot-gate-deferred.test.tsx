@@ -372,8 +372,9 @@ describe('boot: the non-gating reads are off the gate', () => {
     /* BOOT_READ_CONCURRENCY is 2 and it exists because unbounded per-kind
        reads approached the whole pool. Deferred reads still share that pool.
        The panel reads have resolved by `ready`, so anything in flight here is
-       the deferred queue. */
-    expect(h.peakDeferredConcurrency()).toBeLessThanOrEqual(2);
+       the deferred queue, and who the viewer is: one short read beside it,
+       since Work cannot begin without its answer. */
+    expect(h.peakDeferredConcurrency()).toBeLessThanOrEqual(3);
 
     await act(async () => { h.releaseAll(); });
   });

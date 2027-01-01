@@ -16,7 +16,10 @@
  * two pickers, they are small, and they change rarely. Tasks, docs and sessions
  * are deliberately NOT cached: those ARE paged, they change constantly, and a
  * stale row in a list is a lie about the work, whereas a stale row in a picker
- * is corrected the moment boot's authoritative read lands.
+ * is corrected the moment boot's authoritative read lands. (Since 2 January 2027
+ * those lists ARE kept, by `kept.ts` and under its rules: they say from when they
+ * are, and no row of them goes into the store. What is seeded here does, so the
+ * reason above still holds for this file.)
  *
  * THE HONEST LIMIT, stated rather than hidden. A cached row is a PHOTOGRAPH
  * from the last session. A teammate deleted while this browser was closed will

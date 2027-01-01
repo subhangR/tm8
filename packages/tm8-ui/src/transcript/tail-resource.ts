@@ -41,8 +41,10 @@
  *    is reported beside it with when it happened — so a surface can say that
  *    it is behind without blanking what it knows.
  *
- * The entry is deleted with its last subscriber: nothing here is a cache that
- * outlives the surfaces using it.
+ * The last few are held after their last subscriber has gone, so that going back
+ * to a session shows at once what was there. They ask for nothing meanwhile. Who
+ * comes back reads what is new since, and until that has landed the surface says
+ * nothing about now that it did not say before it was left.
  */
 import { useEffect, useRef, useState } from 'react';
 import { TRANSCRIPT_PULSE_MS, type EntityId, type SessionTranscriptEntry, type SessionTranscriptPage } from '@tm8/contract';
@@ -120,6 +122,9 @@ interface Entry {
   stopFeed: (() => void) | null;
   names: number;
 }
+
+/** So many sessions are held that nobody is looking at, the last ones left. */
+const HELD_AFTER = 12;
 
 /** A subscriber arriving this soon after a read settled takes that read. */
 const FRESH_MS = 1_000;
@@ -436,8 +441,8 @@ function entryFor(seam: TranscriptSeam, sessionId: EntityId): Entry {
       names: 0,
     };
     byId.set(sessionId, entry);
-    track(entry);
   }
+  if (entry.subscribers.size === 0) track(entry);
   return entry;
 }
 
@@ -496,7 +501,14 @@ export function subscribeTail(
       stopListening(entry);
       untrack(entry);
       const byId = stores.get(seam);
-      if (byId?.get(sessionId) === entry) byId.delete(sessionId);
+      if (!byId || byId.get(sessionId) !== entry) return;
+      byId.delete(sessionId);
+      if (entry.snapshot.page === null) return;
+      /* The walk that was under way when it was left is not one any more. */
+      if (entry.snapshot.older.phase === 'loading') entry.snapshot = { ...entry.snapshot, older: IDLE };
+      byId.set(sessionId, entry);
+      const left = [...byId.values()].filter((one) => one.subscribers.size === 0);
+      for (const one of left.slice(0, Math.max(0, left.length - HELD_AFTER))) byId.delete(one.sessionId);
     },
   };
 }

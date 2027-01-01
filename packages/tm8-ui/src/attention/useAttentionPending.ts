@@ -32,7 +32,7 @@ import type {
 import type { Seam } from '../data/seam';
 
 /** Page size per status; follow every cursor so FYI cannot hide later actions. */
-export const PENDING_PAGE_LIMIT = 100;
+export const PENDING_PAGE_LIMIT = 200;
 /**
  * Quiet period before an event-triggered read. Under a steady stream of
  * `activity_touched` (every message in the space fires one) this IS the poll

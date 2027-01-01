@@ -2,10 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DurableWorkspaceEvent, EntityId, EntityKind, EntitySummary, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
+import { ofSpace, useKept, type KeptStore } from '../data/kept';
 import { launchedRowsFilter, tileChildCount, treeParentOf } from '../domain';
 import { createCoalescedTrigger } from '../views/event-refresh';
 
 const PAGE = 50;
+/** So many rows are kept for the next time. The list begins with fewer. */
+const KEPT = 120;
 /** Events come for one Space only. */
 const ELSEWHERE_MS = 30_000;
 
@@ -15,6 +18,8 @@ export interface KindTree {
   /** How many are under it, also before they are read. */
   countOf(row: EntitySummary): number;
   ready: boolean;
+  /** It is what was there last time, and from when. Null: it was just read. */
+  asOf: number | null;
   failed: boolean;
   /** There are older ones on the server. */
   older: boolean;
@@ -40,7 +45,9 @@ export function kindTree(rows: readonly EntitySummary[]): { roots: EntitySummary
   return { roots, kids };
 }
 
-export function useKindTree(seam: Seam, spaceId: SpaceId, kind: EntityKind, here: boolean): KindTree {
+export function useKindTree(seam: Seam, spaceId: SpaceId, kind: EntityKind, here: boolean, kept?: KeptStore): KindTree {
+  const key = ofSpace(spaceId, `kind/${kind}`);
+  const last = useKept<readonly EntitySummary[]>(kept, key);
   const [rows, setRows] = useState<ReadonlyMap<string, EntitySummary> | null>(null);
   const [failed, setFailed] = useState(false);
   const [next, setNext] = useState<string | null>(null);
@@ -91,9 +98,11 @@ export function useKindTree(seam: Seam, spaceId: SpaceId, kind: EntityKind, here
     const launched = kind === 'work_session' ? launchedRowsFilter([id]) : null;
     put(launched ? (await seam.query({ spaceId, kinds: [kind], filters: launched as { launchedBy: EntityId[] }, sort: 'activityAt_desc', limit: 100 })).page.items : (await seam.children(id, { limit: 100 })).items.filter((e) => e.kind === kind));
   }, [seam, spaceId, kind, put]);
-  const tree = useMemo(() => kindTree([...(rows?.values() ?? [])]), [rows]);
+  useEffect(() => { if (rows) kept?.put(key, [...rows.values()].slice(0, KEPT)); }, [rows, kept, key]);
+  const before = rows === null ? last : null;
+  const tree = useMemo(() => kindTree([...(rows?.values() ?? before?.data ?? [])]), [rows, before]);
   return {
-    roots: tree.roots, ready: rows !== null, failed, older: next !== null, readOlder, load, openUp,
+    roots: tree.roots, ready: rows !== null || before !== null, asOf: before?.at ?? null, failed, older: next !== null, readOlder, load, openUp,
     kidsOf: (id) => tree.kids.get(id) ?? [],
     countOf: (row) => tileChildCount(row, tree.kids.get(row.id)?.length ?? 0, kind === 'work_session'),
   };

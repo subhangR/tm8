@@ -2,7 +2,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { GateData } from '../../views/useGateData';
-import { readOutputs, useKept } from '../outputs';
+import { readOutputs, useOutputs } from '../outputs';
 import { Outputs, useSeen } from '../parts';
 import { RobotOf } from '../Robot';
 import type { IsleOf } from './FarSpace';
@@ -58,6 +58,6 @@ function Line({ spot, agent, isle, data, onPick, onPeek }: { spot: TownSpot; age
 function Made({ spaceId, taskId, sessionId, data, onPeek }: { spaceId: SpaceId; taskId: EntityId; sessionId: EntityId | null } & Pick<Parameters<typeof TaskList>[0], 'data' | 'onPeek'>) {
   const { seam } = data;
   const read = useCallback(() => readOutputs(seam, spaceId, taskId, sessionId), [seam, spaceId, taskId, sessionId]);
-  const made = useKept(seam, read, [taskId, sessionId].filter(Boolean).join(' '));
+  const made = useOutputs(seam, read, [taskId, sessionId].filter(Boolean).join(' '), spaceId, data.kept);
   return made && made.length > 0 ? <Outputs small all={made} data={data} onOpen={(e) => onPeek(e.id, e.kind, spaceId)} /> : null;
 }

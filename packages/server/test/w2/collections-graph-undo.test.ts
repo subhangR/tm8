@@ -154,7 +154,7 @@ function context(opName: OperationName, body: unknown): RequestContext {
 function readQuerier(rows: Array<EntityRow & { __sort: string; __sort_cursor: string }>): Querier {
   return {
     query: async <R>(sql: string): Promise<R[]> => {
-      if (sql.includes(' as __sort')) return rows as R[];
+      if (sql.includes(' as __sort') || sql.includes('/* entities:rows */')) return rows as R[];
       return [];
     },
     rpc: async <T>(): Promise<T> => ({}) as T,
@@ -209,7 +209,7 @@ describe('W2.G05 collection, graph, and undo handlers', () => {
     let edgeSql = '';
     const q: Querier = {
       query: async <R>(sql: string): Promise<R[]> => {
-        if (sql.includes(' as __sort')) return entityRows as R[];
+        if (sql.includes(' as __sort') || sql.includes('/* entities:rows */')) return entityRows as R[];
         if (sql.includes('from public.edges g')) {
           edgeSql = sql;
           return [{
@@ -273,7 +273,7 @@ describe('W2.G05 collection, graph, and undo handlers', () => {
     const q: Querier = {
       query: async <R>(sql: string, params: readonly unknown[] = []): Promise<R[]> => {
         captured.push({ sql, params });
-        if (sql.includes(' as __sort')) return [taskRow(ROOT_ID, 'Root', null, 1)] as R[];
+        if (sql.includes(' as __sort') || sql.includes('/* entities:rows */')) return [taskRow(ROOT_ID, 'Root', null, 1)] as R[];
         return [];
       },
       rpc: async <T>(): Promise<T> => ({}) as T,
@@ -295,7 +295,7 @@ describe('W2.G05 collection, graph, and undo handlers', () => {
         captured.push({ sql, params });
         // A FULL page (limit 1, two probe rows): a short first page is its own
         // total and issues no count — see `pageIsWholeMatch`.
-        return (sql.includes(' as __sort') ? fullPage() : []) as R[];
+        return (sql.includes(' as __sort') || sql.includes('/* entities:rows */') ? fullPage() : []) as R[];
       },
       rpc: async <T>(): Promise<T> => ({}) as T,
     };
@@ -317,7 +317,7 @@ describe('W2.G05 collection, graph, and undo handlers', () => {
     const q: Querier = {
       query: async <R>(sql: string, params: readonly unknown[] = []): Promise<R[]> => {
         captured.push({ sql, params });
-        return (sql.includes(' as __sort') ? fullPage() : []) as R[];
+        return (sql.includes(' as __sort') || sql.includes('/* entities:rows */') ? fullPage() : []) as R[];
       },
       rpc: async <T>(): Promise<T> => ({}) as T,
     };
@@ -343,7 +343,7 @@ describe('W2.G05 collection, graph, and undo handlers', () => {
     const q: Querier = {
       query: async <R>(sql: string, params: readonly unknown[] = []): Promise<R[]> => {
         captured.push({ sql, params });
-        return (sql.includes(' as __sort') ? fullPage() : []) as R[];
+        return (sql.includes(' as __sort') || sql.includes('/* entities:rows */') ? fullPage() : []) as R[];
       },
       rpc: async <T>(): Promise<T> => ({}) as T,
     };
@@ -379,7 +379,7 @@ describe('W2.G05 collection, graph, and undo handlers', () => {
     const q: Querier = {
       query: async <R>(sql: string, params: readonly unknown[] = []): Promise<R[]> => {
         captured.push({ sql, params });
-        return (sql.includes(' as __sort') ? fullPage() : []) as R[];
+        return (sql.includes(' as __sort') || sql.includes('/* entities:rows */') ? fullPage() : []) as R[];
       },
       rpc: async <T>(): Promise<T> => ({}) as T,
     };

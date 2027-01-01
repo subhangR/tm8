@@ -42,6 +42,7 @@ import type {
   Page,
   PostMessageInput,
   EntitySummary,
+  SpaceSettingsView,
   SpaceId,
   SpaceKindCounts,
   SpaceSummary,
@@ -58,7 +59,7 @@ import {
 import type { ConnectionState, LivenessSnapshot, Seam, SessionLiveness } from '../data/seam';
 import {
   browserWebSocketFactory,
-  createFixtureSeam,
+  fixtureSeam,
   createRealSeam,
   type RealControls,
 } from '../data';
@@ -106,6 +107,7 @@ import {
 } from '../domain/launch';
 import { memoryEpistemics, memoryScopeOf } from '../domain/memory';
 import { representedThreadMessageCount } from './message-thread';
+import { SPACES_KEY, ofSpace, type Kept, type KeptStore } from '../data/kept';
 import type { SpaceSessionHandle } from '../auth/space-sessions';
 import {
   indexLinkedPullRequests,
@@ -304,6 +306,8 @@ export interface ListPageState {
   /** Exact size of the match, when the server volunteered it; else absent and
       the caller must say "N+" rather than invent a number. */
   total?: number;
+  /** The rows are those of last time, and from when. Absent: they were read by this page. */
+  asOf?: number;
 }
 
 /**
@@ -659,6 +663,8 @@ export interface GateData {
    * them would let an unavailable counter read as "this space is empty".
    */
   countsFor: (kind: string) => { total: number; unseen: number } | undefined;
+  /** What was read of this server before, by this page or on an earlier visit. Absent: nothing is kept (no account, tests). */
+  kept?: KeptStore | undefined;
   /** Re-read the counters now — after a local action that changed what is seen. */
   refreshCounts: () => void;
   detailOf: (id: string) => EntityDetail | undefined;
@@ -799,6 +805,27 @@ export interface GateData {
 }
 
 /** Kinds the gate screen hydrates up front: the two workspace side panels. */
+/** What is kept of a Space so that the next visit begins with it: what the frame needs, and the lists that were on the screen. */
+interface LastTime {
+  settings: SpaceSettingsView;
+  viewerId: string | null;
+  lists: Readonly<Record<string, { rows: readonly EntitySummary[]; total?: number | undefined }>>;
+}
+const LISTS_KEPT = 12;
+const ROWS_KEPT = 60;
+/** The first time soon, for a visit that is over in a moment. */
+const KEEP_FIRST_MS = 600;
+const KEEP_AFTER_MS = 2_000;
+
+/** So many pages of a Space are held while the person is in another one. */
+const DETAILS_ASIDE = 12;
+
+/** The Space to begin with: the one the address names, or the one that was open last, or the first. */
+function beginWith(list: readonly SpaceSummary[], addressed: string | null | undefined, nodeKey: string): SpaceSummary | undefined {
+  const of = (id: string | null | undefined) => (id ? list.find((space) => space.id === id) : undefined);
+  return of(addressed) ?? of(readLastSpace(nodeKey)) ?? list[0];
+}
+
 export interface GateOptions {
   leftKind: string;
   rightKind: string;
@@ -818,6 +845,10 @@ export interface GateOptions {
   spaceSession?: SpaceSessionHandle;
   /** Stable node/viewer scope for cursor persistence; contains no credential. */
   cursorScope?: string;
+  /** Where lists are kept for the next visit (`data/kept.ts`). Absent: nothing is kept. */
+  kept?: KeptStore | undefined;
+  /** The Space that the address names, for a page that begins with one. It comes before the one that was open last. */
+  addressedSpace?: string | null | undefined;
   /**
    * THE SEAM INJECTION PORT.
    *
@@ -884,7 +915,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           webSocketFactory: browserWebSocketFactory(WebSocket),
           origin: location.origin,
         })
-      : createFixtureSeam();
+      : fixtureSeam();
   }
   const seam = seamRef.current;
   // The questionnaire block's port rides the same seam, registered once for
@@ -914,8 +945,16 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
   const spaceGeneration = useRef(0);
 
   const [ready, setReady] = useState(false);
+  /* The page is open on what was there last time, and the Space itself is not. Until it is, nothing is read for a list: what
+     happened between such a read and the moment from which events come would be in neither. */
+  const [early, setEarly] = useState(false);
+  const [before, setBefore] = useState<Kept<LastTime> | null>(null);
+  const settingsNow = useRef<SpaceSettingsView | null>(null);
   const [bootRevision, setBootRevision] = useState(0);
-  const [spaces, setSpaces] = useState<SpaceSummary[]>([]);
+  /* The Spaces of last time, and the one to begin with, so that what is read of a Space is asked for at once and not after
+     the list of them. The list is read all the same, and has the last word (see the effect that reads it). */
+  const { kept, addressedSpace } = options;
+  const [spaces, setSpaces] = useState<SpaceSummary[]>(() => kept?.peek<SpaceSummary[]>(SPACES_KEY)?.data ?? []);
   const [members, setMembers] = useState<readonly ActorSummary[]>([]);
   const [taskAxes, setTaskAxes] = useState<readonly import('@tm8/contract').TaskAxis[]>([]);
   const [taskWorkflows, setTaskWorkflows] = useState<readonly import('@tm8/contract').TaskWorkflow[]>([]);
@@ -923,7 +962,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
     undefined,
   );
   const [viewerActor, setViewerActor] = useState<ActorSummary | null>(null);
-  const [spaceId, setSpaceId] = useState<SpaceId>('' as SpaceId);
+  const [spaceId, setSpaceId] = useState<SpaceId>(() => beginWith(spaces, addressedSpace, nodeKeyOf(options.serverBaseUrl))?.id ?? ('' as SpaceId));
   const [menu, setMenu] = useState<ResolvedMenu>(() => resolveMenu(null));
   const [connection, setConnection] = useState<ConnectionState>(() => seam.getConnection());
   const [liveIds, setLiveIds] = useState<readonly string[]>([]);
@@ -1359,6 +1398,20 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
     bootIsWarming({ code: bootErrorCode, busy: bootBusy, failingSinceMs: bootFailingSince, nowMs: bootNow });
   const [authRequired, setAuthRequired] = useState(false);
 
+  /** What the settings of a Space say that the page needs: its menu, its people, its axes. */
+  const applySettings = useCallback((settings: SpaceSettingsView) => {
+    setMenu(resolveMenu(settings.menu ?? null));
+    // Rolling/fixture seams from before membership projection may omit the
+    // array. Treat that as unread membership, never as a fabricated actor.
+    setMembers((settings.members ?? []).map((member) => member.actor));
+    // Same posture as membership: a settings shape from before the axes
+    // projection reads as "none defined", never as a fabricated axis.
+    setTaskAxes(settings.taskAxes ?? []);
+    // W4 rides the same read with the same posture.
+    setTaskWorkflows(settings.taskWorkflows ?? []);
+    setSpaceDefaultProfileId(settings.defaultInteractionProfileId);
+  }, []);
+
   /**
    * Hydration is written as ONE idempotent, re-runnable function from day one
    * (§10.2.5): `onResync` means catch-up integrity was lost, and the only
@@ -1367,7 +1420,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
    * IT IS SPLIT IN TWO, AND THE SPLIT IS THE POINT.
    *
    * What `hydrate` AWAITS is what first paint genuinely cannot render without:
-   * the space's settings, the graph, and the rows of the two VISIBLE panels.
+   * the space's settings and the rows of the two VISIBLE panels, beside each other.
    * Everything else resolves after `setReady(true)` — see `deferred` at the
    * end of this function and its call site in the space-open effect.
    *
@@ -1453,44 +1506,8 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           maxAttempts: READ_MAX_ATTEMPTS,
           onFailure: () => {},
         }).catch(() => undefined);
-      const [settings] = await Promise.all([
-        gating(() => seam.spaceSettings(space)),
-        loadGraph(space, DEFAULT_WINDOW, generation),
-      ]);
-      if (!isCurrent()) return;
-      /* THE MENU RIDES `spaces.settings`; THERE IS NO SECOND READ.
-         `hydrate` used to call BOTH `seam.menu(space)` and
-         `seam.spaceSettings(space)`, and `SpaceSettingsView.menu` is the same
-         `MenuConfig`, off the same `space_menu_configs` row (server
-         `identity-spaces.ts` reads the table directly; `spaces.menu.get` reads
-         it through `get_space_menu`). Verified identical on the wire. ~12ms,
-         but a whole round trip and a whole pool slot per boot.
-
-         THE FAILURE POSTURES RECONCILE, and in the safe direction. The worry
-         is that `menu` soft-failed independently while `settings` does not, so
-         folding one into the other could turn a menu problem into a boot
-         failure. It cannot: `spaces.settings` ALREADY throws
-         `upstream_unavailable` when that row is missing, and again when the
-         assembled view (menu included) fails `SpaceSettingsViewSchema`. Every
-         condition the separate soft-fail was protecting against already failed
-         the boot through `settings`, on main, before this change. The
-         independent catch was decorative.
-
-         `resolveMenu` still absorbs the rest: a seam that omits `menu`
-         entirely (rolling nodes, fixture seams) reads as `absent` and lands on
-         the shipped default, exactly as a null from the deleted read did. */
-      setMenu(resolveMenu(settings.menu ?? null));
-      // Rolling/fixture seams from before membership projection may omit the
-      // array. Treat that as unread membership, never as a fabricated actor.
-      const memberActors = (settings.members ?? []).map((member) => member.actor);
-      setMembers(memberActors);
-      // Same posture as membership: a settings shape from before the axes
-      // projection reads as "none defined", never as a fabricated axis.
-      setTaskAxes(settings.taskAxes ?? []);
-      // W4 rides the same read with the same posture.
-      setTaskWorkflows(settings.taskWorkflows ?? []);
-      setSpaceDefaultProfileId(settings.defaultInteractionProfileId);
-
+      const settingsRead = gating(() => seam.spaceSettings(space));
+      const identityRead = recovering(() => seam.identity());
       const load = async (kind: string, limit?: number) => {
         const query = { spaceId: space, kinds: [kind], ...(limit ? { limit } : {}) } as unknown as CollectionQuery;
         // Same key shape rowsFor reads: an unfiltered, unsorted read is the
@@ -1520,7 +1537,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
       // justify a per-kind query on the GATE at all; the rail's counters come
       // from the one-query `spaces.counts` read, deferred below.
       const panelKinds = [...new Set([options.leftKind, options.rightKind])];
-      const gated = await mapLimit(panelKinds, BOOT_READ_CONCURRENCY, async (kind) => {
+      const gatedRead = mapLimit(panelKinds, BOOT_READ_CONCURRENCY, async (kind) => {
         // A panel kind that is ALSO a launch source keeps the launch limit.
         // The two roles are independent: `team_member` on the left panel is
         // still the picker's complete option set, and taking the server's
@@ -1535,7 +1552,40 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
         );
         return { kind, items };
       });
+      /* Beside each other: neither needs the other's answer, and one after the other they were two ways to the server. */
+      const [settings, gated] = await Promise.all([settingsRead, gatedRead]);
       if (!isCurrent()) return;
+      /* THE MENU RIDES `spaces.settings`; THERE IS NO SECOND READ.
+         `hydrate` used to call BOTH `seam.menu(space)` and
+         `seam.spaceSettings(space)`, and `SpaceSettingsView.menu` is the same
+         `MenuConfig`, off the same `space_menu_configs` row (server
+         `identity-spaces.ts` reads the table directly; `spaces.menu.get` reads
+         it through `get_space_menu`). Verified identical on the wire. ~12ms,
+         but a whole round trip and a whole pool slot per boot.
+
+         THE FAILURE POSTURES RECONCILE, and in the safe direction. The worry
+         is that `menu` soft-failed independently while `settings` does not, so
+         folding one into the other could turn a menu problem into a boot
+         failure. It cannot: `spaces.settings` ALREADY throws
+         `upstream_unavailable` when that row is missing, and again when the
+         assembled view (menu included) fails `SpaceSettingsViewSchema`. Every
+         condition the separate soft-fail was protecting against already failed
+         the boot through `settings`, on main, before this change. The
+         independent catch was decorative.
+
+         `resolveMenu` still absorbs the rest: a seam that omits `menu`
+         entirely (rolling nodes, fixture seams) reads as `absent` and lands on
+         the shipped default, exactly as a null from the deleted read did. */
+      applySettings(settings);
+      settingsNow.current = settings;
+      /* Who the viewer is in this Space. Work is theirs, so it cannot begin without it, and it is not kept waiting for the lists. */
+      const memberActors = (settings.members ?? []).map((member) => member.actor);
+      void identityRead.then((identity) => {
+        if (!isCurrent()) return;
+        const viewerMemberId = identity?.memberships.find((membership) => membership.spaceId === space)?.memberId;
+        setViewerActor(memberActors.find((member) => member.id === viewerMemberId) ?? null);
+      });
+
 
       /* EVERYTHING BELOW THIS LINE HAPPENS AFTER FIRST PAINT.
          Returned rather than started here, so the ordering is visible at the
@@ -1578,6 +1628,9 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
              seeded picker. */
           let launchReadFailed = false;
           const units: Array<() => Promise<void>> = [
+            /* The graph is one screen and the longest read there is: 2.3 s on a busy Space, in which nothing was on the
+               page. It says by itself where it stands (`graphLoad`), so its screen waits and no other. */
+            () => loadGraph(space, DEFAULT_WINDOW, generation),
             ...deferredLaunchKinds.map((kind) => async () => {
               // LAUNCH SOURCES ASK FOR THE WHOLE SET, EXPLICITLY. An unbounded
               // collections.query takes the server's DEFAULT_LIMIT of 50, and
@@ -1638,26 +1691,6 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
                 .then(() => seam.counts(space))
                 .catch(() => undefined);
               if (counts && isCurrent()) setKindCounts(counts);
-            },
-            // Display identity is an enhancement to boot, not an availability
-            // gate. Membership still drives the people filter when identity is
-            // unreadable; only the viewer-specific face stays absent — which
-            // is precisely why it can arrive a moment late. `memberActors` is
-            // closed over from the SETTINGS read that gated paint, so this
-            // unit needs no second membership read.
-            //
-            // RECOVERED: the deferred unit is the ONLY writer of `viewerActor`,
-            // so a failure leaves the viewer's own face absent for the whole
-            // session. That was already true on main (`identity` was
-            // `.catch(() => null)` inside the gating `Promise.all`, so a failure
-            // was already permanent) — this is not a regression being repaired,
-            // it is a standing gap the retry machinery can now close for free.
-            async () => {
-              const identity = (await recovering(() => seam.identity())) ?? null;
-              if (!isCurrent()) return;
-              const viewerMemberId = identity?.memberships
-                .find((membership) => membership.spaceId === space)?.memberId;
-              setViewerActor(memberActors.find((member) => member.id === viewerMemberId) ?? null);
             },
             /* RECOVERED, AND THIS ONE IS A REPAIR RATHER THAN AN IMPROVEMENT.
                `projects` is the single read whose recoverability the gate split
@@ -1828,8 +1861,11 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           if (cancelled) return;
           setAuthRequired(false);
           setSpaces(list);
-          const first = list[0];
-          if (!first) {
+          /* A Space that is not in it is not this person's any more, whatever was kept of it. */
+          kept?.drop((key) => key.includes('/') && !list.some((space) => key.startsWith(`${space.id}/`)));
+          kept?.put(SPACES_KEY, list);
+          if (list.length === 0) {
+            setSpaceId('' as SpaceId);
             // ZERO SPACES IS A STATE, NOT A WAIT. This used to `return` and
             // leave the spinner up forever — an empty node looked identical
             // to a hung one. There is nothing to open, so say so and stop.
@@ -1850,9 +1886,11 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           // never an assertion: it is only honoured when the node's own list
           // still contains it, so a deleted or no-longer-visible space falls
           // back to the first exactly as before.
-          const remembered = readLastSpace(nodeKeyOf(options.serverBaseUrl));
-          const chosen = list.find((space) => space.id === remembered) ?? first;
-          setSpaceId(chosen.id);
+          //
+          // And before it the one that the address names: opening another one
+          // first, to leave it a moment later, was a whole boot for nothing.
+          const chosen = beginWith(list, addressedSpace, nodeKeyOf(options.serverBaseUrl))!;
+          setSpaceId((now) => (list.some((space) => space.id === now) ? now : chosen.id));
           return;
         } catch (error: unknown) {
           // AN UNREACHABLE NODE IS A NORMAL STATE, not a crash.
@@ -1893,7 +1931,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
       if (delayHandle !== undefined) clearTimeout(delayHandle);
       unsubscribe?.();
     };
-  }, [seam]);
+  }, [seam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openedSpace = useRef<SpaceId | null>(null);
   // Read through a ref: the handle is per server, and App remounts this tree
@@ -1914,10 +1952,24 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
 
     // One selected space owns this cache. Resetting here prevents details,
     // messages and graph indexes from accumulating across space switches.
+    // The pages that were open last are put aside first, for the way back.
+    if (previous && previous !== spaceId) {
+      kept?.put(ofSpace(previous, 'details'), Object.values(domain.store.getState().details).slice(-DETAILS_ASIDE), { disk: false });
+    }
     domain.store.getState().reset();
+    const aside = kept?.peek<EntityDetail[]>(ofSpace(spaceId, 'details'))?.data ?? [];
+    if (previous && previous !== spaceId && aside.length > 0) {
+      for (const detail of aside) domain.store.getState().ingestDetail(detail);
+      // Marked as behind, since nobody told this page of a save meanwhile: a panel that opens on one shows it, reads it
+      // again at once, and says that it is an older one when that takes long (`PageAge`).
+      domain.store.setState({ staleDetails: Object.fromEntries(aside.map((detail) => [detail.id, detail.version])) });
+    }
     domain.beginEventBuffering();
 
     setReady(false);
+    setEarly(false);
+    setBefore(null);
+    settingsNow.current = null;
     setBootError(null);
     setBootErrorCode(null);
     // Row claims and row cache have the same lifetime. Keeping a claim across
@@ -1929,6 +1981,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
     listReads.current.clear();
     pagesInFlight.current.clear();
     pulledDetails.current.clear();
+    for (const id of Object.keys(domain.store.getState().details)) pulledDetails.current.add(id);
     pulledMessages.current.clear();
     detailReadsInFlight.current.clear();
     messageReadsInFlight.current.clear();
@@ -1986,6 +2039,21 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
       domain.store.getState().ingestSummaries(seeded);
     }
 
+    /* LAST TIME, in the frame that the new answers are on their way in. It is shown, and nothing else: no row of it goes
+       into the store, its lists say from when they are (`pageStateOf`), and each is replaced by the read of its own. */
+    let opened = false;
+    const beginWithLast = (last: Kept<LastTime> | null) => {
+      if (!last || cancelled || opened || generation !== spaceGeneration.current || settingsNow.current) return;
+      applySettings(last.data.settings);
+      setViewerActor((last.data.settings.members ?? []).map((member) => member.actor).find((member) => member.id === last.data.viewerId) ?? null);
+      setBefore(last);
+      setEarly(true);
+      setReady(true);
+    };
+    const lastKey = ofSpace(spaceId, 'gate');
+    if (kept?.peek(lastKey)) beginWithLast(kept.peek<LastTime>(lastKey));
+    else if (kept?.has(lastKey)) void kept.take<LastTime>(lastKey).then(beginWithLast);
+
     // Same retry law as the spaces read above, including the overload-aware
     // backoff — hydration is the HEAVY read set (a dozen-plus requests), so a
     // fast retry of it against a 503ing node is the storm's worst case:
@@ -2009,6 +2077,8 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           await spaceSessionRef.current?.enterSpace(spaceId);
           if (cancelled || generation !== spaceGeneration.current) return;
           await seam.openSpace(spaceId);
+          opened = true;
+          if (!cancelled && generation === spaceGeneration.current) setEarly(false);
           if (cancelled || generation !== spaceGeneration.current) {
             if (openedSpace.current !== spaceId) seam.closeSpace(spaceId);
             return;
@@ -2069,6 +2139,10 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
              version, exactly like the first attempt would have been. */
           if (cancelled || generation !== spaceGeneration.current) return;
           seam.closeSpace(spaceId);
+          // It could not be opened, and that is what the page has to say, whatever there was last time.
+          setReady(false);
+          setEarly(false);
+          setBefore(null);
           reportBootFailure(error);
           await new Promise<void>((resolve) => {
             delayHandle = setTimeout(resolve, bootRetryDelayMs(attempt, error));
@@ -2243,6 +2317,29 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
     };
   }, [ready, spaceId, domain, options.serverBaseUrl]);
 
+  /* And the frame and its lists, for the next visit: what this page has read, and never what it was given to begin with. */
+  const listsNow = useRef({ rows, entities, viewerId: viewerActor?.id ?? null });
+  listsNow.current = { rows, entities, viewerId: viewerActor?.id ?? null };
+  useEffect(() => {
+    if (!kept || !ready || early || !spaceId) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const keep = () => {
+      timer = undefined;
+      const settings = settingsNow.current;
+      const now = listsNow.current;
+      if (!settings) return;
+      const lists = Object.entries(now.rows).filter(([, page]) => page.ids.length > 0).slice(-LISTS_KEPT).map(([key, page]) => [key, {
+        rows: page.ids.slice(0, ROWS_KEPT).flatMap((id) => { const row = now.entities[id as EntityId]; return row && row.deletedAt === null ? [row] : []; }),
+        ...(page.total === undefined ? {} : { total: page.total }),
+      }] as const);
+      kept.put(ofSpace(spaceId, 'gate'), { settings, viewerId: now.viewerId, lists: Object.fromEntries(lists) } satisfies LastTime);
+    };
+    const note = () => { timer ??= setTimeout(keep, KEEP_AFTER_MS); };
+    timer = setTimeout(keep, kept.peek<LastTime>(ofSpace(spaceId, 'gate'))?.before === false ? KEEP_AFTER_MS : KEEP_FIRST_MS);
+    const stop = domain.store.subscribe(note);
+    return () => { clearTimeout(timer); stop(); };
+  }, [kept, ready, early, spaceId, domain, rows]);
+
   // Catch-up integrity lost ⇒ restart the full open/reset/hydrate lifecycle.
   // Buffer immediately because React runs the restarted effect after this
   // callback returns; events arriving in that gap still belong after snapshot.
@@ -2344,7 +2441,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
   const ensureKind = useCallback(
     (kind: string) => {
       const key = rowsKey(kind, undefined, undefined);
-      if (!spaceId || rowsRef.current[key] || listReads.current.has(key)) return;
+      if (!spaceId || early || rowsRef.current[key] || listReads.current.has(key)) return;
       listReads.current.add(key);
       const generation = spaceGeneration.current;
       const query = { spaceId, kinds: [kind] } as unknown as CollectionQuery;
@@ -2361,7 +2458,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
         })
         .finally(() => { if (generation === spaceGeneration.current) listReads.current.delete(key); });
     },
-    [seam, spaceId, absorb, boundRows],
+    [seam, spaceId, early, absorb, boundRows],
   );
 
   useEffect(() => {
@@ -2771,7 +2868,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
             rowReads.current.set(key, { kind, filter, sort });
             queueMicrotask(() => setPendingTick((n) => n + 1));
           }
-          return EMPTY_ROWS;
+          return before?.data.lists[key]?.rows ?? EMPTY_ROWS;
         }
         const hit = projected.get(key);
         if (hit) return hit;
@@ -2779,7 +2876,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
         projected.set(key, out);
         return out;
       },
-    [rows, entities, spaceId, projected],
+    [rows, entities, spaceId, projected, before],
   );
 
   /**
@@ -2797,14 +2894,15 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
         const key = rowsKey(kind, filter, sort);
         rowRecency.current.touch(key);
         const page = rows[key];
-        if (page === undefined) return { hasMore: false, loading: true };
+        const last = page === undefined ? before?.data.lists[key] : undefined;
+        if (page === undefined) return { hasMore: false, loading: true, ...(before && last ? { asOf: before.at, ...(last.total === undefined ? {} : { total: last.total }) } : {}) };
         return {
           hasMore: page.nextCursor !== null,
           loading: page.loading,
           ...(page.total === undefined ? {} : { total: page.total }),
         };
       },
-    [rows],
+    [rows, before],
   );
 
   /**
@@ -2854,7 +2952,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
   // that boot or `ensureKind` has answered since, or is answering, is not read
   // again: see `listReads`.
   useEffect(() => {
-    if (!ready || !spaceId || pending.current.size === 0) return;
+    if (!ready || early || !spaceId || pending.current.size === 0) return;
     const reads = [...pending.current.entries()];
     const generation = spaceGeneration.current;
     pending.current.clear();
@@ -2872,7 +2970,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
         })
         .finally(() => { if (generation === spaceGeneration.current) listReads.current.delete(key); });
     }
-  }, [ready, spaceId, seam, pendingTick, absorb, boundRows]);
+  }, [ready, early, spaceId, seam, pendingTick, absorb, boundRows]);
 
   /**
    * KEEP `total` LIVE — the half of a list the event stream could not reach.
@@ -3450,6 +3548,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
       pageStateOf,
       loadMore,
       countsFor,
+      kept,
       refreshCounts,
       detailOf,
       capabilitiesOf,
@@ -3475,7 +3574,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
       domain,
       pull: (id: string) => void pull(id),
     }),
-    [ready, spaceId, spaces, members, taskAxes, taskWorkflows, refreshTaskAxes, refreshMenu, mentionOptions, skillOptions, viewerActor, menu, connection, bootError, bootErrorCode, bootWarming, authRequired, liveIds, livenessOf, rowsFor, boardFor, pageStateOf, loadMore, countsFor, refreshCounts, detailOf, refetchDetail, staleDetails, freshenDetail, connectionsOf, activity, messagePulses, graph, linkedPullRequestsOf, launch, ensureKind, selectSpace, acceptSpace, forgetSpace, spawn, postAndRefresh, messagesByAnchor, reconcileCommand, seam, options.serverBaseUrl, domain, pull],
+    [ready, spaceId, spaces, members, taskAxes, taskWorkflows, refreshTaskAxes, refreshMenu, mentionOptions, skillOptions, viewerActor, menu, connection, bootError, bootErrorCode, bootWarming, authRequired, liveIds, livenessOf, rowsFor, boardFor, pageStateOf, loadMore, countsFor, kept, refreshCounts, detailOf, refetchDetail, staleDetails, freshenDetail, connectionsOf, activity, messagePulses, graph, linkedPullRequestsOf, launch, ensureKind, selectSpace, acceptSpace, forgetSpace, spawn, postAndRefresh, messagesByAnchor, reconcileCommand, seam, options.serverBaseUrl, domain, pull],
   );
 
   return data;

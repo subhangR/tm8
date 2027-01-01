@@ -21,7 +21,7 @@
  *      FILES·N section says "no files attached" rather than showing a dash.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { fileKindRef, filesPortFromSeam, nodePortFromSeam } from './port';
 
 async function firstSpaceId(seam: ReturnType<typeof createFixtureSeam>) {

@@ -32,7 +32,7 @@ import {
   type TeamMemberMode,
 } from '@tm8/contract';
 import type { Querier } from '../db/types.js';
-import { ENTITY_COLUMNS, ENTITY_FROM, iso, isoOrNull, loadActors, titleOf as rowTitleOf, type EntityRow } from './entity-read.js';
+import { iso, isoOrNull, loadActors, readEntityRows, titleOf as rowTitleOf } from './entity-read.js';
 
 const ACTIVITY_LIMIT = 50;
 const MESSAGE_LIMIT = 50;
@@ -329,10 +329,7 @@ export async function loadStoryPage(
   // Titles through the one title rule every surface uses (`titleOf`, kind-
   // correct, RLS-filtered), for the nodes and the personas behind the
   // sessions. Viewer-free, so `entities.context` can render the page too.
-  const titleRows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[])`,
-    [[...allIds, ...personaIds]],
-  );
+  const titleRows = await readEntityRows(q, [...allIds, ...personaIds]);
   const titleOf = new Map(titleRows.map((r) => [r.id, rowTitleOf(r)]));
   const title = (id: string) => titleOf.get(id) ?? 'Untitled';
 

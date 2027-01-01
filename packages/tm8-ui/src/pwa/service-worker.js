@@ -30,6 +30,10 @@
  * user-visible, per-entity "keep offline" that stores through the DOMAIN layer
  * with its own staleness UI. It is not a line in this file.
  *
+ * That shape exists since 2 January 2027: `src/data/kept.ts` holds the lists of
+ * the last visit, for one account on one server, dated where they are shown and
+ * gone with the sign-out. It is why this rule can stay as it is.
+ *
  * ==========================================================================
  * WHAT IT DOES CACHE, AND WHY SO LITTLE
  * ==========================================================================

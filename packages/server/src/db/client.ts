@@ -203,6 +203,19 @@ function makeQuerier(client: pg.PoolClient): Querier {
         throw translateDbError(err);
       }
     },
+    async prepared<R = Record<string, unknown>>(name: string, sql: string, params: readonly unknown[]): Promise<R[]> {
+      try {
+        // Left to itself Postgres plans anew for the first five runs on each
+        // connection, and compares costs after that. For this one statement,
+        // and for nothing else in the transaction, it takes the kept plan.
+        await client.query(`set local plan_cache_mode = 'force_generic_plan'`);
+        const result = await client.query({ name, text: sql, values: params as unknown[] });
+        await client.query(`set local plan_cache_mode = 'auto'`);
+        return result.rows as R[];
+      } catch (err) {
+        throw translateDbError(err);
+      }
+    },
     async rpc<T = unknown>(fn: string, args: readonly unknown[] = []): Promise<T> {
       const sql = rpcSql(fn, args.length);
       try {
@@ -325,7 +338,9 @@ export class PgDb implements Db {
       connectionString: options.databaseUrl,
       max: this.max,
       connectionTimeoutMillis: this.connectionTimeoutMillis,
-      idleTimeoutMillis: options.idleTimeoutMillis ?? 30_000,
+      // Long, because a connection is worth keeping: it holds the plans of `prepared`
+      // (9 MB for the entity read), and a new one makes them again.
+      idleTimeoutMillis: options.idleTimeoutMillis ?? 600_000,
       // Startup parameters, applied by the server per connection — a stuck
       // statement or an abandoned transaction is killed by Postgres itself,
       // so no Node-side failure mode can wedge a pooled client permanently.

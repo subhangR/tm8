@@ -22,7 +22,7 @@ import { blueprintNodeRef, type EntityId } from '@tm8/contract';
 import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
 import { FIXTURE_SPACE_ID } from '../fixtures';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { CraftScreen } from './CraftScreen';
 import { fixtureCraftSource } from './craft-source';
 import { BlueprintCanvas } from './BlueprintCanvas';
