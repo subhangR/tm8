@@ -372,6 +372,14 @@ describe('TM8 Symphony', () => {
     expect(within(town).getByTestId('town-side').textContent).toContain(taskQueued.title);
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(within(town).queryByTestId('town-side')).toBeNull());
+    /* What a desk means, how many of it there are, and which. */
+    fireEvent.click(within(town).getByTestId('town-desks'));
+    const many = within(town).getAllByTestId('town-desk').find((one) => Number(one.querySelector('em')!.textContent) > 0)!;
+    const count = Number(many.querySelector('em')!.textContent);
+    fireEvent.click(many);
+    expect(within(town).getAllByTestId('town-row')).toHaveLength(count);
+    fireEvent.click(within(town).getByTestId('town-close'));
+    expect(within(town).getAllByTestId('town-desk').length).toBeGreaterThan(count);
     fireEvent.click(within(town).getByTestId('town-working'));
     fireEvent.click(within(town).getByTestId('town-row'));
     fireEvent.click(within(town).getByTestId('town-open'));

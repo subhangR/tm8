@@ -1,21 +1,16 @@
 /** THE FLAT DRAWINGS: robots, desks, trees, the symbol of each place, and the ground they stand on. The ground serves both views. */
 import type { BotCompany } from '../../bots/resolve';
+import { drawDesk } from './desk-drawings';
+import type { Kind } from './kinds';
 import { PLACES, type Mood, type TownPlace, type Work } from './model';
 import { rowOf, type Land } from './land';
 import { darker, lighter, mix, rgb, type Paint } from './paint';
+import { box, disc, line, poly, ring, type Ctx } from './strokes';
 
 /** Width and height are of the land. Its foot is in the middle of the lower edge. */
 export interface Picture { canvas: HTMLCanvasElement; w: number; h: number }
-type Ctx = CanvasRenderingContext2D;
-type Dot = readonly [number, number];
 
 const SHARP = 26;
-const box = (g: Ctx, c: string, x: number, y: number, w: number, h: number, r = .12) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-const disc = (g: Ctx, c: string, x: number, y: number, r: number, squash = 1) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, r * squash, 0, 0, 7); g.fill(); };
-const through = (g: Ctx, dots: readonly Dot[]) => { g.beginPath(); dots.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
-const poly = (g: Ctx, c: string, ...dots: Dot[]) => { g.fillStyle = c; through(g, dots); g.closePath(); g.fill(); };
-const line = (g: Ctx, c: string, w: number, ...dots: Dot[]) => { g.strokeStyle = c; g.lineWidth = w; through(g, dots); g.stroke(); };
-const ring = (g: Ctx, c: string, w: number, x: number, y: number, r: number) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
 
 /** The hat says what kind of work it does. Its colour is the model's, like the body. */
 const HAT: Readonly<Record<Work, (g: Ctx, c: string, d: string) => void>> = {
@@ -107,11 +102,7 @@ export function drawings(paint: Paint) {
       for (const s of [-1, 1]) if (mood === 'rests' || mood === 'quiet') line(g, eye, .08, [s * .24, -1.47 + y], [s * .1, -1.47 + y]); else disc(g, eye, s * .17, -1.47 + y, .09);
       HAT[work](g, colour, deep);
     }),
-    desk: (open: boolean) => picture(`desk ${open}`, 3, 2, (g) => {
-      for (const x of [-1, 1]) line(g, darker(WOOD, .3), .16, [x, -.7], [x, -.12]);
-      box(g, darker(WOOD, .2), -1.25, -.95, 2.5, .34, .1); box(g, WOOD, -1.25, -1.22, 2.5, .42, .12); box(g, PAPER, -.55, -1.36, .9, .42, .05); line(g, METAL, .06, [-.4, -1.24], [.2, -1.24]); line(g, METAL, .06, [-.4, -1.1], [.05, -1.1]);
-      if (open) line(g, GOLD, .12, [.6, -1.3], [.85, -1.08]);
-    }),
+    desk: (kind: Kind, open: boolean) => picture(`desk ${kind} ${open}`, 3, 3.1, (g) => drawDesk(g, kind, open, paint)),
     flag: (company: BotCompany) => picture(`flag ${company}`, 3.6, 6, (g) => { line(g, c('trunk'), .17, [0, -.1], [0, -5.6]); disc(g, GOLD, 0, -5.7, .2); box(g, paint.company(company), .08, -5.45, 1.6, 1.05, .1); }),
     sprout: (kind: number) => picture(`sprout ${kind}`, 2, 2.6, (g) => { const leaf = darker(c(['leaf', 'leaf-2', 'leaf'][kind]!), .12); line(g, c('trunk'), .2, [0, -.1], [0, -.9]); disc(g, leaf, 0, -1.45, .78, 1.05); disc(g, lighter(leaf, .18), -.2, -1.72, .4); }),
     tree: (kind: number) => picture(`tree ${kind}`, 3.4, 4.2, (g) => {

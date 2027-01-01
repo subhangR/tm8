@@ -18,6 +18,8 @@ import { Icon, IconButton, Outputs } from '../parts';
 import { RobotOf } from '../Robot';
 import type { SpaceTasks } from '../space-tasks';
 import { FarSpace, useLaunchers, type IsleOf } from './FarSpace';
+import { Desks } from './Desks';
+import { KIND, type Kind } from './kinds';
 import { PLACE, percent, standsIn, teamOf, townOf, type Town as TheTown, type TownAgent, type TownPlace, type TownSpot } from './model';
 import { Progress } from './Progress';
 import type { IsleFacts } from './sea';
@@ -39,7 +41,7 @@ const NARROW = 620;
 const NAMES = 5;
 
 /** What is open beside the map: a list, or one thing that was picked. */
-type Beside = { list: 'tasks' | 'working' | 'needs' } | { list: TownPlace; isle: string } | { picked: string } | null;
+type Beside = { list: 'tasks' | 'working' | 'needs' | 'desks' } | { kind: Kind } | { list: TownPlace; isle: string } | { picked: string } | null;
 
 export interface TownProps {
   data: GateData;
@@ -110,7 +112,7 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
   const show = useCallback((id: string) => setBeside({ picked: id }), []);
   /* What lies beside the map covers a part of it. What was picked is brought into the rest. */
   useEffect(() => { if ((cover.current?.clientWidth ?? 0) > NARROW && keptTasks()) { setTasksOpen(true); setBeside({ list: 'tasks' }); } }, []);
-  const shape = !beside ? 'none' : 'list' in beside ? beside.list : 'one';
+  const shape = !beside ? 'none' : 'list' in beside ? beside.list : 'kind' in beside ? beside.kind : 'one';
   const cover = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const side = cover.current?.querySelector<HTMLElement>('.dt-side'), wide = (cover.current?.clientWidth ?? 0) > NARROW;
@@ -128,6 +130,8 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
   const working = isles.flatMap((isle) => [...isle.town.agents.values()].map((one): Line => ({ key: one.id, isle, spot: isle.town.spots.get(one.spot)!, agent: one })));
   const standing = (isle: IsleOf, all: readonly TownSpot[]): Line[] => all.map((one) => ({ key: one.id, isle, spot: one, agent: isle.town.agents.get(one.agents[0] ?? '') ?? null }));
   const needs = isles.flatMap((isle) => standing(isle, [...isle.town.spots.values()].filter((spot) => spot.asks)));
+  const kind = beside && 'kind' in beside ? beside.kind : null;
+  const ofKind = (one: Kind): Line[] => isles.flatMap((isle) => standing(isle, [...isle.town.spots.values()].filter((spot) => spot.kind === one && spot.place !== 'done')));
   const on = chosen ? isles.find((isle) => isle.town.agents.has(chosen) || isle.town.spots.has(chosen)) ?? null : null;
   const agent = chosen && on ? on.town.agents.get(chosen) ?? on.town.agents.get(on.town.spots.get(chosen)?.agents[0] ?? '') ?? null : null;
   const spot = chosen && on ? on.town.spots.get(chosen) ?? (agent ? on.town.spots.get(agent.spot) ?? null : null) : null;
@@ -157,9 +161,14 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
         <IconButton art="plus" label="Closer" onPress={() => scene.current?.zoom(1.4)} />
         <IconButton art="minus" label="Further away" onPress={() => scene.current?.zoom(1 / 1.4)} />
         <IconButton art="whole" label={several ? 'All islands' : 'The whole town'} onPress={() => { back(); scene.current?.home(); }} />
+        <IconButton art="ask" label="What the desks mean" onPress={() => (list === 'desks' ? back() : setBeside({ list: 'desks' }))} tag="town-desks" />
       </div>
       {isTasks ? (
         <Beside title="Tasks" says={null} onClose={() => openTasks(false)}><TaskList isles={isles} data={data} onPick={show} onPeek={onPeek} /></Beside>
+      ) : list === 'desks' ? (
+        <Beside title="Desks" says="The robot is who works. What stands on the desk is the kind of work." onClose={back}><Desks count={(one) => ofKind(one).length} onPick={(one) => setBeside({ kind: one })} /></Beside>
+      ) : kind ? (
+        <Beside title={KIND[kind].name} says={`${KIND[kind].thing} on the desk.`} onClose={() => setBeside({ list: 'desks' })}><Rows named={several} all={ofKind(kind)} none="Nothing of this kind at the moment." onPick={show} /></Beside>
       ) : list ? (
         <Beside title={place ? PLACE[place.name].name : list === 'working' ? 'Working' : 'Needs you'} says={place ? [several ? `In ${place.isle?.name ?? 'a Space that went quiet'}.` : '', PLACE[place.name].says].filter(Boolean).join(' ') : null} onClose={back}>
           {place ? <Rows all={place.isle ? standing(place.isle, standsIn(place.isle.town, place.name)) : []} none={place.name === 'docs' ? null : 'Nothing is here.'} onPick={show} />
@@ -241,6 +250,7 @@ function Look({ data, isle, named, spot, agent, reads, now, onPick, onOpenTask, 
       <dl>
         {named ? <div><dt>Space</dt><dd>{isle.name}</dd></div> : null}
         <div data-asks={spot.asks || undefined}><dt>State</dt><dd>{task?.word ?? (agent?.mood === 'asks' ? 'Asks you' : agent?.mood === 'quiet' ? 'Quiet' : 'Working')}</dd></div>
+        {spot.kind !== 'other' ? <div><dt>Work</dt><dd>{KIND[spot.kind].name}</dd></div> : null}
         {agent ? <div><dt>Now</dt><dd>{agent.now}</dd></div> : null}
         {far ? <div><dt>Done</dt><dd className="dt-far"><Progress far={far} /><span>{percent(far)}%, {far.done} of {far.of} {far.what}</span></dd></div> : null}
       </dl>

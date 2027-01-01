@@ -5,9 +5,9 @@
 import type { BoardSession } from '@tm8/contract';
 import { doing, isOver, nameOf } from '../../agents-board/agents';
 import type { Doing } from '../../agents-board/port';
-import { jobOf, type FamilyId } from '../../bots/characters';
-import { jobForName, modelLook, type BotCompany } from '../../bots/resolve';
+import { modelLook, type BotCompany } from '../../bots/resolve';
 import type { SymphonyTask } from '../symphony-model';
+import { kindOfMate, kindOfTitle, type Kind } from './kinds';
 
 /** Round the camp, always in these directions, so a person finds a place without looking for it. */
 export const PLACES = ['plan', 'find', 'design', 'build', 'test', 'review', 'done', 'docs'] as const;
@@ -23,30 +23,11 @@ export const PLACE: Readonly<Record<TownPlace, { name: string; says: string; at:
   docs: { name: 'Library', says: 'The docs and artifacts, and the writing in progress.', at: [-1, .84] },
 };
 
-/** What kind of work it is. An agent wears it as a hat. */
+/** The hat an agent wears says what it does. */
 export type Work = 'lead' | 'find' | 'design' | 'build' | 'check' | 'words';
-const HOME: Readonly<Record<Work, TownPlace>> = { lead: 'plan', find: 'find', design: 'design', build: 'build', check: 'test', words: 'docs' };
-const OF_FAMILY: Readonly<Record<FamilyId, Work>> = { lead: 'lead', build: 'build', check: 'check', data: 'find', make: 'design', ops: 'build', words: 'words', help: 'find' };
-
-const WORDS: readonly (readonly [Work, RegExp])[] = [
-  ['check', /\b(tests?|testing|qa|verif\w*|audit\w*|regression|e2e|smoke|validat\w*|check\w*)\b/i],
-  ['design', /\b(design\w*|redesign\w*|mock-?ups?|figma|ui|ux|wireframes?|layouts?|visuals?|logo|icons?|prototypes?|illustrat\w*|sketch\w*|draw\w*|colou?rs?)\b/i],
-  ['find', /\b(research\w*|explor\w*|investigat\w*|poc|spike|compar\w*|analy[sz]\w*|evaluat\w*|study|find out|look into|look up|discover\w*)\b/i],
-  ['words', /\b(docs?|document\w*|writ\w*|copy|readme|guides?|blog|posts?|notes?|prd|brief|content|script|newsletter|reports?)\b/i],
-  ['lead', /\b(plan|plans|planning|coordinat\w*|roadmap|epic|milestones?|strateg\w*|orchestrat\w*|kick-?off)\b/i],
-  ['build', /\b(build\w*|implement\w*|fix\w*|add|refactor\w*|bugs?|code|coding|migrat\w*|integrat\w*|api|develop\w*|backend|frontend|make|deploy\w*|releas\w*|ship\w*)\b/i],
-];
-/** The first telling word of a title decides. Null: it has none. */
-export function workOfTitle(title: string): Work | null {
-  let best: Work | null = null, first = Infinity;
-  for (const [work, words] of WORDS) { const at = title.search(words); if (at >= 0 && at < first) { first = at; best = work; } }
-  return best;
-}
-/** What a teammate's name says it does. Null: a name that says no job. */
-function workOfName(name: string | null | undefined): Work | null {
-  const job = name ? jobForName(name) : 'worker';
-  return job === 'worker' ? null : OF_FAMILY[jobOf(job)!.fam];
-}
+/** Where each kind of work is done, and the hat for it. */
+const HOME: Readonly<Record<Kind, TownPlace>> = { plan: 'plan', find: 'find', design: 'design', code: 'build', fix: 'build', test: 'test', review: 'review', write: 'docs', ship: 'build', other: 'build' };
+const HAT: Readonly<Record<Kind, Work>> = { plan: 'lead', find: 'find', design: 'design', code: 'build', fix: 'build', test: 'check', review: 'check', write: 'words', ship: 'build', other: 'build' };
 
 export type Mood = 'asks' | 'works' | 'quiet';
 export interface TownAgent {
@@ -70,6 +51,8 @@ export interface TownSpot {
   id: string;
   title: string;
   place: TownPlace;
+  /** What kind of work it is. Its desk shows it. */
+  kind: Kind;
   /** Null: a session that works on no task of this Space. */
   task: SymphonyTask | null;
   agents: readonly string[];
@@ -106,15 +89,16 @@ const farOf = (task: SymphonyTask, kids: readonly SymphonyTask[]): Far | null =>
 };
 export const percent = (far: Far): number => Math.round((Math.min(far.done, far.of) / far.of) * 100);
 
-function placeOf(task: SymphonyTask, kids: readonly SymphonyTask[], sessions: readonly BoardSession[]): TownPlace {
+/** Its title says it, or else the teammate that works or worked on it. A task that was split up and says nothing is a plan. */
+const kindOf = (task: SymphonyTask, kids: readonly SymphonyTask[], sessions: readonly BoardSession[]): Kind =>
+  kindOfTitle(task.title) ?? (kids.length > 0 ? 'plan' : kindOfMate((sessions[0] ?? task.session)?.teammate?.title) ?? 'other');
+
+function placeOf(task: SymphonyTask, kind: Kind, sessions: readonly BoardSession[]): TownPlace {
   if (task.group === 'done') return 'done';
   const waits = sessions.some((s) => s.pullRequests.some((pr) => pr.state === 'open' && pr.fetchedAt !== null));
   if (task.status === 'in_review' || task.group === 'look' || waits) return 'review';
   if (sessions.length === 0 && task.status === 'open') return 'plan';
-  const named = workOfTitle(task.title);
-  if (named) return HOME[named];
-  if (kids.length > 0) return 'plan';
-  return HOME[workOfName((sessions[0] ?? task.session)?.teammate?.title) ?? 'build'];
+  return HOME[kind];
 }
 
 /** One name for one team, and two teams never share one. */
@@ -150,18 +134,19 @@ export function townOf({ tasks, sessions, doing: steps, launchedBy, now, before 
   const spots = new Map<string, TownSpot>();
   for (const task of tasks.values()) {
     const on = task.group === 'done' ? [] : at.get(task.id) ?? [];
-    spots.set(task.id, { id: task.id, title: task.title, place: placeOf(task, kids.get(task.id) ?? [], on), task, agents: on.map((s) => s.id), asks: task.group === 'needs', far: farOf(task, kids.get(task.id) ?? []) });
+    const kind = kindOf(task, kids.get(task.id) ?? [], on);
+    spots.set(task.id, { id: task.id, title: task.title, place: placeOf(task, kind, on), kind, task, agents: on.map((s) => s.id), asks: task.group === 'needs', far: farOf(task, kids.get(task.id) ?? []) });
   }
   const agents = new Map<string, TownAgent>();
   for (const s of live.values()) {
     const task = s.task ? tasks.get(s.task.id) : undefined;
-    const work = workOfName(s.teammate?.title) ?? workOfTitle(task?.title ?? s.title ?? '') ?? 'build';
+    const does = kindOfMate(s.teammate?.title), kind = kindOfTitle(s.title ?? '') ?? does ?? 'other';
     const known = steps?.get(s.id);
     const spot = task && task.group !== 'done' ? task.id : s.id;
     const asks = s.ask !== null || (task?.group === 'needs' && task.status !== 'blocked');
-    if (spot === s.id) spots.set(s.id, { id: s.id, title: nameOf(s), place: HOME[workOfTitle(s.title ?? '') ?? work], task: null, agents: [s.id], asks, far: null });
+    if (spot === s.id) spots.set(s.id, { id: s.id, title: nameOf(s), place: HOME[kind], kind, task: null, agents: [s.id], asks, far: null });
     agents.set(s.id, {
-      id: s.id, session: s, name: s.teammate?.title ?? nameOf(s), spot, company: modelLook(s.model).company, work, mood: asks ? 'asks' : s.status === 'idle' ? 'quiet' : 'works',
+      id: s.id, session: s, name: s.teammate?.title ?? nameOf(s), spot, company: modelLook(s.model).company, work: HAT[does ?? kindOfTitle(task?.title ?? s.title ?? '') ?? 'other'], mood: asks ? 'asks' : s.status === 'idle' ? 'quiet' : 'works',
       now: s.ask ? s.ask.words : doing(s, now, known), helpers: known?.helpers ?? 0, lead: null,
     });
   }

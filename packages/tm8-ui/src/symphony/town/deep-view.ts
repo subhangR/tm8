@@ -154,7 +154,7 @@ export const openDeepView: OpenView = (host, isles, camera, firstPaint) => {
     for (const { x, z, spot, team } of land.desks()) {
       if (spot.place === 'done') { const kind = scatter(spot.id) % 3; pool(`sprout ${kind}`, () => solids.sprout(kind)).add(at(x, TOP, z, .92 + kind * .06, .92 + kind * .06, .92 + kind * .06, kind)); continue; }
       const open = spot.agents.length > 0;
-      pool(`desk ${open}`, () => solids.desk(open)).add(at(x, TOP + (team ? .08 : 0), z + .1, team ? 1.02 : 1.12));
+      pool(`desk ${spot.kind} ${open}`, () => solids.desk(spot.kind, open)).add(at(x, TOP + (team ? .08 : 0), z + .1, team ? 1.02 : 1.12));
     }
     for (const [id, walker] of land.walkers) {
       const { agent, x, z, size, moving, age } = walker, team = town.teams.find((one) => one.head === id || one.kids.includes(id));
