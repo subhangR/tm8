@@ -13,6 +13,11 @@ import type { HttpClient } from '../data/real/http';
 export interface FoundAgent extends AgentFacts { id: string; title: string }
 /** The most that one search brings. */
 export const FOUND_MAX = 40;
+/**
+ * So far back it asks who talked to whom. Everybody at work is in the answer whatever the period is, and a whole day of a
+ * busy Space takes the server longer than it gives itself.
+ */
+export const DOING_HOURS = 2;
 /** So many of those that run are asked who started them, the last one active first. */
 export const LAUNCHED_MAX = 100;
 
@@ -98,7 +103,7 @@ export function createWorkBoardPort(http: Pick<HttpClient, 'call'>, onEvent: (cb
     conversation: (id) => http.call('tracking.pr.conversation', { params: { id } }),
     files: (id, page) => http.call('tracking.pr.files', { params: { id }, query: { page } }),
     find: async (spaceId, words) => agentsOf(await http.call<CollectionResult>('collections.query', { body: { spaceId, kinds: ['work_session'], filters: { words }, sort: 'activityAt_desc', limit: FOUND_MAX } })),
-    doing: async (spaceId) => doingNow(await http.call<TalkMap>('talk.map', { params: { spaceId } })),
+    doing: async (spaceId) => doingNow(await http.call<TalkMap>('talk.map', { params: { spaceId }, query: { from: new Date(Date.now() - DOING_HOURS * 3_600_000).toISOString() } })),
     launched: async (spaceId) => {
       const { page } = await http.call<CollectionResult>('collections.query', { body: { spaceId, kinds: ['work_session'], filters: { sessionStatus: ['spawning', 'running', 'idle'] }, sort: 'activityAt_desc', limit: LAUNCHED_MAX } });
       return new Map(page.items.flatMap(({ id, state }) => (state.kind === 'work_session' && state.launchedBy ? [[id, state.launchedBy] as const] : [])));

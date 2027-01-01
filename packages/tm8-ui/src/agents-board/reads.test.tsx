@@ -9,7 +9,7 @@ import type { AgentsBoard, DurableWorkspaceEvent } from '@tm8/contract';
 import { isGateOperation } from '../auth/space-sessions';
 import { createHttpClient } from '../data/real/http';
 import { EVERY_MINUTE } from '../observability/reads';
-import { FOUND_MAX, createWorkBoardPort, movesWork } from './port';
+import { DOING_HOURS, FOUND_MAX, createWorkBoardPort, movesWork } from './port';
 import { AFTER_MOVE_MS, AT_MOST_EVERY_MS, useWork, workReads, type WorkLive } from './reads';
 import { SPACE, board, session, workPort } from './work-board.testkit';
 
@@ -56,7 +56,8 @@ describe('the port', () => {
     const call = vi.fn(async () => answer);
     const port = createWorkBoardPort({ call } as never, () => () => undefined);
     expect([...await port.doing('sp-1')]).toEqual([[lead, { step, helpers: 2 }], [other, { step: null, helpers: 0 }]]);
-    expect(call).toHaveBeenLastCalledWith('talk.map', { params: { spaceId: 'sp-1' } });
+    const [, asked] = call.mock.lastCall as unknown as [string, { query: { from: string } }];
+    expect(Math.round((Date.now() - Date.parse(asked.query.from)) / 3_600_000)).toBe(DOING_HOURS);
     const inside = await port.inside('sp-1', lead!);
     expect(call).toHaveBeenLastCalledWith('talk.map', { params: { spaceId: 'sp-1' }, query: { session: lead } });
     expect([inside.step, inside.helpers.map((h) => h.key)]).toEqual([step, [`helper.${lead}.1`]]);
