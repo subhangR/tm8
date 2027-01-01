@@ -297,6 +297,39 @@ describe('style sync — live events (§4.3)', () => {
   });
 });
 
+describe('style sync — a server older than the page', () => {
+  it('keeps a look the server refuses on this device, and records it once the server knows it', async () => {
+    const fake = fakeSeam({ prefs: prefsView({ revision: 2 }) });
+    const known = fake.setPrefs.getMockImplementation()!;
+    fake.setPrefs.mockRejectedValue(collab('invalid_input'));
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    await chooseStyle(FACTORY_DARK.id);
+    await settle();
+    expect(getStyleState().ref).toBe(FACTORY_DARK.id);
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    expect(getStyleState().ref).toBe(FACTORY_DARK.id);
+    fake.setPrefs.mockImplementation(known);
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    expect(getStyleState()).toMatchObject({ ref: FACTORY_DARK.id, revision: 3 });
+    expect(localStorage.getItem('tm8ui.style.waiting')).toBeNull();
+  });
+
+  it('a newer choice from another device wins over the one that waits', async () => {
+    const fake = fakeSeam({ prefs: prefsView({ revision: 2 }) });
+    fake.setPrefs.mockRejectedValue(collab('invalid_input'));
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    await chooseStyle(FACTORY_DARK.id);
+    fake.stylePrefs.mockResolvedValue({ prefs: prefsView({ revision: 3, currentStyle: CHATGPT_DARK.id }) });
+    fake.emit({ type: 'identity.style_prefs.updated', revision: 3 } as never);
+    await settle();
+    expect(getStyleState().ref).toBe(CHATGPT_DARK.id);
+  });
+});
+
 describe('style sync — writes', () => {
   it('use() paints at once and records the ref with expectedRevision', async () => {
     const fake = fakeSeam({ prefs: prefsView({ revision: 2 }), styles: { [STYLE_REF]: doc(PAPER_A) } });
