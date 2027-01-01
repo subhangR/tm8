@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { AttentionRequest, DurableWorkspaceEvent, EntityId, EntitySummary, MessageView } from '@tm8/contract';
+import { useStore } from 'zustand';
 import { doing, isOver, past, whoOf } from '../agents-board/agents';
 import { useWork, type WorkReads } from '../agents-board/reads';
 import { RequestCard, useAttentionOptional, type NeedsYouDoors } from '../attention';
@@ -13,6 +14,7 @@ import { useMobileSurface } from '../mobile';
 import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
 import type { Clear } from './clear';
 import { asideOf } from './later';
+import { lookAt, looks, type Look } from './looks';
 import { absTime, useNow } from '../kit/time';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import { useLastWords } from '../transcript/last-words';
@@ -94,21 +96,29 @@ export interface TaskViewProps {
   busyOn(id: string): boolean;
   /** It was archived, so there is nothing here any more. */
   onGone(): void;
+  /** It stands in the panel beside another task: a way back, and one to have it whole. */
+  within?: { onBack(): void; onFull(): void } | undefined;
+  /** The panel beside it with its sub-tasks: how many there are, and whether it is there. */
+  aside?: { count: number; open: boolean; onTurn(): void } | undefined;
 }
 
-export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged, clear, busyOn, onGone }: TaskViewProps) {
+export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged, clear, busyOn, onGone, within, aside }: TaskViewProps) {
   const { data } = host;
   const { session } = task;
   const { oneSurface } = useMobileSurface();
   const { page, ready, failed, again } = useTaskPage(host, task.id, session?.id as EntityId ?? null);
   /* One task, three ways to look at it. What matters of it comes first. */
-  const [look, setLook] = useState<'timeline' | 'session' | 'details'>('timeline');
+  const kept = useStore(looks, (all) => all[task.id] ?? 'timeline');
+  const look: Look = kept === 'session' && !session ? 'timeline' : kept;
+  const setLook = useCallback((to: Look) => lookAt(task.id, to), [task.id]);
   /* Where the session puts its own controls: into the row of the task, and not in a head of its own. A phone has no room for that. */
-  const slotted = look === 'session' && !oneSurface;
+  const slotted = look === 'session' && !oneSurface && !within;
   const [stats, setStats] = useState<HTMLElement | null>(null);
   const [kind, setKind] = useState<HTMLElement | null>(null);
   const [verbs, setVerbs] = useState<HTMLElement | null>(null);
   const chrome = useMemo<EmbeddedChrome>(() => ({ verbsSlot: verbs, kindSlot: kind, statsSlot: stats, commonVerbsSlot: null, menuSlot: null, dangerSlot: null, omitFooter: true }), [verbs, kind, stats]);
+  /* Beside another task there is no room for the controls of a session. They are there when it is whole. */
+  const bare = useMemo<EmbeddedChrome>(() => ({ verbsSlot: null, kindSlot: null, statsSlot: null, commonVerbsSlot: null, menuSlot: null, dangerSlot: null, omitFooter: true }), []);
   const [problem, setProblem] = useState<string | null>(null);
   const now = useNow();
   const does = useWork(reads.doing, null, reads.onStep).data;
@@ -145,12 +155,14 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
       {/* ONE ROW, whichever way the task is looked at: what is below it is what the person came for. The session hands its
           controls and its context reading into it, so its terminal begins right under it. */}
       <header className="dk-task__head" data-look={look}>
-        <IconButton art="back" label="Previous session (←)" off={place.of < 2} onPress={() => onStep(-1)} tag="symphony-previous" />
-        <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="symphony-next" />
+        {within ? <IconButton art="back" label="Back to the sub-tasks" onPress={within.onBack} tag="symphony-aside-back" /> : <>
+          <IconButton art="back" label="Previous session (←)" off={place.of < 2} onPress={() => onStep(-1)} tag="symphony-previous" />
+          <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="symphony-next" />
+        </>}
         <RobotOf session={session} size={22} />
         <h2 title={task.title}>{task.title}</h2>
         <span className="dk-word" data-group={task.group}>{task.word}</span>
-        {task.points.of > 0 ? <button type="button" className="dk-quiet dk-head-points" title="Points done" onClick={() => setLook('details')} data-testid="symphony-points">{task.points.done} of {task.points.of}</button> : null}
+        {task.points.of > 0 && !within ? <button type="button" className="dk-quiet dk-head-points" title="Points done" onClick={() => setLook('details')} data-testid="symphony-points">{task.points.done} of {task.points.of}</button> : null}
         <span className="dk-gap" />
         {slotted ? <><div className="dk-slot dk-slot--stats" ref={setStats} /><div className="dk-slot dk-slot--kind" ref={setKind} /><div className="dk-slot dk-slot--verbs" ref={setVerbs} /></> : null}
         <div className="dk-looks" role="group" aria-label="How to see this task">
@@ -158,17 +170,20 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
           {session ? <button type="button" aria-pressed={look === 'session'} title="Session" aria-label="Session" onClick={() => setLook('session')} data-testid="symphony-session"><Icon art="terminal" /></button> : null}
           <button type="button" aria-pressed={look === 'details'} title="The task" aria-label="The task" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
         </div>
+        {within ? <IconButton art="open" label="Open it whole" onPress={within.onFull} tag="symphony-aside-full" /> : <>
+        {aside ? <button type="button" className="dk-btn dk-subs" aria-pressed={aside.open} title={aside.open ? 'Hide the sub-tasks' : 'Show the sub-tasks beside it'} onClick={aside.onTurn} data-testid="symphony-aside-turn"><Icon art="aside" />{aside.count}</button> : null}
         <IconButton art="plus" label="Add a sub-task" onPress={onSubTask} tag="symphony-subtask-new" />
         <IconButton art="archive" label="Archive" off={clear.busy} onPress={() => void clear.archive([task]).then(() => { if (asideOf(data.nodeKey).getState().gone.has(task.id)) onGone(); })} tag="symphony-archive" />
         {task.group !== 'done' ? <button type="button" className="dk-btn" disabled={clear.busy} onClick={() => void clear.done([task], { busyOn })} data-testid="symphony-done">Mark done</button>
           : <button type="button" className="dk-btn" disabled={clear.busy} onClick={() => void clear.back(task)} data-testid="symphony-reopen">Open again</button>}
+        </>}
       </header>
       {problem ? <p className="dk-told dk-task__told" role="alert">{problem}</p> : null}
 
       {look === 'details' ? <TaskPage task={task} tree={tree} host={host} made={page.made} now={now} clear={clear} busyOn={busyOn} onOpenTask={onOpenTask} onPeek={onPeek} onSubTask={onSubTask} onChanged={onChanged} /> : null}
       {look === 'session' && session ? (
         <div className="dk-hosted" data-testid="symphony-look" data-look={look}>
-          <HostedEntityColumn {...host} key={look} entityId={session.id as EntityId} omitConnectors embeddedChrome={slotted ? chrome : null} onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />
+          <HostedEntityColumn {...host} key={look} entityId={session.id as EntityId} omitConnectors embeddedChrome={slotted ? chrome : within ? bare : null} onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />
         </div>
       ) : null}
       <div className="dk-task__scroll" hidden={look !== 'timeline'} ref={scroller} onScroll={(event) => { const b = event.currentTarget; atEnd.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}>
