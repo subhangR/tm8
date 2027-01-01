@@ -5,8 +5,9 @@ import { NOW, ask, back, finished, pull, session, withPull } from '../../agents-
 import type { SymphonyTask } from '../symphony-model';
 import { BEDS, Land } from './land';
 import { isActive, Sea } from './sea';
+import { KIND, KINDS, kindOfMate, kindOfTitle } from './kinds';
 import { workIn } from './TaskList';
-import { PLACE, PLACES, percent, standsIn, townOf, whereOf, workOfTitle, type Town } from './model';
+import { PLACE, PLACES, percent, standsIn, townOf, whereOf, type Town } from './model';
 
 const tid = (n: number) => `task-${String(n).padStart(4, '0')}`;
 const task = (n: number, some: Partial<SymphonyTask> = {}): SymphonyTask => ({
@@ -31,7 +32,25 @@ describe('where a task stands', () => {
     expect(placeOf({ title: 'Fix it' }, [on(1, 1, withPull(pull(1, { state: 'draft' })))])).toBe('build');
     expect(placeOf({ title: 'Fix it' }, [on(1, 1, withPull(pull(1, { fetchedAt: null })))])).toBe('build');
   });
-  it('takes the first telling word of a title', () => { expect(workOfTitle('Test the new design')).toBe('check'); expect(workOfTitle('Thing')).toBeNull(); });
+});
+
+describe('the desk of a task', () => {
+  it.each([
+    ['Save trips offline', null], ['Build the login page', 'code'], ['Write the migration for payments', 'code'], ['Fix the seat map', 'fix'], ['Crash on old phones', 'fix'], ['Redesign the empty pages', 'design'], ['Test the new design', 'test'],
+    ['Add more tests for refunds', 'test'], ['Fix the flaky e2e test', 'test'], ['Review the pricing page', 'review'], ['Verify refunds', 'review'], ['New checkout page', null], ['Compare map libraries', 'find'], ['Write the guide', 'write'], ['Plan the release', 'plan'], ['Release 2.4', 'ship'],
+  ] as const)('goes by the first telling word of its title: %s', (title, kind) => expect(kindOfTitle(title)).toBe(kind));
+  it('goes by the job of its teammate where the title says nothing', () => {
+    expect(['Designer', 'Tester', 'Reviewer', 'Debugger', 'Backend engineer', 'Researcher', 'Coordinator', 'Writer', 'DevOps', 'Mira', null].map(kindOfMate)).toEqual(['design', 'test', 'review', 'fix', 'code', 'find', 'plan', 'write', 'ship', null, null]);
+    const kindAt = (one: Partial<SymphonyTask>, sessions: BoardSession[] = []) => town([task(1, one)], sessions).spots.get(tid(1))!.kind;
+    expect(kindAt({}, [on(1, 1, { teammate: { id: 'a', title: 'Designer' } as never })])).toBe('design');
+    expect(kindAt({ title: 'Fix it' }, [on(1, 1, { teammate: { id: 'a', title: 'Designer' } as never })])).toBe('fix');
+    expect(kindAt({})).toBe('other');
+  });
+  it('stays the same while the task goes from place to place', () => {
+    const spots = [{ status: 'open', group: 'resting' }, {}, { status: 'in_review', group: 'look' }].map((some) => town([task(1, { title: 'Build the login page', ...some } as never)]).spots.get(tid(1))!);
+    expect(spots.map(({ place, kind }) => [place, kind])).toEqual([['plan', 'code'], ['build', 'code'], ['review', 'code']]);
+  });
+  it('is a different one for every kind', () => expect(new Set(KINDS.map((kind) => KIND[kind].thing)).size).toBe(KINDS.length));
 });
 
 describe('who is in the town', () => {

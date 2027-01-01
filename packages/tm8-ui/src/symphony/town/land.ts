@@ -75,7 +75,7 @@ const campFor = (mates: number): number => (mates <= 8 ? 6.4 : mates <= 22 ? 8.6
 
 /* ------------------------------------------------------------- the island */
 
-const GAP = 3.2, SHORE = 6.5;
+const GAP = 3.2, SHORE = 6.5, ASIDE = .5;
 const unit = (place: TownPlace): { x: number; z: number; far: number } => { const [x, z] = PLACE[place].at, far = Math.hypot(x, z); return { x: x / far, z: z / far, far }; };
 
 function inside(ring: readonly At[], x: number, z: number): boolean {
@@ -301,13 +301,14 @@ export class Land {
     return this.town?.teams.find(({ head }) => { const round = this.roundAt(head); return round && Math.hypot(x - round.x, z - round.z) < round.r; })?.head ?? null;
   }
 
+  /** Behind the desk and a little to the left, so the thing on the desk hides nobody's face. */
   private standOf(agent: TownAgent): { at: At; place: TownPlace } | null {
     const town = this.town!, team = teamOf(town, agent.id), on = team && this.memberAt(agent.id);
-    if (team && on) return { at: [on[0], on[1] - (team.head === agent.id ? 0 : .95)], place: team.place };
+    if (team && on) return { at: team.head === agent.id ? on : [on[0] - ASIDE, on[1] - .95], place: team.place };
     const spot = town.spots.get(agent.spot), at = spot && this.spotAt(spot.id);
     if (!spot || !at) return null;
     const n = spot.agents.indexOf(agent.id);
-    return { at: [at[0] + (n % 3) * 1.1 * (n % 2 ? 1 : -1), at[1] - .95 - Math.trunc(n / 3) * .9], place: spot.place };
+    return { at: [at[0] - ASIDE + (n % 3) * 1.1 * (n % 2 ? 1 : -1), at[1] - .95 - Math.trunc(n / 3) * .9], place: spot.place };
   }
   sizeOf(agentId: string): number {
     const team = this.town && teamOf(this.town, agentId);

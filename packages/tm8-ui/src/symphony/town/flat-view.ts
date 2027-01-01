@@ -94,7 +94,7 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
         if (marked) mark(x, z, tree ? 1.1 : 1.75, .76, team && !paint.night ? 'ink' : 'paper');
         if (tree) { shade(x, z + .3, .7); put(art.sprout(scatter(spot.id) % 3), x, z + .4); return; }
         shade(x, z + .55, 1.25);
-        put(art.desk(spot.agents.length > 0), x, z + .6, team ? .92 : 1);
+        put(art.desk(spot.kind, spot.agents.length > 0), x, z + .6, team ? .92 : 1);
       });
     }
     for (const walker of land.walkers.values()) {
