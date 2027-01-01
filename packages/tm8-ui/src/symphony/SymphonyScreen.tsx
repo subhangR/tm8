@@ -173,7 +173,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
           <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={(who) => onPeek(who, 'team_member')} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
         ) : page === 'town' ? (
           <Town key={spaceId} data={data} here={here} sessions={sessions} reads={reads} spaceName={data.spaces.find((space) => space.id === spaceId)?.name ?? 'This Space'}
-            onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
+            onOpenTask={(one, space) => goIn(space, 'tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
         ) : (page === 'chats' || page === 'items') && id ? (
           <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => onPeek(e)} onClose={() => onGo('tasks')} /></div>
         ) : (page === 'tasks' || page === 'launch') && id ? (

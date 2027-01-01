@@ -16,6 +16,9 @@
 .dt-tag--place { font-size: var(--pn-fs-sm); }
 .dt-tag--small { padding: 1px 7px; font-size: var(--pn-fs-fine); }
 .dt-tag--camp { font-weight: 500; }
+.dt-tag--isle { max-width: 280px; padding: 5px 14px 6px; border-radius: 12px; background: var(--pn-x-page-bg); box-shadow: 0 2px 8px rgb(0 0 0 / .26); font-size: var(--pn-fs-body, 15px); font-weight: 600; }
+.dt-tag--isle small { font-size: var(--pn-fs-label); font-weight: 400; }
+.dt-tag--waits small { color: color-mix(in srgb, var(--pn-town-asks) 78%, var(--pn-ink)); font-weight: 600; }
 .dt-tag--job, .dt-tag--mate { padding: 2px 7px; border-radius: 7px; background: color-mix(in srgb, var(--pn-x-page-bg) 90%, transparent); }
 .dt-tag--mate { color: var(--dk-mute); }
 .dt-tag--on { z-index: 1; max-width: 300px; padding: 4px 9px; background: var(--pn-x-page-bg); box-shadow: 0 2px 8px rgb(0 0 0 / .28); font-weight: 600; }
@@ -25,10 +28,17 @@
 .dt-top { position: absolute; inset: 10px 12px auto; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none; }
 .dt-top > * { pointer-events: auto; }
 .dt-top h1 { margin: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pn-fs-body, 15px); font-weight: 600; padding: 6px 12px; border-radius: 99px; background: var(--pn-x-page-bg); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+/* Where to go: one name for each island, in one line. */
+.dt-isles { display: flex; max-width: 46%; overflow: hidden; border-radius: 99px; background: var(--pn-x-page-bg); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.dk .dt-isles button { min-width: 0; min-height: 32px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dk .dt-isles button + button { border-inline-start: 1px solid var(--pn-line); }
+.dk .dt-isles button:hover { background: var(--pn-hover); }
 .dk .dt-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 12px; border-radius: 99px; background: var(--pn-x-page-bg); box-shadow: 0 1px 3px rgb(0 0 0 / .18); white-space: nowrap; }
 .dk .dt-chip:hover { background: var(--pn-surface-2, var(--pn-x-page-bg)); text-decoration: underline; text-underline-offset: 3px; }
-.dk .dt-chip[aria-pressed='true'] { outline: 2px solid var(--pn-ink); outline-offset: -2px; }
+.dk .dt-chip--quiet { color: var(--dk-mute); }
+.dk .dt-chip[aria-pressed='true']:not(.dt-chip--quiet) { outline: 2px solid var(--pn-ink); outline-offset: -2px; }
 .dk .dt-chip[data-asks] { background: var(--pn-town-asks); color: white; }
+.dk .dt-pickisle { max-width: 220px; border: 0; font-weight: 600; }
 .dt-told { position: absolute; inset: 56px auto auto 12px; z-index: 2; padding: 6px 12px; border-radius: 8px; background: var(--pn-x-page-bg); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .dt-tools { position: absolute; inset: auto auto 14px 12px; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 10px; background: var(--pn-x-page-bg); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .dt-switch { display: flex; margin-inline-end: 4px; }
@@ -60,7 +70,7 @@
 .dt-said { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
 .dt-acts { display: flex; gap: 8px; margin-top: 16px !important; }
 @container dt (max-width: 620px) {
-  .dt-top h1 { display: none; }
+  .dt-top h1, .dt-isles { display: none; }
   .dt-side { inset: auto 8px 8px; width: auto; max-height: 56%; z-index: 4; }
   .dk .dt-chip { min-height: 40px; }
   .dk .dt-switch button, .dt-tools .dk-icon { min-height: 40px; }

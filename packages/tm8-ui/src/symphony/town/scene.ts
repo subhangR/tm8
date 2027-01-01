@@ -2,27 +2,28 @@
  * THE TOWN ON THE SCREEN: a view of the land, the camera over it, what is under the pointer, and the names that lie on it. It
  * runs by itself once it is open. The page around it tells it what the town is, and hears what was pressed.
  */
-import { Land, type Mate } from './land';
-import { PLACE, PLACES, percent, standsIn, type Town, type TownPlace } from './model';
+import { PLACE, PLACES, percent, standsIn, type TownPlace } from './model';
 import { paintOf } from './paint';
 import { openFlatView } from './flat-view';
+import { Sea, type Isle, type IsleFacts } from './sea';
 import { STRAIGHT, type Camera, type Marks, type TownView } from './view';
 
 export type Mode = '2d' | '3d';
 export interface SceneDoors {
   /** An agent, a desk or a tree was pressed, or nothing. */
   onPick(id: string | null): void;
-  onPlace(place: TownPlace): void;
+  onPlace(place: TownPlace, isle: string): void;
 }
 export interface TownScene {
-  show(town: Town, mates: readonly Mate[]): void;
+  /** The islands, the one of the Space the person is in first. */
+  show(isles: readonly IsleFacts[]): void;
   mark(id: string | null): void;
   /** Brings something into sight. */
   go(id: string): void;
   /** False: this browser cannot draw it, and the view stays as it was. */
   setMode(mode: Mode): Promise<boolean>;
-  /** The whole island. */
-  home(): void;
+  /** All of the sea, or one island. */
+  home(isle?: string): void;
   zoom(by: number): void;
   /** How much of the edges the page covers, in pixels. */
   cover(edges: Partial<Record<'top' | 'right' | 'bottom', number>>): void;
@@ -30,20 +31,22 @@ export interface TownScene {
 }
 
 const NEAREST = 46;
+/** From further away an island is one thing to press, with its name over it. */
+const FAR = 3.6;
 const cut = (words: string, max: number): string => (words.length > max ? `${words.slice(0, max - 1).trimEnd()}…` : words);
 
 interface Tag { el: HTMLElement; said: string; w: number; h: number; x: number; y: number; frame: number }
 
 export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { still: boolean }): TownScene {
-  const land = new Land(), camera: Camera = { x: 0, z: 0, zoom: 6, ...STRAIGHT }, goal = { x: 0, z: 0, zoom: 6, on: false }, marks: Marks = { over: null, picked: null, place: null };
+  const sea = new Sea(Math.min(1.7, Math.max(.4, (host.clientWidth || 1) / (host.clientHeight || 1)))), { isles } = sea, camera: Camera = { x: 0, z: 0, zoom: 6, ...STRAIGHT }, goal = { x: 0, z: 0, zoom: 6, on: false }, marks: Marks = { over: null, picked: null, place: null, isle: null };
   const covered = { top: 30, right: 0, bottom: 0 }, tags = document.createElement('div');
   tags.className = 'dt-tags';
   tags.setAttribute('aria-hidden', 'true');
-  let paint = paintOf(host), view: TownView = openFlatView(host, land, camera, paint), W = host.clientWidth || 1, H = host.clientHeight || 1, whole = true, ready = false, closed = false;
+  let paint = paintOf(host), view: TownView = openFlatView(host, isles, camera, paint), W = host.clientWidth || 1, H = host.clientHeight || 1, whole = true, ready = false, closed = false;
   host.append(tags);
 
   /* ------------------------------------------------------------ the camera */
-  const nearest = (zoom: number): number => Math.min(NEAREST, Math.max(Math.min(3, (W / (land.box.x1 - land.box.x0)) * .7), zoom));
+  const nearest = (zoom: number): number => Math.min(NEAREST, Math.max(Math.min(3, (W / (sea.box.x1 - sea.box.x0)) * .7), zoom));
   const jump = () => { camera.x = goal.x; camera.z = goal.z; camera.zoom = goal.zoom; goal.on = false; };
   const flat = (): number => (view.flat ? .86 : Math.sin(camera.tilt));
   /** Puts a point in the middle of what the page leaves free. */
@@ -55,10 +58,11 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     goal.on = true;
     if (still) jump();
   };
-  const home = (at?: 'once') => {
-    whole = true;
+  const home = (at?: 'once', isle?: string) => {
+    const one = isle === undefined ? null : sea.boxOf(isle);
+    whole = one === null;
     if (!view.flat) Object.assign(camera, STRAIGHT);
-    const { x0, x1, z0, z1 } = land.box;
+    const { x0, x1, z0, z1 } = one ?? sea.box;
     /* In 3D the near shore is larger than the middle. */
     fly((x0 + x1) / 2, (z0 + z1) / 2, (view.flat ? 1 : .94) * Math.min(20, (W - covered.right) / (x1 - x0 + 1), (H - covered.top - covered.bottom) / (z1 - z0 + 1) / flat()));
     if (at === 'once') jump();
@@ -72,7 +76,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     goal.on = whole = false;
   };
   const go = (id: string) => {
-    const at = land.where(id);
+    const at = sea.where(id);
     if (!at) return;
     whole = goal.on = false;
     const [x, y] = view.project(at.x, 1, at.z);
@@ -81,21 +85,24 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
   };
 
   /* ------------------------------------------------ what is under the pointer */
-  const pick = (px: number, py: number): { id: string } | { place: TownPlace } | null => {
-    const { town } = land;
-    if (!town) return null;
+  const pick = (px: number, py: number): { id: string } | { place: TownPlace; isle: string } | { place: null; isle: string } | null => {
+    const on = view.ground(px, py), under = sea.isleAt(...on);
+    if (isles.length > 1 && camera.zoom < FAR) return under ? { place: null, isle: under.id } : null;
     let best: string | null = null, near = Infinity;
     const test = (id: string, x: number, height: number, z: number, r: number, least: number, weight: number) => {
       const at = view.project(x, height, z), d = Math.hypot(at[0] - px, at[1] - py) / Math.max(least, r * camera.zoom);
       if (d < 1 && d * weight < near) { near = d * weight; best = id; }
     };
     if (camera.zoom > 4.5) {
-      for (const [id, walker] of land.walkers) if (!walker.gone) test(id, walker.x, 1.2, walker.z, 1.15 * walker.size, 11, .5);
-      for (const { x, z, spot } of land.desks()) test(spot.id, x, .8, z, spot.place === 'done' ? 1 : 1.6, 8, 1);
+      for (const { land, x: ox, z: oz } of isles) {
+        for (const [id, walker] of land.walkers) if (!walker.gone) test(id, walker.x + ox, 1.2, walker.z + oz, 1.15 * walker.size, 11, .5);
+        for (const { x, z, spot } of land.desks()) test(spot.id, x + ox, .8, z + oz, spot.place === 'done' ? 1 : 1.6, 8, 1);
+      }
     }
     if (best) return { id: best };
-    const on = view.ground(px, py), team = camera.zoom > 4.5 ? land.teamAt(...on) : null, place = land.placeAt(...on);
-    return team ? { id: team } : place ? { place } : null;
+    if (!under) return null;
+    const x = on[0] - under.x, z = on[1] - under.z, team = camera.zoom > 4.5 ? under.land.teamAt(x, z) : null, place = under.land.placeAt(x, z);
+    return team ? { id: team } : place ? { place, isle: under.id } : null;
   };
   const pointers = new Map<number, { x: number; y: number }>();
   let moved = 0, turning = false, pinch: { far: number; x: number; y: number } | null = null;
@@ -113,6 +120,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
       const on = event.pointerType === 'touch' ? null : pick(at.x, at.y);
       marks.over = on && 'id' in on ? on.id : null;
       marks.place = on && 'place' in on ? on.place : null;
+      marks.isle = on && 'isle' in on ? on.isle : null;
       host.classList.toggle('dt-on', on !== null);
       return;
     }
@@ -132,9 +140,9 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     pinch = null;
     if (pointers.size > 0 || !had || event.type !== 'pointerup' || moved >= 6 || turning) return;
     const at = spot(event), on = pick(at.x, at.y);
-    if (!on) doors.onPick(null); else if ('id' in on) doors.onPick(on.id); else doors.onPlace(on.place);
+    if (!on) doors.onPick(null); else if ('id' in on) doors.onPick(on.id); else if (on.place !== null) doors.onPlace(on.place, on.isle); else home(undefined, on.isle);
   };
-  const onLeave = () => { marks.over = marks.place = null; };
+  const onLeave = () => { marks.over = marks.place = marks.isle = null; };
   const onWheel = (event: WheelEvent) => { event.preventDefault(); const { x, y } = spot(event), by = event.deltaY * (event.deltaMode ? 18 : 1); zoomAt(x, y, Math.exp(-Math.max(-120, Math.min(120, by)) * (event.ctrlKey ? .01 : .0022))); };
   const onMenu = (event: MouseEvent) => event.preventDefault();
   const listeners = [['pointerdown', onDown], ['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onUp], ['pointerleave', onLeave], ['contextmenu', onMenu]] as const;
@@ -167,10 +175,8 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     return one;
   };
   const name = () => {
-    const { town } = land;
-    if (!town) return;
     frame += 1;
-    const z = camera.zoom, taken: Tag[] = [], sel = marks.picked;
+    const z = camera.zoom, taken: Tag[] = [], far = isles.length > 1 && z < FAR;
     /* The first one to ask for a piece of the screen has it. */
     const place = (one: Tag, always = false) => {
       const off = one.x > W || one.x + one.w < 0 || one.y > H || one.y + one.h < 0;
@@ -180,8 +186,24 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
       one.el.style.transform = `translate(${Math.round(one.x)}px,${Math.round(one.y)}px)`;
       taken.push(one);
     };
-    const over = (height: number, x: number, at: number) => view.project(x, height, at);
-
+    /* Each island says whose it is, over its far shore. From far away that is all it says. */
+    if (isles.length > 1) for (const isle of isles) {
+      const { land: { town, box }, x: ox, z: oz } = isle;
+      if (!town) continue;
+      const [x, y] = view.project(ox + (box.x0 + box.x1) / 2, 0, oz + box.z0 + 3), asks = [...town.spots.values()].filter((spot) => spot.asks).length;
+      const one = tag(`isle ${isle.id}`, asks > 0 ? 'isle dt-tag--waits' : 'isle', { title: cut(isle.name, W < 500 ? 16 : 28), note: [town.agents.size > 0 ? `${town.agents.size} working` : '', asks > 0 ? `${asks} ${asks === 1 ? 'needs' : 'need'} you` : ''].filter(Boolean).join(', ') }, x, y);
+      one.y -= one.h;
+      /* Its name stays whole at the edge, as long as the island is in sight. */
+      if (x > 0 && x < W) one.x = Math.max(4, Math.min(W - one.w - 4, one.x));
+      place(one, true);
+    }
+    if (!far) for (const isle of isles) nameIsle(isle, place);
+    for (const [key, one] of named) if (one.frame !== frame) { one.el.remove(); named.delete(key); }
+  };
+  const nameIsle = ({ id: isle, land, x: ox, z: oz }: Isle, place: (one: Tag, always?: boolean) => void) => {
+    const { town } = land, z = camera.zoom, sel = marks.picked;
+    if (!town) return;
+    const over = (height: number, x: number, at: number) => view.project(x + ox, height, at + oz);
     for (const [id, walker] of land.walkers) if (walker.agent.mood === 'asks' && !walker.gone) {
       const [x, y] = over(3.9 * walker.size, walker.x, walker.z), one = tag(`asks ${id}`, 'asks', z > 15 ? { title: '?', note: 'Needs you' } : { title: '?' }, x, y);
       one.y -= one.h;
@@ -195,11 +217,11 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
       place(one, true);
     }
     for (const one of PLACES) {
-      const c = land.centres[one], [x, y] = over(0, c.x, c.z + c.r - .4), count = one === 'docs' && town.made > 0 ? town.made : standsIn(town, one).length, plate = tag(`place ${one}`, z < 5 ? 'place dt-tag--small' : 'place', { title: PLACE[one].name, ...(count ? { count } : {}) }, x, y);
+      const c = land.centres[one], [x, y] = over(0, c.x, c.z + c.r - .4), count = one === 'docs' && town.made > 0 ? town.made : standsIn(town, one).length, plate = tag(`place ${isle} ${one}`, z < 5 ? 'place dt-tag--small' : 'place', { title: PLACE[one].name, ...(count ? { count } : {}) }, x, y);
       plate.y -= plate.h / 2;
       place(plate, true);
     }
-    if (z >= 6) { const [x, y] = over(0, 0, land.camp - .3), one = tag('camp', 'camp', { title: 'Camp', ...(land.free ? { note: `${land.free} free` } : {}) }, x, y); one.y -= one.h * .7; place(one); }
+    if (z >= 6) { const [x, y] = over(0, 0, land.camp - .3), one = tag(`camp ${isle}`, 'camp', { title: 'Camp', ...(land.free ? { note: `${land.free} free` } : {}) }, x, y); one.y -= one.h * .7; place(one); }
     if (z >= 5) for (const team of town.teams) { const round = land.roundAt(team.head); if (!round) continue; const [x, y] = over(0, round.x, round.z + round.r - .2), one = tag(`team ${team.head}`, 'team', { title: team.nick, count: team.kids.length + 1 }, x, y); one.y -= one.h / 2; place(one); }
 
     /* Under a desk: who or what, how far, and from close by what is going on. */
@@ -216,7 +238,6 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     jobs.sort((a, b) => a.first - b.first);
     for (const job of jobs) job.draw();
     if (close) for (const { mate, x, z: at } of land.resting) { const [px, py] = over(0, x, at + .3); place(tag(`mate ${mate.id}`, 'mate', { title: cut(mate.name, 16) }, px, py + 2)); }
-    for (const [key, one] of named) if (one.frame !== frame) { one.el.remove(); named.delete(key); }
   };
 
   /* -------------------------------------------------------------- the clock */
@@ -226,7 +247,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     const seconds = Math.min(.1, (now - last) / 1000 || 0);
     last = now;
     if (!ready || W < 2 || H < 2) return;
-    if (still) land.arrive(); else land.step(seconds);
+    for (const { land } of isles) { if (still) land.arrive(); else land.step(seconds); }
     if (goal.on) {
       const k = 1 - Math.exp(-seconds * 5.5);
       camera.x += (goal.x - camera.x) * k;
@@ -246,11 +267,11 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
   handle = requestAnimationFrame(tick);
 
   return {
-    show(town, mates) {
-      const { shape } = land;
-      land.settle(town, mates);
-      if (marks.over && !land.where(marks.over)) marks.over = null;
-      if (!ready) { ready = true; home('once'); } else if (whole && land.shape !== shape) home();
+    show(all) {
+      const { shape } = sea;
+      sea.settle(all);
+      if (marks.over && !sea.where(marks.over)) marks.over = null;
+      if (!ready) { ready = true; home('once'); } else if (whole && sea.shape !== shape) home();
     },
     mark(id) { marks.picked = id; },
     go,
@@ -259,7 +280,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
       try {
         const open = mode === '2d' ? openFlatView : (await import('./deep-view')).openDeepView;
         if (closed) return false;
-        const next = open(host, land, camera, paint);
+        const next = open(host, isles, camera, paint);
         view.dispose();
         view = next;
         host.append(tags);
@@ -269,7 +290,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
         return true;
       } catch { return false; }
     },
-    home: () => home(),
+    home: (isle) => home(undefined, isle),
     zoom: (by) => zoomAt((W - covered.right) / 2, H / 2, by),
     cover(edges) { Object.assign(covered, edges); if (whole && ready) home(); },
     dispose() {
