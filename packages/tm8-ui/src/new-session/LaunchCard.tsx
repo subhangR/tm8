@@ -199,6 +199,7 @@ export function LaunchCardShell({ onClose, onSubmit, onFiles, busy, blocked, sha
       <div
         ref={card}
         className="lcd"
+        data-dictation-box
         data-testid="launch-card"
         data-shake={shaking || undefined}
         data-drop={(dropping && takesFiles) || undefined}

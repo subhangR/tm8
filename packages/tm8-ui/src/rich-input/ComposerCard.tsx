@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Mic } from '../dictation';
 import { capOf, fieldFit } from './fieldFit';
 
 /**
@@ -75,10 +76,10 @@ export function ComposerCard({
     return () => observer.disconnect();
   }, []);
   return (
-    <div className={className ? `ri-card ${className}` : 'ri-card'} data-testid={testId}>
+    <div className={className ? `ri-card ${className}` : 'ri-card'} data-testid={testId} data-dictation-box>
       {above}
       <div
-        className="ri-host"
+        className="ri-host dt-host"
         ref={host}
         /* "More above" cue for a capped field (mockup 2c): `scroll` does not
            bubble, so it is caught on the way down. */
@@ -90,6 +91,7 @@ export function ComposerCard({
         }}
       >
         {field}
+        <Mic />
       </div>
       <div className="ri-card__foot">{foot}</div>
     </div>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useStore } from 'zustand';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import { createdIdOf, newEntityInput } from '../authoring';
+import { Mic } from '../dictation';
 import { Robot } from './Robot';
 import { LAUNCH_MODES, launchModelLabel } from './teammate-words';
 import type { GateData } from '../views/useGateData';
@@ -70,7 +71,10 @@ export function Teammates({ data, busyWith, onGive, onOpen }: {
       {making ? (
         <form className="dk-box" onSubmit={save}>
           <input ref={name} className="dk-box__name" aria-label="Name" placeholder="Name" autoFocus maxLength={80} />
-          <textarea ref={job} className="dk-box__words" rows={3} aria-label="What they do" placeholder="What do they do? For example: plans a job, hands it out and brings the results together." />
+          <div className="dt-host dt-line">
+            <textarea ref={job} className="dk-box__words" rows={3} aria-label="What they do" placeholder="What do they do? For example: plans a job, hands it out and brings the results together." />
+            <Mic />
+          </div>
           <div className="dk-box__row">
             <select ref={role} aria-label="Role">{ROLES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select>
             <span className="dk-gap" />
