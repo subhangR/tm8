@@ -7,7 +7,7 @@ import { BEDS, Land } from './land';
 import { isActive, Sea } from './sea';
 import { KIND, KINDS, kindOfMate, kindOfTitle } from './kinds';
 import { workIn } from './TaskList';
-import { PLACE, PLACES, standsIn, townOf, whereOf, type Town } from './model';
+import { PLACE, PLACES, shortly, standsIn, townOf, whereOf, type Town } from './model';
 import { dropOf, flightAt, lieOn, PLATFORM } from './camp';
 import { clockOf, NO_EXTRAS, type Extras, type Letter } from './extras';
 import { roleOf } from './roles';
@@ -286,18 +286,17 @@ describe('a team', () => {
   const tasks = [task(1, { title: 'Plan the release' }), task(2, { title: 'Fix a' }), task(3, { title: 'Fix b' }), task(4, { title: 'Test c' })];
   const all = [on(1, 1, { startedAt: back(90) }), on(2, 2, { startedAt: back(80) }), on(3, 3, { startedAt: back(70) }), on(4, 4, { startedAt: back(60) })];
   const by = new Map([2, 3, 4].map((n) => [session(n).id as string, session(1).id as string]));
-  it('is who one session started, called after it, where most of their work is', () => {
+  it('is who one session started, named after the task of that one, where most of their work is', () => {
     const now = town(tasks, all, { launchedBy: by }), [team] = now.teams;
     expect(now.teams).toHaveLength(1);
     expect(team).toMatchObject({ head: session(1).id, kids: [2, 3, 4].map((n) => session(n).id), place: 'build' });
-    expect([2, 3, 4].map((n) => now.nicks.get(session(n).id))).toEqual([1, 2, 3].map((n) => `${team!.nick} ${n}`));
+    expect(team!.name).toBe('Plan the release');
     expect(whereOf(now, now.spots.get(tid(4))!)).toBe('build');
     expect(standsIn(now, 'test')).toEqual([]);
   });
-  it('keeps its name, and the others keep theirs, when one of it ends', () => {
+  it('keeps its name when one of it ends', () => {
     const was = town(tasks, all, { launchedBy: by }), now = town(tasks, [all[0]!, { ...all[1]!, ...finished }, all[2]!, all[3]!], { launchedBy: by, before: was });
-    expect(now.teams[0]!.nick).toBe(was.teams[0]!.nick);
-    expect(now.nicks.get(session(4).id)).toBe(was.nicks.get(session(4).id));
+    expect(now.teams[0]!.name).toBe(was.teams[0]!.name);
   });
   it('is known by the task above, where nothing says who started it', () => {
     const now = town([task(1), task(2, { parentId: tid(1) as never })], [on(1, 1), on(2, 2)]);
@@ -307,10 +306,12 @@ describe('a team', () => {
     const round = new Map([[session(1).id as string, session(2).id as string], [session(2).id as string, session(1).id as string]]);
     expect([...town(tasks, all, { launchedBy: round }).agents.values()].filter((a) => a.lead)).toHaveLength(1);
   });
-  it('has a name of its own, however many there are', () => {
-    const many = Array.from({ length: 50 }, (_, n) => [session(2 * n + 10, { teammate: null }), session(2 * n + 11, { teammate: null })] as const);
-    const now = town([], many.flat(), { launchedBy: new Map(many.map(([head, kid]) => [kid.id as string, head.id as string])) });
-    expect(new Set(now.teams.map((team) => team.nick)).size).toBe(50);
+  it('has a title short enough for the map, and never half a word', () => {
+    expect(shortly('Plan the release', 22)).toBe('Plan the release');
+    expect(shortly('Make tm8 fast: first load, Symphony, switching and lists', 22)).toBe('Make tm8 fast');
+    expect(shortly('Lead: one design for dials', 40)).toBe('Lead: one design for dials');
+    expect(shortly('Dialog for docs and pull requests: a cleaner look', 30)).toBe('Dialog for docs and pull…');
+    expect(shortly('Work on: Dreamer daily sweep', 30)).toBe('Dreamer daily sweep');
   });
 });
 

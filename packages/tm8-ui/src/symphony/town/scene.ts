@@ -4,7 +4,7 @@
  */
 import { subscribeBotFinish } from '../../bots/finish-store';
 import { FRESH_MAX } from './extras';
-import { PLACE, PLACES, standsIn, type TownPlace } from './model';
+import { PLACE, PLACES, shortly, standsIn, type TownPlace } from './model';
 import { paintOf } from './paint';
 import { TASK_STATE, restWords } from './status';
 import { openFlatView } from './flat-view';
@@ -235,15 +235,15 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     const fresh = land.extras.fresh.length;
     if (fresh > 0 && z >= 4.5) { const [fx, fz] = land.platform(), [x, y] = over(0, fx, fz + 2.1); place(tag(`new ${isle}`, z < 9 ? 'new dt-tag--small' : 'new', { title: 'New for you', count: fresh >= FRESH_MAX ? `${FRESH_MAX - 1}+` : fresh }, x, y)); }
     if (land.post && z >= 6) { const [px, pz] = land.postAt(), [x, y] = over(0, px, pz + 1.7); place(tag(`post ${isle}`, z < 9 ? 'new dt-tag--small' : 'new', { title: 'Post office' }, x, y)); }
-    if (z >= 5) for (const team of town.teams) { const round = land.roundAt(team.head); if (!round) continue; const [x, y] = over(0, round.x, round.z + round.r - .2), one = tag(`team ${team.head}`, 'team', { title: team.nick, count: team.kids.length + 1, ...(team.todo > 0 && z > 9 ? { note: `${team.todo} not started` } : {}) }, x, y); one.y -= one.h / 2; place(one); }
+    if (z >= 5) for (const team of town.teams) { const round = land.roundAt(team.head); if (!round) continue; const [x, y] = over(0, round.x, round.z + round.r - .2), one = tag(`team ${team.head}`, 'team', { title: shortly(team.name, z > 14 ? 44 : z > 8 ? 30 : 22), count: team.kids.length + 1, ...(team.todo > 0 && z > 9 ? { note: `${team.todo} not started` } : {}) }, x, y); one.y -= one.h / 2; place(one); }
 
     /* Under a desk: who or what, how far, and from close by what is going on. */
     const close = z >= 13, jobs: { first: number; draw(): void }[] = [];
     for (const { x, z: at, spot, team } of land.desks()) {
       const on = spot.id === sel || spot.agents.includes(sel ?? '') || spot.id === marks.over || spot.agents.includes(marks.over ?? '');
       if (!on && (!close || (team ? z < 18 : spot.place === 'done' && z < 24))) continue;
-      const agent = town.agents.get(spot.agents[0] ?? ''), nick = team && agent ? town.nicks.get(agent.id) : undefined;
-      const words = { title: on ? cut(spot.title, 60) : nick ?? cut(spot.title, z > 22 ? 34 : 20), ...(spot.far && spot.place !== 'done' ? { bar: spot.far.percent } : {}), ...(agent && (on || z > (team ? 32 : 24)) ? { note: cut(nick && !on ? spot.title : [agent.now, on && spot.rest !== null ? restWords(spot.rest) : ''].filter(Boolean).join(', '), 60) } : on && spot.place !== 'done' ? { note: spot.broke?.word ?? TASK_STATE[spot.state].name } : {}) };
+      const agent = town.agents.get(spot.agents[0] ?? '');
+      const words = { title: on ? cut(spot.title, 60) : shortly(spot.title, z > 22 ? 34 : 22), ...(spot.far && spot.place !== 'done' ? { bar: spot.far.percent } : {}), ...(agent && (on || z > (team ? 32 : 24)) ? { note: cut([`${agent.name}: ${agent.now}`, on && spot.rest !== null ? restWords(spot.rest) : ''].filter(Boolean).join(', '), 60) } : on && spot.place !== 'done' ? { note: spot.broke?.word ?? TASK_STATE[spot.state].name } : {}) };
       const [px, py] = over(0, x, at + (spot.place === 'done' ? .5 : .75));
       if (px < -80 || px > W + 80 || py < 0 || py > H) continue;
       jobs.push({ first: on ? 0 : agent ? 1 : 2, draw: () => place(tag(`job ${spot.id}`, on ? 'job dt-tag--on' : 'job', words, px, py + 3), on) });
