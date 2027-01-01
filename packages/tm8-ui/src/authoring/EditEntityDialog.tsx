@@ -4,7 +4,7 @@ import { ProseField, type TriggerOption } from '../rich-input';
 import { RefusalCard } from './RefusalCard';
 import type { EntityEditHandle } from './useEntityEdit';
 import type { EntityEdits } from './commands';
-import { LoopEditDialog } from '../loops/LoopEditDialog';
+import { part } from '../kit/part';
 /**
  * THE PHONE ARRANGEMENT, IMPORTED BY THE COMPONENT AND NOT BY `index.ts`.
  *
@@ -21,6 +21,8 @@ import { LoopEditDialog } from '../loops/LoopEditDialog';
  * sheet to the component that draws the markup, so it cannot be lost that way.
  */
 import './authoring-phone.css';
+
+const LoopEditDialog = part('The loop', () => import('../loops/LoopEditDialog').then((m) => m.LoopEditDialog));
 
 /**
  * THE `editFields` DIALOG — one component, every kind, no kind literal.

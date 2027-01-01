@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CollabError } from '@tm8/contract';
 import { AuthGate, PASSES_STORAGE_KEY } from '../auth';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import type { Seam } from '../data/seam';
 import { LOCAL_SERVER, type UiServer } from '../servers';
 import { GateApp } from './GateApp';

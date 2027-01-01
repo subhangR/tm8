@@ -1,24 +1,11 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import './styles/tokens.css';
-import './styles/canvas-extra.css';
-import './styles/app.css';
-import './kit/kit.css';
-import './shell/shell.css';
-import './panels/panels.css';
-import './terminal/terminal.css';
-import './shell/palette.css';
-import './graph/graph.css';
-import './servers/server.css';
-import './transfer/transfer.css';
-import './join/join.css';
-// Native's component shape. Scoped to its foundation attribute; lazily loaded
-// feature sheets come later, so its rules also out-rank them on specificity.
-import './styles/native.css';
-// Factory's, scoped the same way.
-import './styles/factory.css';
+import './styles/sheets';
 import { installActiveStyle } from './theme/style-store';
 import { App } from './App';
+import { loadFixtureSeam } from './data';
+import { isRealSeamEnabled } from './views/realSeamFlag';
+import { loadFirstPage, loadTheRest } from './views/ahead';
 import { registerServiceWorker } from './pwa/register';
 import { installStaleBuildRecovery } from './pwa/stale-build';
 
@@ -44,11 +31,14 @@ installActiveStyle();
 // showing dead lazy surfaces. See src/pwa/stale-build.ts.
 installStaleBuildRecovery();
 
-createRoot(document.getElementById('root')!).render(
+loadFirstPage();
+
+void Promise.resolve(isRealSeamEnabled() ? undefined : loadFixtureSeam()).then(() => createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>,
-);
+));
 
 // Prod builds only, and only on a secure origin — see src/pwa/register.ts.
 registerServiceWorker();
+loadTheRest();

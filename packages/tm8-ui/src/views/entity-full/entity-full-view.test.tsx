@@ -15,7 +15,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { EntityId, EntityKind } from '@tm8/contract';
-import { createFixtureSeam } from '../../data';
+import { createFixtureSeam } from '../../data/fixtures/seam-fixture';
 import { EntityFullView, companionOf } from './index';
 import type { EntityFullPort, EntityResolution } from './index';
 

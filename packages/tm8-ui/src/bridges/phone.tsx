@@ -6,7 +6,9 @@ import type { LoopsClient } from '../loops/api';
 import { PhoneFormBody } from '../forms/PhoneFormBody';
 import { PullRequestBlock } from '../panels/bodies/GenericBody';
 import type { BridgesPort } from './api';
-import { BridgePageBlock } from './BridgePage';
+import { LOADING, part } from '../kit/part';
+
+const BridgePageBlock = part('The bridge', () => import('./BridgePage').then((m) => m.BridgePageBlock), LOADING);
 
 /**
  * THE PHONE BODY FOR A KIND WITH A PAGE BLOCK (BRIDGE-ENTITY-DESIGN §4.1

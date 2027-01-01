@@ -58,7 +58,7 @@ import {
 import type { ConnectionState, LivenessSnapshot, Seam, SessionLiveness } from '../data/seam';
 import {
   browserWebSocketFactory,
-  createFixtureSeam,
+  fixtureSeam,
   createRealSeam,
   type RealControls,
 } from '../data';
@@ -884,7 +884,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           webSocketFactory: browserWebSocketFactory(WebSocket),
           origin: location.origin,
         })
-      : createFixtureSeam();
+      : fixtureSeam();
   }
   const seam = seamRef.current;
   // The questionnaire block's port rides the same seam, registered once for

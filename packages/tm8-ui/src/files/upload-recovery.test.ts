@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { createFileUploadTask, safeUploadReason, UploadCancelledError } from './upload';
 
 const transient = () => Object.assign(new Error('lost response'), { code: 'upstream_unavailable', retryable: true });

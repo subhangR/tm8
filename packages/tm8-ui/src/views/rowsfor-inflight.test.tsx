@@ -14,7 +14,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { CollectionQuery } from '@tm8/contract';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { useGateData } from './useGateData';
 
 const RUNNING = { sessionStatus: ['running'] };

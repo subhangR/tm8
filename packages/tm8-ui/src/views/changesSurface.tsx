@@ -11,8 +11,10 @@
  */
 import type { ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
-import { SessionChangesBody } from '../git/SessionChangesBody';
+import { LOADING, part } from '../kit/part';
 import type { Seam, SessionLiveness } from '../data/seam';
+
+const SessionChangesBody = part('The changes', () => import('../git/SessionChangesBody').then((m) => m.SessionChangesBody), LOADING);
 
 export function changesSurfaceFor(
   seam: Seam | undefined,

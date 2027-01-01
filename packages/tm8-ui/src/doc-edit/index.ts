@@ -12,6 +12,7 @@
  */
 import './doc-edit.css';
 import './doc-print.css';
+import { LOADING, part } from '../kit/part';
 
 export {
   docBodyOf,
@@ -56,9 +57,8 @@ export { DocEditor } from './DocEditor';
 export { DocPreview } from './DocPreview';
 export { DocSource, type DocAttach } from './DocSource';
 export { DocSplitView } from './DocSplitView';
-export { RichBody, slashItems, type SlashItem } from './rich/RichBody';
-export { RichDocView } from './rich/RichDocView';
-export { encodeMinimal, reserialise, richExtensions, roundTrips } from './rich/markdown';
+/* The editor is 1.3 MB of script before it is packed, and nobody needs it to read. */
+export const RichDocView = part('The editor', () => import('./rich/RichDocView').then((m) => m.RichDocView), LOADING);
 export { BODY_FIELD, DocTitleField } from './DocTitleField';
 export { titleFromBody, useAutoTitle } from './autoTitle';
 export { clearLiveTitle, setLiveTitle, useLiveTitle } from './liveTitles';

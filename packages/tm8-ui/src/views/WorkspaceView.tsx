@@ -26,7 +26,7 @@ import {
   rootBirthDispatch,
   type DetailReasons,
 } from '../panels';
-import { EntityHelpOverlay } from '../entity-help/EntityHelpOverlay';
+import { EntityHelpOverlay } from '../entity-help/Later';
 import { useRowLifecycle } from './useRowLifecycle';
 import { EntityVerbs } from './EntityVerbs';
 import type { ActionContext, ActionRef, CollectionMode } from '../domain/types';

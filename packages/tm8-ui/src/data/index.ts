@@ -5,7 +5,7 @@
  * locked — LLD C-2). This module exposes the implementations.
  */
 export type * from './seam';
-export { createFixtureSeam, FIXTURE_NODE_BOOT_ID } from './fixtures/seam-fixture';
+export { fixtureSeam, loadFixtureSeam } from './fixture-door';
 /* Phase 1 integration: the real seam crosses this boundary EXPORT-ONLY — the
    flag-gated selection lives in views/ (off by default), so nothing here can
    reach the network without an explicit opt-in at the call site.

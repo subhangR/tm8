@@ -23,7 +23,7 @@ import type { CreateEntityInput } from '@tm8/contract';
 
 import { AttachmentStrip } from './AttachmentStrip';
 import { attachmentsPortFromSeam } from './port';
-import { createFixtureSeam, FIXTURE_SPACE_ID } from '../data';
+import { createFixtureSeam, FIXTURE_SPACE_ID } from '../data/fixtures/seam-fixture';
 
 const ANCHOR = 'task-anchor-1';
 
