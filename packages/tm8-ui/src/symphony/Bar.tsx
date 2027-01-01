@@ -72,6 +72,7 @@ export function Bar(props: BarProps) {
     if (n + by >= 0 && n + by < spaces.length) put(space, n + by);
   };
   const [picking, setPicking] = useState<Picking | null>(null);
+  const ofSession = useMemo(() => new Map([...here.tasks.values()].flatMap((task) => (task.session ? [[task.session.id as string, task.id] as const] : []))), [here.tasks]);
   const closeMenu = useCallback(() => setMaking(null), []);
   const make = (spaceId: SpaceId, { kind, how }: Make) => {
     setMaking(null);
@@ -108,7 +109,7 @@ export function Bar(props: BarProps) {
               {open ? <KindLine kind={kind} spaceName={space.name} onKind={(one) => { setNaming(null); look.setKind(space.id, one); }} /> : null}
               {open && nameIn && nameIn.under === null ? <NameNew {...rest} spaceId={space.id} under={null} depth={0} kind={nameIn.kind} /> : null}
               {!open ? null : kind !== 'task' ? (
-                <KindList key={kind} {...props} spaceId={space.id} kind={kind as EntityKind} naming={nameIn?.under ?? null} onUnder={(under) => setNaming(nameIn?.under === under ? null : { spaceId: space.id, under, kind: kind as Named })}
+                <KindList key={kind} {...props} spaceId={space.id} kind={kind as EntityKind} taskOf={current ? (one) => ofSession.get(one) ?? null : undefined} naming={nameIn?.under ?? null} onUnder={(under) => setNaming(nameIn?.under === under ? null : { spaceId: space.id, under, kind: kind as Named })}
                   field={(depth) => (nameIn ? <NameNew {...rest} spaceId={space.id} under={nameIn.under} depth={depth} kind={nameIn.kind} /> : null)} />
               ) : current ? <SpaceTree {...rest} spaceId={space.id} all={here} /> : <Elsewhere {...rest} spaceId={space.id} />}
             </section>

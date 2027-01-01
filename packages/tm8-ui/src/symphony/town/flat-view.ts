@@ -1,8 +1,8 @@
 /** THE TOWN FROM ABOVE, drawn flat on a canvas. It works in every browser. */
-import { modelLook } from '../../bots/resolve';
-import { drawings, groundOf, type Drawings, type Picture } from './drawings';
+import type { BotLook } from '../../bots/resolve';
+import { drawings, groundOf, NECK, type Drawings, type Picture, type Stance } from './drawings';
 import { dropOf, flightAt, lieOn } from './camp';
-import { Land, packOf } from './land';
+import { Land, packOf, type Pack } from './land';
 import { PLACES, scatter, teamAt } from './model';
 import { isLit, signOf } from './signs';
 import type { Isle } from './sea';
@@ -58,11 +58,16 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
     const seen = (x: number, z: number, r: number): boolean => { const px = X(x), py = Y(z), q = r * s; return px > -q && px < W + q && py > -q && py < H + q; };
     const oval = (x: number, z: number, r: number, squash = SQUASH) => { g.beginPath(); g.ellipse(X(x), Y(z), r * s, r * s * squash, 0, 0, 7); };
     const put = (p: Picture, x: number, z: number, size = 1) => { const w = p.w * s * size, h = p.h * s * size; g.drawImage(p.canvas, X(x) - w / 2, Y(z) - h, w, h); };
-    /** Tipped over to its left. */
-    const lie = (p: Picture, x: number, z: number, size: number) => { const w = p.w * s * size, h = p.h * s * size; g.save(); g.translate(X(x) + .9 * s * size, Y(z)); g.rotate(-1.3); g.drawImage(p.canvas, -w / 2, -h, w, h); g.restore(); };
     const marked = (id: string): boolean => picked === id || over === id;
     const shade = (x: number, z: number, r: number) => { g.globalAlpha = .16; g.fillStyle = paint.of('ink'); oval(x, z, r, .42); g.fill(); g.globalAlpha = 1; };
     const mark = (x: number, z: number, r: number, squash = .76, colour = 'paper') => { g.strokeStyle = paint.of(colour); g.lineWidth = Math.max(2, .15 * s); oval(x, z, r, squash); g.stroke(); };
+    const bot = (look: BotLook, stance: Stance, shut: boolean, x: number, z: number, size: number, step: 0 | 1, nod = 0, pack: Pack = null) => {
+      const head = art.head(look, stance === 'asks' ? 'asks' : shut ? 'shut' : 'own', s * size > 13);
+      put(art.body(look.company, stance, step, pack), x, z, size);
+      if (head) { const w = head.w * s * size, h = head.h * s * size; g.drawImage(head.canvas, X(x) - w / 2, Y(z) - (NECK - (stance === 'rests' ? .2 : 0) - head.drop - nod) * s * size - h, w, h); }
+    };
+    /** One that broke off lies there, tipped over to its left. */
+    const fallen = (look: BotLook, x: number, z: number, size: number) => { g.save(); g.translate(X(x) + .9 * s * size, Y(z)); g.rotate(-1.3); g.translate(-X(x), -Y(z)); bot(look, 'stands', true, x, z, size, 0); g.restore(); };
     /* What stands further down the screen is in front, so it is drawn last. */
     const standing: { z: number; draw(): void }[] = [];
     const stand = (z: number, draw: () => void) => standing.push({ z, draw });
@@ -92,7 +97,7 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
       for (const kid of team.kids) { const at = land.memberAt(kid); if (at) { g.moveTo(X(x), Y(z)); g.lineTo(X(at[0]), Y(at[1])); } }
       g.stroke();
       oval(x, z, 1.35); g.fill();
-      stand(z - .1, () => put(art.flag(head.company), x, z - .3));
+      stand(z - .1, () => put(art.flag(head.look.company), x, z - .3));
       const box = land.mailboxAt(team.head), { letters, long } = land.mailOf(team.head, clockNow);
       if (box) stand(box[1], () => { shade(box[0], box[1], .5); put(art.mailbox(letters, long), box[0], box[1]); });
     }
@@ -105,7 +110,7 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
     for (const { x, z, spot, team } of land.desks()) {
       if (!seen(x, z, 4)) continue;
       const { broke, pull } = spot, sign = signOf(spot), [px, pz] = Land.parcel(x, z), [bx, bz] = Land.fallen(x, z);
-      if (broke) stand(bz, () => { lie(art.robot(broke.company, broke.work, 'broke', 0), bx, bz, 1.1); put(art.sign('bolt'), bx - .2, bz - 1.5, 1.05); });
+      if (broke) stand(bz, () => { fallen(broke.look, bx, bz, 1.1); put(art.sign('bolt'), bx - .2, bz - 1.5, 1.05); });
       if (marked(spot.id)) for (const { id } of spot.task?.waitsFor ?? []) {
         const to = land.spotAt(id);
         if (to) { g.strokeStyle = paint.of('foam'); g.lineWidth = Math.max(2, .22 * s); g.setLineDash([.6 * s, .6 * s]); g.beginPath(); g.moveTo(X(x), Y(z)); g.lineTo(X(to[0]), Y(to[1])); g.stroke(); g.setLineDash([]); }
@@ -123,15 +128,15 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
     for (const walker of land.walkers.values()) {
       const { agent, x, z, size, moving, age } = walker;
       if (!seen(x, z, 3)) continue;
-      const mood = moving ? 'works' : agent.mood, step = (moving ? Math.trunc(time * 8) % 2 : mood === 'works' ? Math.trunc(age * 3) % 2 : 0) as 0 | 1;
+      const mood = moving ? 'walks' : agent.mood, step = (moving ? Math.trunc(time * 8) % 2 : mood === 'quiet' ? 0 : Math.trunc(age * 3) % 2) as 0 | 1;
       stand(z, () => {
         shade(x, z, .5 * size);
         if (picked === agent.id || over === agent.id) mark(x, z, .85 * size, .7);
-        put(art.robot(agent.company, agent.work, mood, step, land.packFor(agent)), x, z - (mood === 'asks' ? Math.abs(Math.sin(time * 4)) * .35 : 0), 1.25 * size);
+        bot(agent.look, mood === 'quiet' || mood === 'waits' || mood === 'broke' ? 'stands' : mood, mood === 'quiet', x, z - (mood === 'asks' ? Math.abs(Math.sin(time * 4)) * .35 : 0), 1.25 * size, step, mood === 'quiet' ? .05 : 0, land.packFor(agent));
       });
-      if (!moving && !walker.gone) HELPERS.slice(0, agent.helpers).forEach(([dx, dz], n) => stand(z + dz * size, () => put(art.robot(agent.company, agent.work, 'works', (Math.trunc(age * 3 + n) % 2) as 0 | 1), x + dx * size, z + dz * size, .62 * size)));
+      if (!moving && !walker.gone) HELPERS.slice(0, agent.helpers).forEach(([dx, dz], n) => stand(z + dz * size, () => bot(agent.look, 'works', false, x + dx * size, z + dz * size, .62 * size, (Math.trunc(age * 3 + n) % 2) as 0 | 1)));
     }
-    for (const { mate, x, z } of land.resting) if (seen(x, z, 3)) stand(z, () => { shade(x, z, .5); put(art.robot(modelLook(mate.model).company, 'build', 'rests', 0, packOf(mate.memories)), x, z, 1.1); });
+    for (const { mate, look, x, z } of land.resting) if (seen(x, z, 3)) stand(z, () => { shade(x, z, .5); bot(look, 'rests', true, x, z, 1.1, 0, 0, packOf(mate.memories)); });
 
     for (const one of land.flights) { const { x, y, z } = flightAt(one); stand(1e4, () => lift(x, y, z, art.thing(one.what), 1.1)); }
     standing.sort((a, b) => a.z - b.z);

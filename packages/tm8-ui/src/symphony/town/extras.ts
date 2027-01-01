@@ -76,7 +76,7 @@ export function useExtras(seam: Seam, spaceId: SpaceId, { here, me, heads, said 
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const opened = useCallback((id: string) => setGone((was) => new Set(was).add(id)), []);
 
-  const readMates = useCallback(() => ask(['team_member'], 100).then((all) => all.map((e): Mate => ({ id: e.id, name: e.title, model: e.state.kind === 'team_member' ? e.state.model ?? null : null, mode: e.state.kind === 'team_member' ? e.state.mode ?? null : null, memories: e.counters?.memories ?? 0 }))), [ask]);
+  const readMates = useCallback(() => ask(['team_member'], 100).then((all) => all.map((e): Mate => ({ id: e.id, name: e.title, model: e.state.kind === 'team_member' ? e.state.model ?? null : null, avatar: e.state.kind === 'team_member' ? e.state.avatar ?? null : null, mode: e.state.kind === 'team_member' ? e.state.mode ?? null : null, memories: e.counters?.memories ?? 0 }))), [ask]);
   const mates = useRead(seam, readMates, { every: here ? null : 4 * ELSEWHERE_MS, wakes: (event) => touches(event, ['team_member']) });
   const readLoops = useCallback(() => ask(['loop'], 100), [ask]);
   const loops = useRead(seam, readLoops, { every: here ? MAIL_MS : 2 * MAIL_MS, wakes: (event) => touches(event, ['loop']) });

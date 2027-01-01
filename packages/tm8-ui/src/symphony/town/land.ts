@@ -4,12 +4,13 @@
  * for as long as it stays there. A team has a round of its own, beside the place where most of its work is. Units are of the
  * land, and both views use them. No React and no drawing here.
  */
+import { botOf, type BotLook } from '../../bots/resolve';
 import { LONG_MS, NO_EXTRAS, clockOf, freshKind, type Clock, type Extras, type FreshKind } from './extras';
 import { PLACE, PLACES, scatter, teamAt, teamOf, type Town, type TownAgent, type TownPlace, type TownSpot } from './model';
 
 export type At = readonly [x: number, z: number];
 export interface Disc { x: number; z: number; r: number }
-export interface Mate { id: string; name: string; model: string | null; /** What it was made for: `coordinator`, `worker`. */ mode?: string | null; /** How many things it remembers. */ memories?: number | undefined }
+export interface Mate { id: string; name: string; model: string | null; avatar?: string | null | undefined; /** What it was made for: `coordinator`, `worker`. */ mode?: string | null; /** How many things it remembers. */ memories?: number | undefined }
 /** What its teammate remembers is in a pack on its back: none, some things, or many. */
 export type Pack = 'some' | 'full' | null;
 export const packOf = (memories: number | undefined): Pack => (!memories ? null : memories < 20 ? 'some' : 'full');
@@ -78,10 +79,10 @@ export const BEDS = 42;
 /** So many of each kind lie on the platform. */
 export const PILE = 12;
 function bedAt(bed: number): At {
-  const [r, of, from] = bed < 8 ? [3.6, 8, 0] : bed < 22 ? [5.9, 14, 8] : [8.2, 20, 22], a = ((bed - from) / of) * TAU + .35 + from;
+  const [r, of, from] = bed < 8 ? [4.4, 8, 0] : bed < 22 ? [7.5, 14, 8] : [10.4, 20, 22], a = ((bed - from) / of) * TAU + .35 + from;
   return [Math.sin(a) * r, Math.cos(a) * r];
 }
-const campFor = (mates: number): number => (mates <= 8 ? 6.4 : mates <= 22 ? 8.6 : 11);
+const campFor = (mates: number): number => (mates <= 8 ? 6.8 : mates <= 22 ? 9.8 : 12.6);
 
 /* ------------------------------------------------------------- the island */
 
@@ -130,7 +131,7 @@ export class Land {
   /** Goes up when the ground itself has changed. */
   shape = 0;
   walkers = new Map<string, Walker>();
-  resting: { mate: Mate; x: number; z: number; dir: number }[] = [];
+  resting: { mate: Mate; look: BotLook; x: number; z: number; dir: number }[] = [];
   free = 0;
   extras: Extras = NO_EXTRAS;
   /** What lies on the platform, the oldest of each kind first. Not more than `PILE` of each are drawn. */
@@ -358,7 +359,7 @@ export class Land {
     const spot = town.spots.get(agent.spot), at = spot && this.spotAt(spot.id);
     if (!spot || !at) return null;
     const n = spot.agents.indexOf(agent.id);
-    return { at: [at[0] - ASIDE + (n % 3) * 1.1 * (n % 2 ? 1 : -1), at[1] - .95 - Math.trunc(n / 3) * .9], place: spot.place };
+    return { at: [at[0] - ASIDE + outwards(n % 3) * 1.7, at[1] - .95 - Math.trunc(n / 3) * 1.5], place: spot.place };
   }
   sizeOf(agentId: string): number {
     const team = this.town && teamOf(this.town, agentId);
@@ -394,7 +395,7 @@ export class Land {
     }
     const resting = mates.filter((mate) => !busy.has(mate.id));
     this.free = resting.length;
-    this.resting = resting.flatMap((mate) => { const n = mates.indexOf(mate); if (n >= BEDS) return []; const [x, z] = bedAt(n); return [{ mate, x, z, dir: Math.atan2(-x, -z) * .35 }]; });
+    this.resting = resting.flatMap((mate) => { const n = mates.indexOf(mate); if (n >= BEDS) return []; const [x, z] = bedAt(n); return [{ mate, look: botOf(mate), x, z, dir: Math.atan2(-x, -z) * .35 }]; });
   }
 
   /** Along the round road, when the way leads to another place. */

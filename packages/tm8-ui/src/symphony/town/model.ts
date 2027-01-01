@@ -5,7 +5,8 @@
 import type { AgentsBoard, BoardSession, WorkPullRequest } from '@tm8/contract';
 import { cutOffOf, doing, isOver, nameOf } from '../../agents-board/agents';
 import type { Doing } from '../../agents-board/port';
-import { modelLook, type BotCompany } from '../../bots/resolve';
+import { botOf, type BotLook } from '../../bots/resolve';
+import type { TeammateLook } from '../../bots/directory';
 import type { SymphonyTask } from '../symphony-model';
 import { kindOfMate, kindOfTitle, type Kind } from './kinds';
 import { agentDoes, agentLeft, farOf, isLate, pullOf, taskState, type AgentWait, type Far, type PullState, type TaskState } from './status';
@@ -24,11 +25,8 @@ export const PLACE: Readonly<Record<TownPlace, { name: string; says: string; at:
   docs: { name: 'Library', says: 'The docs and artifacts, and the writing in progress.', at: [-1, .84] },
 };
 
-/** The hat an agent wears says what it does. */
-export type Work = 'lead' | 'find' | 'design' | 'build' | 'check' | 'words';
-/** Where each kind of work is done, and the hat for it. */
+/** Where each kind of work is done. */
 const HOME: Readonly<Record<Kind, TownPlace>> = { plan: 'plan', find: 'find', design: 'design', code: 'build', fix: 'build', test: 'test', review: 'review', write: 'docs', ship: 'build', other: 'build' };
-const HAT: Readonly<Record<Kind, Work>> = { plan: 'lead', find: 'find', design: 'design', code: 'build', fix: 'build', test: 'check', review: 'check', write: 'words', ship: 'build', other: 'build' };
 
 /** What a robot shows of what it does: a hand up, work, open eyes while it waits for others, closed eyes, or it lies there. */
 export type Mood = 'asks' | 'works' | 'waits' | 'quiet' | 'broke';
@@ -39,8 +37,8 @@ export interface TownAgent {
   name: string;
   /** What it stands at. */
   spot: string;
-  company: BotCompany;
-  work: Work;
+  /** The bot of its teammate, in the colours of the model it runs on. */
+  look: BotLook;
   mood: Mood;
   /** What it does, or what it waits for: "Working", "Waits for checks". */
   word: string;
@@ -131,6 +129,8 @@ export interface TownFacts {
   doing?: ReadonlyMap<string, Doing> | null | undefined;
   /** Who started a session: a chat or another session, as tm8 recorded it. */
   launchedBy?: ReadonlyMap<string, string | null> | undefined;
+  /** The teammates of the Space: a bot can be picked, and then the name does not say which it is. */
+  looks?: ReadonlyMap<string, TeammateLook> | undefined;
   now: number;
   /** About how long the rest of a task takes, in milliseconds, where that can be said. */
   rest?: ReadonlyMap<string, number> | undefined;
@@ -142,7 +142,7 @@ export interface TownFacts {
 
 const DAY = 86_400_000;
 
-export function townOf({ tasks: all, sessions, doing: steps, launchedBy, now, me, rest, before }: TownFacts): Town {
+export function townOf({ tasks: all, sessions, doing: steps, launchedBy, looks, now, me, rest, before }: TownFacts): Town {
   /* What was called off is not on the map. */
   const tasks = new Map([...all].filter(([, task]) => task.status !== 'cancelled'));
   /** A question to somebody else is not for the person who looks. */
@@ -155,9 +155,8 @@ export function townOf({ tasks: all, sessions, doing: steps, launchedBy, now, me
 
   const of = new Map<string, BoardSession[]>();
   for (const s of sessions) if (s.task) of.set(s.task.id, [...(of.get(s.task.id) ?? []), s]);
-  const robot = (s: BoardSession, title: string, spot: string) => {
-    const does = kindOfMate(s.teammate?.title);
-    return { id: s.id as string, session: s, name: s.teammate?.title ?? nameOf(s), spot, company: modelLook(s.model).company, work: HAT[does ?? kindOfTitle(title) ?? 'other'], lead: null };
+  const robot = (s: BoardSession, spot: string) => {
+    return { id: s.id as string, session: s, name: s.teammate?.title ?? nameOf(s), spot, look: botOf(s.teammate && (looks?.get(s.teammate.id) ?? { name: s.teammate.title ?? '' }), s.model), lead: null };
   };
   const cut = new Map<string, BoardSession>();
   for (const s of cutOffOf({ sessions: [...sessions], since: new Date(now - DAY).toISOString() } as AgentsBoard, now).flatMap((one) => one.sessions)) if (s.task && !cut.has(s.task.id)) cut.set(s.task.id, s);
@@ -169,7 +168,7 @@ export function townOf({ tasks: all, sessions, doing: steps, launchedBy, now, me
     spots.set(task.id, { id: task.id, title: task.title, place: placeOf(task, kind, on), kind, task, agents: on.map((s) => s.id), state,
       asks: state !== 'done' && (task.asks ?? []).some((one) => mine(one.person)), far: farOf(task, kids.get(task.id) ?? []), pull: state === 'done' ? null : pullOf(of.get(task.id) ?? [], now),
       rest: rest?.get(task.id) ?? null, late: state !== 'done' && isLate(task.due, rest?.get(task.id) ?? null, now),
-      broke: last ? { ...robot(last, task.title, task.id), mood: 'broke', word: agentLeft(last), asksYou: false, now: agentLeft(last), helpers: 0 } : null,
+      broke: last ? { ...robot(last, task.id), mood: 'broke', word: agentLeft(last), asksYou: false, now: agentLeft(last), helpers: 0 } : null,
     });
   }
   const agents = new Map<string, TownAgent>(), asks = new Map<string, { you: boolean; name: string | null } | null>();
@@ -183,7 +182,7 @@ export function townOf({ tasks: all, sessions, doing: steps, launchedBy, now, me
     if (spot === s.id) spots.set(s.id, { id: s.id, title: nameOf(s), place: HOME[kind], kind, task: null, agents: [s.id], state: 'started', asks: yours, far: null, rest: null, late: false, broke: null, pull: pullOf([s], now) });
     if (yours) spots.get(spot)!.asks = true;
     asks.set(s.id, asked.length > 0 ? { you: yours, name: asked.find((one) => one.name)?.name ?? null } : null);
-    agents.set(s.id, { ...robot(s, task?.title ?? s.title ?? '', spot), mood: 'works', word: '', asksYou: asked.length > 0 && yours, now: s.ask ? s.ask.words : doing(s, now, known), helpers: known?.helpers ?? 0 });
+    agents.set(s.id, { ...robot(s, spot), mood: 'works', word: '', asksYou: asked.length > 0 && yours, now: s.ask ? s.ask.words : doing(s, now, known), helpers: known?.helpers ?? 0 });
   }
 
   /* Who started whom. Where nothing recorded it, the session on the task above is the one that handed the work out. */

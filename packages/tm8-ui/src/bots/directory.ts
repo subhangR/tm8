@@ -29,12 +29,20 @@ export function publishTeammateLooks(next: ReadonlyMap<string, TeammateLook>): v
   for (const tell of listeners) tell();
 }
 
+/** Teammates of Spaces the person is not in, which are on screen all the same. They are nobody of the open Space. */
+const others = new Map<string, TeammateLook>();
+export function addTeammateLooks(more: ReadonlyMap<string, TeammateLook>): void {
+  let changed = false;
+  for (const [id, look] of more) if (!same(others.get(id), look)) { others.set(id, look); changed = true; }
+  if (changed) for (const tell of listeners) tell();
+}
+
 const subscribe = (tell: () => void) => {
   listeners.add(tell);
   return () => { listeners.delete(tell); };
 };
 export function useTeammateLook(id: string): TeammateLook | undefined {
-  const read = useCallback(() => looks.get(id), [id]);
+  const read = useCallback(() => looks.get(id) ?? others.get(id), [id]);
   return useSyncExternalStore(subscribe, read, read);
 }
 

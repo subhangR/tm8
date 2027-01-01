@@ -72,6 +72,14 @@ describe('who is in the town', () => {
     expect(agents.get(session(1).id)).toMatchObject({ now: 'Run the tests', helpers: 2, mood: 'works' });
     expect(agents.get(session(2).id)).toMatchObject({ now: 'Question 1?', mood: 'asks' });
   });
+  it('is the bot of its teammate: the one that was picked or its name says, on the model it runs on, and a plain one without a teammate', () => {
+    const who = { id: 'a', title: 'Reviewer' } as never, look = (some: Partial<BoardSession>, looks?: Parameters<typeof townOf>[0]['looks']) => town([task(1)], [on(1, 1, some)], { looks }).agents.get(session(1).id)!.look;
+    expect(look({ teammate: who, model: 'claude-opus-5-5' })).toEqual({ job: 'reviewer', company: 'claude', tier: 3 });
+    const known = new Map([['a', { name: 'Reviewer', model: 'claude-haiku-5-5', avatar: 'bot:designer' }]]);
+    expect(look({ teammate: who, model: 'claude-opus-5-5' }, known)).toEqual({ job: 'designer', company: 'claude', tier: 3 });
+    expect(look({ teammate: who, model: null }, known)).toEqual({ job: 'designer', company: 'claude', tier: 1 });
+    expect(look({ teammate: null, model: 'claude-opus-5-5' })).toEqual({ job: 'plain', company: 'claude', tier: 3 });
+  });
   it('says how far a task is by its points, or else by its sub-tasks, or not at all', () => {
     const { spots } = town([task(1, { points: { done: 2, of: 5 } }), task(2), task(3, { parentId: tid(2) as never, group: 'done', status: 'done' }), task(4, { parentId: tid(2) as never })]);
     expect(spots.get(tid(1))!.far).toMatchObject({ percent: 40, points: { done: 2, of: 5 } });
@@ -243,6 +251,7 @@ describe('the land', () => {
     expect(clash).toEqual([]);
     expect(land.walkers.size).toBe(100);
     expect(land.resting.length).toBeLessThanOrEqual(BEDS);
+    expect(land.resting[0]!.look).toEqual({ job: 'worker', company: 'other', tier: 2 });
     for (const walker of land.walkers.values()) expect(land.shore(walker.x, walker.z)).toBeLessThan(0);
     const at = [...land.walkers.values()].map((w) => `${w.x.toFixed(1)} ${w.z.toFixed(1)}`);
     expect(new Set(at).size).toBe(100);

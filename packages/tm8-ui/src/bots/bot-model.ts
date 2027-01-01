@@ -19,19 +19,36 @@ export interface BotModel {
   head: THREE.Group;
   /** Where the head rests, for a hover that comes back to it. */
   rest: number;
+  /** The underside of its lowest neck ring, in the measure of the head. */
+  foot: number;
+  eyes: readonly THREE.Mesh[];
   dispose(): void;
 }
 
-const SHELL: Readonly<Record<BotFinish, THREE.MeshPhysicalMaterialParameters>> = {
+export const SHELL: Readonly<Record<BotFinish, THREE.MeshPhysicalMaterialParameters>> = {
   toy: { roughness: .28, clearcoat: .9, clearcoatRoughness: .18 },
   clay: { roughness: .92 },
 };
-const PART: Readonly<Record<BotFinish, THREE.MeshPhysicalMaterialParameters>> = {
+export const PART: Readonly<Record<BotFinish, THREE.MeshPhysicalMaterialParameters>> = {
   toy: { roughness: .38, clearcoat: .5, clearcoatRoughness: .25 },
   clay: { roughness: .95 },
 };
 const SIZE: Readonly<Record<BotTier, number>> = { 1: .84, 2: .92, 3: 1, 4: 1.07 };
 const TAU = Math.PI * 2;
+/** How many pieces a curve is cut into: all of them, or fewer where a bot is seen small, and never under `least`. */
+type Cut = (pieces: number, least: number) => number;
+/** An outline without the points that hardly bend it, for a bot that is seen small. */
+function plainer(pts: readonly Point[], off: number): readonly Point[] {
+  if (off <= 0 || pts.length < 5) return pts;
+  const half = (from: number, to: number): Point[] => {
+    const a = pts[from]!, b = pts[to % pts.length]!, far = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    let most = off, at = -1;
+    for (let i = from + 1; i < to; i += 1) { const p = pts[i]!, d = Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / far; if (d > most) { most = d; at = i; } }
+    return at < 0 ? [a] : [...half(from, at), ...half(at, to)];
+  };
+  const middle = pts.length >> 1, out = [...half(0, middle), ...half(middle, pts.length)];
+  return out.length < 3 ? pts : out;
+}
 const lathe = (pts: readonly Point[], around: number) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), around);
 
 /** How far the outline reaches from the centre, by angle. */
@@ -68,8 +85,8 @@ function rings(pos: number[], around: number, steps: number): THREE.BufferGeomet
 
 type Front = (x: number, y: number) => number;
 
-function shell(f: Family): { geometry: THREE.BufferGeometry; front: Front } {
-  const around = 120, steps = 30, out = reach(f.pts, around), pos: number[] = [];
+function shell(f: Family, cut: Cut): { geometry: THREE.BufferGeometry; front: Front } {
+  const around = cut(120, 14), steps = cut(30, 6), out = reach(f.pts, around), pos: number[] = [];
   for (let j = 0; j <= steps; j++) {
     const a = j / steps * Math.PI, r = Math.sin(a) ** (2 / f.p), z = f.d * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** (2 / f.p);
     for (let i = 0; i < around; i++) pos.push(r * out[i]! * Math.cos(i / around * TAU), r * out[i]! * Math.sin(i / around * TAU), z);
@@ -85,8 +102,8 @@ function shell(f: Family): { geometry: THREE.BufferGeometry; front: Front } {
 }
 
 /** A skin lying on the shell, raised by `lift` and tucked in at its edge. */
-function skin(edge: readonly Point[], cy: number, front: Front, lift: (r: number) => number): THREE.BufferGeometry {
-  const steps = 14, pos: number[] = [];
+function skin(edge: readonly Point[], cy: number, front: Front, lift: (r: number) => number, steps: number): THREE.BufferGeometry {
+  const pos: number[] = [];
   for (let j = 0; j <= steps; j++) {
     const r = Math.sin(j / steps * Math.PI / 2);
     for (const [x, y] of edge) pos.push(x * r, cy + y * r, front(x * r, cy + y * r) + lift(r));
@@ -94,11 +111,12 @@ function skin(edge: readonly Point[], cy: number, front: Front, lift: (r: number
   return rings(pos, edge.length, steps);
 }
 
-function cutOut(pts: readonly Point[], depth: number): THREE.ExtrudeGeometry {
+function cutOut(all: readonly Point[], depth: number, fine = 1): THREE.ExtrudeGeometry {
+  const pts = plainer(all, fine < 1 ? .004 / fine : 0);
   const area = pts.reduce((sum, a, i) => { const b = pts[(i + 1) % pts.length]!; return sum + a[0] * b[1] - b[0] * a[1]; }, 0);
   const shape = new THREE.Shape((area < 0 ? [...pts].reverse() : pts).map(([x, y]) => new THREE.Vector2(x, y)));
   const bevel = Math.min(.05, depth * .3), flat = Math.max(.01, depth - 2 * bevel);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: flat, bevelEnabled: true, bevelSize: bevel * .8, bevelOffset: -bevel * .8, bevelThickness: bevel, bevelSegments: 4 });
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: flat, bevelEnabled: fine >= .2, bevelSize: bevel * .8, bevelOffset: -bevel * .8, bevelThickness: bevel, bevelSegments: Math.ceil(4 * fine) });
   geometry.translate(0, 0, -flat / 2);
   return geometry;
 }
@@ -121,8 +139,11 @@ function rodPath(pts: readonly Point[], bend = .04): THREE.CurvePath<THREE.Vecto
 /**
  * `colour(name)` answers a `--pn-bot-*` token as a colour string: §14 keeps raw
  * colours out of source, and three.js cannot read a CSS variable.
+ * `fine`, from 1 down to 0: how much of its roundness it keeps, for one that is seen small.
  */
-export function buildBot(look: BotModelLook, colour: (name: string) => string): BotModel {
+export function buildBot(look: BotModelLook, colour: (name: string) => string, fine = 1): BotModel {
+  /* So small that an edge is a dot: no rounded corners. */
+  const tiny = fine < .2, cut: Cut = (pieces, least) => Math.max(least, Math.round(pieces * fine));
   const job = jobOf(look.job) ?? jobOf('worker')!, fam = familyOf(job.fam);
   const made: { dispose(): void }[] = [];
   const mats = new Map<string, THREE.MeshPhysicalMaterial>();
@@ -146,29 +167,29 @@ export function buildBot(look: BotModelLook, colour: (name: string) => string): 
   root.add(head);
 
   // The head, its visor and its eyes.
-  const { geometry, front } = shell(fam);
+  const { geometry, front } = shell(fam, cut);
   add(head, geometry, mat(look.company, SHELL[look.finish], 'shell'));
   const [a, b, faceY] = fam.face, box = 3.4;
-  const edge = Array.from({ length: 72 }, (_, i): Point => {
-    const c = Math.cos(i / 72 * TAU), s = Math.sin(i / 72 * TAU);
+  const rim = cut(72, 12), edge = Array.from({ length: rim }, (_, i): Point => {
+    const c = Math.cos(i / rim * TAU), s = Math.sin(i / rim * TAU);
     return [a * Math.sign(c) * Math.abs(c) ** (2 / box), b * Math.sign(s) * Math.abs(s) ** (2 / box)];
   });
   const lift = (r: number) => .075 * (1 - r ** 6) - .012;
-  add(head, skin(edge, faceY, front, lift), mat('visor', { roughness: .12, clearcoat: 1, clearcoatRoughness: .06 }, 'visor'));
+  add(head, skin(edge, faceY, front, lift, cut(14, 3)), mat('visor', { roughness: .12, clearcoat: 1, clearcoatRoughness: .06 }, 'visor'));
   const glow = mat(`${look.company}-glow`, { emissive: colour(`${look.company}-glow`), emissiveIntensity: .9, roughness: .5 }, 'eye');
-  for (const s of [-1, 1]) {
-    const eye = cutOut(EYES[COMPANY[look.company].eye].map(([x, y]): Point => [s * x * 1.12, y * 1.12]), .1);
+  const eyes = [-1, 1].map((s) => {
+    const eye = cutOut(EYES[COMPANY[look.company].eye].map(([x, y]): Point => [s * x * 1.12, y * 1.12]), .1, fine);
     const at = eye.attributes.position!;
     for (let i = 0; i < at.count; i++) {
       const x = s * a * .46 + at.getX(i), y = faceY + at.getY(i);
       at.setXYZ(i, x, y, front(x, y) + lift(Math.min(1, Math.max(Math.abs(x) / a, Math.abs(y - faceY) / b))) + at.getZ(i));
     }
     eye.computeVertexNormals();
-    add(head, eye, glow, 0, 0, 0, false);
-  }
+    return add(head, eye, glow, 0, 0, 0, false);
+  });
   if (!job.head) {
     for (const s of [-1, 1]) {
-      const ear = add(head, lathe([[0, -.12], [.2, -.12], [.24, -.08], [.24, .06], [.18, .12], [0, .12]], 40), mat(`${look.company}-deep`, SHELL[look.finish], 'shell'), s * (sideOf(fam) + .02), faceY);
+      const ear = add(head, lathe(tiny ? [[.24, -.12], [.24, .1], [0, .12]] : [[0, -.12], [.2, -.12], [.24, -.08], [.24, .06], [.18, .12], [0, .12]], cut(40, 7)), mat(`${look.company}-deep`, SHELL[look.finish], 'shell'), s * (sideOf(fam) + .02), faceY);
       ear.rotation.z = -s * Math.PI / 2;
     }
   }
@@ -182,24 +203,24 @@ export function buildBot(look: BotModelLook, colour: (name: string) => string): 
     const z = p.z ?? 0;
     switch (p.k) {
       case 'B': {
-        const mesh = add(topper, new RoundedBoxGeometry(p.w, p.h, p.d, 4, Math.min(p.rad ?? .04, p.w / 2.01, p.h / 2.01, p.d / 2.01)), m, p.x, p.y, z);
+        const mesh = add(topper, tiny ? new THREE.BoxGeometry(p.w, p.h, p.d) : new RoundedBoxGeometry(p.w, p.h, p.d, cut(4, 1), Math.min(p.rad ?? .04, p.w / 2.01, p.h / 2.01, p.d / 2.01)), m, p.x, p.y, z);
         mesh.rotation.set(0, p.ry ?? 0, p.r ?? 0);
         break;
       }
       case 'Y': {
         const top = p.rt ?? p.r, e = p.rt === undefined ? Math.min(.05, p.h / 2.2, p.r / 2) : .012, h = p.h / 2;
-        const mesh = add(topper, lathe([[0, -h], [p.r - e, -h], [p.r, -h + e], [top, h - e], [Math.max(0, top - e), h], [0, h]], 48), m, p.x, p.y, z);
+        const mesh = add(topper, lathe(tiny ? [[p.r, -h], [top, h], [0, h]] : [[0, -h], [p.r - e, -h], [p.r, -h + e], [top, h - e], [Math.max(0, top - e), h], [0, h]], cut(48, 8)), m, p.x, p.y, z);
         mesh.scale.z = p.sz ?? 1;
         break;
       }
       case 'D': {
         const e = Math.min(.03, p.t / 2.5), h = p.t / 2;
-        const mesh = add(topper, lathe([[0, -h], [p.r - e, -h], [p.r, -h + e], [p.r, h - e], [p.r - e, h], [0, h]], 40), m, p.x, p.y, z, !clear);
+        const mesh = add(topper, lathe(tiny ? [[p.r, -h], [p.r, h], [0, h]] : [[0, -h], [p.r - e, -h], [p.r, -h + e], [p.r, h - e], [p.r - e, h], [0, h]], cut(40, 7)), m, p.x, p.y, z, !clear);
         mesh.rotation.x = Math.PI / 2;
         break;
       }
       case 'S': {
-        const mesh = add(topper, new THREE.SphereGeometry(p.r, 40, 24, 0, TAU, 0, p.half ? Math.PI / 2 : Math.PI), m, p.x, p.y, z);
+        const mesh = add(topper, new THREE.SphereGeometry(p.r, cut(40, 8), cut(24, p.half ? 3 : 5), 0, TAU, 0, p.half ? Math.PI / 2 : Math.PI), m, p.x, p.y, z);
         mesh.scale.set(1, p.sy ?? 1, p.sz ?? 1);
         break;
       }
@@ -207,16 +228,16 @@ export function buildBot(look: BotModelLook, colour: (name: string) => string): 
         const [from, to] = p.a ?? [0, TAU], holder = new THREE.Group();
         holder.scale.y = p.sy ?? 1;
         topper.add(holder);
-        add(holder, new THREE.TorusGeometry(p.r, p.t, 16, 56, to - from), m, p.x, p.y, z).rotation.z = from;
+        add(holder, new THREE.TorusGeometry(p.r, p.t, cut(16, 4), cut(56, Math.ceil(10 * (to - from) / TAU)), to - from), m, p.x, p.y, z).rotation.z = from;
         break;
       }
       case 'L':
-        add(topper, new THREE.TubeGeometry(rodPath(p.pts, p.bend), Math.max(8, p.pts.length * 10), p.t, 12), m, 0, 0, z);
-        for (const end of [p.pts[0]!, p.pts[p.pts.length - 1]!]) add(topper, new THREE.SphereGeometry(p.t, 12, 8), m, end[0], end[1], z);
+        add(topper, new THREE.TubeGeometry(rodPath(p.pts, p.bend), Math.max(cut(8, p.pts.length - 1), cut(p.pts.length * 10, p.pts.length - 1)), p.t, cut(12, 4)), m, 0, 0, z);
+        if (!tiny) for (const end of [p.pts[0]!, p.pts[p.pts.length - 1]!]) add(topper, new THREE.SphereGeometry(p.t, cut(12, 6), cut(8, 4)), m, end[0], end[1], z);
         break;
       case 'P': {
         const cx = p.pts.reduce((sum, q) => sum + q[0], 0) / p.pts.length, cy = p.pts.reduce((sum, q) => sum + q[1], 0) / p.pts.length;
-        const flat = cutOut(p.pts, p.d);
+        const flat = cutOut(p.pts, p.d, fine);
         flat.translate(-cx, -cy, 0);
         add(topper, flat, m, cx, cy, z, !clear).rotation.z = p.r ?? 0;
         break;
@@ -234,8 +255,9 @@ export function buildBot(look: BotModelLook, colour: (name: string) => string): 
     : mat(`${look.company}-deep`, SHELL[look.finish], 'shell');
   for (let i = 0; i < look.tier; i++) {
     const r = .53 - i * .1, y = -underOf(fam) - .07 - i * .155;
-    add(head, new THREE.TorusGeometry(r - .005, .075, 14, 48), ring, 0, y).rotation.x = Math.PI / 2;
-    add(head, new THREE.CylinderGeometry(r, r, .1, 40), ring, 0, y);
+    if (tiny) { add(head, new THREE.CylinderGeometry(r + .06, r + .06, .13, 8, 1, true), ring, 0, y); continue; }
+    add(head, new THREE.TorusGeometry(r - .005, .075, cut(14, 4), cut(48, 9)), ring, 0, y).rotation.x = Math.PI / 2;
+    add(head, new THREE.CylinderGeometry(r, r, .1, cut(40, 9)), ring, 0, y);
   }
   const size = SIZE[look.tier], rest = -(1 - size) * .6;
   head.scale.setScalar(size);
@@ -252,5 +274,5 @@ export function buildBot(look: BotModelLook, colour: (name: string) => string): 
       for (const end of [0, length]) add(light, new THREE.SphereGeometry(.065, 10, 8), m, 1.02 * Math.cos(end), 1.02 * Math.sin(end));
     }
   }
-  return { root, head, rest, dispose: () => { for (const thing of made) thing.dispose(); } };
+  return { root, head, rest, eyes, foot: -underOf(fam) - .145 - (look.tier - 1) * .155, dispose: () => { for (const thing of made) thing.dispose(); } };
 }

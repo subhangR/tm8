@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AttentionRequest, BoardSession, EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
+import { addTeammateLooks, useTeammateLooks, type TeammateLook } from '../../bots/directory';
 import { launchedByOf } from '../../domain';
 import type { GateData } from '../../views/useGateData';
 import { useSpaceTasks, type SpaceTasks } from '../space-tasks';
@@ -63,11 +64,16 @@ function FarTown({ data, me, spaceId, name, now, sessions, onIsle }: Omit<Props,
   const { load, ready, tasks } = here;
   useEffect(() => { const timer = setInterval(() => { if (!document.hidden) void load(); }, BUSY_MS); return () => clearInterval(timer); }, [load]);
   const launchedBy = useLaunchers(seam, spaceId, sessions);
+  const looks = useTeammateLooks();
   const before = useRef<Town | null>(null);
   const rest = useRest(seam, tasks, sessions, now);
-  const town = useMemo(() => { before.current = townOf({ tasks, sessions, launchedBy, now, me, rest, before: before.current }); return before.current; }, [tasks, sessions, launchedBy, now, me, rest]);
+  const town = useMemo(() => { before.current = townOf({ tasks, sessions, launchedBy, looks, now, me, rest, before: before.current }); return before.current; }, [tasks, sessions, launchedBy, looks, now, me, rest]);
   const heads = useMemo(() => town.teams.map((team) => team.head), [town]);
   const extras = useExtras(seam, spaceId, { here: false, me, heads });
+  /* A bot can be picked, so the lists beside the map know it too. */
+  const { mates } = extras;
+  const own = useMemo(() => new Map((mates ?? NOBODY).map(({ id, name: called, model, avatar }): [string, TeammateLook] => [id, { name: called, model, avatar: avatar ?? null }])), [mates]);
+  useEffect(() => addTeammateLooks(own), [own]);
   const latest = useRef(here);
   latest.current = here;
   useEffect(() => { if (ready) onIsle(spaceId, { spaceId, name, town, mates: extras.mates ?? NOBODY, extras, here: latest.current }); }, [ready, spaceId, name, town, extras, onIsle]);

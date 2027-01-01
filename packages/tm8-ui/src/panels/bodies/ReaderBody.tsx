@@ -92,9 +92,11 @@ export interface ReaderBodyProps {
    * the host's slot is not mounted, so the outline is not drawn.
    */
   outlineSlot?: HTMLElement | null;
+  /** The host already shows the title, so a body that opens by repeating it does so without that line. */
+  titleOnce?: boolean;
 }
 
-export function ReaderBody({ detail, blocks, historyUnavailableReason, onOpenEntity, fileHref, outlineSlot }: ReaderBodyProps) {
+export function ReaderBody({ detail, blocks, historyUnavailableReason, onOpenEntity, fileHref, outlineSlot, titleOnce }: ReaderBodyProps) {
   /**
    * The search scope for an outline jump, and the reason it is a ref rather
    * than `document`. This body mounts more than once — two panels split on the
@@ -141,7 +143,7 @@ export function ReaderBody({ detail, blocks, historyUnavailableReason, onOpenEnt
   /* The phone names the doc in its header, so a body that opens by repeating
      the title would say it twice above the first line of text. */
   const fullSource = firstString(content.body, content.description);
-  const source = oneSurface && fullSource != null ? withoutLeadingTitle(fullSource, detail.title) : fullSource;
+  const source = (oneSurface || titleOnce) && fullSource != null ? withoutLeadingTitle(fullSource, detail.title) : fullSource;
   const headings = headingsIn(source ?? '');
 
   const outlineSource = blocks.find((b) => b.block === 'items')?.params?.source;

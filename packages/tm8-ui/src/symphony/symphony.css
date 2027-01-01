@@ -6,7 +6,7 @@
   container: dk / inline-size; position: relative; flex: 1; min-width: 0; min-height: 0; height: 100%; overflow: hidden;
   font-family: var(--pn-ui); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink); background: var(--pn-x-page-bg);
 }
-.dk :where(h2, h3, p, ul, ol):where(:not(.dk-long *, .dk-look__page *, .dk-dialog *, .dk-hosted *)) { margin: 0; padding: 0; list-style: none; }
+.dk :where(h2, h3, p, ul, ol):where(:not(.dk-long *, .dk-look__page *, .dk-sheet__page *, .dk-rail *, .dk-talk__chat *, .dk-hosted *)) { margin: 0; padding: 0; list-style: none; }
 .dk :where(button, input, select, textarea) { font: inherit; color: inherit; }
 .dk :where(button) { appearance: none; border: 0; background: none; padding: 0; text-align: start; cursor: pointer; }
 .dk :where(button:disabled) { cursor: default; opacity: .45; }
@@ -145,20 +145,113 @@
 .dk .dk-mate__name { font-weight: 600; overflow-wrap: anywhere; }
 .dk-mate__acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px !important; }
 
-.dk-scrim { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, black 42%, transparent); }
-.dk-dialog { width: min(1080px, 100%); height: min(880px, 100%); display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: var(--pn-x-page-bg); box-shadow: 0 24px 70px rgb(0 0 0 / .3); outline: 0; }
-.dk-dialog__bar { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--pn-line); }
-.dk-dialog__bar > .dk-quiet { flex: 1; }
-.dk-dialog__title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
-.dk-dialog__bar > .dk-link { flex: none; }
-/* There is room for words here, and merging is not a thing to guess from an arrow. */
-.dk-dialog__bar .pn-btn--mark { width: auto; min-width: 0; padding-inline: 10px; font: inherit; font-weight: 600; }
-.dk-dialog__bar .pn-btn--mark > span { display: none; }
-.dk-dialog__bar .pn-btn--mark::after { content: attr(title); }
-/* What is attached to a pull request shows. The box to attach more would stand over its edits. */
-.dk-dialog[data-kind='pull_request'] .fn-plus { display: none; }
-.dk-dialog__body { flex: 1; min-height: 0; display: flex; }
-.dk-dialog__body > * { flex: 1; min-width: 0; min-height: 0; }
+.dk-scrim { position: fixed; inset: 0; z-index: 90; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 24px; background: color-mix(in srgb, black 42%, transparent); }
+.dk-dialog { width: min(1120px, 100%); height: min(920px, 100%); display: flex; flex-direction: column; overflow: clip; border-radius: 14px; background: var(--pn-x-page-bg); box-shadow: 0 24px 70px rgb(0 0 0 / .3); outline: 0; }
+.dk-dialog[data-talk] { width: min(1480px, 100%); }
+
+/* Nothing but the page, the contents and the chat may scroll. A box that only hides what is too much would be scrolled by a jump to a heading. */
+.dk-sheet, .dk-sheet__body, .dk-sheet__page { overflow: clip; }
+/* ONE THING, WHOLE (`Sheet`): one row, then its contents, the thing itself and the chat with the one that made it. */
+.dk-sheet { container: sheet / inline-size; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dk-sheet__row { position: relative; z-index: 6; flex: none; display: flex; align-items: center; gap: 2px; min-height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--pn-line); }
+.dk-sheet__title { flex: 1; min-width: 0; margin-inline-end: 10px; }
+.dk .dk-sheet__title .pn-embedded-title, .dk .dk-sheet__title .de-title { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--pn-ui); font-size: var(--pn-fs-title, 15px); font-weight: 600; line-height: 1.35; }
+/* While a doc is written its title is a field, and then that is the one title. */
+.dk-sheet__title:has(.de-title) > .pn-embedded-title { display: none; }
+.dk-sheet__row .dk-slot { gap: 2px; }
+/* What the panel puts into the row wears the clothes of the row. */
+.dk .dk-sheet__row .rs-bar { padding: 0; border: 0; gap: 2px; }
+.dk .dk-sheet__row .rs-bar .de-btn { min-height: 32px; padding: 0 11px; border: 0; border-radius: var(--pn-r-sm, 7px); background: none; color: var(--pn-ink); font: inherit; }
+.dk .dk-sheet__row .rs-bar .de-btn:hover { background: var(--pn-hover); }
+.dk .dk-sheet__row .pn-btn--mark { width: 32px; min-width: 0; height: 32px; min-height: 32px; margin: 0; padding: 0; border: 0; border-radius: var(--pn-r-sm, 7px); background: none; color: var(--pn-ink-2); }
+.dk .dk-sheet__row .pn-btn--mark:not(:disabled):hover { background: var(--pn-hover); color: var(--pn-ink); }
+/* Merging is the one thing done here that counts, and not a thing to guess from an arrow. */
+.dk .dk-sheet__verbs .pn-actions .pn-btn--mark { width: auto; margin-inline: 4px; padding-inline: 12px; font: inherit; }
+.dk [data-kind='pull_request'] .dk-sheet__verbs .pn-actions .pn-btn--mark { background: var(--pn-ink); color: var(--pn-x-page-bg); font-weight: 600; }
+.dk [data-kind='pull_request'] .dk-sheet__verbs .pn-actions .pn-btn--mark:not(:disabled):hover { background: color-mix(in srgb, var(--pn-ink) 86%, var(--pn-x-page-bg)); color: var(--pn-x-page-bg); }
+.dk .dk-sheet__verbs .pn-actions .pn-btn--mark > span { display: none; }
+.dk .dk-sheet__verbs .pn-actions .pn-btn--mark::after { content: attr(title); }
+.dk .dk-sheet__chat { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-inline: 4px 2px; border-color: var(--pn-line); }
+.dk .dk-sheet__chat[aria-pressed='true'] { background: color-mix(in srgb, var(--pn-ink) 9%, transparent); }
+.dk .dk-icon[aria-expanded='true'] { background: var(--pn-hover); }
+
+.dk-menu { position: absolute; inset: calc(100% - 4px) 10px auto auto; z-index: 8; width: 256px; max-height: 70vh; overflow-y: auto; padding: 6px; border: 1px solid var(--pn-line); border-radius: 12px; background: var(--pn-x-page-bg); box-shadow: 0 14px 40px rgb(0 0 0 / .22); }
+.dk-menu[hidden], .dk-menu__slot:empty { display: none; }
+.dk-menu > button, .dk .dk-menu .pn-actions > .pn-btn, .dk .dk-menu .de-btn, .dk .dk-menu :is(.kit-iconbtn, .pn-overflow__item, .lp__rowaction) { box-sizing: border-box; width: 100%; min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--pn-ink); font: 400 var(--pn-fs-sm)/var(--pn-lh-snug) var(--pn-ui); text-align: start; }
+.dk-menu .lp__rowaction-label { font: inherit; }
+.dk-menu :is(button, a):hover { background: var(--pn-hover); }
+/* A button that is only a mark says its word here. */
+.dk-menu :is(.pn-btn--mark, .kit-iconbtn) > span, .dk-menu .lp__rowaction > span:first-child, .dk-menu .pn-overflow__rule { display: none; }
+.dk-menu :is(.pn-btn--mark, .kit-iconbtn)::after { content: attr(title); }
+.dk-menu .pn-actions { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.dk-menu__named { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--pn-line); }
+.dk-menu__named .pn-overflow__meta { padding: 6px 10px; color: var(--dk-mute); font: inherit; }
+
+.dk-sheet__body { position: relative; flex: 1; min-height: 0; display: flex; }
+.dk-sheet__page { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.dk-sheet__page > * { flex: 1; min-width: 0; min-height: 0; }
+.dk .dk-sheet__page > .pn-panel { border: 0; border-radius: 0; background: none; box-shadow: none; }
+/* The sheet has a Close of its own, which is there also when what it shows could not be read. */
+.dk-sheet__page [aria-label='Close panel'], .dk-hosted [aria-label='Close panel'], .dk-talk [aria-label='Close panel'] { display: none; }
+/* A page that is read scrolls as one, in a width that is good to read. */
+.dk .dk-sheet__page > .pn-panel[data-embedded-flow='document'] { display: block; overflow-x: hidden; overflow-y: auto; }
+.dk .dk-sheet__page > .pn-panel[data-embedded-flow='document'] :is(.rs-root, .rs-body) { display: block; }
+.dk .dk-sheet__page > .pn-panel[data-embedded-flow='document'] .pn-body { box-sizing: border-box; min-height: 0; max-width: 940px; margin-inline: auto; padding: 24px 28px 40px; overflow: visible; }
+.dk .dk-sheet__page > .pn-panel[data-embedded-flow='document'] [data-testid='reader-body'] { max-width: 776px; }
+.dk .dk-sheet__page > .pn-panel[data-archetype='reader']:has([data-stance='edit']) { display: flex; overflow: hidden; }
+.dk .dk-sheet__page > .pn-panel[data-archetype='reader']:has([data-stance='edit']) .rs-root { display: flex; }
+/* What is written has the same width as what is read. */
+.dk .dk-sheet__page .de-rich__doc { box-sizing: border-box; width: 100%; max-width: 744px; margin-inline: auto; }
+.dk .dk-sheet[data-kind='pull_request'] .pn-body > .pn-section, .dk .dk-sheet__page .pn-body > .pn-section:last-child { border-bottom: 0; }
+/* What is attached shows. To attach more is in the menu, and a file can be dropped anywhere on the page. */
+.dk-sheet :is(.fn-plus, .fn-tiles--idle) { display: none; }
+
+/* That it stands in no collection is nothing to read about. */
+.dk-sheet__page .pn-section:has(> .pn-membership > .pn-section__empty), .dk-sheet__page .pn-section:has(> * > .pn-membership > .pn-section__empty) { display: none; }
+
+.dk-rail { flex: none; display: flex; flex-direction: column; width: 236px; min-height: 0; overflow-y: auto; padding: 18px 4px 24px 12px; scrollbar-width: thin; }
+/* Of a pull request: what it says, its files, then the rest. */
+.dk-rail .ab-beside__files { order: 1; }
+.dk-rail [data-after] { order: 2; }
+.dk-rail > *, .dk-rail .ab-beside > * { flex: none; }
+/* Two parts need no table of contents. */
+.dk-rail:not(:has(.rd-toc__item:nth-child(3), .ab-beside > :nth-child(3))), .dk-sheet:not([data-section='content']) .dk-rail { display: none; }
+.dk-sheet:not(:has(.rd-toc__item:nth-child(3), .ab-beside > :nth-child(3))) .dk-sheet__contents, .dk-sheet:not([data-section='content']) .dk-sheet__contents { display: none; }
+.dk .dk-rail .rd-toc__list { padding: 0; border-radius: 0; background: none; }
+.dk .dk-rail .rd-toc__row { min-height: 28px; padding: 4px 10px; border-radius: 7px; font: inherit; line-height: 1.35; color: var(--dk-mute); }
+.dk .dk-rail .rd-toc .rd-toc__row:is(:hover, :focus-visible) { color: var(--pn-ink); background: var(--pn-hover); }
+.dk .dk-rail .rd-toc__row .rd-toc__label { text-decoration: none; }
+.dk .dk-rail :is(.rd-toc__row, button)[data-here] { background: var(--pn-hover); color: var(--pn-ink); font-weight: 600; }
+
+.dk-sheet__talk { position: relative; flex: none; min-width: 0; min-height: 0; display: flex; border-inline-start: 1px solid var(--pn-line); }
+.dk-sheet__talk > .kit-resizer { position: absolute; inset: 0 auto 0 -5px; z-index: 3; }
+.dk-sheet__talk > .kit-resizer .kit-resizer__line { background: transparent; }
+.dk-sheet__talk[data-over] { position: absolute; inset: 0; z-index: 5; border: 0; background: var(--pn-x-page-bg); }
+.dk-talk { --dk-gutter: 14px; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dk-talk__head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--pn-line); white-space: nowrap; }
+.dk-talk__head > :is(strong, .dk-quiet) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dk-talk__head > strong { flex: 0 1 auto; font-weight: 600; }
+.dk .dk-talk__head > select { flex: 0 1 auto; min-width: 0; max-width: none; font-weight: 600; }
+.dk-talk__scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 14px var(--dk-gutter); display: flex; flex-direction: column; gap: 14px; }
+.dk-talk__scroll > * { flex: none; }
+.dk-talk__scroll > :first-child { margin-top: auto; }
+.dk-talk__chat { flex: 1; min-height: 0; display: flex; }
+.dk-talk__chat > * { flex: 1; min-width: 0; min-height: 0; }
+
+/* Not enough room beside the text: the contents open over it. With the chat there this comes sooner. */
+.dk .dk-sheet[data-contents='beside'] .dk-sheet__contents { display: none; }
+.dk-sheet[data-contents='over'] .dk-rail:not([data-open]) { display: none; }
+.dk-sheet[data-contents='over'] .dk-rail[data-open] { position: absolute; inset: 4px 10px auto auto; z-index: 5; width: min(300px, calc(100% - 20px)); max-height: 75%; padding: 8px; border: 1px solid var(--pn-line); border-radius: 12px; background: var(--pn-x-page-bg); box-shadow: 0 14px 40px rgb(0 0 0 / .22); }
+@container sheet (max-width: 560px) {
+  /* The title has a line of its own, so it can be read. */
+  .dk-sheet__row { flex-wrap: wrap; justify-content: flex-end; padding: 2px 4px 8px 14px; }
+  .dk-sheet__title { order: 2; box-sizing: border-box; flex: 1 0 100%; margin: 0; padding-inline-end: 10px; }
+  .dk .dk-sheet__title .pn-embedded-title { white-space: normal; }
+  .dk .dk-sheet__row :is(.dk-icon, .dk-btn, .rs-bar .de-btn, .pn-btn--mark) { min-width: 44px; min-height: 44px; }
+  .dk-menu { top: 46px; }
+  .dk .dk-menu :is(button, a) { min-height: 44px; }
+  .dk .dk-sheet__page > .pn-panel[data-embedded-flow='document'] .pn-body { padding: 16px 14px 40px; }
+}
 
 /* On a phone, and in a window as narrow as one, the bar is the page. What is chosen in it takes its place. */
 @container dk (max-width: 760px) {
@@ -175,8 +268,6 @@
   .dk-scrim { padding: 0; }
   .dk-dialog { border-radius: 0; }
 }
-/* The dialog has a Close of its own, which is there also when what it shows could not be read. */
-.dk-dialog__body [aria-label='Close panel'], .dk-hosted [aria-label='Close panel'] { display: none; }
 .dk-in { height: 100%; display: flex; }
 @container dk (max-width: 760px) {
   .dk[data-chosen] .dk-side { display: none; }
@@ -332,3 +423,28 @@
 @media (hover: none) { .dk .dk-point__off { opacity: 1; } }
 @container dk (max-width: 760px) { .dk .dk-point__box { width: 24px; height: 24px; } .dk-points li { padding: 10px 0; } .dk .dk-points__add input { height: 44px; font-size: 16px; } }
 .dk .dk-points__rest { margin-top: 4px; color: var(--dk-mute); }
+/* THE THIRD PANEL, beside the task: its sub-tasks, or one of them. */
+.dk-split { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.dk-aside { flex: none; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-inline-start: 1px solid var(--pn-line-2); }
+.dk-aside__edge { position: absolute; inset: 0 auto 0 -4px; z-index: 3; display: flex; }
+.dk-aside__edge .kit-resizer__line { background: transparent; }
+.dk-aside .dk-task { --dk-gutter: 16px; }
+.dk-aside__head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--pn-line); }
+.dk-aside__head h2 { font-size: var(--pn-fs-title); font-weight: 600; }
+.dk-aside__list { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 4px 16px 24px; }
+.dk-aside__list li { border-bottom: 1px solid var(--pn-line); }
+.dk-aside__list li:last-child { border-bottom: 0; }
+.dk .dk-kid { width: calc(100% + 16px); margin-inline: -8px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; min-height: 46px; padding: 8px; border-radius: 8px; text-align: start; }
+.dk .dk-kid:hover { background: var(--pn-hover); }
+.dk-kid__title { grid-column: 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.dk-kid .dk-word { grid-column: 3; }
+.dk-kid__now { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pn-fs-label); }
+.dk-aside__list .dk-outputs[data-small] { padding: 2px 0 10px 32px; }
+.dk .dk-subs { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; }
+.dk .dk-subs[aria-pressed='true'] { background: color-mix(in srgb, var(--pn-ink) 9%, transparent); }
+/* Beside that panel the row of the task has less room. Its title stays, and what the panel or the page says too goes first. */
+.dk-split > .dk-task { container: task / inline-size; }
+.dk-head-points { white-space: nowrap; }
+.dk-task__head > .dk-looks, .dk-task__head > .dk-btn { flex: none; }
+@container task (max-width: 980px) { .dk-task__head > .dk-head-points, .dk-task__head > .dk-slot--stats { display: none; } .dk-task__head h2 { min-width: 110px; } }
+@container task (max-width: 860px) { .dk-task__head > .dk-word { display: none; } .dk-task__head h2 { min-width: 60px; } .dk-split > .dk-task > .dk-task__head > .dk-icon:nth-child(-n + 2) { display: none; } }

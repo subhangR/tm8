@@ -10,6 +10,7 @@ import { FIXTURE_SPACE_ID, sessionLive, taskQueued } from '../fixtures';
 import { SHELL_OVERRIDE_KEY } from '../mobile';
 import { telemetryPort } from '../observability/telemetry.testkit';
 import { createMemoryTarget } from '../routes';
+import { createdIdOf, newEntityInput } from '../authoring';
 import { resetNav } from '../stores/navStore';
 import { forgetAside } from '../symphony/later';
 import { forgetTabs } from '../symphony/tabs';
@@ -206,8 +207,28 @@ describe('TM8 Symphony', () => {
     press((await kindRows())[0]!);
     const dialog = await screen.findByTestId('symphony-dialog');
     expect(dialog.dataset['kind']).toBe('pull_request');
-    await waitFor(() => expect(dialog.querySelector('.dk-dialog__title')!.textContent).not.toBe(''));
+    await waitFor(() => expect(within(dialog).getByTestId('symphony-sheet-title').textContent).not.toBe(''));
     expect(within(dialog).queryByRole('tab')).toBeNull();
+  });
+
+  it('a doc has the same row: no second head, its rare buttons behind the dots, its links a step away and back', async () => {
+    mount('/symphony');
+    await rows();
+    show('doc');
+    press((await kindRows())[0]!);
+    const dialog = await screen.findByTestId('symphony-dialog');
+    const title = within(dialog).getByTestId('symphony-sheet-title');
+    await waitFor(() => expect(title.textContent).not.toBe(''));
+    expect(within(dialog).queryByRole('tab')).toBeNull();
+    const menu = within(dialog).getByTestId('symphony-sheet-menu');
+    expect(menu.hidden).toBe(true);
+    expect(within(menu).getByTestId('doc-download-pdf')).toBeTruthy();
+    fireEvent.click(within(dialog).getByTestId('symphony-sheet-more'));
+    expect(menu.hidden).toBe(false);
+    fireEvent.click(within(menu).getByText('Connections'));
+    expect(menu.hidden).toBe(true);
+    fireEvent.click(await within(dialog).findByTestId('symphony-sheet-back'));
+    expect(within(dialog).queryByTestId('symphony-sheet-back')).toBeNull();
   });
 
   it('a Space has one line of icons: the one that is pressed fills the list with that kind, and it stays so', async () => {
@@ -283,6 +304,31 @@ describe('TM8 Symphony', () => {
     await waitFor(() => expect(words.value).toContain('artifact'));
     expect(screen.getByTestId('symphony-start').getAttribute('type')).toBe('submit');
     fireEvent.change(words, { target: { value: '' } });
+  });
+
+  it('a wide window has a third panel: the sub-tasks of the task, and the one that is pressed opens there, beside it', async () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1_400);
+    vi.stubGlobal('ResizeObserver', class { constructor(private readonly hear: () => void) {} observe() { this.hear(); } unobserve() {} disconnect() {} });
+    try {
+      const { target, seam } = mount('/symphony');
+      const id = (await rows())[0]!.dataset['task']!;
+      const part = createdIdOf(await seam.commands.createEntity(newEntityInput(SPACE as never, 'task', 'A part of it', id as never)))!;
+      await waitFor(() => expect(rowOf(id)).not.toBeNull());
+      press(rowOf(id));
+      const side = await screen.findByTestId('symphony-aside', {}, { timeout: 8_000 });
+      const at = target.getHash();
+      fireEvent.click(within(side).getByText('A part of it'));
+      const within_ = await within(side).findByTestId('symphony-task');
+      expect(within_.dataset['task']).toBe(part);
+      // The one it belongs to stays where it is.
+      expect(target.getHash()).toBe(at);
+      expect(screen.getAllByTestId('symphony-task')).toHaveLength(2);
+      fireEvent.click(within(side).getByTestId('symphony-aside-back'));
+      fireEvent.click(await within(side).findByTestId('symphony-aside-close'));
+      await waitFor(() => expect(screen.queryByTestId('symphony-aside')).toBeNull());
+      fireEvent.click(screen.getByTestId('symphony-aside-turn'));
+      expect(await screen.findByTestId('symphony-aside')).toBeTruthy();
+    } finally { wide.mockRestore(); vi.unstubAllGlobals(); }
   });
 
   it('a task is cleared out from its row: later, archive and done, and each can be taken back', async () => {

@@ -1,9 +1,9 @@
-/** THE SOLIDS OF THE TOWN: the symbol of each place, desks, trees and the parts of a robot, each put together from simple shapes into one. */
+/** THE SOLIDS OF THE TOWN: the symbol of each place, desks and trees, each put together from simple shapes into one. */
 import * as THREE from 'three';
 import { campSolids } from './camp-solids';
 import { furnish } from './desk-solids';
 import type { Kind } from './kinds';
-import type { TownPlace, Work } from './model';
+import type { TownPlace } from './model';
 import { darker, lighter, type Paint } from './paint';
 import { parcelSolid, signSolid } from './sign-solids';
 import type { Sign } from './signs';
@@ -41,6 +41,10 @@ export class Solid {
     const turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize())), mid = from.add(to).multiplyScalar(.5);
     return this.add(new THREE.CylinderGeometry(r, r, length, 8), c, [mid.x, mid.y, mid.z], [turn.x, turn.y, turn.z]);
   }
+  /** What a pool needs of it. Only what asks for light throws a shadow. */
+  parts(lit: THREE.Material, glowing: THREE.Material): PoolPart[] {
+    return ([[this.lit, lit], [this.glowing, glowing]] as const).filter(([from]) => from.position.length > 0).map(([from, material]) => ({ shape: shapeOf(from), material, shadow: material === lit }));
+  }
   tick(c: string, x: number, y: number, z: number, s: number): this { return this.bar(c, .24 * s, [x - 1.1 * s, y, z], [x - .3 * s, y - .85 * s, z]).bar(c, .24 * s, [x - .3 * s, y - .85 * s, z], [x + 1.2 * s, y + .95 * s, z]); }
 }
 
@@ -51,20 +55,18 @@ function shapeOf(from: Heap): THREE.BufferGeometry {
   return shape;
 }
 
+export interface PoolPart { shape: THREE.BufferGeometry; material: THREE.Material; shadow: boolean }
 /** One solid drawn at many places in one go: `begin`, then `add` for each, then `end`. */
 export class Pool {
-  private parts: { shape: THREE.BufferGeometry; material: THREE.Material; mesh: THREE.InstancedMesh | null }[];
+  private parts: (PoolPart & { mesh: THREE.InstancedMesh | null })[];
   private room = 0;
   private count = 0;
-  constructor(solid: Solid, private scene: THREE.Scene, lit: THREE.Material, glowing: THREE.Material) {
-    this.parts = ([[solid.lit, lit], [solid.glowing, glowing]] as const).filter(([from]) => from.position.length > 0).map(([from, material]) => ({ shape: shapeOf(from), material, mesh: null }));
-    this.grow(16, lit);
-  }
-  private grow(room: number, lit?: THREE.Material): void {
+  constructor(parts: readonly PoolPart[], private scene: THREE.Scene) { this.parts = parts.map((part) => ({ ...part, mesh: null })); this.grow(16); }
+  private grow(room: number): void {
     for (const part of this.parts) {
-      const old = part.mesh, mesh = new THREE.InstancedMesh(part.shape, part.material, room), light = old ? old.receiveShadow : part.material === lit;
+      const old = part.mesh, mesh = new THREE.InstancedMesh(part.shape, part.material, room);
       mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = light;
+      mesh.castShadow = mesh.receiveShadow = part.shadow;
       mesh.setColorAt(0, WHITE);
       if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); mesh.instanceColor!.array.set(old.instanceColor!.array); this.scene.remove(old); old.dispose(); }
       part.mesh = mesh;
@@ -135,7 +137,6 @@ export function solidsOf(paint: Paint) {
     },
   };
 
-  const grey = (t: number) => D(PAPER, t), y = 1.66;
   return {
     symbol: (place: TownPlace) => one(SYMBOL[place]),
     desk: (kind: Kind, open: boolean) => one((s) => furnish(s, kind, open, paint)),
@@ -157,21 +158,8 @@ export function solidsOf(paint: Paint) {
     camp: () => one((s) => { for (let i = 0; i < 9; i += 1) { const a = (i / 9) * 6.283; s.ball(STONE, .34, Math.sin(a) * 1.25, .12, Math.cos(a) * 1.25, 1, .75); } s.bar(D(c('trunk'), .1), .17, [-.75, .18, .3], [.7, .5, -.3]).bar(c('trunk'), .17, [.75, .18, .3], [-.7, .5, -.3]); }),
     flame: () => one((s) => { s.glow = true; s.cone(c('fire'), .55, 1.7, 0, 1.1, 0, 7).cone(c('note'), .34, 1.15, 0, .95, .22, 7).cone(c('fire'), .3, 1, .38, .8, -.1, 6); }),
     ...campSolids(one, paint),
-    /** Each part is a pool of its own, so every robot can move. What is white or grey takes the colour of the model. */
-    robot: {
-      body: () => one((s) => s.rod(PAPER, .3, .38, .62, 0, .34, 0).box(grey(.35), .42, .34, .16, 0, .48, -.36)),
-      head: () => one((s) => s.box(CREAM, .86, .66, .66, 0, 1, 0).box(INK, .7, .4, .06, 0, 1.12, .32).rod(STONE, .08, .08, .94, 0, .88, 0, 8, 0, Math.PI / 2)),
-      eyes: () => one((s) => { s.glow = true; s.box(PAPER, .13, .16, .04, -.16, 1.25, .36).box(PAPER, .13, .16, .04, .16, 1.25, .36); }),
-      arm: () => one((s) => s.rod(grey(.15), .08, .08, .4, 0, -.4, 0, 6).ball(grey(.38), .11, 0, -.4, 0, 0)),
-      leg: () => one((s) => s.rod(SLATE, .09, .09, .3, 0, -.3, 0, 6).ball(INK, .12, 0, -.3, 0, 0)),
-      pack: () => one((s) => { const bag = c('trunk'); s.box(bag, .68, .6, .3, 0, .42, -.5); for (const x of [-.2, .2]) s.box(D(bag, .2), .08, .56, .05, x, .42, .3); }),
-      'pack-full': () => one((s) => { const bag = c('trunk'); s.box(bag, .98, .8, .46, 0, .36, -.58).box(D(bag, .15), .5, .3, .2, 0, .4, -.86).bar(c('leaf'), .17, [-.62, 1.16, -.5], [.62, 1.16, -.5]); for (const x of [-.2, .2]) s.box(D(bag, .2), .08, .56, .05, x, .42, .3); }),
-      lead: () => one((s) => s.rod(PAPER, .46, .38, .3, 0, y, 0, 14).rod(grey(.7), .47, .47, .08, 0, y, 0, 14).box(grey(.7), .62, .06, .34, 0, y, .46)),
-      build: () => one((s) => s.dome(PAPER, .45, 0, y, 0, 14).rod(grey(.15), .6, .6, .07, 0, y, .04, 16).box(PAPER, .13, .1, .84, 0, y + .39, 0)),
-      design: () => one((s) => s.rod(PAPER, .42, .56, .2, .08, y, 0, 14, 0, .14).ball(grey(.7), .07, .08, y + .24, 0, 0)),
-      words: () => one((s) => s.rod(PAPER, .4, .45, .16, 0, y, 0, 14).box(PAPER, .07, .8, .2, .38, y + .08, 0, 0, 0, -.4)),
-      check: () => one((s) => s.dome(PAPER, .44, 0, y, 0, 14).box(grey(.15), .62, .07, .5, 0, y, .52)),
-      find: () => one((s) => s.rod(PAPER, .32, .38, .34, 0, y, 0, 12).rod(PAPER, .7, .7, .06, 0, y, 0, 18).rod(grey(.7), .39, .39, .09, 0, y + .06, 0, 12)),
-    } satisfies Record<'body' | 'head' | 'eyes' | 'arm' | 'leg' | 'pack' | 'pack-full' | Work, () => Solid>,
+    /** What a teammate remembers, on its back. It stands on its body. */
+    pack: () => one((s) => { const bag = c('trunk'); s.box(bag, .62, .5, .26, 0, .56, -.42); for (const x of [-.18, .18]) s.box(D(bag, .2), .08, .46, .05, x, .58, .33); }),
+    'pack-full': () => one((s) => { const bag = c('trunk'); s.box(bag, .86, .68, .4, 0, .54, -.5).box(D(bag, .15), .46, .26, .18, 0, .46, -.74).bar(c('leaf'), .14, [-.52, .98, -.44], [.52, .98, -.44]); for (const x of [-.18, .18]) s.box(D(bag, .2), .08, .46, .05, x, .58, .33); }),
   };
 }

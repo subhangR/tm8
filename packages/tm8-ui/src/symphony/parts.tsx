@@ -1,17 +1,15 @@
-/** SMALL PARTS OF THE SYMPHONY: its icons, and what was made on a task, as boxes with a look inside and as a dialog that opens it whole. */
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+/** SMALL PARTS OF THE SYMPHONY: its icons, and what was made on a task, as boxes with a look inside. */
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { EntityId, EntitySummary } from '@tm8/contract';
 import { getKind } from '../domain';
 import { KindIcon } from '../domain/KindIcon';
 import { Markdown } from '../kit';
-import { useMobileSurface } from '../mobile';
-import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
-import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
+import type { HostedColumnBundle } from '../views/hostedEntityColumn';
 
 const ART = {
   ask: 'M8 13.8A5.8 5.8 0 1 0 8 2.2a5.8 5.8 0 0 0 0 11.6zM6.3 6.5a1.75 1.75 0 1 1 2.6 1.5c-.6.35-.9.7-.9 1.3M8 11.2v.01',
   back: 'M10 3.5 5.5 8l4.5 4.5', next: 'M6 3.5 10.5 8 6 12.5', close: 'm4 4 8 8M12 4l-8 8', terminal: 'M2.5 3.5h11v9h-11zM5 6.5 7 8 5 9.5M8.5 10H11',
-  details: 'M4 2.5h8v11H4zM6.2 5.5h3.6M6.2 8h3.6M6.2 10.5h2', done: 'm3.4 8.4 3 3 6.2-6.6', plus: 'M8 3.5v9M3.5 8h9', minus: 'M3.5 8h9', whole: 'M6 2.8H2.8V6M10 2.8h3.2V6M6 13.2H2.8V10M10 13.2h3.2V10', town: 'M2 13.2h12M3.4 13V7.4l3-2.4 3 2.4V13M9.4 8.6h3.4V13M5.6 13v-2.6h1.6V13M11.1 8.4V3.2l2.3 1-2.3 1', bar: 'M2.5 3.5h11v9h-11zM6 3.5v9', open: 'M6.5 3.5h-3v9h9v-3M9 3.5h3.5V7M12.5 3.5 7.5 8.5', chat: 'M2.8 3.5h10.4v7H7.4L4.6 13v-2.5H2.8z', people: 'M6 7.4a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6zM1.8 13c.4-2.5 2-3.7 4.2-3.7s3.8 1.2 4.2 3.7M10.6 3.1a2.2 2.2 0 0 1 0 4.1M11.8 9.6c1.4.4 2.2 1.5 2.4 3.4', time: 'M8 13.8A5.8 5.8 0 1 0 8 2.2a5.8 5.8 0 0 0 0 11.6zM8 4.9V8l2.1 1.4', archive: 'M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3', undo: 'M5.5 3 3 5.5 5.5 8M3 5.5h6.2a3.6 3.6 0 0 1 0 7.2H6', grip: 'M6 4v.01M10 4v.01M6 8v.01M10 8v.01M6 12v.01M10 12v.01', turn: 'M6 4.4 9.6 8 6 11.6', copy: 'M5.5 5.5h7v7h-7zM3.5 10.5v-7h7',
+  details: 'M4 2.5h8v11H4zM6.2 5.5h3.6M6.2 8h3.6M6.2 10.5h2', done: 'm3.4 8.4 3 3 6.2-6.6', plus: 'M8 3.5v9M3.5 8h9', minus: 'M3.5 8h9', whole: 'M6 2.8H2.8V6M10 2.8h3.2V6M6 13.2H2.8V10M10 13.2h3.2V10', town: 'M2 13.2h12M3.4 13V7.4l3-2.4 3 2.4V13M9.4 8.6h3.4V13M5.6 13v-2.6h1.6V13M11.1 8.4V3.2l2.3 1-2.3 1', bar: 'M2.5 3.5h11v9h-11zM6 3.5v9', open: 'M6.5 3.5h-3v9h9v-3M9 3.5h3.5V7M12.5 3.5 7.5 8.5', chat: 'M2.8 3.5h10.4v7H7.4L4.6 13v-2.5H2.8z', people: 'M6 7.4a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6zM1.8 13c.4-2.5 2-3.7 4.2-3.7s3.8 1.2 4.2 3.7M10.6 3.1a2.2 2.2 0 0 1 0 4.1M11.8 9.6c1.4.4 2.2 1.5 2.4 3.4', time: 'M8 13.8A5.8 5.8 0 1 0 8 2.2a5.8 5.8 0 0 0 0 11.6zM8 4.9V8l2.1 1.4', archive: 'M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3', undo: 'M5.5 3 3 5.5 5.5 8M3 5.5h6.2a3.6 3.6 0 0 1 0 7.2H6', aside: 'M2.5 3.5h11v9h-11zM10 3.5v9', grip: 'M6 4v.01M10 4v.01M6 8v.01M10 8v.01M6 12v.01M10 12v.01', turn: 'M6 4.4 9.6 8 6 11.6', more: 'M3 8a.6.6 0 1 0 1.2 0A.6.6 0 1 0 3 8zM7.4 8a.6.6 0 1 0 1.2 0A.6.6 0 1 0 7.4 8zM11.8 8a.6.6 0 1 0 1.2 0A.6.6 0 1 0 11.8 8z', contents: 'M3 4h10M3 8h10M3 12h6', copy: 'M5.5 5.5h7v7h-7zM3.5 10.5v-7h7',
 } as const;
 export const Icon = ({ art, size = 16 }: { art: keyof typeof ART; size?: number }) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={ART[art]} /></svg>
@@ -114,49 +112,8 @@ export function Outputs({ all, data, small = false, current, onOpen }: {
   );
 }
 
-/* ------------------------------------------------------------- a dialog */
-
+/** What stands open. */
 export interface Opened { id: EntityId; kind: string }
-
-/** One entity, whole, over the page: a doc, an artifact, a form, the task's own details, or the session with its terminal. */
-export function EntityDialog({ opened, host, onOpen, onTab, onClose }: {
-  opened: Opened; host: HostedColumnBundle; onOpen(id: EntityId): void; onTab(opened: Opened): void; onClose(): void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  /* A pull request is read from the top to the bottom, so its title and its buttons stand in the one row there is. Its messages and links are in the tab. */
-  const { oneSurface } = useMobileSurface();
-  const oneRow = opened.kind === 'pull_request' && !oneSurface;
-  const [title, setTitle] = useState<HTMLElement | null>(null);
-  const [verbs, setVerbs] = useState<HTMLElement | null>(null);
-  const chrome = useMemo<EmbeddedChrome>(() => ({ titleSlot: title, verbsSlot: verbs, kindSlot: null, statsSlot: null, commonVerbsSlot: null, menuSlot: null, dangerSlot: null, omitFooter: true }), [title, verbs]);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    return () => before?.focus?.();
-  }, []);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      // A terminal and a field keep their Escape, and so does whatever stands open over the dialog.
-      if (event.key !== 'Escape' || event.defaultPrevented || (event.target as Element | null)?.closest?.('.xterm, textarea, input, [contenteditable="true"]')) return;
-      event.preventDefault();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return (
-    <div className="dk-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={box} className="dk-dialog" role="dialog" aria-modal="true" aria-label={labelOf(opened.kind)} tabIndex={-1} data-testid="symphony-dialog" data-kind={opened.kind}>
-        <div className="dk-dialog__bar">
-          {oneRow ? <><div className="dk-dialog__title" ref={setTitle} /><div className="dk-slot" ref={setVerbs} /></> : <span className="dk-quiet">{labelOf(opened.kind)}</span>}
-          <button type="button" className="dk-link" onClick={() => onTab(opened)} data-testid="symphony-to-tab">Open in a new tab</button>
-          <IconButton art="close" label="Close" onPress={onClose} />
-        </div>
-        <div className="dk-dialog__body"><HostedEntityColumn {...host} key={opened.id} entityId={opened.id} omitConnectors embeddedChrome={oneRow ? chrome : null} onOpenEntity={onOpen} onClose={onClose} /></div>
-      </div>
-    </div>
-  );
-}
 
 /** Text that may be long: its first lines, and the rest on a press. */
 export function Long({ text, children }: { text: string; children: ReactNode }) {

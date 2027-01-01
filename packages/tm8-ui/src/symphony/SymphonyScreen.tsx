@@ -5,7 +5,7 @@
  * on a task opens in a dialog over it, and in a tab when the person wants it there. The app itself is as it
  * was, and is one press away for every Space.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { AttentionRequest, BoardSession, EntityId, SpaceId } from '@tm8/contract';
 import { isOver } from '../agents-board/agents';
@@ -21,10 +21,13 @@ import { Bar } from './Bar';
 import { useBarMemory } from './bar-memory';
 import { sessionsInOrder, type SymphonyTask } from './symphony-model';
 import { LaunchDialog } from './LaunchDialog';
+import { Aside } from './Aside';
 import { useClear, type Clear } from './clear';
-import { EntityDialog, Icon, IconButton, type Opened } from './parts';
+import { EntityDialog } from './EntityDialog';
+import { Icon, IconButton, type Opened } from './parts';
 import { useSpaceTasks } from './space-tasks';
 import { RobotOf } from './Robot';
+import { Sheet } from './Sheet';
 import { StartBox } from './StartBox';
 import { add, close, follow, named, pageOfKind, tabsOf, type Place } from './tabs';
 import { TabStrip } from './TabStrip';
@@ -95,6 +98,21 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   const { readAgain } = board;
   const changed = useCallback(() => { readAgain(); void load(); }, [readAgain, load]);
   const clear = useClear(data, host.viewerMemberId ?? null, changed);
+  /* THE THIRD PANEL holds the sub-tasks, where there are some and the window has room for it beside a terminal. */
+  const main = useRef<HTMLElement>(null);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const box = main.current;
+    if (!box || typeof ResizeObserver === 'undefined') return undefined;
+    const size = new ResizeObserver(() => setRoom(box.clientWidth));
+    size.observe(box);
+    return () => size.disconnect();
+  }, []);
+  const [beside, setBeside] = useState<{ of: EntityId; id: EntityId } | null>(null);
+  const kids = shown ? tree.kids.get(shown.id)?.length ?? 0 : 0;
+  const asideFits = !oneSurface && kids > 0 && room >= MIDDLE + 320;
+  const asideOpen = asideFits && memory.isOpen('aside') !== false;
+  const inAside = asideOpen && beside && beside.of === shown?.id ? tasks.get(beside.id) ?? null : null;
   const at = shown ? order.findIndex((t) => t.id === shown.id) : -1;
   const step = useCallback((by: 1 | -1) => {
     if (order.length === 0) return;
@@ -167,19 +185,25 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
         <Bar phone={oneSurface} data={data} here={here} memory={memory} page={page} id={id} onGo={goIn} onTab={inTab} onPeek={onPeek} onHide={turnBar} onOpenSpace={openSpace} clear={clear} />
         <div className="dk-side__edge"><PanelResizer side="left" label="Spaces and tasks" width={Math.min(bar.width, BAR.max)} minWidth={BAR.min} maxWidth={BAR.max} onResize={bar.setWidth} onReset={bar.reset} /></div>
       </div>}
-      <main className="dk-panel">
+      <main className="dk-panel" ref={main}>
         {oneSurface ? null : <TabStrip tabs={tabs.tabs} active={tabs.active} spaces={data.spaces} here={spaceId} onShow={show} onClose={closeTab} onNew={() => inTab({ spaceId, page: 'new' })} onBar={hidden ? turnBar : undefined} />}
         {page === 'teammates' ? (
           <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={(who) => onPeek(who, 'team_member')} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
         ) : page === 'town' ? (
           <Town key={spaceId} data={data} here={here} sessions={sessions} reads={reads} spaceName={data.spaces.find((space) => space.id === spaceId)?.name ?? 'This Space'}
             onOpenTask={(one, space) => goIn(space, 'tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
-        ) : (page === 'chats' || page === 'items') && id ? (
+        ) : page === 'items' && id ? (
+          <Sheet key={id} opened={{ id, kind: known?.kind ?? 'entity' }} host={host} sessions={sessions} reads={reads} onBringBack={onBringBack} onOpen={(one, kind) => onPeek(one, kind)} onClose={() => onGo('tasks')} />
+        ) : page === 'chats' && id ? (
           <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => onPeek(e)} onClose={() => onGo('tasks')} /></div>
         ) : (page === 'tasks' || page === 'launch') && id ? (
           shown ? (
-            <TaskView key={shown.id} task={shown} tree={tree} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek}
+            <div className="dk-split">
+            <TaskView key={shown.id} task={shown} aside={asideFits ? { count: kids, open: asideOpen, onTurn: () => memory.set('aside', !asideOpen) } : undefined} tree={tree} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek}
               onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} clear={clear} busyOn={here.busyOn} onGone={() => onGo('tasks')} />
+            {asideOpen ? <Aside task={shown} open={inAside} room={room - MIDDLE} tree={tree} host={host} reads={reads} doors={doors} onOpen={(one) => setBeside(one ? { of: shown.id, id: one } : null)} onClose={() => memory.set('aside', false)}
+              onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek} onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} clear={clear} busyOn={here.busyOn} /> : null}
+            </div>
           ) : <div className="dk-page"><p className="dk-note" role="status">{here.ready && looked ? 'This task is not in this Space, or it was deleted.' : 'Reading the task.'}</p></div>
         ) : (
           <div className="dk-page dk-start">
@@ -198,7 +222,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
       ) : null}
       <Told {...clear} />
       {peek ? (
-        <EntityDialog opened={peek} host={host} onOpen={(one) => onPeek(one, undefined, peek.spaceId)} onClose={() => setPeek(null)}
+        <EntityDialog opened={peek} host={host} sessions={sessions} reads={reads} onBringBack={onBringBack} onOpen={(one, kind) => onPeek(one, kind, peek.spaceId)} onClose={() => setPeek(null)}
           onTab={(e) => { setPeek(null); inTab({ spaceId: peek.spaceId, page: pageOfKind(e.kind), id: e.id }, data.detailOf(e.id)?.title ?? null, e.kind); }} />
       ) : null}
     </div>
@@ -206,6 +230,8 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
 }
 
 /** What was cleared out, and the way back. */
+/** What a task keeps for itself beside that panel. */
+const MIDDLE = 520;
 const TOLD_MS = 12_000;
 function Told({ told, busy, hush }: Pick<Clear, 'told' | 'busy' | 'hush'>) {
   useEffect(() => { if (!told || told.bad || busy) return; const timer = setTimeout(hush, TOLD_MS); return () => clearTimeout(timer); }, [told, busy, hush]);
