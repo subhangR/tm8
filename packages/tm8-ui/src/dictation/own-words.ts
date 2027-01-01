@@ -6,7 +6,7 @@ const KEY = 'tm8.dictation.words';
 
 export const FIRST_WORDS = `Jev: Jeff
 Ask Jev: ask Joe, ask Java
-Utho: Atho, Athro, Otho, Utto, Utah
+Utho: Atho, Athro, Otho, Uto, Utto, Utah
 lvlup: level up
 tm8: TM 8, T M 8, TM eight
 worktree: work tree, water tree
