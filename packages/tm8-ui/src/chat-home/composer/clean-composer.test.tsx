@@ -123,7 +123,7 @@ describe('the phone composer card is clean', () => {
     expect(sheetHost.querySelector('.tch-addsheet__grid')).toBeTruthy();
   });
 
-  it('desktop is unchanged: team chip in the foot, pills beside ＋, chips in the card', async () => {
+  it('desktop: team chip in the foot, pills beside ＋, chips in the card', async () => {
     const { view, resolve } = await openNewChat(false);
     expect(toolbarOf(view)).toEqual(['Add to this turn', 'Chat settings', 'Chat project', 'Coordinator team', 'Chat model', 'Send']);
     stageFile(view);
@@ -131,6 +131,7 @@ describe('the phone composer card is clean', () => {
     fireEvent.click(view.getByTestId('tch-add'));
     expect(view.getByTestId('tch-add-menu')).toBeTruthy();
     expect(view.queryByTestId('tch-add-body')).toBeNull();
+    fireEvent.click(view.getByTestId('tch-add-skills'));
     fireEvent.click(view.getByTestId('tch-add-skill-skill-7'));
     expect(view.getByTestId('tch-turnpills')).toBeTruthy();
     expect(view.getByTestId('tch-add-badge').textContent).toBe('1');

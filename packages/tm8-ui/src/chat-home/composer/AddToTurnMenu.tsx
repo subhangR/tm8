@@ -17,15 +17,15 @@
  * the sheet as "Attached to this message · N" with a ✕ each, and ＋ carries N.
  * Under it, the Add grid; Skill / Team / Connectors open their list in place.
  *
- * WHAT IS HONESTLY ABSENT: this node exposes no MCP catalog to the chat
- * surface and the chat wire carries no `mentionIds`, so "Reference entity"
- * and "Browse MCPs" render disabled WITH the reason rather than as live rows
- * that swallow the press.
+ * ON THE DESKTOP it is a short list (`AddMenu`): skills and plugins open on a
+ * page of their own. What a chat cannot take is left out rather than drawn
+ * dead; plugins refused for THIS chat stay, with the reason.
  */
 import { useState, type ChangeEvent, type ReactNode } from 'react';
 import type { TriggerOption } from '../../rich-input';
 import { useMobileSurface } from '../../mobile';
-import { ComposerIcon } from './ComposerIcons';
+import { displayName } from '../../mcp/app-card';
+import { ComposerIcon, type ComposerIconName } from './ComposerIcons';
 import { ComposerPopover } from './ComposerPopover';
 
 /** One row of the phone sheet's "Attached to this message" list. */
@@ -111,8 +111,8 @@ export function AddToTurnMenu({
       badge={phone ? attached.length : enabledSkills.length}
       disabled={disabled}
       title="add to this turn — files, images, skills"
-      menuWidth={extra ? 380 : 272}
-      menuHeight={extra ? 520 : 360}
+      menuWidth={extra ? 380 : 340}
+      menuHeight={extra ? 520 : 440}
       fitViewport
       className="tch-attach"
       trigger={<ComposerIcon name="plus" />}
@@ -139,79 +139,88 @@ export function AddToTurnMenu({
           {...(connectorsReason ? { connectorsReason } : {})}
         />
       ) : (
-        <div className="tch-addmenu">
-          <p className="tch-addmenu__head">Add to this turn</p>
-          <button
-            type="button"
-            className="tch-addmenu__row"
-            data-testid={`${testId}-file`}
-            aria-label="Attach a file"
-            aria-disabled={onChooseFiles ? undefined : true}
-            title={onChooseFiles ? undefined : filesReason}
-            onClick={() => { if (onChooseFiles) pick(undefined, close); }}
-          >
-            Attach file…
-            {onChooseFiles ? null : <span className="tch-addmenu__why">{filesReason}</span>}
-          </button>
-          <button
-            type="button"
-            className="tch-addmenu__row"
-            data-testid={`${testId}-image`}
-            aria-disabled={onChooseFiles ? undefined : true}
-            title={onChooseFiles ? undefined : filesReason}
-            onClick={() => { if (onChooseFiles) pick('image/*', close); }}
-          >
-            Image…
-          </button>
-          <button
-            type="button"
-            className="tch-addmenu__row"
-            data-testid={`${testId}-entity`}
-            aria-disabled
-            title="the chat wire carries no entity mentions yet — paste an id or a link into the message instead"
-          >
-            Reference entity… <span className="tch-addmenu__why">not on this node</span>
-          </button>
-          <p className="tch-addmenu__head tch-addmenu__head--sticky">Enabled for this turn</p>
-          <SkillChecks
-            testId={testId}
-            skillOptions={skillOptions}
-            enabledSkills={enabledSkills}
-            onToggleSkill={onToggleSkill}
-            onBrowseSkills={onBrowseSkills ? () => { close(); onBrowseSkills(); } : undefined}
-          />
-          {extra ? (
-            <details className="tch-addmenu__extra" data-testid={`${testId}-extra`}>
-              <summary className="tch-addmenu__head tch-addmenu__head--sticky">{extraLabel}</summary>
-              {extra}
-            </details>
-          ) : null}
-          {connectorsReason ? (
-            /* G13 / §10.4: the row STAYS, disabled, naming the reason. An
-               absent row would read as "this node has no connectors", which
-               is a different and wrong answer for a Codex chat in a Space
-               full of them. */
-            <button
-              type="button"
-              className="tch-addmenu__row"
-              data-testid={`${testId}-connectors-off`}
-              aria-disabled
-              title={connectorsReason}
-            >
-              Connectors <span className="tch-addmenu__why">{connectorsReason}</span>
-            </button>
-          ) : connectors ? (
-            <div className="tch-addmenu__connectors" data-testid={`${testId}-connectors`}>{connectors}</div>
-          ) : (
-            <p className="tch-addmenu__foot" role="note">
-              MCP servers: this node exposes no MCP catalog to chat yet.
-            </p>
-          )}
-        </div>
+        <AddMenu
+          testId={testId}
+          onFile={onChooseFiles ? () => pick(undefined, close) : undefined}
+          onImage={onChooseFiles ? () => pick('image/*', close) : undefined}
+          filesReason={filesReason}
+          skillsOn={enabledSkills.length}
+          skills={
+            <SkillChecks
+              testId={testId}
+              skillOptions={skillOptions}
+              enabledSkills={enabledSkills}
+              onToggleSkill={onToggleSkill}
+              onBrowseSkills={onBrowseSkills ? () => { close(); onBrowseSkills(); } : undefined}
+            />
+          }
+          team={extra}
+          teamLabel={extraLabel}
+          connectors={connectors}
+          {...(connectorsReason ? { connectorsReason } : {})}
+        />
       )}
     </ComposerPopover>
   );
 }
+
+/** The desktop menu: a short list, and each longer choice on a page of its own with a way back. */
+function AddMenu({ testId, onFile, onImage, filesReason, skillsOn, skills, team, teamLabel, connectors, connectorsReason }: {
+  testId: string;
+  onFile: (() => void) | undefined;
+  onImage: (() => void) | undefined;
+  filesReason: string;
+  skillsOn: number;
+  skills: ReactNode;
+  team: ReactNode | undefined;
+  teamLabel: string | undefined;
+  connectors: ReactNode | undefined;
+  connectorsReason?: string;
+}) {
+  const [view, setView] = useState<SheetView>('add');
+  const page = view === 'skills' ? { title: 'Skills', body: skills }
+    : view === 'team' && team ? { title: teamLabel ?? 'Team', body: team }
+    : view === 'connectors' && connectors ? { title: 'Plugins', body: connectors } : null;
+  if (page) {
+    return (
+      <div className="tch-addmenu" data-testid={`${testId}-view-${view}`}>
+        <button type="button" className="tch-addmenu__back" autoFocus aria-label={`Back from ${page.title}`} onClick={() => setView('add')}>
+          <ComposerIcon name="chevronLeft" /> {page.title}
+        </button>
+        {page.body}
+      </div>
+    );
+  }
+  const row = (key: string, icon: ComposerIconName, title: string, line: string, onClick: (() => void) | undefined, opens = false) => (
+    <button
+      type="button"
+      className="tch-addmenu__row"
+      data-testid={`${testId}-${key}`}
+      aria-label={title}
+      aria-description={line}
+      aria-disabled={onClick ? undefined : true}
+      title={onClick ? undefined : line}
+      onClick={() => onClick?.()}
+    >
+      <span className="tch-addmenu__icon"><ComposerIcon name={icon} /></span>
+      <span className="tch-addmenu__text"><b>{title}</b><small>{line}</small></span>
+      {opens ? <ComposerIcon name="chevronRight" /> : null}
+    </button>
+  );
+  return (
+    <div className="tch-addmenu">
+      {row('file', 'file', 'Attach a file', onFile ? 'From your computer' : filesReason, onFile)}
+      {row('image', 'image', 'Add an image', onImage ? 'A photo or screenshot' : filesReason, onImage)}
+      {row('skills', 'skill', 'Skills', skillsOn ? `${skillsOn} on for this message` : 'Know-how the agent can follow', () => setView('skills'), true)}
+      {team ? row('team', 'team', teamLabel ?? 'Team', 'Who works on this', () => setView('team'), true) : null}
+      {connectorsReason ? row('connectors-off', 'plug', 'Plugins', connectorsReason, undefined)
+        : connectors ? row('connectors', 'plug', 'Plugins', 'Apps the agent can use, like Gmail', () => setView('connectors'), true) : null}
+    </div>
+  );
+}
+
+/** How many skills one page of the list draws; the search finds the rest. */
+const SKILL_PAGE = 40;
 
 /** The sticky skill checklist — the desktop menu's section and the phone sheet's Skill view. */
 function SkillChecks({
@@ -227,35 +236,52 @@ function SkillChecks({
   onToggleSkill: (id: string) => void;
   onBrowseSkills: (() => void) | undefined;
 }) {
+  const [query, setQuery] = useState('');
   if (!skillOptions || !skillOptions.length) {
     return <p className="tch-pickmenu__note">No skills are published in this space.</p>;
   }
+  const words = query.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  const found = skillOptions.filter((skill) => {
+    const text = `${skill.display} ${skill.meta ?? ''}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  const on = (skill: TriggerOption) => enabledSkills.includes(skill.id);
+  const shown = [...found.filter(on), ...found.filter((skill) => !on(skill))].slice(0, SKILL_PAGE);
   return (
     <div className="tch-addmenu__skills" role="group" aria-label="Skills">
-      {skillOptions.slice(0, 8).map((skill) => {
-        const on = enabledSkills.includes(skill.id);
+      {skillOptions.length > 8 ? (
+        <input
+          type="search"
+          className="tch-addmenu__search"
+          aria-label="Search skills"
+          placeholder={`Search ${skillOptions.length} skills`}
+          data-testid={`${testId}-skill-search`}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      ) : null}
+      {shown.length ? null : <p className="tch-pickmenu__note">No skill matches “{query.trim()}”.</p>}
+      {shown.map((skill) => {
         return (
-          <label key={skill.id} className="tch-addmenu__skill" data-on={on || undefined}>
+          <label key={skill.id} className="tch-addmenu__skill" data-on={on(skill) || undefined}>
             <input
               type="checkbox"
               data-testid={`${testId}-skill-${skill.id}`}
-              checked={on}
+              checked={on(skill)}
               onChange={(_event: ChangeEvent<HTMLInputElement>) => onToggleSkill(skill.id)}
             />
-            <span className="tch-addmenu__skillname">{skill.display}</span>
-            <span className="tch-addmenu__kind">skill</span>
+            <span className="tch-addmenu__skillname" title={skill.display}>{displayName({ title: skill.display })}</span>
           </label>
         );
       })}
-      {skillOptions.length > 8 || onBrowseSkills ? (
+      {found.length > shown.length && onBrowseSkills ? (
         <button
           type="button"
           className="tch-addmenu__row" data-more
           data-testid={`${testId}-browse`}
-          onClick={() => onBrowseSkills?.()}
-          aria-disabled={onBrowseSkills ? undefined : true}
+          onClick={onBrowseSkills}
         >
-          + Browse all {skillOptions.length} skills…
+          Browse all {skillOptions.length} skills
         </button>
       ) : null}
     </div>

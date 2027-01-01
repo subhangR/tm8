@@ -1,7 +1,11 @@
+import { MCP_CATALOG } from '@tm8/contract';
+
 const BRAND_ASSETS = new Map([
   ['github', 'github.png'], ['figma', 'figma.svg'], ['slack', 'slack.png'],
   ['notion', 'notion.png'], ['atlassian', 'atlassian.svg'], ['linear', 'linear.svg'],
   ['google-gmail', 'google-gmail.png'], ['google-calendar', 'google-calendar.png'], ['google-drive', 'google-drive.png'],
+  ...['canva', 'clickup', 'close', 'cloudflare', 'exa', 'fireflies', 'grafana', 'huggingface', 'intercom', 'monday', 'neon', 'netlify', 'prisma', 'sentry', 'tavily', 'vercel', 'webflow', 'wix', 'zapier']
+    .map((slug): [string, string] => [slug, `${slug}.png`]),
 ]);
 const GLYPHS = new Map<string, string>([
   ['google-gmail', '✉'],
@@ -32,10 +36,12 @@ export function connectorGlyph(logo: string | undefined): string {
 /**
  * A registered connector's slug: its catalog id with dots as dashes
  * (`google.gmail` → `google-gmail`), the shape the catalog's own `logo` uses.
- * A custom connector has no catalog id and draws the generic mark.
+ * One added by hand at a provider's exact address is that provider too; any
+ * other custom connector draws the generic mark.
  */
-export function serverLogo(definition: { catalogId?: string } | undefined): string | undefined {
-  return definition?.catalogId?.replace(/\./g, '-');
+export function serverLogo(definition: { catalogId?: string; url?: string } | undefined): string | undefined {
+  if (definition?.catalogId) return definition.catalogId.replace(/\./g, '-');
+  return definition?.url ? MCP_CATALOG.find(entry => entry.definition?.url === definition.url)?.logo : undefined;
 }
 
 /** How many soft tints a monogram tile can take. The stylesheet has one rule per number. */
