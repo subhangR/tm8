@@ -239,7 +239,7 @@ function Rows({ all, none, named = false, onPick }: { all: readonly Line[]; none
               <RobotOf session={agent?.session ?? spot.task?.session ?? null} size={22} />
               <span className="dt-rows__words">
                 <span className="dk-row__title">{spot.title}</span>
-                <span className="dk-quiet dk-row__title" data-asks={spot.asks || undefined}>{[named ? isle.name : null, agent ? isle.town.nicks.get(agent.id) : null, agent ? agent.now : spot.broke?.word ?? TASK_STATE[spot.state].name].filter(Boolean).join(' · ')}</span>
+                <span className="dk-quiet dk-row__title" data-asks={spot.asks || undefined}>{[named ? isle.name : null, agent ? agent.name : null, agent ? agent.now : spot.broke?.word ?? TASK_STATE[spot.state].name].filter(Boolean).join(' · ')}</span>
                 {spot.far && spot.state !== 'done' ? <span className="dt-far"><Progress far={spot.far} /><span>{spot.far.percent}%{spot.rest === null ? '' : `, ${restWords(spot.rest)}`}</span></span> : null}
               </span>
             </button>
@@ -270,11 +270,12 @@ function Look({ data, isle, named, spot, agent, reads, now, onPick, onOpenTask, 
   const read = useCallback(() => (taskId ? readOutputs(seam, spaceId, taskId, sessionId) : Promise.resolve([])), [seam, spaceId, taskId, sessionId]);
   const made = useOutputs(seam, read, [taskId, sessionId].filter(Boolean).join(' '), spaceId, data.kept);
   const { words } = useLastWords(seam, sessionId, agent !== null);
-  const nick = agent ? town.nicks.get(agent.id) : undefined;
+  /** An agent is known by what it works on. */
+  const workOf = (one: TownAgent): string => town.spots.get(one.spot)?.title ?? one.name;
   return (
     <div className="dt-look">
       {session ? (
-        <p className="dt-who"><RobotOf session={session} size={48} /><span><strong>{nick ?? session.teammate?.title ?? 'A session'}</strong><span className="dk-quiet">{[nick ? session.teammate?.title : null, !mate || session.teammate?.title?.includes(role(mate.mode) ?? '') ? null : role(mate.mode), modelWords(session.model)].filter(Boolean).join(', ')}</span></span></p>
+        <p className="dt-who"><RobotOf session={session} size={48} /><span><strong>{session.teammate?.title ?? 'A session'}</strong><span className="dk-quiet">{[!mate || session.teammate?.title?.includes(role(mate.mode) ?? '') ? null : role(mate.mode), modelWords(session.model)].filter(Boolean).join(', ')}</span></span></p>
       ) : null}
       <dl>
         {named ? <div><dt>Space</dt><dd>{isle.name}</dd></div> : null}
@@ -288,11 +289,11 @@ function Look({ data, isle, named, spot, agent, reads, now, onPick, onOpenTask, 
         {spot.rest !== null ? <div><dt>Left</dt><dd>{restWords(spot.rest).replace(/^about (.*) left$/, 'About $1')}</dd></div> : null}
         {pull ? <div><dt>Pull request</dt><dd><button type="button" className="dk-link" onClick={() => onPeek(pull.pull.id as EntityId, 'pull_request', spaceId)}>#{pull.pull.number}</button> {PULL_STATE[pull.state]}</dd></div> : null}
       </dl>
-      {lead ? <p>{agent?.by ? 'Sent out by' : 'Started by'} <button type="button" className="dk-link" onClick={() => onPick(lead.id)}>{town.nicks.get(lead.id) ?? lead.name}</button></p> : null}
-      {beside ? <p>Sits beside <button type="button" className="dk-link" onClick={() => onPick(beside.id)}>{town.nicks.get(beside.id) ?? beside.name}</button></p> : null}
+      {lead ? <p>{agent?.by ? 'Sent out by' : 'Started by'} <button type="button" className="dk-link" onClick={() => onPick(lead.id)}>{workOf(lead)}</button></p> : null}
+      {beside ? <p>Sits beside <button type="button" className="dk-link" onClick={() => onPick(beside.id)}>{workOf(beside)}</button></p> : null}
       {agent && isle.extras.mail.has(agent.id) ? <Mail letters={isle.extras.mail.get(agent.id)!} now={now} /> : null}
       {started.length > 0 && (team || agent?.role === 'dispatcher') ? (
-        <section><h3>{team ? 'Its team' : 'Sent out'}</h3><ul className="dt-team">{started.map((one) => <li key={one.id}><button type="button" onClick={() => onPick(one.id)}><RobotOf session={one.session} size={22} /><span className="dk-row__title">{town.nicks.get(one.id) ?? one.name}</span><span className="dk-quiet dk-row__title">{one.now}</span></button></li>)}</ul></section>
+        <section><h3>{team ? 'Its team' : 'Sent out'}</h3><ul className="dt-team">{started.map((one) => <li key={one.id}><button type="button" onClick={() => onPick(one.id)}><RobotOf session={one.session} size={22} /><span className="dt-rows__words"><span className="dk-row__title">{workOf(one)}</span><span className="dk-quiet dk-row__title">{one.name} · {one.now}</span></span></button></li>)}</ul></section>
       ) : null}
       {agent && agent.helpers > 0 ? <Helpers reads={reads} sessionId={agent.id} /> : null}
       {words ? <section><h3>Said last{words.at ? <span className="dk-quiet"> {past(Date.parse(words.at), now)}</span> : null}</h3><p className="dt-said">{words.text.trim().slice(0, 400)}</p></section> : null}

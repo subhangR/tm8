@@ -48,6 +48,7 @@ function Line({ spot, agent, isle, data, onPick, onPeek }: { spot: TownSpot; age
         <RobotOf session={agent?.session ?? task?.session ?? null} size={22} />
         <span className="dt-work__title">{spot.title}</span>
         <span className="dk-word" data-group={spot.asks ? 'needs' : spot.state === 'blocked' ? 'blocked' : group}>{spot.asks ? 'Asks you' : name}</span>
+        {agent ? <span className="dt-work__now dk-quiet">{[agent.name, agent.now !== who ? agent.now : ''].filter(Boolean).join(': ')}</span> : null}
         {(far && spot.state !== 'done') || who ? <span className="dt-far">{far ? <Progress far={far} /> : null}<span>{[far ? `${far.percent}%` : null, spot.rest === null ? null : restWords(spot.rest), far && who ? who[0]!.toLowerCase() + who.slice(1) : who].filter(Boolean).join(', ')}</span></span> : null}
       </button>
       {seen && task ? <Made spaceId={isle.spaceId} taskId={task.id} sessionId={(task.session?.id ?? null) as EntityId | null} data={data} onPeek={onPeek} /> : null}
