@@ -175,6 +175,7 @@ import { StatusStrip } from '../status-strip';
 import { AttentionProvider, AttentionTopSegment, AttentionUndoToast, NeedsYouPage, type NeedsYouDoors } from '../attention';
 import { MessagesView } from './MessagesView';
 import { nodeKeyOf } from '../data/launch-cache';
+import { addressedSpaceOf, keptHere } from './kept-here';
 import {
   credentialSetupState,
   credentialsPortFromSeam,
@@ -600,6 +601,11 @@ export function GateApp(props: GateAppProps = {}) {
   /** The join code this boot arrived with, dismissable. See `GateAppProps`. */
   const [joinCode, setJoinCode] = useState<string | null>(props.pendingJoin ?? null);
 
+  /* What was there last time is the account's, so there is none without one. */
+  const keptOf = authAccount?.accountId;
+  const kept = useMemo(() => (keptOf ? keptHere(activeServer.id, keptOf) : undefined), [activeServer.id, keptOf]);
+  const [addressedAtBoot] = useState(addressedSpaceOf);
+
   const data = useGateData({
     leftKind: DEFAULT_LEFT_KIND,
     rightKind: DEFAULT_RIGHT_KIND,
@@ -613,6 +619,8 @@ export function GateApp(props: GateAppProps = {}) {
     // the transport presents it; elsewhere the pass above is all there is.
     spaceSession: spaceSessionFor(activeServer.id),
     cursorScope: `${activeServer.id}:${authAccount?.accountId ?? 'anonymous'}`,
+    ...(kept ? { kept } : {}),
+    addressedSpace: addressedAtBoot,
     ...(props.seam ? { seam: props.seam } : {}),
   });
   /* Forms waiting on sessions (decision 11): one store per space, read by

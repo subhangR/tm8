@@ -6,6 +6,7 @@ import { App } from './App';
 import { loadFixtureSeam } from './data';
 import { isRealSeamEnabled } from './views/realSeamFlag';
 import { loadFirstPage, loadTheRest } from './views/ahead';
+import { openKeptHere } from './views/kept-here';
 import { registerServiceWorker } from './pwa/register';
 import { installStaleBuildRecovery } from './pwa/stale-build';
 
@@ -33,7 +34,8 @@ installStaleBuildRecovery();
 
 loadFirstPage();
 
-void Promise.resolve(isRealSeamEnabled() ? undefined : loadFixtureSeam()).then(() => createRoot(document.getElementById('root')!).render(
+// What was there last time is read from the disk first, a few milliseconds, so that the first frame can show it.
+void Promise.all([openKeptHere(), isRealSeamEnabled() ? undefined : loadFixtureSeam()]).then(() => createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>,

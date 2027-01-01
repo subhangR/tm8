@@ -10,27 +10,29 @@ import { createdIdOf, newEntityInput } from '../authoring';
 import { markFreshDoc, noteFreshDocEmpty } from '../doc-edit';
 import { getKind } from '../domain';
 import { BrandMark } from '../kit/BrandMark';
-import type { GateData } from '../views/useGateData';
+import { AsOf } from '../kit/AsOf';
+import type { HostedColumnBundle } from '../views/hostedEntityColumn';
 import type { SymphonyPlace } from '../routes/types';
 import { GROUPS, type SymphonyTask, type Group } from './symphony-model';
-import { apart } from './apart';
+import { apart, resting } from './apart';
 import { inOrder, moved, useBarLook } from './bar-look';
 import type { useBarMemory } from './bar-memory';
 import type { Clear, Clearable, How } from './clear';
 import { KindLine, KindList, MakeMenu, type Make } from './Kinds';
-import { readOutputs, useKept } from './outputs';
+import { readOutputs, useOutputs } from './outputs';
 import { Icon, IconButton, Outputs } from './parts';
 import { useReorder } from './reorder';
 import { RobotOf } from './Robot';
 import { useTasksElsewhere, type SpaceTasks } from './space-tasks';
 import type { Place } from './tabs';
+import { readAhead } from './TaskView';
 import { wish } from './wish';
 
 /** How many trees of a group stand there before "more". What waits for a person is never cut. */
 const SHOWN: Readonly<Record<Group, number>> = { needs: 100, working: 100, look: 6, resting: 5, done: 0 };
 
 export interface BarProps {
-  data: GateData;
+  data: HostedColumnBundle['data'];
   here: SpaceTasks;
   memory: ReturnType<typeof useBarMemory>;
   page: SymphonyPlace;
@@ -98,7 +100,7 @@ export function Bar(props: BarProps) {
               <div className="dk-space" data-here={current || undefined} data-head={space.id}>
                 <button type="button" className="dk-space__name" aria-expanded={open} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onPointerDown={(event) => grab(event, space.id, false)} onKeyDown={(event) => byKey(event, space.id, n, false)} onClick={() => memory.set(space.id, !open)}>
                   <span className="dk-turn" data-open={open || undefined}><Icon art="turn" size={12} /></span><span>{space.name}</span>
-                  {current && tree.needs.length > 0 ? <span className="dk-count" data-waits="" title="Waits for you">{tree.needs.length}</span> : null}
+                  {current && here.asOf === null && tree.needs.length > 0 ? <span className="dk-count" data-waits="" title="Waits for you">{tree.needs.length}</span> : null}
                 </button>
                 {spaces.length > 1 ? <button type="button" className="dk-icon dk-grip" aria-label={`Move ${space.name}: drag it, or press the up and down arrows`} title="Drag to move" onPointerDown={(event) => grab(event, space.id, true)} onKeyDown={(event) => byKey(event, space.id, n, true)} data-testid="symphony-move-space"><Icon art="grip" /></button> : null}
                 <IconButton art="plus" label={`New in ${space.name}`} onPress={() => { memory.set(space.id, true); setNaming(null); setMaking(making === space.id ? null : space.id); }} tag="symphony-add-top" />
@@ -184,7 +186,7 @@ function NameNew({ data, spaceId, under, depth, kind, onGo, onTab, onName }: Pic
   );
 }
 
-const Elsewhere = (props: BarProps & Naming & { spaceId: SpaceId }) => <SpaceTree {...props} all={useTasksElsewhere(props.data.seam, props.spaceId, props.data.nodeKey)} />;
+const Elsewhere = (props: BarProps & Naming & { spaceId: SpaceId }) => <SpaceTree {...props} all={useTasksElsewhere(props.data.seam, props.spaceId, props.data.nodeKey, props.data.kept)} />;
 
 function SpaceTree({ all, ...props }: BarProps & Naming & { spaceId: SpaceId; all: SpaceTasks }) {
   const { tree, tasks, later, ready, failed, load } = all;
@@ -194,9 +196,10 @@ function SpaceTree({ all, ...props }: BarProps & Naming & { spaceId: SpaceId; al
   if (!ready) return <p className="dk-bar__note" role="status">{failed ? <>Could not be read. <button type="button" className="dk-link" onClick={() => void load()}>Try again</button></> : 'Reading the tasks.'}</p>;
   return (
     <>
+      <AsOf at={all.asOf} failed={failed} onAgain={() => void load()} note="dk-bar__note" />
       {tasks.size === 0 ? <p className="dk-bar__note">No tasks yet.</p> : GROUPS.map((group) => <Trees key={`${group}${chosen && group !== 'done' ? ':all' : ''}`} group={group} all={all} roots={tree.roots[group]} {...props} />)}
       {later.length > 0 ? <Trees group="resting" aside all={all} roots={later} {...props} /> : null}
-      {open && !chosen ? <button type="button" className="dk-more" onClick={() => onPick({ spaceId, picked: new Map(), idle: tree.roots.resting.map((task) => ({ ...task, group: 'resting' as const })), how: { after: load, busyOn: all.busyOn } })} data-testid="symphony-clear-out">Clear out several</button> : null}
+      {open && !chosen && all.asOf === null ? <button type="button" className="dk-more" onClick={() => onPick({ spaceId, picked: new Map(), idle: tree.roots.resting.map((task) => ({ ...task, group: 'resting' as const })), how: { after: load, busyOn: all.busyOn } })} data-testid="symphony-clear-out">Clear out several</button> : null}
     </>
   );
 }
@@ -243,7 +246,9 @@ function Row({ task, depth, stands, aside = false, ...props }: RowsProps & { tas
   const current = id === task.id && (page === 'tasks' || page === 'launch');
   const open = memory.isOpen(task.id) ?? (current || lively(task, props));
   const named = naming?.under === task.id;
-  const live = task.session && !isOver(task.session) ? task.session : null;
+  const live = !task.was && task.session && !isOver(task.session) ? task.session : null;
+  /* Nothing is settled on what may have changed since. */
+  const wait = clear.busy || task.was === true;
   const opens = kids.length > 0 || task.made > 0 || task.session !== null;
   const { more } = all;
   /* What is remembered as open came without its sub-tasks. */
@@ -253,13 +258,13 @@ function Row({ task, depth, stands, aside = false, ...props }: RowsProps & { tas
       <div className="dk-row" data-current={current || undefined} style={{ paddingInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step))` }}>
         <button type="button" className="dk-turn" data-open={open || undefined} aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} what is in ${task.title}`} hidden={!opens} onClick={() => memory.set(task.id, !open)}><Icon art="turn" size={12} /></button>
         {choosing ? <button type="button" className="dk-check" role="checkbox" aria-checked={picked} aria-label={`Choose ${task.title}`} onClick={turn}>{picked ? <Icon art="done" size={12} /> : null}</button>
-          : <button type="button" className="dk-check dk-check--mark" disabled={clear.busy} aria-label={finished ? `Open ${task.title} again` : `Mark ${task.title} done`} title={finished ? 'Open again' : 'Mark done'} onClick={() => void (finished ? clear.back(one, how) : clear.done([one], how))} data-testid="symphony-row-done"><Mark task={task} /><Icon art={finished ? 'undo' : 'done'} size={13} /></button>}
-        <button type="button" className="dk-row__main" aria-current={current ? 'page' : undefined} title={`${task.title}: ${task.word}`} {...apart(choosing ? turn : () => onGo(spaceId, 'tasks', task.id), choosing ? turn : () => onTab({ spaceId, page: 'tasks', id: task.id }, task.title, 'task'))}>
+          : <button type="button" className="dk-check dk-check--mark" disabled={wait} aria-label={finished ? `Open ${task.title} again` : `Mark ${task.title} done`} title={finished ? 'Open again' : 'Mark done'} onClick={() => void (finished ? clear.back(one, how) : clear.done([one], how))} data-testid="symphony-row-done"><Mark task={task} /><Icon art={finished ? 'undo' : 'done'} size={13} /></button>}
+        <button type="button" className="dk-row__main" aria-current={current ? 'page' : undefined} title={`${task.title}: ${task.word}`} {...resting(() => readAhead(props.data, spaceId, task))} {...apart(choosing ? turn : () => onGo(spaceId, 'tasks', task.id), choosing ? turn : () => onTab({ spaceId, page: 'tasks', id: task.id }, task.title, 'task'))}>
           <span className="dk-row__title">{task.title}</span><span className="dk-sr">{task.word}</span>{live ? <RobotOf session={live} size={20} /> : null}
         </button>
         {choosing ? null : <>
-          {aside ? <IconButton art="undo" label={`Bring ${task.title} back to the list`} onPress={() => void clear.back(one)} tag="symphony-row-back" /> : depth === 0 && !finished ? <IconButton art="time" label={`Put ${task.title} off for later`} onPress={() => clear.later([one])} tag="symphony-row-later" /> : null}
-          <IconButton art="archive" label={`Archive ${task.title}`} off={clear.busy} onPress={() => void clear.archive([one], how)} tag="symphony-row-archive" />
+          {aside ? <IconButton art="undo" label={`Bring ${task.title} back to the list`} onPress={() => void clear.back(one)} tag="symphony-row-back" /> : depth === 0 && !finished ? <IconButton art="time" label={`Put ${task.title} off for later`} off={wait} onPress={() => clear.later([one])} tag="symphony-row-later" /> : null}
+          <IconButton art="archive" label={`Archive ${task.title}`} off={wait} onPress={() => void clear.archive([one], how)} tag="symphony-row-archive" />
         </>}
         <IconButton art="plus" label={`Add a sub-task to ${task.title}`} onPress={() => onName(named ? null : { spaceId, under: task.id, kind: 'task' })} tag="symphony-add" />
       </div>
@@ -273,9 +278,9 @@ function Row({ task, depth, stands, aside = false, ...props }: RowsProps & { tas
 /** Each state has a shape of its own, so none is told by its colour alone. */
 function Mark({ task }: { task: SymphonyTask }): ReactNode {
   const { group, session } = task;
-  const busy = group === 'working' && session !== null && !isOver(session) && session.status !== 'idle';
+  const busy = !task.was && group === 'working' && session !== null && !isOver(session) && session.status !== 'idle';
   return (
-    <svg className="dk-mark" data-group={group} data-busy={busy || undefined} aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <svg className="dk-mark" data-group={group} data-was={task.was} data-busy={busy || undefined} aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       {group === 'needs' ? <><circle cx="8" cy="8" r="6.6" fill="currentColor" stroke="none" /><path d="M8 4.8v3.8M8 11.1v.01" stroke="var(--dk-bar-bg)" /></>
         : group === 'working' ? <><circle cx="8" cy="8" r="5.6" opacity=".35" /><path d="M8 2.4A5.6 5.6 0 0 1 13.6 8" /></>
         : group === 'look' ? <><circle cx="8" cy="8" r="5.6" /><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" /></>
@@ -290,7 +295,7 @@ function MadeOn({ task, depth, data, spaceId, id, onTab, onPeek }: RowsProps & {
   const { seam } = data;
   const sessionId = (task.session?.id ?? null) as EntityId | null;
   const read = useCallback(() => readOutputs(seam, spaceId, task.id, sessionId), [seam, spaceId, task.id, sessionId]);
-  const all = useKept(seam, read, [task.id, sessionId].filter(Boolean).join(' '));
+  const all = useOutputs(seam, read, [task.id, sessionId].filter(Boolean).join(' '), spaceId, data.kept);
   if (!all || all.length === 0) return null;
   return <div style={{ marginInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step) + 24px)` }}><Outputs small all={all} data={data} current={id} onOpen={(e, inTab) => (inTab ? onTab({ spaceId, page: 'items', id: e.id }, e.title, e.kind) : onPeek(e.id, e.kind, spaceId))} /></div>;
 }

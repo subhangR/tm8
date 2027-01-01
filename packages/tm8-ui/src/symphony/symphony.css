@@ -56,6 +56,15 @@
 .dk-mark[data-group='working'] { color: var(--dk-run) !important; }
 .dk-mark[data-group='look'] { color: var(--dk-info) !important; }
 .dk-mark[data-busy] path { transform-origin: 8px 8px; animation: dk-turn 1.6s linear infinite; }
+/* From last time: where it stood, without the colour that says it is so now. */
+.dk-mark[data-was][data-group='needs'], .dk-mark[data-was][data-group='working'] { color: var(--dk-mute) !important; }
+/* In the head of a Space, before its buttons, and under the head of a task, over the text. */
+.dk-asof { position: absolute; z-index: 1; pointer-events: none; color: var(--dk-mute); font-size: var(--pn-fs-label); white-space: nowrap; }
+.dk-bar__spaces > section { position: relative; }
+.dk-bar__spaces .dk-asof { inset-block-start: 10px; inset-inline-end: 72px; line-height: 32px; padding-inline: 8px; background: var(--dk-bar-bg); }
+.dk-space:hover ~ .dk-asof { visibility: hidden; }
+.dk-task { position: relative; }
+.dk-task > .dk-asof { inset-block-start: 56px; inset-inline-end: 24px; padding: 2px 8px; border-radius: 6px; background: var(--pn-x-page-bg); }
 @keyframes dk-turn { to { rotate: 1turn; } }
 @media (prefers-reduced-motion: reduce) { .dk-mark[data-busy] path { animation: none; } }
 /* What can be done with a row shows on the row the person is at. */

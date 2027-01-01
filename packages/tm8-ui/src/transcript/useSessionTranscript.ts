@@ -134,6 +134,10 @@ export function useSessionTranscript(
   };
 }
 
+/** The last answers to reads of this kind, for the way back. The stats of a session that has ended are one: a scan of its whole file. */
+const WINDOWS_HELD = 24;
+const windows = new WeakMap<object, Map<string, TailSnapshot>>();
+
 /** A read of one caller alone: exactly the window it asked for, each answer in place of the one before. */
 function useOwnWindow(
   seam: Pick<Seam, 'transcript'>,
@@ -141,14 +145,21 @@ function useOwnWindow(
   { intervalMs, last, files, on }: { intervalMs: number | null; last: number | undefined; files: boolean | undefined; on: boolean },
 ): { tail: TailSnapshot; refresh: () => void } {
   const [tail, setTail] = useState<TailSnapshot>(EMPTY_TAIL);
+  const key = `${sessionId} ${last ?? ''} ${files ?? ''}`;
   // Orders the reads: one that was overtaken, or was for another session, does not land.
   const seq = useRef(0);
 
   const load = useCallback(async () => {
     const mine = (seq.current += 1);
-    const take = (page: SessionTranscriptPage): void => setTail({
-      ...EMPTY_TAIL, page, entries: page.entries.map((e, i) => ({ ...e, key: `w${i}` })), hasOlder: page.hasOlder, receivedAt: Date.now(),
-    });
+    const take = (page: SessionTranscriptPage): void => {
+      const now = { ...EMPTY_TAIL, page, entries: page.entries.map((e, i) => ({ ...e, key: `w${i}` })), hasOlder: page.hasOlder, receivedAt: Date.now() };
+      const held = windows.get(seam) ?? new Map<string, TailSnapshot>();
+      windows.set(seam, held);
+      held.delete(key);
+      held.set(key, now);
+      if (held.size > WINDOWS_HELD) held.delete(held.keys().next().value!);
+      setTail(now);
+    };
     try {
       const page = await seam.transcript(sessionId, { ...(last === undefined ? {} : { last }), ...(files ? { files } : {}) });
       if (mine === seq.current) take(page);
@@ -156,14 +167,14 @@ function useOwnWindow(
       if (mine !== seq.current) return;
       setTail((now) => ({ ...now, error: err instanceof Error ? err.message : 'Transcript read failed', errorAt: Date.now() }));
     }
-  }, [seam, sessionId, last, files]);
+  }, [seam, sessionId, last, files, key]);
 
   useEffect(() => {
     if (!on) return;
-    setTail(EMPTY_TAIL);
+    setTail(windows.get(seam)?.get(key) ?? EMPTY_TAIL);
     void load();
     return () => { seq.current += 1; };
-  }, [on, load]);
+  }, [on, load, seam, key]);
 
   useEffect(() => {
     if (!on || intervalMs === null) return;

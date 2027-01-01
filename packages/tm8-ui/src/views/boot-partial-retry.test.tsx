@@ -278,9 +278,9 @@ describe('boot gate: a partial failure retries the failed read, not the world', 
        no amount of re-asking changes it, so the finer-grained retry must not
        swallow it into a spin.
 
-       `graph` at 2 is the evidence the FULL path ran: a read that never failed
-       was re-issued, which is exactly the behaviour the partial path suppresses
-       and exactly the behaviour this path must keep. */
+       A panel's list read twice is the evidence the FULL path ran: a read that
+       never failed was re-issued, which is exactly the behaviour the partial
+       path suppresses and exactly the behaviour this path must keep. */
     const h = harness({
       failSettings: 1,
       error: () => new CollabError('forbidden', 'not your space'),
@@ -290,7 +290,7 @@ describe('boot gate: a partial failure retries the failed read, not the world', 
     await waitFor(() => expect(result.current.ready).toBe(true), { timeout: RETRY_TIMEOUT });
 
     expect(h.c.settings).toBe(2);
-    expect(h.c.graph).toBe(2);
+    expect(h.c.query.get(PANEL_KINDS[0]!)).toBe(2);
   }, RETRY_TIMEOUT);
 
   it('abandons a retry in flight when the hook unmounts', async () => {

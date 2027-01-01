@@ -13,7 +13,7 @@ import { launchedByOf } from '../../domain';
 import { useNow } from '../../kit/time';
 import { useLastWords } from '../../transcript/last-words';
 import type { GateData } from '../../views/useGateData';
-import { readOutputs, useKept } from '../outputs';
+import { readOutputs, useOutputs } from '../outputs';
 import { Icon, IconButton, Outputs } from '../parts';
 import { RobotOf } from '../Robot';
 import type { SpaceTasks } from '../space-tasks';
@@ -189,7 +189,7 @@ function Rows({ town, all, none, onPick }: { town: TheTown; all: readonly { key:
 function Shelf({ data, onPeek }: Pick<TownProps, 'data' | 'onPeek'>) {
   const { seam } = data, spaceId = data.spaceId as SpaceId;
   const read = useCallback(() => seam.query({ spaceId, kinds: ['doc', 'artifact'], sort: 'activityAt_desc', limit: 50 }).then((r) => r.page.items), [seam, spaceId]);
-  const all = useKept(seam, read, '');
+  const all = useOutputs(seam, read, '', spaceId, data.kept);
   if (!all) return <p className="dk-quiet" role="status">Reading.</p>;
   return all.length === 0 ? <p className="dk-quiet">No docs yet.</p> : <Outputs small all={all} data={data} onOpen={(e) => onPeek(e.id, e.kind)} />;
 }
@@ -201,7 +201,7 @@ function Look({ data, town, spot, agent, reads, now, onPick, onOpenTask, onPeek 
   const team = agent ? teamOf(town, agent.id) : null, lead = agent?.lead ? town.agents.get(agent.lead) : null;
   const started = agent ? [...town.agents.values()].filter((one) => one.lead === agent.id) : [];
   const read = useCallback(() => (taskId ? readOutputs(seam, spaceId, taskId, sessionId) : Promise.resolve([])), [seam, spaceId, taskId, sessionId]);
-  const made = useKept(seam, read, [taskId, sessionId].filter(Boolean).join(' '));
+  const made = useOutputs(seam, read, [taskId, sessionId].filter(Boolean).join(' '), spaceId, data.kept);
   const { words } = useLastWords(seam, sessionId, agent !== null);
   const nick = agent ? town.nicks.get(agent.id) : undefined;
   return (
