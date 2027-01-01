@@ -178,12 +178,12 @@ describe.sequential('docs updatedAt collection ordering', () => {
     await database.transaction(async (client) => {
       await client.query('set local role tm8_graph_owner');
       await client.query(
-        `update public.entities set updated_at=timestamptz '2027-01-01 00:00:00.123456+00'
+        `update public.entities set updated_at=timestamptz '2100-01-01 00:00:00.123456+00'
           where id=any($1::uuid[])`,
         [[fixture.tieAId, fixture.tieBId]],
       );
       await client.query(
-        `update public.entities set updated_at=timestamptz '2027-01-01 00:00:00.123455+00' where id=$1`,
+        `update public.entities set updated_at=timestamptz '2100-01-01 00:00:00.123455+00' where id=$1`,
         [fixture.commentedId],
       );
     });

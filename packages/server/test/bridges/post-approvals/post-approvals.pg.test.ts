@@ -270,7 +270,7 @@ afterAll(async () => {
 
 describe('the happy path', () => {
   it('renders the card from the hashed fields, the owner approves by a quoted reply, the run spends it once', async () => {
-    const v = version({ publishAt: '2027-01-02T14:00:00Z' });
+    const v = version({ publishAt: '2100-01-02T14:00:00Z' });
     // A card that far out still expires within 24 hours.
     const { id, ext, view } = await opened(v);
     const digest = postApprovalDigest(v);
