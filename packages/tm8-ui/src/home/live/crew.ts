@@ -6,7 +6,7 @@
  */
 import { standingOf, type AgentsBoard, type BoardSession } from '@tm8/contract';
 import { doing, isOver, nameOf, past, whoOf } from '../../agents-board/agents';
-import type { ChatAtWork, Doing, DoingNow } from '../../agents-board/port';
+import type { ChatAtWork, Doing, DoingNow, Exchange } from '../../agents-board/port';
 import type { TeammateLook } from '../../bots/directory';
 import { jobForName, modelLook, modelWords, pickedJob, type ModelLook } from '../../bots/resolve';
 import { shortName, TEAMS, teamOf } from '../../bots/teams';
@@ -43,10 +43,12 @@ export interface Room { key: string; name: string; people: Person[]; more: numbe
 export interface Team { key: string; name: string; face: string; people: Person[]; working: number }
 /** Two who have to do with each other now: one wrote to the other, or one started the other. */
 export interface Link { key: string; a: string; b: string; kind: 'talk' | 'start'; words: string; at: number }
+/** A conversation that goes on now. Its number and its colour stay the same as long as it does (`numbered`). */
+export interface Talk { key: string; n: number; a: Person; b: Person; keys: Exchange['keys']; /** The last line, in the sender's words. */ words: string; count: number; at: number; when: string }
 /** What happened last, the newest first. */
 export interface News { key: string; kind: 'start' | 'talk' | 'done' | 'stop'; title: string; words: string; when: string; at: number; look: Look; /** The session it is about. */ open: string | null }
 export interface Crew {
-  rooms: Room[]; corners: Room[]; lounge: Person[]; all: Person[]; teams: Team[]; links: Link[]; news: News[];
+  rooms: Room[]; corners: Room[]; lounge: Person[]; all: Person[]; teams: Team[]; links: Link[]; talks: Talk[]; news: News[];
   /** `chats`: those of `work` that answer in a chat. They are in no list of agents. */
   count: Readonly<Record<Mood | 'chats', number>>; hidden: number;
 }
@@ -57,7 +59,9 @@ export const LOUNGE = 8;
 /** A team this small stands in one lounge. A larger one is shown by trade. */
 export const SMALL_TEAM = 12;
 const CORNER = 4;
-const LINKS = 6;
+/** So many conversations at a time, each with a colour of its own (`--pn-office-talk-1` and on). */
+export const TALKS = 6;
+const STARTS = 3;
 const NEWS = 6;
 const MINUTE = 60_000;
 const FRESH_MS = 3 * MINUTE;
@@ -150,14 +154,16 @@ export function crewOf({ board, doing: steps, launched, starting, team, pick = n
   const picked = teams.find(({ key }) => key === pick);
   const corners = (picked ? [corner(picked, LOUNGE)]
     : team.size <= SMALL_TEAM ? [{ key: 'lounge', name: 'Lounge', people: teams.flatMap(free).slice(0, LOUNGE), more: 0 }]
-      /* The fewer rooms have work, the more of the team there is place for. */
-      : teams.slice(0, seated.length > 4 ? 1 : seated.length > 2 ? 2 : 3).map((one) => corner(one, CORNER))).filter(({ people }) => people.length > 0);
+      /* The fewer have work, the more of the team there is place for. */
+      : teams.slice(0, all.length > 4 || seated.length > 4 ? 1 : seated.length > 2 ? 2 : 3).map((one) => corner(one, CORNER))).filter(({ people }) => people.length > 0);
 
+  const links = linksOf(all, steps, launched, known, now), one = new Map(all.map((person) => [person.id, person]));
+  const talks = talksOf(links, steps, one, now);
   const count = { chats: chats.size, work: 0, quiet: 0, ask: 0, start: 0, free: [...team.keys()].filter((id) => !busy.has(id)).length };
   for (const { mood } of all) count[mood] += 1;
   return {
     rooms: seated, corners, lounge: corners.flatMap(({ people }) => people), all: all.sort(byLife), teams, count, hidden: seated.reduce((sum, { more }) => sum + more, 0),
-    links: linksOf(all, steps, launched, known, now), news: newsOf(sessions, steps, launcherOf, team, now),
+    links, talks, news: newsOf(sessions, steps, launcherOf, team, now),
   };
 }
 
@@ -173,7 +179,30 @@ function linksOf(all: readonly Person[], steps: DoingNow | null | undefined, lau
   for (const { a, b, at, about } of steps?.talked ?? []) {
     if (here.has(a) && here.has(b) && now - instant(at) < TALK_MS) links.set(pair(a, b), { key: pair(a, b), a, b, kind: 'talk', words: about ?? '', at: instant(at) });
   }
-  return [...links.values()].sort((x, y) => y.at - x.at).slice(0, LINKS);
+  const last = [...links.values()].sort((x, y) => y.at - x.at);
+  return [...last.filter(({ kind }) => kind === 'talk').slice(0, TALKS), ...last.filter(({ kind }) => kind === 'start').slice(0, STARTS)];
+}
+
+function talksOf(links: readonly Link[], steps: DoingNow | null | undefined, people: ReadonlyMap<string, Person>, now: number): Talk[] {
+  const said = new Map((steps?.talked ?? []).map((one) => [pair(one.a, one.b), one]));
+  return links.flatMap(({ key, a, b, kind, words, at }, n): Talk[] => {
+    const one = said.get(key);
+    return kind === 'talk' && one ? [{ key, n: n + 1, a: people.get(a)!, b: people.get(b)!, keys: one.keys, words, count: one.count, at, when: past(at, now) }] : [];
+  });
+}
+
+/** Who has a number keeps it, whoever spoke last. A new conversation gets the lowest that is free. `had` is what was given out before. */
+export function numbered(talks: readonly Talk[], had: Map<string, number>): Talk[] {
+  const here = new Set(talks.map(({ key }) => key));
+  for (const key of [...had.keys()]) if (!here.has(key)) had.delete(key);
+  for (const { key } of talks) {
+    if (had.has(key)) continue;
+    const taken = new Set(had.values());
+    let n = 1;
+    while (taken.has(n)) n += 1;
+    had.set(key, n);
+  }
+  return talks.map((talk) => ({ ...talk, n: had.get(talk.key)! }));
 }
 
 function newsOf(sessions: readonly BoardSession[], steps: DoingNow | null | undefined, launcherOf: (id: string) => string | null, team: ReadonlyMap<string, TeammateLook>, now: number): News[] {

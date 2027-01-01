@@ -1,6 +1,6 @@
 /**
  * THE LIVE HOME WITH SAMPLE AGENTS, to look at a busy day without having one.
- * Nobody here exists. /home-dev.html?n=18&theme=dark&ask=1
+ * Nobody here exists. /home-dev.html?n=18&theme=dark&ask=1&talk=5
  */
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -46,14 +46,27 @@ const sessions = Array.from({ length: many }, (_, n): BoardSession => {
   };
 });
 const board = (): AgentsBoard => ({ spaceId: id(1, 1), readAt: earlier(0), since: earlier(10_000), sessions, total: sessions.length, ended: 0 }) as AgentsBoard;
+/* Who, with whom, minutes ago, and what was said in turn. The last two share an agent. &talk=0 has none. */
+const TALKS: [number, number, number, string[]][] = [
+  [3, 5, 1, ['Do customers pay online or at the counter?', 'Both. Online first, the counter is for large orders.', 'Then I show the card form first and the counter under it. Is that right?']],
+  [1, 6, 2, ['The price list is ready to read. Three prices changed since Monday.', 'Thanks. I take the new ones into the order form.']],
+  [2, 7, 3, ['The login test fails on phones. The button is under the keyboard.', 'I move it up. Please run it again in five minutes.']],
+  [0, 8, 4, ['Which icon set do we keep, the round one or the square one?']],
+  [0, 3, 6, ['Please check the welcome text before I open the pull request.', 'Two words are wrong in the second line. The rest is good.']],
+];
+const talks = TALKS.filter(([a, b]) => a < many && b < many).slice(0, Number(query.get('talk') ?? 5));
 let tick = 0;
 const steps = (): DoingNow => Object.assign(new Map<string, Doing>(sessions.map((s, n) => [s.id, { step: { words: STEPS[(n + tick) % STEPS.length]!, at: earlier((n + tick) % 9) }, helpers: n % 5 === 0 ? 2 : 0, saidAt: earlier(12) }])), {
   chats: many > 3 ? [{ id: id(9, 1), title: 'Ideas for the shop window', teammate: { id: id(6, 12), title: 'Coordinator' }, model: 'claude-opus-5-6' }] : [],
-  talked: many > 6 ? [[3, 5, 'Do customers pay online or at the counter?', 2], [0, 6, 'The price list is ready to read', 5]].map(([a, b, about, at]) => ({ a: id(5, a as number), b: id(5, b as number), aName: sessions[a as number]!.teammate!.title, bName: sessions[b as number]!.teammate!.title, at: earlier(at as number), count: 4, about: about as string })) : [],
+  talked: talks.map(([a, b, at, said]) => ({ a: id(5, a), b: id(5, b), keys: [`session.${id(5, a)}`, `session.${id(5, b)}`] as const, aName: sessions[a]!.teammate!.title, bName: sessions[b]!.teammate!.title, at: earlier(at), count: said.length, about: said.at(-1)! })),
 });
 const never = () => Promise.reject(new Error('Sample page'));
 const agents = workReads({
-  board: async () => board(), doing: async () => { tick += 1; return steps(); }, pullRequests: never, pullRequest: never, conversation: never, files: never, find: never, inside: never, launched: async () => new Map(many > 3 ? [[id(5, 2), id(5, 0)]] : []), onTalk: (said) => { const beat = setInterval(said, 5_000); return () => clearInterval(beat); },
+  board: async () => board(), doing: async () => { tick += 1; return steps(); }, pullRequests: never, pullRequest: never, conversation: never, files: never, find: never, inside: never,
+  said: async (_space, keys) => {
+    const [a, b, at, words] = talks.find(([x, y]) => keys.join() === `session.${id(5, x)},session.${id(5, y)}`)!;
+    return { total: words.length, items: words.map((text, n) => ({ id: `${a}.${b}.${n}`, at: earlier(at + (words.length - 1 - n) * 2), from: keys[n % 2]!, words: text, asks: text.endsWith('?'), waiting: false })) };
+  }, launched: async () => new Map(many > 3 ? [[id(5, 2), id(5, 0)]] : []), onTalk: (said) => { const beat = setInterval(said, 5_000); return () => clearInterval(beat); },
   onMoved: () => () => clearTimeout(0), onStep: (stepped) => { const beat = setInterval(stepped, 5_000); return () => clearInterval(beat); },
 }, 'sample');
 const say = (...what: unknown[]) => console.log(...what);

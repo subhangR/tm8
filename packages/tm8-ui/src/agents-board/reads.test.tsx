@@ -73,8 +73,18 @@ describe('the port', () => {
     const port = createWorkBoardPort({ call } as never, () => () => undefined);
     const now = await port.doing('sp-1');
     expect(now.chats).toEqual([{ id: talk, title: 'Plan', teammate: null, model: null }]);
-    expect(now.talked).toEqual([{ a: lead, b: build, aName: 'Lead', bName: 'Build', at: '2026-12-22T13:59:00.000Z', count: 3, about: 'Is it ready?' }]);
+    expect(now.talked).toEqual([{ a: lead, b: build, keys: [`session.${lead}`, `session.${build}`], aName: 'Lead', bName: 'Build', at: '2026-12-22T13:59:00.000Z', count: 3, about: 'Is it ready?' }]);
     expect([...await port.launched('sp-1')]).toEqual([[build, lead]]);
+  });
+
+  it('brings what two agents wrote to each other, in the words of whoever wrote it', async () => {
+    const one = { id: 'm1', at: '2026-12-22T13:59:00.000Z', from: { key: 'session.a', name: 'Lead' }, text: ' Is it ready?\n', summary: 'Asks', asks: true, arrived: 'waiting' };
+    const call = vi.fn(async () => ({ total: 9, items: [one, { ...one, id: 'm2', text: '', asks: false, arrived: 'yes' }] }));
+    const keys = ['session.a', 'session.b'] as const;
+    expect(await createWorkBoardPort({ call } as never, () => () => undefined).said('sp-1', keys)).toEqual({ total: 9, items: [
+      { id: 'm1', at: one.at, from: 'session.a', words: 'Is it ready?', asks: true, waiting: true }, { id: 'm2', at: one.at, from: 'session.a', words: 'Asks', asks: false, waiting: false },
+    ] });
+    expect(call).toHaveBeenCalledWith('talk.thread', { params: { spaceId: 'sp-1' }, query: { a: 'session.a', b: 'session.b', limit: 30 } });
   });
 
   it('hears of a new step, which moves no card', () => {

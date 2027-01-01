@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /** THE LIVE OFFICE: who stands where, and that each of the views says the same of them. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { talkParty } from '@tm8/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workReads } from '../../agents-board';
 import { ask, back, board, finished, NOW, session, workPort } from '../../agents-board/work-board.testkit';
 import { publishTeammateLooks, type TeammateLook } from '../../bots/directory';
-import { crewOf, ROOMS, saidOf, SEATS } from './crew';
+import { crewOf, numbered, ROOMS, saidOf, SEATS } from './crew';
 import { Stage } from './Stage';
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: NOW }); localStorage.clear(); });
@@ -61,7 +62,7 @@ describe('who stands where', () => {
   });
 
   it('draws a line between two that talk, and none when that is long over or one of them is gone', () => {
-    const said = (a: number, b: number, minutes: number) => ({ a: session(a).id, b: session(b).id, aName: 'Lead', bName: 'Build', at: back(minutes), count: 2, about: 'Is the form ready?' });
+    const said = (a: number, b: number, minutes: number) => ({ a: session(a).id, b: session(b).id, keys: [talkParty.session(session(a).id), talkParty.session(session(b).id)] as const, aName: 'Lead', bName: 'Build', at: back(minutes), count: 2, about: 'Is the form ready?' });
     const made = crew([session(1), session(2), session(3)], { doing: Object.assign(new Map(), { talked: [said(1, 2, 1), said(1, 3, 40), said(2, 9, 1)] }) });
     expect(made.links.map(({ a, b, words }) => [a, b, words])).toEqual([[session(1).id, session(2).id, 'Is the form ready?']]);
     expect(made.news.map(({ title }) => title)).toEqual(['Lead and Build', 'Lead and Build', 'Lead and Build']);
@@ -104,6 +105,58 @@ describe('the views', () => {
     cleanup();
     show();
     expect(screen.getByTestId('home-stage').dataset.view).toBe('desk');
+  });
+});
+
+describe('the conversations', () => {
+  const said = (a: number, b: number, minutes: number, about: string) => ({ a: session(a).id, b: session(b).id, keys: [talkParty.session(session(a).id), talkParty.session(session(b).id)] as const, aName: 'Lead', bName: 'Build', at: back(minutes), count: 2, about });
+  const talked = [said(1, 2, 2, 'Is the form ready?'), said(1, 3, 1, 'The price list is done')];
+  const doing = async () => Object.assign(new Map(), { talked });
+
+  it('keep their number whoever spoke last, and give it back when they are over', () => {
+    const talksAt = (...all: typeof talked) => crew([session(1), session(2), session(3)], { doing: Object.assign(new Map(), { talked: all }) }).talks, had = new Map<string, number>();
+    const numbers = (...all: typeof talked) => numbered(talksAt(...all), had).map(({ words, n }) => [words, n]);
+    expect(numbers(talked[0]!)).toEqual([['Is the form ready?', 1]]);
+    expect(numbers(...talked)).toEqual([['The price list is done', 2], ['Is the form ready?', 1]]);
+    expect(numbers(talked[1]!)).toEqual([['The price list is done', 2]]);
+    expect(numbers(talked[1]!, said(2, 3, 0, 'New'))).toEqual([['New', 1], ['The price list is done', 2]]);
+  });
+
+  const show = (words: () => Promise<never> | Promise<{ total: number; items: never[] }>) => {
+    const openSession = vi.fn(), asked = vi.fn(words);
+    render(<Stage reads={workReads(workPort({ board: async () => board([session(1), session(2), session(3)]), doing, said: asked }), 'space')} doors={{ openEntity: vi.fn(), openView: vi.fn(), memberName: () => null, openSession, openPullRequest: vi.fn(), openAgents: vi.fn() }} starting={[]} box={<p>Box</p>} />);
+    return { openSession, asked };
+  };
+
+  it('stand in a list once, and one opens with every word, asked for only then', async () => {
+    const long = `${'All of it. '.repeat(40)}The end`;
+    const { openSession, asked } = show(async () => ({ total: 5, items: [
+      { id: 'm1', at: back(3), from: talkParty.session(session(1).id), words: 'Is the form ready?', asks: true, waiting: false },
+      { id: 'm2', at: back(2), from: talkParty.session(session(2).id), words: long, asks: false, waiting: true },
+    ] as never[] }));
+    const list = await screen.findByRole('region', { name: 'Conversations' });
+    expect(list.querySelectorAll('li')).toHaveLength(2);
+    expect(screen.queryByRole('region', { name: 'What happened last' })?.textContent ?? '').not.toContain('Is the form ready?');
+    expect(asked).not.toHaveBeenCalled();
+    fireEvent.click([...list.querySelectorAll('button')].find((one) => one.textContent!.includes('Is the form ready?'))!);
+    const open = await screen.findByRole('region', { name: 'Helper 1 and Helper 2' });
+    await waitFor(() => expect(open.textContent).toContain('3 earlier messages'));
+    expect(asked).toHaveBeenCalledWith('space', [talkParty.session(session(1).id), talkParty.session(session(2).id)]);
+    expect(open.textContent).toContain('Question');
+    expect(open.textContent).toContain('Not read yet');
+    expect(open.textContent).not.toContain('The end');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(open.textContent).toContain('The end');
+    fireEvent.click(screen.getByRole('button', { name: /^Helper 2Work 2/ }));
+    expect(openSession).toHaveBeenCalledWith(session(2).id);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('region', { name: 'Conversations' })).toBeTruthy();
+  });
+
+  it('say so when this reader may not read the words', async () => {
+    show(() => Promise.reject(Object.assign(new Error('no'), { code: 'forbidden' })));
+    fireEvent.click((await screen.findByRole('region', { name: 'Conversations' })).querySelector('button')!);
+    expect(await screen.findByText('These messages cannot be shown to you here.')).toBeTruthy();
   });
 });
 
