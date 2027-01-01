@@ -58,6 +58,7 @@
 .dk .dt-work__task:hover { background: var(--pn-hover); }
 .dt-work__title { grid-column: 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .dt-work__task .dk-word { grid-column: 3; font-size: var(--pn-fs-label); }
+.dt-work__now { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pn-fs-label); }
 .dt-work__task .dt-far { grid-column: 2 / -1; }
 .dt-work .dk-outputs[data-small] { padding: 2px 0 10px 32px; }
 .dt-rows { margin: 8px -6px 0 !important; }
@@ -75,7 +76,7 @@
 .dt-look dt { color: var(--dk-mute); }
 .dt-look dd { margin: 0; overflow-wrap: anywhere; }
 .dt-look > p { margin-top: 10px; }
-.dt-team button { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px; border-radius: 8px; }
+.dt-team button { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 4px; border-radius: 8px; }
 .dt-team .dk-quiet { flex: 1; }
 .dt-helpers li { padding: 3px 0; }
 .dt-said { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }

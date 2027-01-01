@@ -91,7 +91,8 @@ export interface TownTeam {
   /** The session that started the others. */
   head: string;
   kids: readonly string[];
-  nick: string;
+  /** What it works on: the task of the one that started the others. */
+  name: string;
   /** Where most of its work is. */
   place: TownPlace;
   /** So many tasks under its own are not started. */
@@ -101,13 +102,10 @@ export interface Town {
   spots: ReadonlyMap<string, TownSpot>;
   agents: ReadonlyMap<string, TownAgent>;
   teams: readonly TownTeam[];
-  /** What an agent in a team is called: "Mango", and "Mango 2" for the second one it started. */
-  nicks: ReadonlyMap<string, string>;
   /** What was made on the tasks that are shown. */
   made: number;
 }
 
-const NICKS = ['Mango', 'Kiwi', 'Fig', 'Guava', 'Papaya', 'Cherry', 'Melon', 'Apple', 'Lychee', 'Coconut', 'Pear', 'Grape', 'Banana', 'Jamun', 'Lemon', 'Almond', 'Walnut', 'Cashew', 'Pepper', 'Ginger', 'Basil', 'Clove', 'Sesame', 'Cocoa', 'Biscuit', 'Waffle', 'Noodle', 'Pickle', 'Dumpling', 'Cookie', 'Peanut', 'Toffee', 'Muffin', 'Bagel', 'Samosa', 'Pretzel'] as const;
 export const scatter = (words: string): number => { let h = 7; for (const c of words) h = (h * 31 + c.charCodeAt(0)) % 99_991; return h; };
 
 /** Its title says it, or else the teammate that works or worked on it. A task that was split up and says nothing is a plan. */
@@ -122,18 +120,14 @@ function placeOf(task: SymphonyTask, kind: Kind, sessions: readonly BoardSession
   return HOME[kind];
 }
 
-/** One name for one team, and two teams never share one. */
-function nicksFor(heads: readonly string[], before: ReadonlyMap<string, string>): Map<string, string> {
-  const out = new Map(heads.flatMap((id) => (before.has(id) ? [[id, before.get(id)!] as const] : [])));
-  for (const id of heads) {
-    if (out.has(id)) continue;
-    const taken = new Set(out.values()), first = scatter(id);
-    const turned = NICKS.map((_, n) => NICKS[(first + n) % NICKS.length]!);
-    out.set(id, turned.find((nick) => !taken.has(nick)) ?? `${turned[0]!} ${id.slice(-3)}`);
-  }
-  return out;
+/** A title short enough for the map: what stands before the colon where that says enough, and never half a word. */
+export function shortly(title: string, max: number): string {
+  const all = title.replace(/^work on:?\s+/i, '').trim(), first = all.split(/:\s/)[0]!;
+  const said = first.length >= 8 ? first : all;
+  if (said.length <= max) return said;
+  const cut = said.slice(0, max), at = cut.lastIndexOf(' ');
+  return `${(at > max * .5 ? cut.slice(0, at) : cut).replace(/[\s,;:.-]+$/, '')}…`;
 }
-
 export interface TownFacts {
   tasks: ReadonlyMap<string, SymphonyTask>;
   sessions: readonly BoardSession[];
@@ -151,7 +145,7 @@ export interface TownFacts {
   rest?: ReadonlyMap<string, number> | undefined;
   /** The person who looks, as a member of this Space. Null: not known. */
   me?: string | null | undefined;
-  /** The town as it was. Teams keep their names, and move only when most of their work has. */
+  /** The town as it was. Teams move only when most of their work has. */
   before?: Town | null | undefined;
 }
 
@@ -234,21 +228,16 @@ export function townOf({ tasks: all, sessions, doing: steps, launchedBy, looks, 
     if (state === 'agents' || state === 'checks' || state === 'quiet') agent.now = word;
   }
   const heads = [...led.keys()].sort();
-  const names = nicksFor(heads, new Map(before?.teams.map((team) => [team.head, team.nick])));
-  const nicks = new Map<string, string>(names);
   const teams = heads.map((head): TownTeam => {
     const all = led.get(head)!.sort((a, b) => (a.session.startedAt === b.session.startedAt ? (a.id < b.id ? -1 : 1) : a.session.startedAt < b.session.startedAt ? -1 : 1));
-    /* Its number is its place among all it started, so one that ends does not rename the others. */
-    const ever = sessions.filter((s) => agents.get(s.id)?.lead === head || launchedBy?.get(s.id) === head).sort((a, b) => (a.startedAt === b.startedAt ? (a.id < b.id ? -1 : 1) : a.startedAt < b.startedAt ? -1 : 1)).map((s) => s.id as string);
-    for (const kid of all) if (!names.has(kid.id)) nicks.set(kid.id, `${names.get(head)!} ${ever.indexOf(kid.id) + 1}`);
     const votes = new Map<TownPlace, number>();
     for (const kid of all) { const place = spots.get(kid.spot)!.place; votes.set(place, (votes.get(place) ?? 0) + 1); }
     const most = PLACES.filter((place) => votes.has(place)).sort((a, b) => votes.get(b)! - votes.get(a)!)[0]!;
     const was = before?.teams.find((team) => team.head === head)?.place;
     const todo = (kids.get(agents.get(head)!.spot) ?? []).filter((task) => spots.get(task.id)?.state === 'todo').length;
-    return { head, kids: all.filter((kid) => !led.has(kid.id)).map((kid) => kid.id), nick: names.get(head)!, todo, place: was && (votes.get(was) ?? 0) + 1 >= votes.get(most)! && votes.has(was) ? was : most };
+    return { head, kids: all.filter((kid) => !led.has(kid.id)).map((kid) => kid.id), name: spots.get(agents.get(head)!.spot)!.title, todo, place: was && (votes.get(was) ?? 0) + 1 >= votes.get(most)! && votes.has(was) ? was : most };
   });
-  return { spots, agents, teams, nicks, made: [...tasks.values()].reduce((sum, task) => sum + task.made - (task.pulls ?? 0), 0) };
+  return { spots, agents, teams, made: [...tasks.values()].reduce((sum, task) => sum + task.made - (task.pulls ?? 0), 0) };
 }
 
 /** What stands in a place: its desks, and the agents of the teams that have their round beside it. */
