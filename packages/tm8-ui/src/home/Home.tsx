@@ -32,8 +32,8 @@ export function Home({ shape, port, chat, before }: HomeProps) {
       <div className="hm-in">
         {before}
         {shape === 'desk' && port.agents ? (
-          <><Stage reads={port.agents} doors={port.doors} starting={starting} needs={<NeedsYou doors={port.doors} />} box={box} chat={chat} />{work}</>
-        ) : <><NeedsYou doors={port.doors} />{shape === 'phone' ? <>{port.agents ? <PocketOffice reads={port.agents} doors={port.doors} starting={starting} /> : null}{work}{box}</> : <>{box}{work}</>}</>}
+          <><Stage reads={port.agents} doors={port.doors} starting={starting} box={box} chat={chat} />{work}</>
+        ) : <>{port.agents ? null : <NeedsYou doors={port.doors} />}{shape === 'phone' ? <>{port.agents ? <PocketOffice reads={port.agents} doors={port.doors} starting={starting} /> : null}{work}{box}</> : <>{box}{work}</>}</>}
       </div>
     </div>
   );
