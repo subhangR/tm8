@@ -21,7 +21,7 @@ export interface Spot { x: number; y: number; foot: number }
 export interface OfficeScene { set(plan: Plan): void; resize(width: number, height: number, insets: Insets): void; dispose(): void }
 
 const YAW = .7, PITCH = .56, FRAME_MS = 32;
-const STEP_X = 2.45, STEP_Z = 2.35, HIGH = 2.1, GAP = .55, BOT = .62, HEAD = 1.46;
+const STEP_X = 2.45, STEP_Z = 2.35, HIGH = 2.1, GAP = .9, BOT = .62, HEAD = 1.46;
 const ROOM_COLOURS = 6;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -34,7 +34,7 @@ const deskRoom = (n: number): Box => { const cols = n <= 1 ? 2 : n <= 4 ? 2 : 3;
 const ROUND = 4;
 const cornerRoom = (n: number): Box => (n <= ROUND ? { cols: 2, w: 5.6, d: 4.9 } : { cols: 4, w: 8.6, d: 3.6 + Math.ceil(n / 4) * 1.95 });
 
-/** Rooms fill columns from the back, each where there is most room left. */
+/** Rooms fill columns from the front, each where there is most room left. So the busiest stands where no wall is before it. */
 function columns(boxes: readonly Box[], cols: number): Placed[] {
   const wide = Array<number>(cols).fill(0), deep = Array<number>(cols).fill(0), where = boxes.map((box) => {
     const c = deep.indexOf(Math.min(...deep)), z = deep[c]!;
@@ -44,7 +44,7 @@ function columns(boxes: readonly Box[], cols: number): Placed[] {
   });
   const from = wide.map((_, c) => wide.slice(0, c).reduce((sum, w) => sum + w + GAP, 0));
   const w = wide.reduce((sum, one) => sum + one + GAP, -GAP), d = Math.max(...deep) - GAP;
-  return boxes.map((box, i) => ({ ...box, w: wide[where[i]!.c]!, x: from[where[i]!.c]! + wide[where[i]!.c]! / 2 - w / 2, z: where[i]!.z + box.d / 2 - d / 2 }));
+  return boxes.map((box, i) => ({ ...box, w: wide[where[i]!.c]!, x: w / 2 - from[where[i]!.c]! - wide[where[i]!.c]! / 2, z: d / 2 - where[i]!.z - box.d / 2 }));
 }
 
 /** Throws when the browser has no WebGL. */

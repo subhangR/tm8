@@ -5,7 +5,7 @@
  */
 import {
   TALK_MODEL_NOT_KNOWN, parseTalkParty,
-  type AgentFacts, type AgentsBoard, type CollectionResult, type DurableWorkspaceEvent, type PullRequestConversation, type PullRequestFiles, type PullRequestList, type PullRequestPage, type TalkMap, type TalkParty,
+  type AgentFacts, type AgentsBoard, type CollectionResult, type DurableWorkspaceEvent, type PullRequestConversation, type PullRequestFiles, type PullRequestList, type PullRequestPage, type TalkMap, type TalkParty, type TalkPartyKey, type TalkThread,
 } from '@tm8/contract';
 import type { HttpClient } from '../data/real/http';
 
@@ -28,9 +28,15 @@ export interface Doing { step: Step; helpers: number; /** When its helpers and i
 /** The agent of a chat while it answers. */
 export interface ChatAtWork { id: string; title: string | null; teammate: { id: string; title: string | null } | null; model: string | null }
 /** Two agents that wrote to each other today, by the id of their session or chat, and what about: the senders' own words, the newest first. */
-export interface Exchange { a: string; b: string; aName: string | null; bName: string | null; at: string; count: number; about: string | null }
+export interface Exchange { a: string; b: string; /** The same two, as `talk.thread` asks for them. */ keys: readonly [TalkPartyKey, TalkPartyKey]; aName: string | null; bName: string | null; at: string; count: number; about: string | null }
 /** What each session does, with the chats that answer and who talked to whom: one answer of the server has all three. */
 export type DoingNow = ReadonlyMap<string, Doing> & { readonly chats?: readonly ChatAtWork[]; readonly talked?: readonly Exchange[] };
+/** A message between two agents. `waiting`: it was sent, and the other one has not taken it yet. */
+export interface Said { id: string; at: string; from: TalkPartyKey; words: string; asks: boolean; waiting: boolean }
+/** The end of what two of them wrote to each other, the oldest first, and how many messages there are in all. */
+export interface SaidBetween { items: readonly Said[]; total: number }
+/** So many of them are asked for. */
+export const SAID_MAX = 30;
 export type Helper = Pick<TalkParty, 'key' | 'name' | 'model' | 'step'>;
 
 export interface WorkBoardPort {
@@ -48,6 +54,8 @@ export interface WorkBoardPort {
   launched(spaceId: string): Promise<ReadonlyMap<string, string>>;
   /** What one of them does, and each of its helpers. */
   inside(spaceId: string, sessionId: string): Promise<{ step: Step; helpers: Helper[] }>;
+  /** What two agents wrote to each other, word for word. */
+  said(spaceId: string, keys: readonly [TalkPartyKey, TalkPartyKey]): Promise<SaidBetween>;
   /** Calls back when something happened that can move a card. The answer stops it. */
   onMoved(moved: () => void): () => void;
   /** The same when an agent took a step or said something. */
@@ -88,7 +96,7 @@ function doingNow({ parties, lines = [] }: Pick<TalkMap, 'parties'> & Partial<Pi
     chats: atWork.filter((p) => p.kind === 'chat').map((p): ChatAtWork => ({ id: parseTalkParty(p.key)!.id, title: p.title, teammate: p.teammate, model: p.model === TALK_MODEL_NOT_KNOWN ? null : p.model })),
     talked: lines.flatMap((line): Exchange[] => {
       const a = inChatOrSession(line.a.key), b = inChatOrSession(line.b.key);
-      return a && b && a !== b ? [{ a, b, aName: line.a.name, bName: line.b.name, at: line.lastAt, count: line.fromA + line.fromB, about: line.about[0] ?? null }] : [];
+      return a && b && a !== b ? [{ a, b, keys: [line.a.key, line.b.key], aName: line.a.name, bName: line.b.name, at: line.lastAt, count: line.fromA + line.fromB, about: line.about[0] ?? null }] : [];
     }),
   });
 }
@@ -111,6 +119,10 @@ export function createWorkBoardPort(http: Pick<HttpClient, 'call'>, onEvent: (cb
     inside: async (spaceId, session) => {
       const parties = await atWork(spaceId, { session });
       return { step: parties.find((p) => p.kind === 'session')?.step ?? null, helpers: parties.filter((p) => p.kind === 'helper') };
+    },
+    said: async (spaceId, [a, b]) => {
+      const { items, total } = await http.call<TalkThread>('talk.thread', { params: { spaceId }, query: { a, b, limit: SAID_MAX } });
+      return { total, items: items.map(({ id, at, from, text, summary, asks, arrived }) => ({ id, at, from: from.key, words: text.trim() || summary || '', asks, waiting: arrived === 'waiting' })) };
     },
     onMoved: (moved) => onEvent((event) => { if (movesWork(event)) moved(); }),
     onStep: (stepped) => onEvent((event) => { if (event.type === 'session.talk_changed') stepped(); }),

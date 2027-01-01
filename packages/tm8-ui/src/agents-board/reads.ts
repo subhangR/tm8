@@ -32,6 +32,7 @@ export function workReads(port: WorkBoardPort, spaceId: string) {
     board: one(() => port.board(spaceId)), pullRequests: one(() => port.pullRequests(spaceId)), onMoved: port.onMoved,
     doing: one(() => port.doing(spaceId)), inside: workRead((sessionId: string) => port.inside(spaceId, sessionId), (id) => id), onStep: port.onStep,
     launched: one(() => port.launched(spaceId)), onTalk: port.onTalk,
+    said: workRead((keys: Parameters<WorkBoardPort['said']>[1]) => port.said(spaceId, keys), (keys) => keys.join()),
     find: (words: string) => port.find(spaceId, words),
   };
 }
