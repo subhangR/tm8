@@ -354,5 +354,6 @@
 /* Beside that panel the row of the task has less room. Its title stays, and what the panel or the page says too goes first. */
 .dk-split > .dk-task { container: task / inline-size; }
 .dk-head-points { white-space: nowrap; }
+.dk-task__head > .dk-looks, .dk-task__head > .dk-btn { flex: none; }
 @container task (max-width: 980px) { .dk-task__head > .dk-head-points, .dk-task__head > .dk-slot--stats { display: none; } .dk-task__head h2 { min-width: 110px; } }
-@container task (max-width: 860px) { .dk-task__head > .dk-word { display: none; } .dk-task__head h2 { min-width: 60px; } .dk-task__head > .dk-slot { flex: 0 1 auto; min-width: 0; overflow: hidden; } }
+@container task (max-width: 860px) { .dk-task__head > .dk-word { display: none; } .dk-task__head h2 { min-width: 60px; } .dk-split > .dk-task > .dk-task__head > .dk-icon:nth-child(-n + 2) { display: none; } }
