@@ -433,3 +433,25 @@
   --fx-sidebar: linear-gradient(168deg, #1B2A2A 0%, #2B2029 54%, #1C2632 100%);
   --fx-selected: rgba(231, 211, 221, 0.15);
 }
+
+/* The live office on Home (src/home/live): one floor, seen by day and by night. */
+:root {
+  --pn-office-sky: radial-gradient(120% 90% at 18% 0%, #FFF3E6 0%, transparent 55%), radial-gradient(110% 90% at 88% 8%, #E4E6FF 0%, transparent 58%), linear-gradient(180deg, #F3F8FB 0%, #EAF4EF 100%);
+  --pn-office-room-1: #BFE3D3; --pn-office-room-2: #F6CFC0; --pn-office-room-3: #C9D3F7;
+  --pn-office-room-4: #F6E0A8; --pn-office-room-5: #E3CBEF; --pn-office-room-6: #BFE0F0;
+  --pn-office-lounge: #F3E6D6; --pn-office-base: #FFFFFF; --pn-office-wall: #FFFDF9; --pn-office-desk: #FFFFFF;
+  --pn-office-wood: #D9A873; --pn-office-metal: #C8CDD8; --pn-office-lid: #E9ECF2; --pn-office-sofa: #EE8F6E;
+  --pn-office-leaf: #4FAF74; --pn-office-pot: #F4F1EA; --pn-office-glass: #CFEAF9; --pn-office-ink: #23242B;
+  --pn-office-on: #19C37D; --pn-office-off: #AEB4C0; --pn-office-ask: #FF9F1C; --pn-office-sun: #FFF1DC; --pn-office-air: #DCE8FF;
+  --pn-office-light: 1;
+}
+[data-theme='dark'] {
+  --pn-office-sky: radial-gradient(120% 90% at 18% 0%, #2A2440 0%, transparent 55%), radial-gradient(110% 90% at 88% 8%, #12323A 0%, transparent 58%), linear-gradient(180deg, #14151C 0%, #181A22 100%);
+  --pn-office-room-1: #2E5A4C; --pn-office-room-2: #6B4238; --pn-office-room-3: #474D6E;
+  --pn-office-room-4: #6A5F45; --pn-office-room-5: #553F68; --pn-office-room-6: #2F5468;
+  --pn-office-lounge: #4A4038; --pn-office-base: #2B2D38; --pn-office-wall: #3A3D4B; --pn-office-desk: #5A5E70;
+  --pn-office-wood: #8C6844; --pn-office-metal: #6B7080; --pn-office-lid: #777D90; --pn-office-sofa: #B7654A;
+  --pn-office-leaf: #3C8A5B; --pn-office-pot: #7D7A74; --pn-office-glass: #7FB6E8; --pn-office-ink: #F4F5FA;
+  --pn-office-on: #34E39A; --pn-office-off: #565B6A; --pn-office-ask: #FFB23E; --pn-office-sun: #C9D2FF; --pn-office-air: #6E7BC0;
+  --pn-office-light: 0.62;
+}
