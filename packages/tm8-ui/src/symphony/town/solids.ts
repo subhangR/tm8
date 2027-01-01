@@ -1,9 +1,13 @@
 /** THE SOLIDS OF THE TOWN: the symbol of each place, desks, trees and the parts of a robot, each put together from simple shapes into one. */
 import * as THREE from 'three';
+import { campSolids } from './camp-solids';
 import { furnish } from './desk-solids';
 import type { Kind } from './kinds';
 import type { TownPlace, Work } from './model';
 import { darker, lighter, type Paint } from './paint';
+import { parcelSolid, signSolid } from './sign-solids';
+import type { Sign } from './signs';
+import type { PullState } from './status';
 
 type Spot3 = readonly [number, number, number];
 interface Heap { position: number[]; normal: number[]; color: number[] }
@@ -135,6 +139,8 @@ export function solidsOf(paint: Paint) {
   return {
     symbol: (place: TownPlace) => one(SYMBOL[place]),
     desk: (kind: Kind, open: boolean) => one((s) => furnish(s, kind, open, paint)),
+    sign: (sign: Sign) => one((s) => signSolid(s, sign, paint)),
+    parcel: (state: PullState) => one((s) => parcelSolid(s, state, paint)),
     round: () => one((s) => s.rod(c('round-edge'), 1, 1, .07, 0, 0, 0, 56).rod(c('round'), .965, .965, .1, 0, 0, 0, 56)),
     podium: () => one((s) => s.rod(c('round-edge'), 1.35, 1.45, .36, 0, 0, 0, 28).rod(c('spoke'), 1.25, 1.25, .38, 0, 0, 0, 28)),
     pole: () => one((s) => s.rod(c('trunk'), .07, .09, 5.9, 0, 0, 0, 8).ball(GOLD, .16, 0, 5.9, 0)),
@@ -150,6 +156,7 @@ export function solidsOf(paint: Paint) {
     books: (count: number) => one((s) => { const all = ['book', 'book-2', 'book-3', 'metal', 'stone'].map(c); for (let i = 0; i < count; i += 1) { const turn = ((i % 3) - 1) * .2; s.box(all[(i + count) % 5]!, 1.3, .3, .95, 0, i * .31, 0, turn).box(PAPER, 1.2, .18, .97, .08, i * .31 + .06, 0, turn); } }),
     camp: () => one((s) => { for (let i = 0; i < 9; i += 1) { const a = (i / 9) * 6.283; s.ball(STONE, .34, Math.sin(a) * 1.25, .12, Math.cos(a) * 1.25, 1, .75); } s.bar(D(c('trunk'), .1), .17, [-.75, .18, .3], [.7, .5, -.3]).bar(c('trunk'), .17, [.75, .18, .3], [-.7, .5, -.3]); }),
     flame: () => one((s) => { s.glow = true; s.cone(c('fire'), .55, 1.7, 0, 1.1, 0, 7).cone(c('note'), .34, 1.15, 0, .95, .22, 7).cone(c('fire'), .3, 1, .38, .8, -.1, 6); }),
+    ...campSolids(one, paint),
     /** Each part is a pool of its own, so every robot can move. What is white or grey takes the colour of the model. */
     robot: {
       body: () => one((s) => s.rod(PAPER, .3, .38, .62, 0, .34, 0).box(grey(.35), .42, .34, .16, 0, .48, -.36)),
@@ -157,12 +164,14 @@ export function solidsOf(paint: Paint) {
       eyes: () => one((s) => { s.glow = true; s.box(PAPER, .13, .16, .04, -.16, 1.25, .36).box(PAPER, .13, .16, .04, .16, 1.25, .36); }),
       arm: () => one((s) => s.rod(grey(.15), .08, .08, .4, 0, -.4, 0, 6).ball(grey(.38), .11, 0, -.4, 0, 0)),
       leg: () => one((s) => s.rod(SLATE, .09, .09, .3, 0, -.3, 0, 6).ball(INK, .12, 0, -.3, 0, 0)),
+      pack: () => one((s) => { const bag = c('trunk'); s.box(bag, .68, .6, .3, 0, .42, -.5); for (const x of [-.2, .2]) s.box(D(bag, .2), .08, .56, .05, x, .42, .3); }),
+      'pack-full': () => one((s) => { const bag = c('trunk'); s.box(bag, .98, .8, .46, 0, .36, -.58).box(D(bag, .15), .5, .3, .2, 0, .4, -.86).bar(c('leaf'), .17, [-.62, 1.16, -.5], [.62, 1.16, -.5]); for (const x of [-.2, .2]) s.box(D(bag, .2), .08, .56, .05, x, .42, .3); }),
       lead: () => one((s) => s.rod(PAPER, .46, .38, .3, 0, y, 0, 14).rod(grey(.7), .47, .47, .08, 0, y, 0, 14).box(grey(.7), .62, .06, .34, 0, y, .46)),
       build: () => one((s) => s.dome(PAPER, .45, 0, y, 0, 14).rod(grey(.15), .6, .6, .07, 0, y, .04, 16).box(PAPER, .13, .1, .84, 0, y + .39, 0)),
       design: () => one((s) => s.rod(PAPER, .42, .56, .2, .08, y, 0, 14, 0, .14).ball(grey(.7), .07, .08, y + .24, 0, 0)),
       words: () => one((s) => s.rod(PAPER, .4, .45, .16, 0, y, 0, 14).box(PAPER, .07, .8, .2, .38, y + .08, 0, 0, 0, -.4)),
       check: () => one((s) => s.dome(PAPER, .44, 0, y, 0, 14).box(grey(.15), .62, .07, .5, 0, y, .52)),
       find: () => one((s) => s.rod(PAPER, .32, .38, .34, 0, y, 0, 12).rod(PAPER, .7, .7, .06, 0, y, 0, 18).rod(grey(.7), .39, .39, .09, 0, y + .06, 0, 12)),
-    } satisfies Record<'body' | 'head' | 'eyes' | 'arm' | 'leg' | Work, () => Solid>,
+    } satisfies Record<'body' | 'head' | 'eyes' | 'arm' | 'leg' | 'pack' | 'pack-full' | Work, () => Solid>,
   };
 }

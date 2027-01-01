@@ -7,7 +7,7 @@ import { darker, lighter, type Paint } from './paint';
 const TOP = -1.12;
 
 export function drawDesk(g: Ctx, kind: Kind, open: boolean, paint: Paint): void {
-  const c = paint.of, WOOD = c('wood'), CREAM = c('cream'), INK = c('ink'), SLATE = c('slate'), GOLD = c('gold'), PAPER = c('paper'), METAL = c('metal'), ROSE = c('rose'), DIM = darker(METAL, .45);
+  const c = paint.of, WOOD = open ? c('wood') : lighter(c('wood'), .5), CREAM = c('cream'), INK = c('ink'), SLATE = c('slate'), GOLD = c('gold'), PAPER = c('paper'), METAL = c('metal'), ROSE = c('rose'), DIM = darker(METAL, .45);
   for (const x of [-1, 1]) line(g, darker(WOOD, .3), .16, [x, -.7], [x, -.12]);
   box(g, darker(WOOD, .2), -1.25, -.95, 2.5, .34, .1);
   box(g, WOOD, -1.25, -1.3, 2.5, .5, .12);

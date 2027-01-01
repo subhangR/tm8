@@ -6,8 +6,9 @@ import type { Solid } from './solids';
 /** How high the top of the table is. */
 const TOP = 1.02;
 
+/** `open`: the task was started. Before that the desk is pale and nothing on it is lit. */
 export function furnish(s: Solid, kind: Kind, open: boolean, paint: Paint): void {
-  const c = paint.of, WOOD = c('wood'), CREAM = c('cream'), INK = c('ink'), SLATE = c('slate'), GOLD = c('gold'), PAPER = c('paper'), METAL = c('metal'), ROSE = c('rose'), GLASS = L(c('note-3'), .45);
+  const c = paint.of, WOOD = open ? c('wood') : L(c('wood'), .5), CREAM = c('cream'), INK = c('ink'), SLATE = c('slate'), GOLD = c('gold'), PAPER = c('paper'), METAL = c('metal'), ROSE = c('rose'), GLASS = L(c('note-3'), .45);
   s.box(WOOD, 2.5, .16, 1.15, 0, .86, 0).box(D(WOOD, .12), 2.1, .36, .08, 0, .5, .42);
   for (const x of [-1.1, 1.1]) s.box(D(WOOD, .2), .14, .86, .95, x, 0, 0);
   const sheet = (x: number, z: number, turn: number) => s.box(PAPER, .62, .04, .5, x, TOP, z, turn);

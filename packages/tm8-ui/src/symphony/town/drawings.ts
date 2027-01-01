@@ -1,10 +1,14 @@
 /** THE FLAT DRAWINGS: robots, desks, trees, the symbol of each place, and the ground they stand on. The ground serves both views. */
 import type { BotCompany } from '../../bots/resolve';
+import { drawClock, drawMailbox, drawPlatform, drawThing } from './camp-drawings';
 import { drawDesk } from './desk-drawings';
+import type { Clock, FreshKind } from './extras';
 import type { Kind } from './kinds';
 import { PLACES, type Mood, type TownPlace, type Work } from './model';
-import { rowOf, type Land } from './land';
+import { rowOf, type Land, type Pack } from './land';
 import { darker, lighter, mix, rgb, type Paint } from './paint';
+import { drawParcel, drawSign, type Sign } from './signs';
+import type { PullState } from './status';
 import { box, disc, line, poly, ring, type Ctx } from './strokes';
 
 /** Width and height are of the land. Its foot is in the middle of the lower edge. */
@@ -92,17 +96,24 @@ export function drawings(paint: Paint) {
   };
 
   return {
-    robot: (company: BotCompany, work: Work, mood: Mood | 'rests', step: 0 | 1) => picture(`robot ${company} ${work} ${mood} ${step}`, 2, 3, (g) => {
+    robot: (company: BotCompany, work: Work, mood: Mood | 'rests', step: 0 | 1, pack: Pack = null) => picture(`robot ${company} ${work} ${mood} ${step} ${pack}`, 2, 3, (g) => {
       const colour = paint.company(company), deep = darker(colour, .28), y = step ? .06 : 0;
       g.translate(0, -.08);
+      if (pack) { box(g, c('trunk'), pack === 'full' ? -.66 : -.53, -1.2 + y, pack === 'full' ? 1.32 : 1.06, pack === 'full' ? .86 : .62, .2); if (pack === 'full') line(g, c('leaf'), .26, [-.62, -1.24 + y], [.62, -1.24 + y]); }
       for (const s of [-1, 1]) line(g, INK, .2, [s * .2, -.5], [s * .2 + s * step * .12, -.1]);
       for (const s of [-1, 1]) if (mood === 'asks') line(g, deep, .2, [s * .42, -.95], [s * .74, -1.42]); else line(g, deep, .2, [s * .44, -.95], [s * .56, -.55 + s * step * .1]);
-      box(g, colour, -.42, -1.12 + y, .84, .74, .24); box(g, CREAM, -.52, -1.88 + y, 1.04, .82, .26); box(g, INK, -.4, -1.7 + y, .8, .46, .16);
-      const eye = c(mood === 'asks' ? 'eye-asks' : mood === 'works' ? 'eye' : 'eye-off');
-      for (const s of [-1, 1]) if (mood === 'rests' || mood === 'quiet') line(g, eye, .08, [s * .24, -1.47 + y], [s * .1, -1.47 + y]); else disc(g, eye, s * .17, -1.47 + y, .09);
+      box(g, colour, -.42, -1.12 + y, .84, .74, .24); if (pack) for (const s of [-1, 1]) line(g, darker(c('trunk'), .2), .09, [s * .22, -1.02 + y], [s * .22, -.5 + y]); box(g, CREAM, -.52, -1.88 + y, 1.04, .82, .26); box(g, INK, -.4, -1.7 + y, .8, .46, .16);
+      const eye = c(mood === 'asks' ? 'eye-asks' : mood === 'works' || mood === 'waits' ? 'eye' : 'eye-off');
+      for (const s of [-1, 1]) if (mood === 'rests' || mood === 'quiet' || mood === 'broke') line(g, eye, .08, [s * .24, -1.47 + y], [s * .1, -1.47 + y]); else disc(g, eye, s * .17, -1.47 + y, .09);
       HAT[work](g, colour, deep);
     }),
     desk: (kind: Kind, open: boolean) => picture(`desk ${kind} ${open}`, 3, 3.1, (g) => drawDesk(g, kind, open, paint)),
+    sign: (sign: Sign) => picture(`sign ${sign}`, 1.6, 2, (g) => drawSign(g, sign, paint)),
+    parcel: (state: PullState) => picture(`parcel ${state}`, 1.8, 1.5, (g) => drawParcel(g, state, paint)),
+    thing: (what: FreshKind | 'letter') => picture(`thing ${what}`, 1.8, 1.5, (g) => drawThing[what](g, paint)),
+    platform: () => picture('platform', 6.8, 3.6, (g) => drawPlatform(g, paint)),
+    mailbox: (letters: number, long: boolean) => picture(`mail ${Math.min(letters, 5)} ${long}`, 2.4, 2.8, (g) => drawMailbox(g, letters, long, paint)),
+    clock: (state: Clock, turn: number) => picture(`clock ${state} ${turn}`, 2.4, 4.8, (g) => drawClock(g, state, turn / 24, paint)),
     flag: (company: BotCompany) => picture(`flag ${company}`, 3.6, 6, (g) => { line(g, c('trunk'), .17, [0, -.1], [0, -5.6]); disc(g, GOLD, 0, -5.7, .2); box(g, paint.company(company), .08, -5.45, 1.6, 1.05, .1); }),
     sprout: (kind: number) => picture(`sprout ${kind}`, 2, 2.6, (g) => { const leaf = darker(c(['leaf', 'leaf-2', 'leaf'][kind]!), .12); line(g, c('trunk'), .2, [0, -.1], [0, -.9]); disc(g, leaf, 0, -1.45, .78, 1.05); disc(g, lighter(leaf, .18), -.2, -1.72, .4); }),
     tree: (kind: number) => picture(`tree ${kind}`, 3.4, 4.2, (g) => {

@@ -4,11 +4,19 @@
  * for as long as it stays there. A team has a round of its own, beside the place where most of its work is. Units are of the
  * land, and both views use them. No React and no drawing here.
  */
+import { LONG_MS, NO_EXTRAS, clockOf, freshKind, type Clock, type Extras, type FreshKind } from './extras';
 import { PLACE, PLACES, scatter, teamAt, teamOf, type Town, type TownAgent, type TownPlace, type TownSpot } from './model';
 
 export type At = readonly [x: number, z: number];
 export interface Disc { x: number; z: number; r: number }
-export interface Mate { id: string; name: string; model: string | null }
+export interface Mate { id: string; name: string; model: string | null; /** What it was made for: `coordinator`, `worker`. */ mode?: string | null; /** How many things it remembers. */ memories?: number | undefined }
+/** What its teammate remembers is in a pack on its back: none, some things, or many. */
+export type Pack = 'some' | 'full' | null;
+export const packOf = (memories: number | undefined): Pack => (!memories ? null : memories < 20 ? 'some' : 'full');
+/** Something in the air: from, to, and how far on its way it is, from 0 to 1. */
+export interface Flight { what: 'letter' | FreshKind; from: At; to: At; t: number }
+/** A thing on the pile, and for how many seconds it has been there. */
+export interface Lying { id: string; what: FreshKind; n: number; age: number }
 interface Yard { team: string | null; seats: number; x: number; z: number; r: number }
 interface Centre extends Disc { /** Where the round road passes it. */ gate: At }
 /** An agent on its way or at its desk. */
@@ -67,6 +75,8 @@ function chairAt(seats: number, chair: number): At {
   return all[chair]!;
 }
 export const BEDS = 42;
+/** So many of each kind lie on the platform. */
+export const PILE = 12;
 function bedAt(bed: number): At {
   const [r, of, from] = bed < 8 ? [3.6, 8, 0] : bed < 22 ? [5.9, 14, 8] : [8.2, 20, 22], a = ((bed - from) / of) * TAU + .35 + from;
   return [Math.sin(a) * r, Math.cos(a) * r];
@@ -122,6 +132,13 @@ export class Land {
   walkers = new Map<string, Walker>();
   resting: { mate: Mate; x: number; z: number; dir: number }[] = [];
   free = 0;
+  extras: Extras = NO_EXTRAS;
+  /** What lies on the platform, the oldest of each kind first. Not more than `PILE` of each are drawn. */
+  pile: Lying[] = [];
+  flights: Flight[] = [];
+  clock: Clock | null = null;
+  /** By teammate. */
+  packs = new Map<string, Pack>();
 
   private seats = new Map<string, { place: TownPlace; seat: number }>();
   private yards = Object.fromEntries(PLACES.map((place) => [place, [] as Yard[]])) as Record<TownPlace, Yard[]>;
@@ -137,8 +154,41 @@ export class Land {
     this.seatTeams(town);
     this.seatTasks(town);
     this.reshape(mates.length);
+    this.packs = new Map(mates.map((mate) => [mate.id, packOf(mate.memories)]));
     this.staff(town, mates, first);
   }
+
+  /** Which things are new, which letters wait and what the clock says. What came since the last time comes flying. */
+  dress(extras: Extras, now: number): void {
+    const before = this.extras, had = new Map(this.pile.map((one) => [one.id, one])), first = before === NO_EXTRAS;
+    this.extras = extras;
+    this.clock = clockOf(extras.loops, now);
+    /* The last of each kind, the newest on top. */
+    const count: Record<FreshKind, number> = { papers: 0, picture: 0, box: 0 }, shown = extras.fresh.filter((e) => (count[freshKind(e.kind)!] += 1) <= PILE).reverse();
+    const n: Record<FreshKind, number> = { papers: 0, picture: 0, box: 0 };
+    this.pile = shown.map((e): Lying => { const what = freshKind(e.kind)!; n[what] += 1; return { id: e.id, what, n: n[what] - 1, age: had.get(e.id)?.age ?? (first || before.fresh.length === 0 ? 9 : 0) }; });
+    if (first) return;
+    /* What was opened flies to where it belongs. */
+    for (const one of had.values()) if (!extras.fresh.some((e) => e.id === one.id)) { const to = this.centres[one.what === 'box' ? 'review' : 'docs']; this.fly({ what: one.what, from: this.platform(), to: [to.x, to.z], t: 0 }); }
+    for (const [head, letters] of extras.mail) {
+      const known = new Set(before.mail.get(head)?.map((one) => one.id)), to = this.mailboxAt(head);
+      for (const letter of letters) { const from = letter.from ? this.walkers.get(letter.from) : undefined; if (!known.has(letter.id) && from && to) this.fly({ what: 'letter', from: [from.x, from.z], to, t: 0 }); }
+    }
+    const last = new Map(before.said.map((one) => [`${one.a} ${one.b}`, one.at]));
+    for (const { a, b, at } of before.said.length > 0 ? extras.said : []) {
+      const from = this.walkers.get(a), to = this.walkers.get(b);
+      if ((last.get(`${a} ${b}`) ?? '') < at && from && to) this.fly({ what: 'letter', from: [from.x, from.z], to: [to.x, to.z], t: 0 });
+    }
+  }
+  packFor(agent: TownAgent): Pack { return this.packs.get(agent.session.teammate?.id ?? '') ?? null; }
+  private fly(one: Flight): void { if (this.flights.length < 24) this.flights.push(one); }
+  /** In front of the camp, between two ways. */
+  platform(): At { return [(this.camp + 4) * .8, (this.camp + 4) * .6]; }
+  clockAt(): At { return [-(this.camp + 2.4) * .8, (this.camp + 2.4) * .6]; }
+  /** In front of the coordinator. No desk of a round stands right in front. */
+  mailboxAt(head: string): At | null { const round = this.roundAt(head); return round && [round.x, round.z + 2.2]; }
+  /** How many letters wait for it, and whether one of them has waited for long. */
+  mailOf(head: string, now: number): { letters: number; long: boolean } { const all = this.extras.mail.get(head) ?? []; return { letters: all.length, long: all.some((one) => now - one.at > LONG_MS) }; }
 
   private seatTeams(town: Town): void {
     for (const place of PLACES) {
@@ -171,7 +221,7 @@ export class Land {
     const loose = [...town.spots.values()].filter((spot) => !teamAt(town, spot)).sort((a, b) => PLACES.indexOf(a.place) - PLACES.indexOf(b.place) || Number(b.agents.length > 0) - Number(a.agents.length > 0) || (a.place === 'done' ? -1 : 1) * (a.id < b.id ? -1 : 1));
     const taken = Object.fromEntries(PLACES.map((place) => [place, new Set<number>()])) as Record<TownPlace, Set<number>>;
     const has = (spot: TownSpot): boolean => {
-      if (spot.agents.length > 0 || spot.asks) return true;
+      if (spot.agents.length > 0 || spot.asks || spot.broke) return true;
       const count = (idle.get(spot.place) ?? 0) + 1;
       idle.set(spot.place, count);
       return count <= (IDLE_MAX[spot.place] ?? 20);
@@ -334,6 +384,8 @@ export class Land {
       walker.gone = false;
       this.send(walker, stand.at, stand.place);
     }
+    /* One that broke off does not walk home. It lies at its desk (`TownSpot.broke`). */
+    for (const spot of town.spots.values()) if (spot.broke) this.walkers.delete(spot.broke.id);
     for (const walker of this.walkers.values()) {
       if (town.agents.has(walker.agent.id) || walker.gone) continue;
       walker.gone = true;
@@ -366,6 +418,9 @@ export class Land {
 
   /** Time passes: everybody takes a step. */
   step(seconds: number): void {
+    for (const one of this.pile) one.age += seconds;
+    for (const one of this.flights) one.t += seconds / 1.7;
+    this.flights = this.flights.filter((one) => one.t < 1);
     for (const [id, walker] of this.walkers) {
       walker.age += seconds;
       const size = walker.gone && walker.agent.lead && walker.path.length <= 1 ? .2 : this.sizeOf(id);
@@ -383,7 +438,7 @@ export class Land {
     }
   }
   /** Everybody is where they go. For those who want no movement. */
-  arrive(): void { for (const walker of this.walkers.values()) { const last = walker.path.at(-1); if (last) { [walker.x, walker.z] = last; walker.path = []; } walker.size = this.sizeOf(walker.agent.id); } this.step(0); }
+  arrive(): void { this.flights = []; for (const one of this.pile) one.age = 9; for (const walker of this.walkers.values()) { const last = walker.path.at(-1); if (last) { [walker.x, walker.z] = last; walker.path = []; } walker.size = this.sizeOf(walker.agent.id); } this.step(0); }
 
   /** Where something is that was picked: an agent, a team's round, or a desk. */
   where(id: string): Disc | null {
@@ -392,6 +447,10 @@ export class Land {
     const at = this.spotAt(id);
     return at ? { x: at[0], z: at[1], r: this.seats.get(id)?.place === 'done' ? 1.1 : 1.75 } : null;
   }
+  /** Where one lies that broke off, beside its desk. */
+  static fallen = (x: number, z: number): At => [x - .55, z - 1.15];
+  /** Where the parcel of a desk stands. */
+  static parcel = (x: number, z: number): At => [x + 1.95, z + .3];
   /** What is drawn at every seat. */
   *desks(): Generator<{ x: number; z: number; spot: TownSpot; team: boolean }> {
     const town = this.town;

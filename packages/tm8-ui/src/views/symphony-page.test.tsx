@@ -387,6 +387,20 @@ describe('TM8 Symphony', () => {
   });
 });
 
+describe('the pile in Town', () => {
+  it('has what is new for this person, and what is opened from it is marked as seen and leaves it', async () => {
+    const { seam } = mount('/symphony/town');
+    const town = await screen.findByTestId('symphony-town', {}, { timeout: 5_000 });
+    const many = async () => Number((await within(town).findByTestId('town-new', {}, { timeout: 5_000 })).querySelector('strong')!.textContent);
+    const before = await many(), seen = vi.spyOn(seam.commands, 'markSeen');
+    expect(before).toBeGreaterThan(1);
+    fireEvent.click(within(town).getByTestId('town-new'));
+    fireEvent.click(within(town).getByTestId('town-side').querySelector<HTMLElement>('li button')!);
+    await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    expect(await many()).toBe(before - 1);
+  });
+});
+
 describe('TM8 Symphony on a phone', () => {
   beforeEach(() => window.localStorage.setItem(SHELL_OVERRIDE_KEY, 'mobile'));
 

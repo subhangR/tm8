@@ -5,8 +5,10 @@ import type { Seam } from '../../data/seam';
 import { launchedByOf } from '../../domain';
 import type { GateData } from '../../views/useGateData';
 import { useSpaceTasks, type SpaceTasks } from '../space-tasks';
+import { useExtras, type Extras } from './extras';
 import type { Mate } from './land';
 import { townOf, type Town } from './model';
+import { useRest } from './rest';
 import { isActive } from './sea';
 
 /** Events come for one Space only. */
@@ -14,9 +16,10 @@ const BUSY_MS = 30_000, STILL_MS = 120_000;
 /** At most so many ids go into one read. */
 const IDS = 100;
 const NOTHING: readonly AttentionRequest[] = [];
+const NOBODY: readonly Mate[] = [];
 
-/** What the page knows of an island: its town, and the tasks behind it. */
-export interface IsleOf { spaceId: SpaceId; name: string; town: Town; mates: readonly Mate[]; here: SpaceTasks }
+/** What the page knows of an island: its town, the tasks behind it, and what else stands there. */
+export interface IsleOf { spaceId: SpaceId; name: string; town: Town; mates: readonly Mate[]; extras: Extras & { opened(id: string): void }; here: SpaceTasks }
 
 /** Who started each of these sessions. It never changes, so each is asked for once. */
 export function useLaunchers(seam: Seam, spaceId: SpaceId, sessions: readonly BoardSession[]): ReadonlyMap<string, string | null> {
@@ -34,7 +37,7 @@ export function useLaunchers(seam: Seam, spaceId: SpaceId, sessions: readonly Bo
   return known;
 }
 
-type Props = { data: GateData; spaceId: SpaceId; name: string; now: number; /** Its island is shown also when nothing goes on there. */ quiet: boolean; onIsle(spaceId: SpaceId, isle: IsleOf | null): void; onActive(spaceId: SpaceId, active: boolean): void };
+type Props = { data: GateData; /** The person who looks, as a member there. */ me: string | null; spaceId: SpaceId; name: string; now: number; /** Its island is shown also when nothing goes on there. */ quiet: boolean; onIsle(spaceId: SpaceId, isle: IsleOf | null): void; onActive(spaceId: SpaceId, active: boolean): void };
 
 export function FarSpace(props: Props) {
   const { data, spaceId, now, quiet, onActive } = props;
@@ -54,23 +57,20 @@ export function FarSpace(props: Props) {
   return sessions && (active || quiet) ? <FarTown {...props} sessions={sessions} /> : null;
 }
 
-function FarTown({ data, spaceId, name, now, sessions, onIsle }: Omit<Props, 'quiet' | 'onActive'> & { sessions: readonly BoardSession[] }) {
+function FarTown({ data, me, spaceId, name, now, sessions, onIsle }: Omit<Props, 'quiet' | 'onActive'> & { sessions: readonly BoardSession[] }) {
   const { seam, nodeKey } = data;
   const here = useSpaceTasks(seam, spaceId, sessions, NOTHING, nodeKey, { here: false });
   const { load, ready, tasks } = here;
   useEffect(() => { const timer = setInterval(() => { if (!document.hidden) void load(); }, BUSY_MS); return () => clearInterval(timer); }, [load]);
   const launchedBy = useLaunchers(seam, spaceId, sessions);
-  const [mates, setMates] = useState<readonly Mate[]>([]);
-  useEffect(() => {
-    let closed = false;
-    seam.query({ spaceId, kinds: ['team_member'], limit: 100 }).then(({ page }) => { if (!closed) setMates(page.items.map((e) => ({ id: e.id, name: e.title, model: e.state.kind === 'team_member' ? e.state.model ?? null : null }))); }, () => undefined);
-    return () => { closed = true; };
-  }, [seam, spaceId]);
   const before = useRef<Town | null>(null);
-  const town = useMemo(() => { before.current = townOf({ tasks, sessions, launchedBy, now, before: before.current }); return before.current; }, [tasks, sessions, launchedBy, now]);
+  const rest = useRest(seam, tasks, sessions, now);
+  const town = useMemo(() => { before.current = townOf({ tasks, sessions, launchedBy, now, me, rest, before: before.current }); return before.current; }, [tasks, sessions, launchedBy, now, me, rest]);
+  const heads = useMemo(() => town.teams.map((team) => team.head), [town]);
+  const extras = useExtras(seam, spaceId, { here: false, me, heads });
   const latest = useRef(here);
   latest.current = here;
-  useEffect(() => { if (ready) onIsle(spaceId, { spaceId, name, town, mates, here: latest.current }); }, [ready, spaceId, name, town, mates, onIsle]);
+  useEffect(() => { if (ready) onIsle(spaceId, { spaceId, name, town, mates: extras.mates ?? NOBODY, extras, here: latest.current }); }, [ready, spaceId, name, town, extras, onIsle]);
   useEffect(() => () => onIsle(spaceId, null), [spaceId, onIsle]);
   return null;
 }
