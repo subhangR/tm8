@@ -121,7 +121,7 @@ export class Robots {
     at(0, JOINT.neck + bob, 0, nod * Math.min(1, this.tilt), asks ? 0 : Math.sin(age * .5) * .08, asks ? Math.sin(age * 4) * .07 : quiet ? .09 : 0);
     head.on.add(PART);
     if (!head.seen) return;
-    const open = rests ? .14 : quiet ? .38 : (age + Math.abs(x) * 3) % 4.3 < .12 ? .1 : 1;
+    const open = rests ? .14 : quiet ? .38 : this.seconds > 0 && (age + Math.abs(x) * 3) % 4.3 < .12 ? .1 : 1;
     PART.multiply(M.makeScale(1, open, 1).setPosition(0, head.eyeY * (1 - open), open < 1 ? .012 : 0));
     head.seen.add(PART, asks ? this.glow('asks', () => this.paint.of('eye-asks')) : quiet || rests ? this.glow('off', () => this.paint.of('eye-off')) : this.glow(look.company, () => this.paint.bot(`${look.company}-glow`)));
   }

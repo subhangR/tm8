@@ -206,7 +206,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     if (!town) return;
     const over = (height: number, x: number, at: number) => view.project(x + ox, height, at + oz);
     for (const [id, walker] of land.walkers) if (walker.agent.mood === 'asks' && !walker.gone) {
-      const [x, y] = over(4.5 * walker.size, walker.x, walker.z), one = tag(`asks ${id}`, 'asks', z > 15 ? { title: '?', note: 'Needs you' } : { title: '?' }, x, y);
+      const [x, y] = over(4.9 * walker.size, walker.x, walker.z), one = tag(`asks ${id}`, 'asks', z > 15 ? { title: '?', note: 'Needs you' } : { title: '?' }, x, y);
       one.y -= one.h;
       place(one, true);
     }

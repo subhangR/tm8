@@ -120,11 +120,11 @@ export function drawings(paint: Paint) {
     },
     /** The body a head stands on, `NECK` high. */
     body: (company: BotCompany, stance: Stance, step: 0 | 1) => picture(`body ${company} ${stance} ${step}`, 2.4, 1.8, (g) => {
-      const colour = paint.bot(company), deep = paint.bot(`${company}-deep`), foot = paint.bot('ink'), rests = stance === 'rests';
+      const colour = paint.bot(company), deep = paint.bot(`${company}-deep`), foot = paint.bot('ink'), edge = paint.finish === 'toy' ? paint.bot('outline') : darker(colour, .28), rests = stance === 'rests';
       g.translate(0, rests ? .12 : -.08);
       for (const s of [-1, 1]) if (rests) { line(g, deep, .2, [s * .2, -.42], [s * .42, -.3]); disc(g, foot, s * .5, -.28, .15, .8); } else { const x = s * .19, up = stance === 'walks' && (s > 0) === (step > 0) ? .14 : 0; line(g, deep, .19, [x, -.45], [x, -.12 - up]); disc(g, foot, x, -.06 - up, .15, .62); }
-      const arm = (s: number, x: number, y: number) => { line(g, paint.bot('outline'), .24, [s * .36, -.86], [x, y]); line(g, colour, .17, [s * .36, -.86], [x, y]); disc(g, deep, x, y, .13); };
-      box(g, paint.bot('outline'), -.41, -1.04, .82, .74, .26); box(g, colour, -.37, -1, .74, .66, .22); box(g, deep, -.37, -.62, .74, .1, 0);
+      const arm = (s: number, x: number, y: number) => { line(g, edge, .24, [s * .36, -.86], [x, y]); line(g, colour, .17, [s * .36, -.86], [x, y]); disc(g, deep, x, y, .13); };
+      box(g, edge, -.41, -1.04, .82, .74, .26); box(g, colour, -.37, -1, .74, .66, .22); box(g, deep, -.37, -.62, .74, .1, 0);
       for (const s of [-1, 1]) if (stance === 'asks' && s > 0) arm(s, 1.02, -1.3 - step * .14); else if (stance === 'works') arm(s, s * .3, -.56 - ((s > 0) === (step > 0) ? .1 : 0)); else arm(s, s * .55, -.5 + (stance === 'walks' ? s * (step - .5) * .2 : 0));
     }, NEAR),
     desk: (open: boolean) => picture(`desk ${open}`, 3, 2, (g) => {
