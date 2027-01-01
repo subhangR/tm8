@@ -74,7 +74,7 @@ function showPage() {
   };
   const seam = new Proxy(answers, { get: (all, key) => (key in all ? all[key as keyof typeof all] : async () => ({ ...none, page: none })) });
   const never = () => Promise.reject(new Error('Sample page')), idle = () => () => undefined;
-  const reads = workReads({ board: never, pullRequests: never, pullRequest: never, conversation: never, files: never, find: never, inside: never, doing: async () => here.steps, onMoved: idle, onStep: idle }, here.id);
+  const reads = workReads({ board: never, pullRequests: never, pullRequest: never, conversation: never, files: never, find: never, inside: never, launched: never, said: never, doing: async () => here.steps, onMoved: idle, onStep: idle, onTalk: idle }, here.id);
   publishTeammateLooks(here.looks);
   const props = {
     data: { seam, spaceId: here.id, nodeKey: 'sample', spaces: facts.map(({ id: key, name }) => ({ id: key, name })), launch: { teammates: here.mates } },
