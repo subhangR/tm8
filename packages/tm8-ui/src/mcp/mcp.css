@@ -346,7 +346,7 @@
   font-weight: 600;
 }
 
-.mcp-toggles__row > .mcp-logo[data-brand='official'] { background: var(--pn-provider-tile, #fff); }
+.mcp-toggles__row > .mcp-logo[data-brand='official'] { background: var(--pn-provider-tile); }
 .mcp-toggles__row > .mcp-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 .mcp-toggles[data-layout='grid'] .mcp-toggles__rows {
@@ -437,7 +437,7 @@
   height: 22px;
   margin: 0;
   border-radius: 999px;
-  background: var(--pn-ink-4, #b4b4b8);
+  background: var(--pn-ink-4);
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -450,12 +450,12 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: white;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   transition: transform 0.15s ease;
 }
 
-.mcp-toggles__switch input:checked { background: #2f855a; }
+.mcp-toggles__switch input:checked { background: var(--pn-run); }
 .mcp-toggles__switch input:checked::after { transform: translateX(16px); }
 .mcp-toggles__switch input:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
 .mcp-toggles__switch input:disabled { opacity: 0.45; cursor: not-allowed; }

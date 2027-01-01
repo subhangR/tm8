@@ -2789,7 +2789,7 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   border-radius: 10px;
   background: transparent;
   color: var(--pn-ink-2);
-  font: 13px var(--pn-ui);
+  font: var(--pn-fs-sm) var(--pn-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -2802,7 +2802,7 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 .tch-addmenu__icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--pn-hover); color: var(--pn-ink); }
 .tch-addmenu__text { display: grid; flex: 1; min-width: 0; }
 .tch-addmenu__text b { color: var(--pn-ink); font-weight: 600; }
-.tch-addmenu__text small { color: var(--pn-ink-2); font-size: 12px; line-height: 1.35; }
+.tch-addmenu__text small { color: var(--pn-ink-2); font-size: var(--pn-fs-label); line-height: 1.35; }
 .tch-addmenu__back {
   display: flex;
   align-items: center;
@@ -2814,7 +2814,7 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   border-radius: 8px;
   background: var(--pn-card);
   color: var(--pn-ink);
-  font: 600 14px var(--pn-ui);
+  font: 600 var(--pn-fs-body) var(--pn-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -2835,11 +2835,11 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   border-radius: 10px;
   background: var(--pn-card);
   color: var(--pn-ink);
-  font: 13px var(--pn-ui);
+  font: var(--pn-fs-sm) var(--pn-ui);
 }
-.tch-addmenu__skill { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 2px 8px; border-radius: 8px; color: var(--pn-ink); font-size: 13px; cursor: pointer; }
+.tch-addmenu__skill { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 2px 8px; border-radius: 8px; color: var(--pn-ink); font-size: var(--pn-fs-sm); cursor: pointer; }
 .tch-addmenu__skill:hover { background: var(--pn-hover); }
-.tch-addmenu__skill input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #2f855a; }
+.tch-addmenu__skill input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--pn-run); }
 .tch-addmenu__skillname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* -- the thread rail ------------------------------------------------------ */
