@@ -234,6 +234,7 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
     if (z >= 6) { const [x, y] = over(0, 0, land.camp - .3), one = tag(`camp ${isle}`, 'camp', { title: 'Camp', ...(land.free ? { note: `${land.free} free` } : {}) }, x, y); one.y -= one.h * .7; place(one); }
     const fresh = land.extras.fresh.length;
     if (fresh > 0 && z >= 4.5) { const [fx, fz] = land.platform(), [x, y] = over(0, fx, fz + 2.1); place(tag(`new ${isle}`, z < 9 ? 'new dt-tag--small' : 'new', { title: 'New for you', count: fresh >= FRESH_MAX ? `${FRESH_MAX - 1}+` : fresh }, x, y)); }
+    if (land.post && z >= 6) { const [px, pz] = land.postAt(), [x, y] = over(0, px, pz + 1.7); place(tag(`post ${isle}`, z < 9 ? 'new dt-tag--small' : 'new', { title: 'Post office' }, x, y)); }
     if (z >= 5) for (const team of town.teams) { const round = land.roundAt(team.head); if (!round) continue; const [x, y] = over(0, round.x, round.z + round.r - .2), one = tag(`team ${team.head}`, 'team', { title: team.nick, count: team.kids.length + 1, ...(team.todo > 0 && z > 9 ? { note: `${team.todo} not started` } : {}) }, x, y); one.y -= one.h / 2; place(one); }
 
     /* Under a desk: who or what, how far, and from close by what is going on. */
@@ -246,6 +247,13 @@ export function openScene(host: HTMLElement, doors: SceneDoors, { still }: { sti
       const [px, py] = over(0, x, at + (spot.place === 'done' ? .5 : .75));
       if (px < -80 || px > W + 80 || py < 0 || py > H) continue;
       jobs.push({ first: on ? 0 : agent ? 1 : 2, draw: () => place(tag(`job ${spot.id}`, on ? 'job dt-tag--on' : 'job', words, px, py + 3), on) });
+    }
+    for (const { x, z: at, spot } of land.others()) {
+      const agent = town.agents.get(spot.agents[0]!)!, on = [sel, marks.over].some((id) => id === spot.id || id === agent.id);
+      if (!on && !close) continue;
+      const [px, py] = over(0, x, at + (spot.seat === 'post' ? 2.5 : .5));
+      if (px < -80 || px > W + 80 || py < 0 || py > H) continue;
+      jobs.push({ first: on ? 0 : 1, draw: () => place(tag(`job ${spot.id}`, on ? 'job dt-tag--on' : 'job', { title: cut(agent.name, on ? 60 : 20), ...(on || z > 24 ? { note: cut(agent.now, 60) } : {}) }, px, py + 3), on) });
     }
     jobs.sort((a, b) => a.first - b.first);
     for (const job of jobs) job.draw();

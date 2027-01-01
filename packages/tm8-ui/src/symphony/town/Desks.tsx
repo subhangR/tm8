@@ -15,6 +15,9 @@ const SIGNS: readonly (readonly [key: string, says: string, draw: (art: Drawings
   ['mail', 'Letters a coordinator has not taken yet. The flag goes up after ten minutes', (art) => art.mailbox(3, true)],
   ['new', 'New docs, artifacts and pull requests, until you open them', (art) => art.thing('picture')],
   ['pack', 'The teammate remembers things', (art) => art.bag()],
+  ['post', 'The post office. A dispatcher hands each task to a teammate there', (art) => art.rack(true)],
+  ['stool', 'An advisor or the Helper, beside the one it advises', (art) => art.stool()],
+  ['dream', 'The Dreamer tidies memories at this desk in the Library', (art) => art.desk('memories', true)],
   ['clock', 'Work that starts by itself. A red clock: a run failed', (art) => art.clock('on', 6)],
 ];
 const DRAW: Readonly<Record<string, (art: Drawings) => Picture>> = { ...Object.fromEntries(KINDS.map((kind) => [kind, (art: Drawings) => art.desk(kind, true)])), ...Object.fromEntries(SIGNS.map(([key, , draw]) => [`sign ${key}`, draw])) };

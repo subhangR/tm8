@@ -2,11 +2,12 @@
 import { box, disc, line, poly, ring, type Ctx } from './strokes';
 import type { Kind } from './kinds';
 import { darker, lighter, type Paint } from './paint';
+import { drawMemories } from './role-drawings';
 
 /** Where the top of the table is. Zero is the floor, and up is less. */
 const TOP = -1.12;
 
-export function drawDesk(g: Ctx, kind: Kind, open: boolean, paint: Paint): void {
+export function drawDesk(g: Ctx, kind: Kind | 'memories', open: boolean, paint: Paint): void {
   const c = paint.of, WOOD = open ? c('wood') : lighter(c('wood'), .5), CREAM = c('cream'), INK = c('ink'), SLATE = c('slate'), GOLD = c('gold'), PAPER = c('paper'), METAL = c('metal'), ROSE = c('rose'), DIM = darker(METAL, .45);
   for (const x of [-1, 1]) line(g, darker(WOOD, .3), .16, [x, -.7], [x, -.12]);
   box(g, darker(WOOD, .2), -1.25, -.95, 2.5, .34, .1);
@@ -14,6 +15,7 @@ export function drawDesk(g: Ctx, kind: Kind, open: boolean, paint: Paint): void 
   const sheet = (x: number) => { box(g, PAPER, x, -1.27, .68, .36, .05); line(g, METAL, .05, [x + .12, -1.15], [x + .54, -1.15]); line(g, METAL, .05, [x + .12, -1.02], [x + .42, -1.02]); };
   const computer = () => { box(g, METAL, .1, TOP - .08, .8, .16, .06); box(g, METAL, .4, TOP - .3, .2, .3, .04); box(g, SLATE, -.3, TOP - 1.42, 1.6, 1.2, .14); box(g, INK, -.19, TOP - 1.31, 1.38, .98, .08); box(g, PAPER, -1.14, -1.18, .74, .24, .06); };
   ({
+    memories: () => drawMemories(g, open, TOP, paint),
     code: () => {
       computer();
       const lines: [number, number, number, string][] = [[0, 0, .46, 'eye'], [.16, 1, .7, 'note-3'], [.16, 2, .38, 'note'], [.68, 2, .28, 'note-2'], [0, 3, .32, 'eye']];
@@ -76,5 +78,5 @@ export function drawDesk(g: Ctx, kind: Kind, open: boolean, paint: Paint): void 
       sheet(-1);
       if (open) line(g, GOLD, .1, [-.36, -1.24], [-.14, -1.02]);
     },
-  } satisfies Record<Kind, () => void>)[kind]();
+  } satisfies Record<Kind | 'memories', () => void>)[kind]();
 }

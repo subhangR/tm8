@@ -30,6 +30,9 @@ const now = Date.now(), earlier = (minutes: number) => new Date(now - minutes * 
 const isles = number('isles', 1), each = number('each', 14), rest = number('rest', 8), from = number('from', 0);
 const facts = Array.from({ length: isles }, (_, at) => {
   const mates = Array.from({ length: each + rest }, (_, n) => { const k = at * 7 + n + from; return { id: id(6, at * 1_000 + n), name: JOBS[k % JOBS.length]!.name, model: MODELS[(k + Math.floor(k / JOBS.length)) % MODELS.length]!, avatar: n % 5 === 4 ? `bot:${JOBS[(k * 3) % JOBS.length]!.id}` : null, memories: [0, 6, 40][n % 3]! }; });
+  /* One that hands out the work, one that gives advice, and one that tidies memories. None of them has a task. */
+  const jobs = ['Dispatcher', 'Helper', 'Dreamer'].map((name, n) => ({ id: id(6, at * 1_000 + 900 + n), name, model: MODELS[n * 2]!, avatar: null, memories: n * 9, mode: n === 0 ? 'dispatcher' : 'worker' }));
+  mates.push(...jobs);
   const sessions = Array.from({ length: each }, (_, n): BoardSession => ({
     id: id(5, at * 1_000 + n), title: n % 11 === 6 ? 'Move the old orders' : TITLES[n % TITLES.length]!, teammate: n % 13 === 12 ? null : { id: mates[n]!.id, title: mates[n]!.name }, model: mates[n]!.model, agentTool: 'claude-code', project: null,
     /* One in eleven broke off. */
@@ -37,11 +40,12 @@ const facts = Array.from({ length: isles }, (_, at) => {
     task: { id: id(7, at * 1_000 + n), title: '', status: 'in_progress' } as never, tasks: 1,
     ask: n % 7 === 2 ? { id: id(3, n), entityId: id(4, n), entityKind: 'form', words: 'Should it stay?', person: null, at: earlier(6), toMerge: false } : null, asks: n % 7 === 2 ? 1 : 0, pullRequests: [], pulls: 0,
   }));
+  jobs.forEach((mate, n) => sessions.push({ ...sessions[0]!, id: id(5, at * 1_000 + 900 + n), title: mate.name, teammate: { id: mate.id, title: mate.name }, model: mate.model, task: null, tasks: 0, ask: null, asks: 0 }));
   const tasks = Array.from({ length: each + 16 }, (_, n): SymphonyTask => ({
     id: id(7, at * 1_000 + n) as never, title: TITLES[n % TITLES.length]!, parentId: null, status: n < each ? 'in_progress' : n % 2 ? 'open' : 'done', activityAt: earlier(n), session: null,
     group: n < each ? (n % 7 === 2 ? 'needs' : 'working') : n % 2 ? 'resting' : 'done', word: 'Working', made: 1, points: { done: n % 4, of: 4 },
   }));
-  const launchedBy = new Map(sessions.map((s, n) => [s.id as string, n > 0 && n < 5 ? (sessions[0]!.id as string) : null]));
+  const launchedBy = new Map(sessions.map((s, n) => [s.id as string, n > 0 && n < 5 ? (sessions[0]!.id as string) : n > 4 && n < 9 ? id(5, at * 1_000 + 900) : n === each + 1 ? (sessions[0]!.id as string) : null]));
   const steps = new Map(sessions.map((s, n) => [s.id as string, { step: { words: 'Runs the tests', at: earlier(1) }, helpers: n % 9 === 7 ? 4 : 0 }]));
   const looks = new Map(mates.map((mate) => [mate.id, mate]));
   const all = new Map(tasks.map((t) => [t.id as string, t]));

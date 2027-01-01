@@ -107,6 +107,12 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
       for (const one of land.pile) { const { x, y, z } = lieOn(one); lift(fx + x, y + dropOf(one.age), fz + z + .5, art.thing(one.what), one.what === 'papers' ? 1.05 : .95); }
     });
     if (land.clock) { const { clock } = land, [cx, cz] = land.clockAt(); stand(cz, () => { shade(cx, cz, .9); put(art.clock(clock, Math.trunc((new Date(clockNow).getMinutes() / 60) * 24)), cx, cz + .1); }); }
+    if (land.post) {
+      const [px, pz] = land.postAt(), open = land.post === 'open';
+      if (seen(px, pz, 4)) { stand(pz - .8, () => { shade(px, pz + .6, 2.7); put(art.rack(open), px, pz - .6); }); stand(pz + 1.3, () => put(art.counter(open), px, pz + 1.4)); }
+    }
+    for (const { at: [sx, sz] } of land.stools.values()) if (seen(sx, sz, 3)) stand(sz - .01, () => { shade(sx, sz, .55); put(art.stool(), sx, sz + .15); });
+    for (const to of [...new Set([over, picked])].flatMap((id) => land.sentBy(id))) { const [px, pz] = land.postAt(); g.strokeStyle = paint.of('foam'); g.lineWidth = Math.max(2, .22 * s); g.setLineDash([.6 * s, .6 * s]); g.beginPath(); g.moveTo(X(px), Y(pz)); g.lineTo(X(to[0]), Y(to[1])); g.stroke(); g.setLineDash([]); }
     for (const { x, z, spot, team } of land.desks()) {
       if (!seen(x, z, 4)) continue;
       const { broke, pull } = spot, sign = signOf(spot), [px, pz] = Land.parcel(x, z), [bx, bz] = Land.fallen(x, z);
@@ -120,7 +126,7 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
         if (marked(spot.id)) mark(x, z, tree ? 1.1 : 1.75, .76, team && !paint.night ? 'ink' : 'paper');
         if (tree) { shade(x, z + .3, .7); put(art.sprout(scatter(spot.id) % 3), x, z + .4); return; }
         shade(x, z + .55, 1.25);
-        put(art.desk(spot.kind, isLit(spot)), x, z + .6, team ? .92 : 1);
+        put(art.desk(spot.seat === 'memories' ? spot.seat : spot.kind, isLit(spot)), x, z + .6, team ? .92 : 1);
         if (sign) put(art.sign(sign), x + .5, z - 2, .95);
         if (pull) put(art.parcel(pull.state), px, pz + .6, .95);
       });
@@ -132,7 +138,7 @@ export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
       stand(z, () => {
         shade(x, z, .5 * size);
         if (picked === agent.id || over === agent.id) mark(x, z, .85 * size, .7);
-        bot(agent.look, mood === 'quiet' || mood === 'waits' || mood === 'broke' ? 'stands' : mood, mood === 'quiet', x, z - (mood === 'asks' ? Math.abs(Math.sin(time * 4)) * .35 : 0), 1.25 * size, step, mood === 'quiet' ? .05 : 0, land.packFor(agent));
+        bot(agent.look, mood === 'quiet' || mood === 'waits' || mood === 'broke' ? 'stands' : mood, mood === 'quiet', x, z - land.seatOf(walker) * .9 - (mood === 'asks' ? Math.abs(Math.sin(time * 4)) * .35 : 0), 1.25 * size, step, mood === 'quiet' ? .05 : 0, land.packFor(agent));
       });
       if (!moving && !walker.gone) HELPERS.slice(0, agent.helpers).forEach(([dx, dz], n) => stand(z + dz * size, () => bot(agent.look, 'works', false, x + dx * size, z + dz * size, .62 * size, (Math.trunc(age * 3 + n) % 2) as 0 | 1)));
     }
