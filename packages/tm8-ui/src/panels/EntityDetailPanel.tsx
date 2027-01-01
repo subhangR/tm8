@@ -108,7 +108,7 @@ import { useAlwaysDarkTheme } from '../theme/useAlwaysDarkTheme';
 
 const ToolBody = part('This tool', () => import('../tools/ToolBody').then((m) => m.ToolBody));
 /* The editor of a description is there a moment after its text. */
-const TaskDescription = part('The editor', () => import('./bodies/TaskDescription').then((m) => m.TaskDescription), ({ detail, fileHref, attachmentSlot }) => (
+export const TaskDescription = part('The editor', () => import('./bodies/TaskDescription').then((m) => m.TaskDescription), ({ detail, fileHref, attachmentSlot }) => (
   <div className="sb-description sb-description--rich" data-stance="reading" aria-busy="true">
     <div className="sb-description__head"><h2 className="sb-description__label">Description</h2></div>
     <Markdown source={descriptionOf(detail)} {...(fileHref ? { fileHref } : {})} />

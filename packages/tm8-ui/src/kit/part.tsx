@@ -14,7 +14,7 @@
  *
  * In tests every part is loaded before the first one runs (`test-setup.ts`), so a render there is as whole as it ever was.
  */
-import { Suspense, lazy, type ComponentType, type ReactNode } from 'react';
+import { createElement, lazy, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 
 /** What tests load first. On the global, so that the set-up finds it without taking this module into every suite. */
 const all: Set<() => Promise<unknown>> = ((globalThis as { __tm8Parts?: Set<() => Promise<unknown>> }).__tm8Parts ??= new Set());
@@ -35,11 +35,23 @@ export function part<P extends object>(what: string, load: () => Promise<Compone
       <p role="alert" className="pn-muted">{`${what} could not be loaded. `}<button type="button" className="pn-btn" onClick={() => window.location.reload()}>Retry</button></p>
     );
   };
-  const Later = lazy(async () => ({ default: await get().catch(notLoaded) }));
+  const Later = meanwhile === THEIRS ? lazy(async () => ({ default: await get().catch(notLoaded) })) : null;
+  /* Not with a `Suspense` of its own: React keeps what stands in for a part on the screen for 300 ms at least, and most
+     parts are there in less. */
+  function Wait(props: P) {
+    const [Found, setFound] = useState<ComponentType<P> | null>(null);
+    useEffect(() => {
+      let closed = false;
+      get().catch(notLoaded).then((found) => { if (!closed) setFound(() => found); });
+      return () => { closed = true; };
+    }, []);
+    return Found ? <Found {...props} /> : <>{typeof meanwhile === 'function' ? meanwhile(props) : meanwhile as ReactNode}</>;
+  }
   function Shown(props: P) {
-    if (There) return <There {...props} />;
-    if (meanwhile === THEIRS) return <Later {...props} />;
-    return <Suspense fallback={typeof meanwhile === 'function' ? meanwhile(props) : meanwhile}><Later {...props} /></Suspense>;
+    const [known] = useState(() => There);
+    /* What began by waiting goes on in the same place, so that nothing in it starts anew when something above draws again. */
+    if (known) return createElement(known, props);
+    return Later ? <Later {...props} /> : <Wait {...props} />;
   }
   Shown.displayName = `Part(${what})`;
   alsoLoad(get);

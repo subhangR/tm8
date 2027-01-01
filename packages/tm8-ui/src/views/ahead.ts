@@ -2,6 +2,10 @@
 import { LazySymphonyScreen } from '../symphony';
 import { TabWorkspaceView } from '../tab-workspace/Later';
 import { readShellKind } from '../mobile/useShellKind';
+import { LaunchComposerPopup } from '../new-session';
+import { TaskDescription } from '../panels/EntityDetailPanel';
+import { LiveTerminal } from '../terminal';
+import { LazyTranscriptSurface } from '../transcript/LazyTranscriptSurface';
 import { EntityView, MobileShell } from './gate-parts';
 
 /** The page of this address. It would be found out only after the first render, and asked for then. */
@@ -20,10 +24,10 @@ export function loadTheRest(): void {
   const line = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (line?.saveData || /2g|3g/.test(line?.effectiveType ?? '')) return;
   const idle = (then: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(then, { timeout: 10_000 }) : setTimeout(then, 500));
-  const all: (() => void | Promise<unknown>)[] = [
-    () => LazySymphonyScreen.ahead(), () => TabWorkspaceView.ahead(), () => import('../terminal/LiveTerminal'), () => import('../panels/bodies/TaskDescription'),
-    () => import('../new-session/LaunchComposerPopup'), () => import('../transcript/TranscriptSurface'), () => EntityView.ahead(),
+  const all: (() => void)[] = [
+    () => LazySymphonyScreen.ahead(), () => TabWorkspaceView.ahead(), () => LiveTerminal.ahead(), () => TaskDescription.ahead(),
+    () => LaunchComposerPopup.ahead(), () => LazyTranscriptSurface.ahead(), () => EntityView.ahead(),
   ];
-  const next = () => { const one = all.shift(); if (one) idle(() => void Promise.resolve(one()).catch(() => undefined).then(next)); };
+  const next = () => { const one = all.shift(); if (one) idle(() => { one(); setTimeout(next, 300); }); };
   setTimeout(next, QUIET_AFTER_MS);
 }

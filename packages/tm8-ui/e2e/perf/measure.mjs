@@ -141,13 +141,14 @@ async function walk(page, note) {
   note('list again: work_session', await step(page, `${at(space)} [data-testid=symphony-kind][data-kind=work_session]`, [`${at(space)} [data-testid=symphony-kind-list][data-kind=work_session]`]));
   const sessions = await page.evaluate(() => [...document.querySelectorAll('[data-testid=symphony-kind-list] > [data-testid=symphony-kind-row]')].filter((e) => e.querySelector('.dk-live')?.dataset.state === 'completed').map((e) => e.dataset.id).slice(0, 2));
   const open = (id) => `[data-testid=symphony-kind-row][data-id="${id}"] .dk-row__main`;
-  const page_ = ['[data-testid=symphony-item] [data-testid=work-session-content]', '[data-testid=session-stats-total]'];
+  /* A session of a task is shown on the task, and one without a task by itself. */
+  const page_ = (id) => [`[data-testid=symphony-kind-row][data-id="${id}"] > .dk-row[data-current]`, '.dk-panel [data-testid=work-session-content]', '[data-testid=session-stats-total]'];
   if (sessions.length === 2) {
-    note('open a session', await step(page, open(sessions[0]), page_));
+    note('open a session', await step(page, open(sessions[0]), page_(sessions[0])));
     const words = ['[data-testid=work-session-transcript-surface]:not([hidden]) [data-testid=transcript-turns] > *'];
     note('its transcript', await step(page, '[data-testid=session-open-transcript]', words));
-    note('open a second session', await step(page, open(sessions[1]), page_));
-    note('back to the first session', await step(page, open(sessions[0]), page_));
+    note('open a second session', await step(page, open(sessions[1]), page_(sessions[1])));
+    note('back to the first session', await step(page, open(sessions[0]), page_(sessions[0])));
     if (await page.$('[data-testid=session-open-transcript]')) note('its transcript again', await step(page, '[data-testid=session-open-transcript]', words));
   }
   await step(page, `${at(space)} [data-testid=symphony-kind][data-kind=task]`, [`${at(space)} [data-testid=symphony-row]`]);
