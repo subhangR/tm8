@@ -1,7 +1,7 @@
 /**
  * TM8 SYMPHONY: an interface of its own over the whole app, for what a person does many times a day. ONE bar on the left
  * holds every Space with its tasks and chats (`Bar`). ONE panel holds the rest of the window and shows what is chosen
- * there: a task as its timeline, a chat, the teammates, or the field that starts something new, side by side in tabs. What was made
+ * there: a task as its timeline, a chat, the teammates, the Space as a town, or the field that starts something new, side by side in tabs. What was made
  * on a task opens in a dialog over it, and in a tab when the person wants it there. The app itself is as it
  * was, and is one press away for every Space.
  */
@@ -29,6 +29,7 @@ import { add, close, follow, named, pageOfKind, tabsOf, type Place } from './tab
 import { TabStrip } from './TabStrip';
 import { TaskView } from './TaskView';
 import { Teammates } from './Teammates';
+import { Town } from './town/Town';
 import './symphony.css';
 
 export interface SymphonyScreenProps {
@@ -168,6 +169,9 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
         {oneSurface ? null : <TabStrip tabs={tabs.tabs} active={tabs.active} spaces={data.spaces} here={spaceId} onShow={show} onClose={closeTab} onNew={() => inTab({ spaceId, page: 'new' })} onBar={hidden ? turnBar : undefined} />}
         {page === 'teammates' ? (
           <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={(who) => onPeek(who, 'team_member')} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
+        ) : page === 'town' ? (
+          <Town key={spaceId} data={data} here={here} sessions={sessions} reads={reads} spaceName={data.spaces.find((space) => space.id === spaceId)?.name ?? 'This Space'}
+            onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
         ) : (page === 'chats' || page === 'items') && id ? (
           <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => onPeek(e)} onClose={() => onGo('tasks')} /></div>
         ) : (page === 'tasks' || page === 'launch') && id ? (

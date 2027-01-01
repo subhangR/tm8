@@ -58,8 +58,8 @@ export interface TalkPlace {
 export const AGENTS_PAGES = ['list', 'board', 'cut-off', 'agent', 'pull-requests'] as const;
 export type AgentsPage = (typeof AGENTS_PAGES)[number];
 
-/** TM8 Symphony (`/symphony`): the tasks, a new one, a chat, and the teammates. */
-export const SYMPHONY_PLACES = ['tasks', 'new', 'launch', 'chats', 'items', 'teammates'] as const;
+/** TM8 Symphony (`/symphony`): the tasks, a new one, a chat, the teammates, and the Space as a town. */
+export const SYMPHONY_PLACES = ['tasks', 'new', 'launch', 'chats', 'items', 'teammates', 'town'] as const;
 export type SymphonyPlace = (typeof SYMPHONY_PLACES)[number];
 
 /**

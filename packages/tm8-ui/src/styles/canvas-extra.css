@@ -423,6 +423,68 @@
   --pn-bot-other-glow: #fff6e0;
 }
 
+/* THE TOWN OF THE SYMPHONY (src/symphony/town): its land and what stands on it, in 2D and in 3D. The agents wear the
+   colours of the bots above. In the dark theme only the land and the water change, to the ones of the night. */
+:root {
+  --pn-town-water: #6fc3cc;
+  --pn-town-shallow: #a5e0d8;
+  --pn-town-foam: #ffffff;
+  --pn-town-sand: #f3e3ba;
+  --pn-town-grass: #a8c97c;
+  --pn-town-grass-2: #9fc273;
+  --pn-town-way: #f1e2bd;
+  --pn-town-way-edge: #8fb266;
+  --pn-town-yard: #f5ead0;
+  --pn-town-yard-line: #e4d3a8;
+  --pn-town-wood-floor: #bcd98f;
+  --pn-town-round: #fffaf0;
+  --pn-town-round-edge: #c9ad78;
+  --pn-town-spoke: #dcc697;
+  --pn-town-paper: #ffffff;
+  --pn-town-cream: #fbf3e0;
+  --pn-town-wood: #b98350;
+  --pn-town-trunk: #80603f;
+  --pn-town-ink: #2b3340;
+  --pn-town-slate: #4a5a75;
+  --pn-town-stone: #c9c2b2;
+  --pn-town-metal: #b9c0cc;
+  --pn-town-gold: #f2b83a;
+  --pn-town-peach: #f0d3a8;
+  --pn-town-rose: #e2725b;
+  --pn-town-brick: #c0664d;
+  --pn-town-note: #ffd65c;
+  --pn-town-note-2: #f3a9a0;
+  --pn-town-note-3: #a9d3ea;
+  --pn-town-flask: #3fb8a5;
+  --pn-town-bubble: #7fd8c9;
+  --pn-town-tick: #2f9d5a;
+  --pn-town-book: #5d7596;
+  --pn-town-book-2: #d8b56a;
+  --pn-town-book-3: #9b6a5c;
+  --pn-town-leaf: #5f9c58;
+  --pn-town-leaf-2: #6fa75c;
+  --pn-town-leaf-3: #437858;
+  --pn-town-fire: #f58a33;
+  --pn-town-eye: #8df0b0;
+  --pn-town-eye-off: #aab2bf;
+  --pn-town-asks: #7c4ddb;
+  --pn-town-eye-asks: #cdb2ff;
+  --pn-town-night-water: #24466a;
+  --pn-town-night-shallow: #4b7a97;
+  --pn-town-night-foam: #a9c2dc;
+  --pn-town-night-sand: #8d8a80;
+  --pn-town-night-grass: #4b6a58;
+  --pn-town-night-grass-2: #456353;
+  --pn-town-night-way: #9c9484;
+  --pn-town-night-way-edge: #5d6b5c;
+  --pn-town-night-yard: #857f73;
+  --pn-town-night-yard-line: #6f6a60;
+  --pn-town-night-wood-floor: #58785f;
+  --pn-town-night-round: #9a9385;
+  --pn-town-night-round-edge: #6b665d;
+  --pn-town-night-spoke: #6b665d;
+}
+
 /* THE FACTORY LOOK'S OWN COLOURS (styles/factory.css): the sidebar's pastel ramp
    and its selected row. */
 :root {

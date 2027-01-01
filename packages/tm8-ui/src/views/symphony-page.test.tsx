@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import '../symphony/SymphonyScreen';
 import { NOW, board, session, workPort } from '../agents-board/work-board.testkit';
 import { createFixtureSeam } from '../data/fixtures/seam-fixture';
-import { FIXTURE_SPACE_ID, sessionLive } from '../fixtures';
+import { FIXTURE_SPACE_ID, sessionLive, taskQueued } from '../fixtures';
 import { SHELL_OVERRIDE_KEY } from '../mobile';
 import { telemetryPort } from '../observability/telemetry.testkit';
 import { createMemoryTarget } from '../routes';
@@ -238,6 +238,28 @@ describe('TM8 Symphony', () => {
     await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ spaceId: SPACE, body: 'What about the coast?' })));
     expect(create).not.toHaveBeenCalled();
     await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/chats/${sessionLive.id}`));
+  });
+
+  it('Town shows the same Space as a place: who works, what one does, and from there its task', async () => {
+    const { target } = mount('/symphony', { work: { ...WORK, task: { id: taskQueued.id, title: taskQueued.title, status: 'in_progress' } as never, ask: null } });
+    await rows();
+    fireEvent.click(screen.getByTestId('symphony-town-open'));
+    await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/town`));
+    expect(screen.getByTestId('symphony-town-open').getAttribute('aria-current')).toBe('page');
+    /* No canvas in this test, and the page still says all of it. */
+    const town = await screen.findByTestId('symphony-town');
+    await waitFor(() => expect(within(town).getByTestId('town-working').textContent).toBe('1 working'));
+    fireEvent.click(within(town).getByTestId('town-working'));
+    const row = within(town).getAllByTestId('town-row');
+    expect(row).toHaveLength(1);
+    fireEvent.click(row[0]!);
+    expect(within(town).getByTestId('town-side').textContent).toContain(taskQueued.title);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(within(town).queryByTestId('town-side')).toBeNull());
+    fireEvent.click(within(town).getByTestId('town-working'));
+    fireEvent.click(within(town).getByTestId('town-row'));
+    fireEvent.click(within(town).getByTestId('town-open'));
+    await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/tasks/${taskQueued.id}`));
   });
 });
 

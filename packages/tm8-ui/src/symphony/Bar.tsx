@@ -51,6 +51,7 @@ export function Bar(props: BarProps) {
       {props.phone ? null : <div className="dk-bar__head"><button type="button" className="dk-bar__mark" aria-label="TM8 Symphony" onClick={() => onGo(now, 'tasks')}><BrandMark /><span>Symphony</span></button><IconButton art="bar" label="Hide the bar (⌘\\)" onPress={props.onHide} tag="symphony-hide-bar" /></div>}
       <button type="button" className="dk-bar__do" aria-current={page === 'new' && !id ? 'page' : undefined} onClick={() => onGo(now, 'new')} data-testid="symphony-new"><Icon art="plus" />New task</button>
       <button type="button" className="dk-bar__do" aria-current={page === 'teammates' ? 'page' : undefined} onClick={() => onGo(now, 'teammates')} data-testid="symphony-mates"><Icon art="people" />Teammates</button>
+      <button type="button" className="dk-bar__do" aria-current={page === 'town' ? 'page' : undefined} onClick={() => onGo(now, 'town')} data-testid="symphony-town-open"><Icon art="town" />Town</button>
       <div className="dk-bar__spaces">
         {data.spaces.map((space) => {
           const current = space.id === now;
