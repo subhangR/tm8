@@ -11,6 +11,8 @@ import { RequestCard, useAttentionOptional, type NeedsYouDoors } from '../attent
 import { Markdown } from '../kit';
 import { useMobileSurface } from '../mobile';
 import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
+import type { Clear } from './clear';
+import { asideOf } from './later';
 import { absTime, useNow } from '../kit/time';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import { useLastWords } from '../transcript/last-words';
@@ -88,9 +90,13 @@ export interface TaskViewProps {
   onSubTask(): void;
   onBringBack(sessionId: string): Promise<unknown>;
   onChanged(): void;
+  clear: Clear;
+  busyOn(id: string): boolean;
+  /** It was archived, so there is nothing here any more. */
+  onGone(): void;
 }
 
-export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged }: TaskViewProps) {
+export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged, clear, busyOn, onGone }: TaskViewProps) {
   const { data } = host;
   const { session } = task;
   const { oneSurface } = useMobileSurface();
@@ -133,13 +139,6 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
     setProblem(null);
     try { await what(); onChanged(); } catch (error) { setProblem(String((error as { message?: string } | null)?.message ?? error)); }
   };
-  const markDone = () => act(async () => {
-    const fresh = await data.seam.entity(task.id);
-    const by = host.viewerMemberId;
-    data.reconcileCommand(by
-      ? await data.seam.commands.complete(task.id, { clientMutationId: crypto.randomUUID(), expectedVersion: fresh.version, completerIds: [by as EntityId] })
-      : await data.seam.commands.work(task.id, { clientMutationId: crypto.randomUUID(), status: 'done' }));
-  });
 
   return (
     <section className="dk-task" aria-label={task.title} data-testid="symphony-task" data-task={task.id}>
@@ -160,11 +159,13 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
           <button type="button" aria-pressed={look === 'details'} title="The task" aria-label="The task" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
         </div>
         <IconButton art="plus" label="Add a sub-task" onPress={onSubTask} tag="symphony-subtask-new" />
-        {task.group !== 'done' ? <button type="button" className="dk-btn" onClick={() => void markDone()} data-testid="symphony-done">Mark done</button> : null}
+        <IconButton art="archive" label="Archive" off={clear.busy} onPress={() => void clear.archive([task]).then(() => { if (asideOf(data.nodeKey).getState().gone.has(task.id)) onGone(); })} tag="symphony-archive" />
+        {task.group !== 'done' ? <button type="button" className="dk-btn" disabled={clear.busy} onClick={() => void clear.done([task], { busyOn })} data-testid="symphony-done">Mark done</button>
+          : <button type="button" className="dk-btn" disabled={clear.busy} onClick={() => void clear.back(task)} data-testid="symphony-reopen">Open again</button>}
       </header>
       {problem ? <p className="dk-told dk-task__told" role="alert">{problem}</p> : null}
 
-      {look === 'details' ? <TaskPage task={task} tree={tree} host={host} made={page.made} now={now} onOpenTask={onOpenTask} onPeek={onPeek} onSubTask={onSubTask} onChanged={onChanged} /> : null}
+      {look === 'details' ? <TaskPage task={task} tree={tree} host={host} made={page.made} now={now} clear={clear} busyOn={busyOn} onOpenTask={onOpenTask} onPeek={onPeek} onSubTask={onSubTask} onChanged={onChanged} /> : null}
       {look === 'session' && session ? (
         <div className="dk-hosted" data-testid="symphony-look" data-look={look}>
           <HostedEntityColumn {...host} key={look} entityId={session.id as EntityId} omitConnectors embeddedChrome={slotted ? chrome : null} onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />

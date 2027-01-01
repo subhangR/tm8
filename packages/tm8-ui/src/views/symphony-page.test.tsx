@@ -11,6 +11,7 @@ import { SHELL_OVERRIDE_KEY } from '../mobile';
 import { telemetryPort } from '../observability/telemetry.testkit';
 import { createMemoryTarget } from '../routes';
 import { resetNav } from '../stores/navStore';
+import { forgetAside } from '../symphony/later';
 import { forgetTabs } from '../symphony/tabs';
 import { resetPhoneHistory } from '../stores/phoneHistory';
 import { screenStackStore } from '../stores/screenStackStore';
@@ -21,7 +22,7 @@ const AT = `#/s/${SPACE}`;
 beforeEach(() => {
   // The answers are of one moment, and what is a day old is not called ready.
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
-  window.localStorage.clear(); forgetTabs(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll();
+  window.localStorage.clear(); forgetTabs(); forgetAside(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -44,6 +45,8 @@ function mount(path: string, { served = true, work = WORK, opens }: { served?: b
 const bar = () => screen.findByTestId('symphony-bar', {}, { timeout: 5_000 });
 const rows = () => screen.findAllByTestId('symphony-row', {}, { timeout: 5_000 });
 const rowOf = (id: string) => document.querySelector(`[data-testid="symphony-row"][data-task="${id}"]`) as HTMLElement;
+const show = (kind: string) => fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-testid="symphony-kind"][data-kind="${kind}"]`)!);
+const kindRows = () => screen.findAllByTestId('symphony-kind-row', {}, { timeout: 5_000 });
 const press = (row: HTMLElement) => fireEvent.click(row.querySelector('.dk-row__main')!);
 
 describe('TM8 Symphony', () => {
@@ -120,6 +123,7 @@ describe('TM8 Symphony', () => {
     await rows();
     const create = vi.spyOn(seam.commands, 'createEntity');
     fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-testid="symphony-add-top"]`)!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Task' }));
     const field = within(await screen.findByTestId('symphony-name')).getByRole('textbox');
     fireEvent.change(field, { target: { value: 'Never mind' } });
     fireEvent.keyDown(field, { key: 'Escape' });
@@ -184,8 +188,8 @@ describe('TM8 Symphony', () => {
     press(row);
     await screen.findByTestId('symphony-task');
     const at = target.getHash();
-    fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-shelf="docs"] button`)!);
-    fireEvent.click((await screen.findAllByTestId('symphony-bar-output', {}, { timeout: 5_000 }))[0]!);
+    show('doc');
+    press((await kindRows())[0]!);
     expect((await screen.findByTestId('symphony-dialog')).dataset['kind']).toBe('doc');
     expect(target.getHash()).toBe(at);
     expect(screen.getByTestId('symphony-task')).toBeTruthy();
@@ -198,13 +202,125 @@ describe('TM8 Symphony', () => {
   it('a pull request has one row over it: its title, its buttons and the way out, and no second head', async () => {
     mount('/symphony');
     await rows();
-    fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-shelf="pulls"] button`)!);
-    const box = (await screen.findAllByTestId('symphony-bar-output', {}, { timeout: 5_000 }))[0]!;
-    fireEvent.click(box);
+    show('pull_request');
+    press((await kindRows())[0]!);
     const dialog = await screen.findByTestId('symphony-dialog');
     expect(dialog.dataset['kind']).toBe('pull_request');
     await waitFor(() => expect(dialog.querySelector('.dk-dialog__title')!.textContent).not.toBe(''));
     expect(within(dialog).queryByRole('tab')).toBeNull();
+  });
+
+  it('a Space has one line of icons: the one that is pressed fills the list with that kind, and it stays so', async () => {
+    mount('/symphony');
+    await rows();
+    const line = within(document.querySelector<HTMLElement>(`[data-space="${SPACE}"] .dk-kinds`)!);
+    expect(line.getAllByRole('button').slice(0, 6).map((one) => one.getAttribute('aria-label'))).toEqual(['Teammates', 'Tasks', 'Sessions', 'Docs', 'Drawings', 'Artifacts']);
+    expect(line.getByRole('button', { name: 'Tasks' }).getAttribute('aria-pressed')).toBe('true');
+    for (const kind of ['team_member', 'work_session', 'drawing', 'artifact']) {
+      show(kind);
+      await kindRows();
+      expect(screen.getByTestId('symphony-kind-list').dataset['kind']).toBe(kind);
+      expect(screen.queryByTestId('symphony-row')).toBeNull();
+    }
+    cleanup();
+    mount('/symphony');
+    await bar();
+    expect((await screen.findByTestId('symphony-kind-list', {}, { timeout: 5_000 })).dataset['kind']).toBe('artifact');
+  });
+
+  it('a session fills the panel', async () => {
+    const { target } = mount('/symphony');
+    await rows();
+    show('work_session');
+    const row = (await kindRows())[0]!;
+    press(row);
+    await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/items/${row.dataset['id']}`));
+    expect(await screen.findByTestId('symphony-item')).toBeTruthy();
+  });
+
+  it('the plus of a Space makes a doc by its title and opens it in a tab, and the plus of a doc makes one inside it', async () => {
+    const { target, seam } = mount('/symphony');
+    await rows();
+    const create = vi.spyOn(seam.commands, 'createEntity');
+    fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-testid="symphony-add-top"]`)!);
+    expect(screen.getAllByRole('menuitem').map((one) => one.textContent)).toEqual(['Task', 'Session', 'Doc', 'Drawing', 'Artifact', 'Teammate', 'Chat']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Doc' }));
+    const name = async (title: string) => {
+      const field = within(await screen.findByTestId('symphony-name')).getByRole('textbox');
+      fireEvent.change(field, { target: { value: title } });
+      fireEvent.submit(field.closest('form')!);
+    };
+    await name('What we know');
+    await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^${AT}/symphony/items/`)));
+    expect(create.mock.calls[0]![0]).toMatchObject({ kind: 'doc', title: 'What we know' });
+    expect(create.mock.calls[0]![0]).not.toHaveProperty('parentId');
+    const row = (await kindRows())[0]!;
+    fireEvent.click(within(row).getAllByTestId('symphony-kind-add')[0]!);
+    await name('A part of it');
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]![0]).toMatchObject({ kind: 'doc', title: 'A part of it', parentId: row.dataset['id'] });
+  });
+
+  it('the plus leads to where a session, a teammate, an artifact and a chat begin', async () => {
+    const { target } = mount('/symphony');
+    await rows();
+    const pick = (name: string) => {
+      fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-testid="symphony-add-top"]`)!);
+      fireEvent.click(screen.getByRole('menuitem', { name }));
+    };
+    pick('Teammate');
+    expect(await screen.findByRole('textbox', { name: 'What they do' })).toBeTruthy();
+    expect(target.getHash()).toBe(`${AT}/symphony/teammates`);
+    pick('Session');
+    const words = (await screen.findByRole('textbox', { name: 'What do you want done?' })) as HTMLTextAreaElement;
+    expect(target.getHash()).toBe(`${AT}/symphony/new`);
+    expect(screen.getByTestId('symphony-start').getAttribute('type')).toBe('submit');
+    // What was typed and not sent is never written over.
+    fireEvent.change(words, { target: { value: '' } });
+    pick('Chat');
+    await waitFor(() => expect(screen.getByTestId('symphony-start').getAttribute('type')).toBe('button'));
+    pick('Artifact');
+    await waitFor(() => expect(words.value).toContain('artifact'));
+    expect(screen.getByTestId('symphony-start').getAttribute('type')).toBe('submit');
+    fireEvent.change(words, { target: { value: '' } });
+  });
+
+  it('a task is cleared out from its row: later, archive and done, and each can be taken back', async () => {
+    const { seam } = mount('/symphony');
+    const id = (await rows()).find((row) => row.querySelector('[data-testid="symphony-row-later"]'))!.dataset['task']!;
+    const on = (what: string) => fireEvent.click(rowOf(id).querySelector(`[data-testid="symphony-row-${what}"]`)!);
+    const undo = async () => fireEvent.click(within(await screen.findByTestId('symphony-toast')).getByRole('button', { name: 'Undo' }));
+    on('later');
+    await waitFor(() => expect(rowOf(id)).toBeNull());
+    expect(screen.getByRole('button', { name: '1 for later' })).toBeTruthy();
+    await undo();
+    await waitFor(() => expect(rowOf(id)).not.toBeNull());
+    const gone = vi.spyOn(seam.commands, 'deleteEntity');
+    on('archive');
+    await waitFor(() => expect(rowOf(id)).toBeNull(), { timeout: 5_000 });
+    expect(gone).toHaveBeenCalledOnce();
+    await undo();
+    await waitFor(() => expect(rowOf(id)).not.toBeNull(), { timeout: 5_000 });
+    const complete = vi.spyOn(seam.commands, 'complete');
+    on('done');
+    await waitFor(() => expect(complete).toHaveBeenCalled(), { timeout: 5_000 });
+    expect((await screen.findByTestId('symphony-toast')).textContent).toMatch(/done/);
+  });
+
+  it('several are chosen and cleared out together', async () => {
+    const { seam } = mount('/symphony');
+    await rows();
+    fireEvent.click(screen.getByTestId('symphony-clear-out'));
+    const boxes = screen.getAllByRole('checkbox');
+    fireEvent.click(boxes[0]!);
+    fireEvent.click(boxes[1]!);
+    const panel = within(screen.getByTestId('symphony-pickbar'));
+    expect(panel.getByText('2 chosen')).toBeTruthy();
+    const gone = vi.spyOn(seam.commands, 'deleteEntity');
+    fireEvent.click(panel.getByRole('button', { name: 'Archive' }));
+    await waitFor(() => expect(gone).toHaveBeenCalledTimes(2), { timeout: 5_000 });
+    expect(screen.queryByTestId('symphony-pickbar')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('symphony-toast').textContent).toContain('2 tasks are archived'));
   });
 
   it('a task has points: one is added, ticked and taken away, on what the task says at that moment', async () => {

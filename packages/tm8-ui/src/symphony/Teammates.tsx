@@ -1,10 +1,12 @@
 /** THE TEAMMATES OF THE SPACE: saved once, given a task any number of times, and copied to make another like it. */
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useStore } from 'zustand';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import { createdIdOf, newEntityInput } from '../authoring';
 import { Robot } from './Robot';
 import { LAUNCH_MODES, launchModelLabel } from './teammate-words';
 import type { GateData } from '../views/useGateData';
+import { granted, wish } from './wish';
 
 const ROLES = LAUNCH_MODES.filter(({ id }) => id === 'worker' || id === 'coordinator' || id === 'dispatcher');
 
@@ -12,6 +14,8 @@ export function Teammates({ data, busyWith, onGive, onOpen }: {
   data: GateData; busyWith: ReadonlyMap<string, number>; onGive(id: string): void; onOpen(id: EntityId): void;
 }) {
   const [making, setMaking] = useState(false);
+  const asked = useStore(wish, ({ now }) => now?.what === 'teammate' && now.spaceId === data.spaceId);
+  useEffect(() => { if (asked) { granted(); setMaking(true); } }, [asked]);
   const [busy, setBusy] = useState<string | null>(null);
   const [told, tell] = useState<{ words: string; bad?: boolean } | null>(null);
   const name = useRef<HTMLInputElement>(null);

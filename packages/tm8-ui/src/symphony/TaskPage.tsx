@@ -12,6 +12,7 @@ import { createCoalescedTrigger } from '../views/event-refresh';
 import type { HostedColumnBundle } from '../views/hostedEntityColumn';
 import type { SymphonyTask, Tree } from './symphony-model';
 import { Icon, IconButton, Long, Outputs } from './parts';
+import type { Clear } from './clear';
 import { Robot, RobotOf } from './Robot';
 
 const STATUS: readonly { id: WorkStatus; name: string }[] = [
@@ -50,8 +51,8 @@ function useTask({ data }: HostedColumnBundle, id: EntityId) {
   return { detail, failed, load, change };
 }
 
-export function TaskPage({ task, tree, host, made, now, onOpenTask, onPeek, onSubTask, onChanged }: {
-  task: SymphonyTask; tree: Tree; host: HostedColumnBundle; made: readonly EntitySummary[]; now: number;
+export function TaskPage({ task, tree, host, made, now, clear, busyOn, onOpenTask, onPeek, onSubTask, onChanged }: {
+  task: SymphonyTask; tree: Tree; host: HostedColumnBundle; made: readonly EntitySummary[]; now: number; clear: Clear; busyOn(id: string): boolean;
   onOpenTask(id: EntityId): void; onPeek(id: EntityId, kind?: string): void; onSubTask(): void; onChanged(): void;
 }) {
   const { data, viewerMemberId } = host;
@@ -70,6 +71,7 @@ export function TaskPage({ task, tree, host, made, now, onOpenTask, onPeek, onSu
     <div className="dk-tp" data-testid="symphony-task-page">
       <div className="dk-tp__facts">
         <select aria-label="Status" value={state.status} onChange={(event) => void run(async () => {
+          if (event.target.value === 'done') { await clear.done([task], { after: load, busyOn }); return; }
           data.reconcileCommand(await data.seam.commands.work(task.id, { clientMutationId: crypto.randomUUID(), status: event.target.value as WorkStatus }));
           await load();
         })}>

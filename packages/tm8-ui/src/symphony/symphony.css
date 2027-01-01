@@ -40,8 +40,6 @@
 .dk .dk-space__name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; min-height: 32px; font-weight: 600; }
 .dk .dk-space__name > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-space__name .dk-count { margin-inline-start: 6px; }
-.dk-shelf .dk-shelf__head { width: 100%; font-weight: 400; color: var(--dk-mute); border-radius: 8px; }
-.dk-shelf .dk-shelf__head:hover { background: var(--pn-hover); }
 .dk-count { font-size: var(--pn-fs-label); font-weight: 400; color: var(--dk-mute); font-variant-numeric: tabular-nums; }
 .dk-count[data-waits] { color: var(--dk-wait); font-weight: 600; }
 .dk .dk-turn { flex: none; width: 22px; height: 28px; display: grid; place-items: center; color: var(--dk-mute); transition: rotate .12s; }
@@ -186,9 +184,54 @@
 }
 @container dk (max-width: 760px) { .dk-task__head h2 { flex: 1; } .dk .dk-looks button { height: 42px; } .dk .dk-task__head .dk-btn { padding: 0 10px; } .dk .dk-task__head > .dk-icon { width: 34px; } .dk-task__head > .dk-word { display: none; } }
 
-/* In the bar: a title that is being typed, small boxes, and the shelves below the tasks. */
-.dk-shelf:first-of-type { margin-top: 4px; }
-.dk-shelf__boxes { margin-inline-start: 24px; }
+/* Under a Space: what it holds, in one line that scrolls sideways. Only the one that is shown has its word. */
+.dk-kinds { display: flex; gap: 2px; margin: 2px 0 4px; padding: 1px 16px 1px 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; mask-image: linear-gradient(to right, black calc(100% - 18px), transparent); }
+.dk-kinds::-webkit-scrollbar { display: none; }
+.dk .dk-kinds button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 30px; height: 28px; padding: 0 7px; border-radius: 8px; color: var(--dk-mute); font-size: var(--pn-fs-label); white-space: nowrap; }
+.dk .dk-kinds button:hover { background: var(--pn-hover); color: var(--pn-ink); }
+.dk .dk-kinds button[aria-pressed='true'] { background: color-mix(in srgb, var(--pn-ink) 9%, transparent); color: var(--pn-ink); font-weight: 600; }
+.cv2-root[data-shell='mobile'] .dk-kinds { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; mask-image: none; }
+/* What the plus of a Space makes. */
+.dk-make { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 2px 4px 8px 20px; padding: 4px; border: 1px solid var(--pn-line-2); border-radius: 10px; background: var(--pn-x-page-bg); }
+.dk .dk-make button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: 7px; text-align: start; }
+.dk .dk-make button:hover, .dk .dk-make button:focus-visible { background: var(--pn-hover); }
+.dk-make svg { flex: none; color: var(--dk-mute); }
+/* The mark of a task is where it is marked done: at the row, it turns into a tick. */
+.dk .dk-check { flex: none; width: 22px; height: 28px; display: grid; place-items: center; margin-inline-end: 4px; border-radius: 7px; }
+.dk-check > svg { grid-area: 1 / 1; }
+.dk-check--mark > svg:last-child { opacity: 0; }
+.dk .dk-check--mark:hover { background: var(--pn-hover); }
+.dk-check--mark:hover > svg:first-child, .dk-check--mark:focus-visible > svg:first-child { opacity: 0; }
+.dk-check--mark:hover > svg:last-child, .dk-check--mark:focus-visible > svg:last-child { opacity: 1; }
+.dk .dk-check[role='checkbox'] { width: 16px; height: 16px; margin: 0 7px 0 3px; border: 1.5px solid var(--dk-mute); border-radius: 5px; }
+.dk .dk-check[aria-checked='true'] { border-color: var(--pn-ink); background: var(--pn-ink); color: var(--pn-x-page-bg); }
+.dk-row:hover .dk-robot { display: none; }
+/* At rest a row is all title. What can be done with it takes its room when the person is at it. */
+@media (hover: hover) { .dk-bar .dk-row:not(:hover, :focus-within) .dk-icon { width: 0; padding: 0; overflow: hidden; } }
+@media (hover: none) { .dk-row:hover .dk-robot { display: inline-flex; } }
+.dk-pickbar { flex: none; display: grid; gap: 8px; margin: 0 -8px; padding: 10px 12px 12px; border-top: 1px solid var(--pn-line-2); background: var(--pn-x-page-bg); }
+.dk-pickbar p { display: flex; align-items: center; gap: 8px; }
+.dk-pickbar p:last-child .dk-btn { flex: 1; justify-content: center; text-align: center; }
+/* What was cleared out, and the way back. */
+.dk-toast { position: absolute; z-index: 30; inset-inline: 16px; bottom: 20px; width: fit-content; max-width: min(620px, calc(100% - 32px)); margin-inline: auto; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--pn-ink); color: var(--pn-x-page-bg); box-shadow: 0 10px 34px rgb(0 0 0 / .28); }
+.dk .dk-toast button { flex: none; color: inherit; }
+.dk .dk-toast__undo { min-height: 32px; padding: 0 12px; border: 1px solid currentColor; border-radius: 8px; font-weight: 600; }
+.dk .dk-toast .dk-icon:hover { background: color-mix(in srgb, var(--pn-x-page-bg) 18%, transparent); }
+/* A Space that is moved, and the line where it will stand. */
+.dk .dk-grip { cursor: grab; touch-action: none; }
+.dk-bar__spaces[data-dragging], .dk-bar__spaces[data-dragging] * { cursor: grabbing !important; user-select: none; }
+.dk-bar__spaces > section { position: relative; }
+.dk-bar__spaces > section[data-dragged] { opacity: .45; }
+.dk-bar__spaces > section[data-before]::before { content: ''; position: absolute; inset: 4px 4px auto; height: 2px; border-radius: 2px; background: var(--dk-info); }
+.dk-drop { height: 2px; margin: 4px 4px 0; border-radius: 2px; background: var(--dk-info); }
+/* How a session stands: a dot of its own shape. */
+.dk-row__main > .dk-count, .dk-live + .dk-count { margin-inline-start: auto; }
+.dk-live { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-inline-start: auto; border: 1.5px solid var(--dk-mute); border-radius: 50%; }
+.dk-row__main > .dk-live + .dk-count { margin-inline-start: 0; }
+.dk-live[data-state='running'] { border-color: var(--dk-run); background: var(--dk-run); }
+.dk-live[data-state='interrupted'] { border-color: var(--dk-wait); border-radius: 2px; }
+.dk-live[data-state='completed'], .dk-live[data-state='stopped'] { border: 0; }
+/* In the bar: a title that is being typed, and small boxes. */
 .dk-name { box-sizing: border-box; padding: 3px 4px 3px 0; }
 .dk .dk-name input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--pn-ink-2); border-radius: 8px; background: var(--pn-x-page-bg); font-size: max(var(--pn-fs-sm), 13px); }
 .dk-outputs[data-small] { padding: 4px 4px 10px 0; }
