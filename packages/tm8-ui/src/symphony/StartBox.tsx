@@ -7,7 +7,9 @@ import type { EntityId, SpaceId } from '@tm8/contract';
 import { createdIdOf, newEntityInput } from '../authoring';
 import { canLaunch } from '../domain/launch';
 import { launchPrompt, useLaunchComposerState } from '../new-session';
+import { useStore } from 'zustand';
 import { Robot } from './Robot';
+import { granted, wish } from './wish';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import { named } from '../views/HomeScreen';
 import type { GateData } from '../views/useGateData';
@@ -41,6 +43,17 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
   const sends = useEnterSends();
   useEffect(() => { if (words) unsent.set(slot, words); else unsent.delete(slot); }, [slot, words]);
   useEffect(() => { if (autoFocus) field.current?.focus(); }, [autoFocus]);
+  /* The plus of a Space asked for a chat or an artifact. An agent makes an artifact, so its words begin with that. */
+  const asked = useStore(wish, ({ now }) => (now && !under && now.spaceId === data.spaceId && now.what !== 'teammate' ? now.what : null));
+  const [talks, setTalks] = useState(false);
+  useEffect(() => {
+    if (!asked) return;
+    granted();
+    setTalks(asked === 'chat');
+    if (asked === 'artifact') setWords((now) => now || 'Make an artifact (a web page) that shows ');
+    const box = field.current;
+    setTimeout(() => { box?.focus(); box?.setSelectionRange(box.value.length, box.value.length); }, 0);
+  }, [asked]);
   const { onPickTeammate } = bind;
   const picked = useRef<string | null>(null);
   useEffect(() => {
@@ -123,7 +136,7 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
       onChat?.(chat.id);
     } catch (error) { tell(String((error as { message?: string } | null)?.message ?? error)); } finally { setBusy(false); }
   };
-  const submit = (event: FormEvent) => { event.preventDefault(); void make(true); };
+  const submit = (event: FormEvent) => { event.preventDefault(); void (talks && onChat ? talk() : make(true)); };
 
   const teammate = bind.teammateId ?? launch.teammates.find((one) => one.id === config.teamMemberId)?.id ?? '';
   const who = launch.teammates.find(({ id }) => id === teammate);
@@ -151,9 +164,9 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
           {bind.workdirs.map(({ id, name, disabledReason }) => <option key={id} value={id} disabled={Boolean(disabledReason)}>{name}</option>)}
         </select>
         <span className="dk-gap" />
-        {onChat && !under ? <button type="button" className="dk-btn" disabled={busy} title="Talk it through first, without a task" onClick={() => void talk()} data-testid="symphony-talk">Chat</button> : null}
+        {onChat && !under ? <button type="button" className={talks ? 'dk-btn dk-btn--main' : 'dk-btn'} disabled={busy} title="Talk it through first, without a task" onClick={() => void talk()} data-testid="symphony-talk">Chat</button> : null}
         <button type="button" className="dk-btn" disabled={busy} title="Keep it as a task, and start nothing" onClick={() => void make(false)}>Later</button>
-        <button type="submit" className="dk-btn dk-btn--main" disabled={busy} data-testid="symphony-start">{busy ? 'Starting' : 'Start'}</button>
+        <button type={talks ? 'button' : 'submit'} className={talks ? 'dk-btn' : 'dk-btn dk-btn--main'} disabled={busy} onClick={talks ? () => void make(true) : undefined} data-testid="symphony-start">{busy ? 'Starting' : 'Start'}</button>
       </div>
       {told ? <p className="dk-told" role="alert">{told}</p>
         : under ? <p className="dk-note">{under.reportsTo ? `It reports to ${under.reportsTo.name}, who works on the task above.` : 'Nobody works on the task above, so the result comes to you.'}</p> : null}

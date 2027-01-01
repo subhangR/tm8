@@ -4,6 +4,8 @@ import type { BoardSession } from '@tm8/contract';
 import { NOW, ask, back, finished, pull, session, withPull } from '../../agents-board/work-board.testkit';
 import type { SymphonyTask } from '../symphony-model';
 import { BEDS, Land } from './land';
+import { isActive, Sea } from './sea';
+import { workIn } from './TaskList';
 import { PLACE, PLACES, percent, standsIn, townOf, whereOf, workOfTitle, type Town } from './model';
 
 const tid = (n: number) => `task-${String(n).padStart(4, '0')}`;
@@ -120,5 +122,59 @@ describe('the land', () => {
     for (let n = 0; n < 400; n += 1) land.step(.1);
     expect(land.placeAt(walker.x, walker.z)).toBe('review');
     expect(land.walkers.size).toBe(1);
+  });
+});
+
+describe('the tasks beside the map', () => {
+  it('are those a session works or worked on, what waits for the person first and what is done last', () => {
+    const was = session(8, finished);
+    const all = workIn(town([
+      task(1, { group: 'done', status: 'done', session: was }), task(2, { status: 'open', group: 'resting' }), task(3), task(4, { group: 'look', status: 'in_review', session: was }), task(5, { group: 'needs', status: 'blocked' }),
+    ], [on(3, 3)]));
+    expect(all.map(({ spot }) => spot.id)).toEqual([tid(5), tid(3), tid(4), tid(1)]);
+    expect(all[1]!.agent?.id).toBe(session(3).id);
+  });
+});
+
+describe('a sea of Spaces', () => {
+  const isle = (id: string, tasks: number, agents = 0) => ({ id, name: id, mates: [], town: town(Array.from({ length: tasks }, (_, n) => task(n + 1, { status: 'open', group: 'resting' })), Array.from({ length: agents }, (_, n) => on(n + 1, n + 1))) });
+  const apart = (sea: Sea): boolean => sea.isles.every((a) => sea.isles.every((b) => {
+    if (a === b) return true;
+    const p = sea.boxOf(a.id)!, q = sea.boxOf(b.id)!;
+    return p.x1 < q.x0 || q.x1 < p.x0 || p.z1 < q.z0 || q.z1 < p.z0;
+  }));
+  it('shows a Space where somebody works or asks, or did within a day, and no other', () => {
+    const long = back(60 * 30);
+    expect(isActive([session(1)], NOW)).toBe(true);
+    expect(isActive([session(1, { status: 'idle', statusSince: back(60) })], NOW)).toBe(true);
+    expect(isActive([session(1, { status: 'idle', statusSince: long })], NOW)).toBe(false);
+    expect(isActive([session(1, { status: 'idle', statusSince: long, ask: ask(1), asks: 1 })], NOW)).toBe(true);
+    expect(isActive([session(1, { ...finished, endedAt: back(60) })], NOW)).toBe(true);
+    expect(isActive([session(1, { ...finished, endedAt: long, statusSince: long })], NOW)).toBe(false);
+    expect(isActive([], NOW)).toBe(false);
+  });
+  it('gives each an island with water round it, also when there are many, and quickly', () => {
+    const sea = new Sea(), from = performance.now();
+    sea.settle(Array.from({ length: 24 }, (_, n) => isle(`s${n}`, (n * 7) % 30)));
+    expect(sea.isles).toHaveLength(24);
+    expect(apart(sea)).toBe(true);
+    expect(performance.now() - from).toBeLessThan(4_000);
+  });
+  it('keeps an island where it is when others come and go, and makes room when one grows', () => {
+    const sea = new Sea(), at = (id: string) => { const one = sea.isles.find((i) => i.id === id)!; return [one.x, one.z]; };
+    sea.settle([isle('a', 3), isle('b', 3), isle('c', 3)]);
+    const was = at('c'), first = at('a');
+    sea.settle([isle('a', 3), isle('c', 3), isle('d', 3)]);
+    expect(at('c')).toEqual(was);
+    sea.settle([isle('a', 28, 24), isle('c', 28, 20), isle('d', 3)]);
+    expect(at('a')).toEqual(first);
+    expect(apart(sea)).toBe(true);
+  });
+  it('finds what was picked on the island it is on', () => {
+    const sea = new Sea();
+    sea.settle([isle('a', 2), { ...isle('b', 0), town: town([task(9, { status: 'open', group: 'resting' })]) }]);
+    const found = sea.where(tid(9))!;
+    expect(found.isle.id).toBe('b');
+    expect(sea.isleAt(found.x, found.z)?.id).toBe('b');
   });
 });

@@ -21,7 +21,8 @@ import { Bar } from './Bar';
 import { useBarMemory } from './bar-memory';
 import { sessionsInOrder, type SymphonyTask } from './symphony-model';
 import { LaunchDialog } from './LaunchDialog';
-import { EntityDialog, Icon, type Opened } from './parts';
+import { useClear, type Clear } from './clear';
+import { EntityDialog, Icon, IconButton, type Opened } from './parts';
 import { useSpaceTasks } from './space-tasks';
 import { RobotOf } from './Robot';
 import { StartBox } from './StartBox';
@@ -61,7 +62,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
     for (const row of attention?.queue('all', 'all') ?? []) for (const r of row.requests) all.set(r.id, r);
     return [...all.values()];
   }, [attention]);
-  const here = useSpaceTasks(data.seam, spaceId, sessions, requests, { here: true, also: page === 'chats' || page === 'items' ? undefined : id });
+  const here = useSpaceTasks(data.seam, spaceId, sessions, requests, data.nodeKey, { here: true, also: page === 'chats' || page === 'items' ? undefined : id });
   const { tasks, tree, load } = here;
   const order = useMemo(() => sessionsInOrder(tree), [tree]);
   const memory = useBarMemory(data.nodeKey);
@@ -93,6 +94,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   useEffect(() => { setLooked(false); const timer = setTimeout(() => setLooked(true), 2_500); return () => clearTimeout(timer); }, [id, spaceId]);
   const { readAgain } = board;
   const changed = useCallback(() => { readAgain(); void load(); }, [readAgain, load]);
+  const clear = useClear(data, host.viewerMemberId ?? null, changed);
   const at = shown ? order.findIndex((t) => t.id === shown.id) : -1;
   const step = useCallback((by: 1 | -1) => {
     if (order.length === 0) return;
@@ -162,7 +164,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
     <div className="dk" data-testid="symphony" data-page={page} data-chosen={chosen || undefined} data-phone={oneSurface || undefined}>
       <div className="dk-in">
       {hidden ? null : <div className="dk-side" style={{ width: Math.min(bar.width, BAR.max) }}>
-        <Bar phone={oneSurface} data={data} here={here} memory={memory} page={page} id={id} onGo={goIn} onTab={inTab} onPeek={onPeek} onHide={turnBar} onOpenSpace={openSpace} />
+        <Bar phone={oneSurface} data={data} here={here} memory={memory} page={page} id={id} onGo={goIn} onTab={inTab} onPeek={onPeek} onHide={turnBar} onOpenSpace={openSpace} clear={clear} />
         <div className="dk-side__edge"><PanelResizer side="left" label="Spaces and tasks" width={Math.min(bar.width, BAR.max)} minWidth={BAR.min} maxWidth={BAR.max} onResize={bar.setWidth} onReset={bar.reset} /></div>
       </div>}
       <main className="dk-panel">
@@ -171,13 +173,13 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
           <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={(who) => onPeek(who, 'team_member')} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
         ) : page === 'town' ? (
           <Town key={spaceId} data={data} here={here} sessions={sessions} reads={reads} spaceName={data.spaces.find((space) => space.id === spaceId)?.name ?? 'This Space'}
-            onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
+            onOpenTask={(one, space) => goIn(space, 'tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
         ) : (page === 'chats' || page === 'items') && id ? (
           <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => onPeek(e)} onClose={() => onGo('tasks')} /></div>
         ) : (page === 'tasks' || page === 'launch') && id ? (
           shown ? (
             <TaskView key={shown.id} task={shown} tree={tree} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek}
-              onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} />
+              onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} clear={clear} busyOn={here.busyOn} onGone={() => onGo('tasks')} />
           ) : <div className="dk-page"><p className="dk-note" role="status">{here.ready && looked ? 'This task is not in this Space, or it was deleted.' : 'Reading the task.'}</p></div>
         ) : (
           <div className="dk-page dk-start">
@@ -194,10 +196,25 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
         <LaunchDialog key={shown.id} data={data} lastProject={lastProject} taskId={shown.id} reportsTo={above && !isOver(above) ? above.id as EntityId : null}
           onLaunched={() => { changed(); onGo('tasks', shown.id, { replace: true }); }} onDismiss={() => onGo('tasks', shown.id, { replace: true })} />
       ) : null}
+      <Told {...clear} />
       {peek ? (
         <EntityDialog opened={peek} host={host} onOpen={(one) => onPeek(one, undefined, peek.spaceId)} onClose={() => setPeek(null)}
           onTab={(e) => { setPeek(null); inTab({ spaceId: peek.spaceId, page: pageOfKind(e.kind), id: e.id }, data.detailOf(e.id)?.title ?? null, e.kind); }} />
       ) : null}
+    </div>
+  );
+}
+
+/** What was cleared out, and the way back. */
+const TOLD_MS = 12_000;
+function Told({ told, busy, hush }: Pick<Clear, 'told' | 'busy' | 'hush'>) {
+  useEffect(() => { if (!told || told.bad || busy) return; const timer = setTimeout(hush, TOLD_MS); return () => clearTimeout(timer); }, [told, busy, hush]);
+  if (!told?.words && !busy) return null;
+  return (
+    <div className="dk-toast" role={told?.bad ? 'alert' : 'status'} data-bad={told?.bad || undefined} data-testid="symphony-toast">
+      <span>{busy ? 'One moment.' : told!.words}</span>
+      {!busy && told?.undo ? <button type="button" className="dk-toast__undo" onClick={() => void told.undo!()}>Undo</button> : null}
+      {busy ? null : <IconButton art="close" label="Dismiss" onPress={hush} />}
     </div>
   );
 }

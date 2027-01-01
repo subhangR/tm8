@@ -2,28 +2,53 @@
 import { modelLook } from '../../bots/resolve';
 import { drawings, groundOf, type Drawings, type Picture } from './drawings';
 import { PLACES, scatter, teamAt } from './model';
+import type { Isle } from './sea';
 import { HELPERS, pilesOf, type Marks, type OpenView } from './view';
 
 const SQUASH = .86;
 
-export const openFlatView: OpenView = (host, land, camera, firstPaint) => {
+export const openFlatView: OpenView = (host, isles, camera, firstPaint) => {
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
   if (!g) throw new Error('This browser draws no canvas.');
   canvas.className = 'dt-world';
   host.append(canvas);
-  let W = 1, H = 1, density = 1, time = 0, paint = firstPaint, art: Drawings = drawings(paint), ground: (Picture & { x: number; z: number }) | null = null, shape = -1;
-  const X = (x: number) => (x - camera.x) * camera.zoom + W / 2, Y = (z: number) => (z - camera.z) * camera.zoom * SQUASH + H / 2;
+  let W = 1, H = 1, density = 1, time = 0, paint = firstPaint, art: Drawings = drawings(paint);
+  const grounds = new Map<string, { shape: number; sharp: number; on: Picture & { x: number; z: number } }>();
+  /** Where the island that is being drawn lies. Between two of them: nowhere, and a point is one of the sea. */
+  let ox = 0, oz = 0;
+  const X = (x: number) => (x + ox - camera.x) * camera.zoom + W / 2, Y = (z: number) => (z + oz - camera.z) * camera.zoom * SQUASH + H / 2;
 
-  const render = (seconds: number, { over, picked, place: under }: Marks) => {
-    const { town } = land, s = camera.zoom;
-    if (!town) return;
+  const groundFor = ({ id, land }: Isle) => {
+    const sharp = Math.min(11, 1700 / Math.sqrt(Math.max(1, isles.length / 2)) / (land.box.x1 - land.box.x0)), had = grounds.get(id);
+    /* A little less sharp is not worth another one. */
+    if (had && had.shape === land.shape && sharp / had.sharp > .6 && sharp / had.sharp < 1.5) return had.on;
+    const on = groundOf(land, paint, sharp);
+    grounds.set(id, { shape: land.shape, sharp, on });
+    return on;
+  };
+
+  const render = (seconds: number, marks: Marks) => {
     time += seconds;
-    if (!ground || shape !== land.shape) { shape = land.shape; ground = groundOf(land, paint, Math.min(11, 1700 / (land.box.x1 - land.box.x0))); }
     g.setTransform(density, 0, 0, density, 0, 0);
     g.fillStyle = paint.of('water');
     g.fillRect(0, 0, W, H);
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
+    for (const isle of isles) {
+      const { box } = isle.land, top = camera.zoom * 6;
+      ox = isle.x;
+      oz = isle.z;
+      if (X(box.x1) > -top && X(box.x0) < W + top && Y(box.z1) > -top && Y(box.z0) < H + top) draw(isle, marks);
+    }
+    ox = oz = 0;
+    for (const id of grounds.keys()) if (!isles.some((isle) => isle.id === id)) grounds.delete(id);
+    if (paint.night) { g.globalAlpha = .18; g.fillStyle = paint.of('ink'); g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  };
+
+  const draw = (isle: Isle, { over, picked, place, isle: on }: Marks) => {
+    const { land } = isle, { town } = land, s = camera.zoom, under = on === isle.id ? place : null;
+    if (!town) return;
+    const ground = groundFor(isle);
     g.drawImage(ground.canvas, X(ground.x), Y(ground.z), ground.w * s, ground.h * s * SQUASH);
 
     const seen = (x: number, z: number, r: number): boolean => { const px = X(x), py = Y(z), q = r * s; return px > -q && px < W + q && py > -q && py < H + q; };
@@ -87,13 +112,12 @@ export const openFlatView: OpenView = (host, land, camera, firstPaint) => {
 
     standing.sort((a, b) => a.z - b.z);
     for (const one of standing) one.draw();
-    if (paint.night) { g.globalAlpha = .18; g.fillStyle = paint.of('ink'); g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   };
 
   return {
     flat: true, render,
     resize(width, height) { W = width; H = height; density = Math.min(2, window.devicePixelRatio || 1); canvas.width = W * density; canvas.height = H * density; },
-    paint(next) { paint = next; art = drawings(next); ground = null; },
+    paint(next) { paint = next; art = drawings(next); grounds.clear(); },
     project: (x, height, z) => [X(x), Y(z) - height * camera.zoom * .8],
     ground: (px, py) => [(px - W / 2) / camera.zoom + camera.x, (py - H / 2) / camera.zoom / SQUASH + camera.z],
     drag(dx, dy) { camera.x -= dx / camera.zoom; camera.z -= dy / camera.zoom / SQUASH; },
