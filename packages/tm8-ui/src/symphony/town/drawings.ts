@@ -3,6 +3,7 @@ import { botPicture } from '../../bots/bot-picture';
 import type { BotCompany, BotLook } from '../../bots/resolve';
 import { drawClock, drawMailbox, drawPlatform, drawThing } from './camp-drawings';
 import { drawDesk } from './desk-drawings';
+import { drawCounter, drawRack, drawStool } from './role-drawings';
 import type { Clock, FreshKind } from './extras';
 import type { Kind } from './kinds';
 import { PLACES, type TownPlace } from './model';
@@ -129,7 +130,10 @@ export function drawings(paint: Paint) {
       if (pack) for (const s of [-1, 1]) line(g, darker(c('trunk'), .2), .08, [s * .22, -.98], [s * .22, -.4]);
       for (const s of [-1, 1]) if (stance === 'asks' && s > 0) arm(s, 1.02, -1.3 - step * .14); else if (stance === 'works') arm(s, s * .3, -.56 - ((s > 0) === (step > 0) ? .1 : 0)); else arm(s, s * .55, -.5 + (stance === 'walks' ? s * (step - .5) * .2 : 0));
     }, NEAR),
-    desk: (kind: Kind, open: boolean) => picture(`desk ${kind} ${open}`, 3, 3.1, (g) => drawDesk(g, kind, open, paint)),
+    desk: (kind: Kind | 'memories', open: boolean) => picture(`desk ${kind} ${open}`, 3, 3.1, (g) => drawDesk(g, kind, open, paint)),
+    rack: (open: boolean) => picture(`rack ${open}`, 5.4, 4.1, (g) => drawRack(g, open, paint)),
+    counter: (open: boolean) => picture(`counter ${open}`, 5.4, 2.1, (g) => drawCounter(g, open, paint)),
+    stool: () => picture('stool', 1.3, 1.3, (g) => drawStool(g, paint)),
     bag: () => picture('bag', 1.8, 1.7, (g) => { const bag = c('trunk'); box(g, bag, -.66, -1.3, 1.32, 1.1, .26); box(g, darker(bag, .18), -.4, -.78, .8, .42, .12); line(g, c('leaf'), .26, [-.6, -1.34], [.6, -1.34]); }),
     sign: (sign: Sign) => picture(`sign ${sign}`, 1.6, 2, (g) => drawSign(g, sign, paint)),
     parcel: (state: PullState) => picture(`parcel ${state}`, 1.8, 1.5, (g) => drawParcel(g, state, paint)),

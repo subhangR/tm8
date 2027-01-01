@@ -4,11 +4,12 @@
  */
 import type { AgentsBoard, BoardSession, WorkPullRequest } from '@tm8/contract';
 import { cutOffOf, doing, isOver, nameOf } from '../../agents-board/agents';
-import type { Doing } from '../../agents-board/port';
+import type { Doing, Exchange } from '../../agents-board/port';
 import { botOf, type BotLook } from '../../bots/resolve';
 import type { TeammateLook } from '../../bots/directory';
 import type { SymphonyTask } from '../symphony-model';
 import { kindOfMate, kindOfTitle, type Kind } from './kinds';
+import { hasDesk, roleOf, type Role, type Seat } from './roles';
 import { agentDoes, agentLeft, farOf, isLate, pullOf, taskState, type AgentWait, type Far, type PullState, type TaskState } from './status';
 
 /** Round the camp, always in these directions, so a person finds a place without looking for it. */
@@ -27,6 +28,9 @@ export const PLACE: Readonly<Record<TownPlace, { name: string; says: string; at:
 
 /** Where each kind of work is done. */
 const HOME: Readonly<Record<Kind, TownPlace>> = { plan: 'plan', find: 'find', design: 'design', code: 'build', fix: 'build', test: 'test', review: 'review', write: 'docs', ship: 'build', other: 'build' };
+
+/** Where those stand that have a place of their own. */
+const SEAT: Readonly<Record<Role, Seat>> = { dispatcher: 'post', advisor: 'stool', dreamer: 'memories' };
 
 /** What a robot shows of what it does: a hand up, work, open eyes while it waits for others, closed eyes, or it lies there. */
 export type Mood = 'asks' | 'works' | 'waits' | 'quiet' | 'broke';
@@ -50,6 +54,12 @@ export interface TownAgent {
   helpers: number;
   /** The session at work that started it. */
   lead: string | null;
+  /** What it is, where that gives it a place of its own. */
+  role: Role | null;
+  /** The dispatcher that sent it out. It is on its own from then on, so that one leads no team. */
+  by: string | null;
+  /** An advisor sits beside this one: who started it, or whom it talked with last. */
+  beside: string | null;
 }
 /** A desk, or a tree once it is done. */
 export interface TownSpot {
@@ -58,6 +68,7 @@ export interface TownSpot {
   place: TownPlace;
   /** What kind of work it is. Its desk shows it. */
   kind: Kind;
+  seat: Seat;
   /** Null: a session that works on no task of this Space. */
   task: SymphonyTask | null;
   agents: readonly string[];
@@ -131,6 +142,10 @@ export interface TownFacts {
   launchedBy?: ReadonlyMap<string, string | null> | undefined;
   /** The teammates of the Space: a bot can be picked, and then the name does not say which it is. */
   looks?: ReadonlyMap<string, TeammateLook> | undefined;
+  /** What tm8 calls a teammate, by its id: `worker`, `dispatcher`. */
+  modes?: ReadonlyMap<string, string | null> | undefined;
+  /** Who wrote to whom today. */
+  said?: readonly Exchange[] | undefined;
   now: number;
   /** About how long the rest of a task takes, in milliseconds, where that can be said. */
   rest?: ReadonlyMap<string, number> | undefined;
@@ -142,7 +157,7 @@ export interface TownFacts {
 
 const DAY = 86_400_000;
 
-export function townOf({ tasks: all, sessions, doing: steps, launchedBy, looks, now, me, rest, before }: TownFacts): Town {
+export function townOf({ tasks: all, sessions, doing: steps, launchedBy, looks, modes, said, now, me, rest, before }: TownFacts): Town {
   /* What was called off is not on the map. */
   const tasks = new Map([...all].filter(([, task]) => task.status !== 'cancelled'));
   /** A question to somebody else is not for the person who looks. */
@@ -156,16 +171,17 @@ export function townOf({ tasks: all, sessions, doing: steps, launchedBy, looks, 
   const of = new Map<string, BoardSession[]>();
   for (const s of sessions) if (s.task) of.set(s.task.id, [...(of.get(s.task.id) ?? []), s]);
   const robot = (s: BoardSession, spot: string) => {
-    return { id: s.id as string, session: s, name: s.teammate?.title ?? nameOf(s), spot, look: botOf(s.teammate && (looks?.get(s.teammate.id) ?? { name: s.teammate.title ?? '' }), s.model), lead: null };
+    return { id: s.id as string, session: s, name: s.teammate?.title ?? nameOf(s), spot, look: botOf(s.teammate && (looks?.get(s.teammate.id) ?? { name: s.teammate.title ?? '' }), s.model), lead: null, role: roleOf(s.teammate?.title, modes?.get(s.teammate?.id ?? '')), by: null, beside: null };
   };
+  const dreams = (on: readonly BoardSession[]): boolean => on[0] !== undefined && roleOf(on[0].teammate?.title) === 'dreamer';
   const cut = new Map<string, BoardSession>();
   for (const s of cutOffOf({ sessions: [...sessions], since: new Date(now - DAY).toISOString() } as AgentsBoard, now).flatMap((one) => one.sessions)) if (s.task && !cut.has(s.task.id)) cut.set(s.task.id, s);
 
   const spots = new Map<string, TownSpot>();
   for (const task of tasks.values()) {
     const on = task.group === 'done' ? [] : at.get(task.id) ?? [], state = taskState(task, on.length > 0), last = state === 'done' || on.length > 0 ? undefined : cut.get(task.id);
-    const kind = kindOf(task, kids.get(task.id) ?? [], on);
-    spots.set(task.id, { id: task.id, title: task.title, place: placeOf(task, kind, on), kind, task, agents: on.map((s) => s.id), state,
+    const tidies = dreams(on), kind = tidies ? 'other' : kindOf(task, kids.get(task.id) ?? [], on), place = placeOf(task, kind, on);
+    spots.set(task.id, { id: task.id, title: task.title, place: tidies && place === HOME[kind] ? 'docs' : place, kind, seat: tidies ? 'memories' : 'desk', task, agents: on.map((s) => s.id), state,
       asks: state !== 'done' && (task.asks ?? []).some((one) => mine(one.person)), far: farOf(task, kids.get(task.id) ?? []), pull: state === 'done' ? null : pullOf(of.get(task.id) ?? [], now),
       rest: rest?.get(task.id) ?? null, late: state !== 'done' && isLate(task.due, rest?.get(task.id) ?? null, now),
       broke: last ? { ...robot(last, task.id), mood: 'broke', word: agentLeft(last), asksYou: false, now: agentLeft(last), helpers: 0 } : null,
@@ -174,25 +190,39 @@ export function townOf({ tasks: all, sessions, doing: steps, launchedBy, looks, 
   const agents = new Map<string, TownAgent>(), asks = new Map<string, { you: boolean; name: string | null } | null>();
   for (const s of live.values()) {
     const task = s.task ? tasks.get(s.task.id) : undefined;
-    const kind = kindOfTitle(s.title ?? '') ?? kindOfMate(s.teammate?.title) ?? 'other';
+    const one = robot(s, ''), work = kindOfTitle(s.title ?? '');
+    /* An advisor whose session says what it makes is at work like everybody. */
+    const seat = one.role === null || (one.role === 'advisor' && work) ? 'desk' : SEAT[one.role], kind = seat === 'desk' ? work ?? kindOfMate(s.teammate?.title) ?? 'other' : 'other';
     const known = steps?.get(s.id);
     const spot = task && task.group !== 'done' ? task.id : s.id;
     /* What it asks itself, or what is asked on its task. */
     const asked = [...(s.ask ? [{ person: s.ask.person?.id ?? null, name: s.ask.person?.title ?? null }] : []), ...(spot === s.id ? [] : task?.asks ?? [])], yours = asked.some((one) => mine(one.person));
-    if (spot === s.id) spots.set(s.id, { id: s.id, title: nameOf(s), place: HOME[kind], kind, task: null, agents: [s.id], state: 'started', asks: yours, far: null, rest: null, late: false, broke: null, pull: pullOf([s], now) });
+    if (spot === s.id) spots.set(s.id, { id: s.id, title: nameOf(s), place: seat === 'memories' ? 'docs' : HOME[kind], kind, seat, task: null, agents: [s.id], state: 'started', asks: yours, far: null, rest: null, late: false, broke: null, pull: pullOf([s], now) });
     if (yours) spots.get(spot)!.asks = true;
     asks.set(s.id, asked.length > 0 ? { you: yours, name: asked.find((one) => one.name)?.name ?? null } : null);
-    agents.set(s.id, { ...robot(s, spot), mood: 'works', word: '', asksYou: asked.length > 0 && yours, now: s.ask ? s.ask.words : doing(s, now, known), helpers: known?.helpers ?? 0 });
+    agents.set(s.id, { ...one, spot, mood: 'works', word: '', asksYou: asked.length > 0 && yours, now: s.ask ? s.ask.words : doing(s, now, known), helpers: known?.helpers ?? 0 });
   }
 
   /* Who started whom. Where nothing recorded it, the session on the task above is the one that handed the work out. */
   for (const agent of agents.values()) {
     const by = launchedBy?.get(agent.id);
     const above = agent.session.task ? tasks.get(agent.session.task.id)?.parentId : null;
-    const lead = by && agents.has(by) ? by : above ? at.get(above)?.[0]?.id ?? null : null;
+    const from = by && agents.has(by) ? by : above ? at.get(above)?.[0]?.id ?? null : null, lead = agents.get(from ?? '')?.role === 'dispatcher' ? null : from;
+    if (from && !lead) agent.by = from;
     let up = lead;
     for (let n = 0; up && up !== agent.id && n < 50; n += 1) up = agents.get(up)?.lead ?? null;
     if (lead && up === null) agent.lead = lead;
+  }
+  /* A dispatcher works for everybody, and an advisor is no hand of the one that started it, unless it leads some itself. */
+  const leading = new Set([...agents.values()].map((agent) => agent.lead));
+  for (const agent of agents.values()) {
+    const spot = spots.get(agent.spot)!;
+    if (spot.seat === 'post') agent.lead = null;
+    if (spot.seat !== 'stool') continue;
+    if (leading.has(agent.id)) { spot.seat = 'desk'; continue; }
+    const last = said?.filter((one) => one.a === agent.id || one.b === agent.id).sort((a, b) => (a.at < b.at ? 1 : -1)).map((one) => (one.a === agent.id ? one.b : one.a)).find((id) => hasDesk(spots.get(agents.get(id)?.spot ?? '')?.seat ?? 'stool'));
+    agent.beside = agent.lead ?? last ?? null;
+    agent.lead = null;
   }
   const led = new Map<string, TownAgent[]>();
   for (const agent of agents.values()) if (agent.lead) led.set(agent.lead, [...(led.get(agent.lead) ?? []), agent]);
@@ -223,7 +253,7 @@ export function townOf({ tasks: all, sessions, doing: steps, launchedBy, looks, 
 
 /** What stands in a place: its desks, and the agents of the teams that have their round beside it. */
 export function standsIn(town: Town, place: TownPlace): TownSpot[] {
-  return [...town.spots.values()].filter((spot) => whereOf(town, spot) === place);
+  return [...town.spots.values()].filter((spot) => hasDesk(spot.seat) && whereOf(town, spot) === place);
 }
 /** A team stays together, so what one of it works on is where its team is. */
 export function whereOf(town: Town, spot: TownSpot): TownPlace {

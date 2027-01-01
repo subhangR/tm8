@@ -1,5 +1,6 @@
 /** THE SOLIDS OF THE TOWN: the symbol of each place, desks and trees, each put together from simple shapes into one. */
 import * as THREE from 'three';
+import { postSolid, stoolSolid } from './role-solids';
 import { campSolids } from './camp-solids';
 import { furnish } from './desk-solids';
 import type { Kind } from './kinds';
@@ -139,7 +140,9 @@ export function solidsOf(paint: Paint) {
 
   return {
     symbol: (place: TownPlace) => one(SYMBOL[place]),
-    desk: (kind: Kind, open: boolean) => one((s) => furnish(s, kind, open, paint)),
+    desk: (kind: Kind | 'memories', open: boolean) => one((s) => furnish(s, kind, open, paint)),
+    post: (open: boolean) => one((s) => postSolid(s, open, paint)),
+    stool: () => one((s) => stoolSolid(s, paint)),
     sign: (sign: Sign) => one((s) => signSolid(s, sign, paint)),
     parcel: (state: PullState) => one((s) => parcelSolid(s, state, paint)),
     round: () => one((s) => s.rod(c('round-edge'), 1, 1, .07, 0, 0, 0, 56).rod(c('round'), .965, .965, .1, 0, 0, 0, 56)),

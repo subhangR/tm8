@@ -11,7 +11,7 @@ import { Pool } from './solids';
 
 interface Head { eyeY: number; on: Pool; seen: Pool | null }
 
-export interface Pose { x: number; y: number; z: number; dir: number; size: number; mood: Mood | 'rests'; moving: boolean; age: number }
+export interface Pose { x: number; y: number; z: number; dir: number; size: number; mood: Mood | 'rests'; moving: boolean; age: number; /** How high the stool is that it sits on. */ stool?: number }
 
 /**
  * From so many pixels on, the width of a head, it has so much of its roundness. The plainest has no life in its eyes, and only
@@ -94,7 +94,7 @@ export class Robots {
   end(): void { for (const one of this.pools.values()) one.end(); }
 
   /** Where its body stands, for what it carries. Null: it is out of sight. */
-  add(id: string, look: BotLook, { x, y, z, dir, size, mood, moving, age }: Pose): THREE.Matrix4 | null {
+  add(id: string, look: BotLook, { x, y, z, dir, size, mood, moving, age, stool = 0 }: Pose): THREE.Matrix4 | null {
     const asks = mood === 'asks' && !moving, works = mood === 'works' && !moving, rests = mood === 'rests', broke = mood === 'broke', quiet = (mood === 'quiet' || broke) && !moving;
     /* It looks at the person, unless it walks. */
     const had = this.faces.get(id) ?? dir, want = dir + (moving ? 0 : this.turn * .7) - had, face = had + Math.atan2(Math.sin(want), Math.cos(want)) * Math.min(1, this.seconds * 9 + .001);
@@ -105,14 +105,14 @@ export class Robots {
     const wide = (this.lens / this.eye.distanceTo(BALL.center)) * 2 * HEAD * SIZE * size, level = LEVELS.findIndex(({ from }) => wide >= from), body = this.body(look.company, level), head = this.head(look, level);
     const swing = Math.sin(age * 11) * .75, bob = moving ? Math.abs(Math.sin(age * 11)) * .06 : works ? Math.sin(age * 9) * .012 : Math.sin(age * 2) * .015;
     /* Who rests sits on the ground. */
-    const sits = rests ? .2 : 0;
+    const sits = rests ? .2 : stool ? JOINT.hip - .04 - stool / (SIZE * size) : 0, seated = rests || stool > 0;
     BODY.compose(P.set(x, y + (asks ? Math.abs(Math.sin(age * 4)) * .4 : 0) - sits * SIZE * size, z), Q.setFromEuler(E.set(0, face, 0)), S.setScalar(SIZE * size));
     /* One that broke off lies on its side. */
     if (broke) BODY.multiply(PART.makeRotationZ(1.32)).multiply(PART.makeTranslation(.1, -.5, 0));
     if (level === FAR) body.all.add(BODY); else {
       body.body.add(at(0, bob, 0));
       for (const s of [-1, 1]) {
-        body.leg.add(at(s * JOINT.leg, JOINT.hip, 0, rests ? -1.35 : moving ? -s * swing : 0, 0, rests ? s * .2 : 0));
+        body.leg.add(at(s * JOINT.leg, JOINT.hip, 0, seated ? -1.35 : moving ? -s * swing : 0, 0, seated ? s * .2 : 0));
         const up = asks && s > 0;
         body.arm.add(up ? at(JOINT.arm + .05, JOINT.shoulder + .02 + bob, .08, 0, 0, 2.5 + Math.sin(age * 9) * .2, 1.75)
           : at(s * JOINT.arm, JOINT.shoulder + bob, 0, works ? -1.15 - s * Math.sin(age * 18) * .16 : moving ? s * swing : rests ? -.6 : 0, 0, works ? -s * .12 : s * .2));

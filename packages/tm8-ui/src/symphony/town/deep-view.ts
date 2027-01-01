@@ -151,18 +151,21 @@ export const openDeepView: OpenView = (host, isles, camera, firstPaint) => {
       const hour = new Date(clockNow), turns = [(hour.getHours() + hour.getMinutes() / 60) / 12, hour.getMinutes() / 60];
       turns.forEach((turn, i) => { PART.compose(P.set(cx + ox, TOP + 3.47, cz + oz + .25 + i * .03), Q.setFromEuler(E.set(0, 0, -turn * Math.PI * 2)), S.set(1, 1, 1)); pool(`hand ${i}`, () => solids.hand(i === 1)).add(PART); });
     }
+    if (land.post) { const [px, pz] = land.postAt(), open = land.post === 'open'; pool(`post ${open}`, () => solids.post(open)).add(at(px, TOP, pz)); }
+    for (const { at: [sx, sz], round } of land.stools.values()) pool('stool', solids.stool).add(at(sx, TOP + (round ? .08 : 0), sz));
+    for (const to of [...new Set([over, picked])].flatMap((id) => land.sentBy(id))) span('rope', land.postAt(), to, TOP + .14);
     for (const { x, z, spot, team } of land.desks()) {
       if (spot.place === 'done') { const kind = scatter(spot.id) % 3; pool(`sprout ${kind}`, () => solids.sprout(kind)).add(at(x, TOP, z, .92 + kind * .06, .92 + kind * .06, .92 + kind * .06, kind)); continue; }
-      const open = isLit(spot), sign = signOf(spot), y = TOP + (team ? .08 : 0), { broke, pull } = spot;
-      pool(`desk ${spot.kind} ${open}`, () => solids.desk(spot.kind, open)).add(at(x, y, z + .1, team ? 1.02 : 1.12));
+      const open = isLit(spot), kind = spot.seat === 'memories' ? spot.seat : spot.kind, sign = signOf(spot), y = TOP + (team ? .08 : 0), { broke, pull } = spot;
+      pool(`desk ${kind} ${open}`, () => solids.desk(kind, open)).add(at(x, y, z + .1, team ? 1.02 : 1.12));
       if (sign) pool(`sign ${sign}`, () => solids.sign(sign)).add(at(x + .5, y + 2.95, z, 1, 1, 1, camera.turn));
       if (pull) { const [px, pz] = Land.parcel(x, z); pool(`parcel ${pull.state}`, () => solids.parcel(pull.state)).add(at(px, y, pz, 1.05)); }
       if (broke) { const [bx, bz] = Land.fallen(x, z); robots.add(broke.id, broke.look, { x: bx + ox, y: TOP + .5, z: bz + oz, dir: 0, size: .9, mood: 'broke', moving: false, age: 0 }); pool('sign bolt', () => solids.sign('bolt')).add(at(bx - .1, y + 2.2, bz, 1.1, 1.1, 1.1, camera.turn)); }
       if (spot.id === over || spot.id === picked) for (const { id } of spot.task?.waitsFor ?? []) { const to = land.spotAt(id); if (to) span('rope', [x, z], to, TOP + .14); }
     }
     for (const [id, walker] of land.walkers) {
-      const { agent, x, z, size, moving, age } = walker, team = town.teams.find((one) => one.head === id || one.kids.includes(id));
-      const pose = robots.add(id, agent.look, { x: x + ox, y: TOP + (moving || !team ? 0 : team.head === id ? .38 : .08), z: z + oz, dir: walker.dir, size, mood: agent.mood, moving, age });
+      const { agent, x, z, size, moving, age } = walker, team = town.teams.find((one) => one.head === id || one.kids.includes(id)) ?? (moving ? undefined : town.teams.find((one) => one.head === land.stools.get(id)?.round)), stool = land.seatOf(walker);
+      const pose = robots.add(id, agent.look, { x: x + ox, y: TOP + (moving || !team ? 0 : team.head === id ? .38 : .08), z: z + oz, dir: walker.dir, size, mood: agent.mood, moving, age, stool });
       carry(land.packFor(agent), pose);
       if (!moving && !walker.gone) HELPERS.slice(0, agent.helpers).forEach(([dx, dz], n) => robots.add(`${id} ${n}`, agent.look, { x: x + dx * size + ox, y: TOP + (team ? .08 : 0), z: z + dz * size + oz, dir: 0, size: .5 * size, mood: 'works', moving: false, age: age + n }));
     }

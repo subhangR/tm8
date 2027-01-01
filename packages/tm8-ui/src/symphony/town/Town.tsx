@@ -69,9 +69,10 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
   const launchedBy = useLaunchers(data.seam, spaceId, sessions);
   const looks = useTeammateLooks();
   const before = useRef<TheTown | null>(null);
+  const modes = useMemo(() => new Map(data.launch.teammates.map((one) => [one.id, one.mode ?? null])), [data.launch.teammates]);
   const me = data.viewerActor?.id ?? null;
   const rest = useRest(data.seam, here.tasks, sessions, now);
-  const town = useMemo(() => { before.current = townOf({ tasks: here.tasks, sessions, doing: steps, launchedBy, looks, now, me, rest, before: before.current }); return before.current; }, [here.tasks, sessions, steps, launchedBy, looks, now, me, rest]);
+  const town = useMemo(() => { before.current = townOf({ tasks: here.tasks, sessions, doing: steps, launchedBy, looks, modes, said: steps?.talked, now, me, rest, before: before.current }); return before.current; }, [here.tasks, sessions, steps, launchedBy, looks, modes, now, me, rest]);
   /* In another Space the same person is another member. */
   const [member, setMember] = useState<ReadonlyMap<string, string>>(new Map());
   const elsewhere = data.spaces.length > 1;
@@ -149,7 +150,7 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
   const standing = (isle: IsleOf, all: readonly TownSpot[]): Line[] => all.map((one) => ({ key: one.id, isle, spot: one, agent: isle.town.agents.get(one.agents[0] ?? '') ?? null }));
   const needs = isles.flatMap((isle) => standing(isle, [...isle.town.spots.values()].filter((spot) => spot.asks)));
   const kind = beside && 'kind' in beside ? beside.kind : null;
-  const ofKind = (one: Kind): Line[] => isles.flatMap((isle) => standing(isle, [...isle.town.spots.values()].filter((spot) => spot.kind === one && spot.place !== 'done')));
+  const ofKind = (one: Kind): Line[] => isles.flatMap((isle) => standing(isle, [...isle.town.spots.values()].filter((spot) => spot.kind === one && spot.place !== 'done' && spot.seat === 'desk')));
   const on = chosen ? isles.find((isle) => isle.town.agents.has(chosen) || isle.town.spots.has(chosen)) ?? null : null;
   const agent = chosen && on ? on.town.agents.get(chosen) ?? on.town.agents.get(on.town.spots.get(chosen)?.agents[0] ?? '') ?? null : null;
   const spot = chosen && on ? on.town.spots.get(chosen) ?? (agent ? on.town.spots.get(agent.spot) ?? null : null) : null;
@@ -264,8 +265,8 @@ function Look({ data, isle, named, spot, agent, reads, now, onPick, onOpenTask, 
   const { seam } = data, { town, spaceId } = isle, { task, far, pull } = spot, waits = task?.waitsFor ?? [];
   const mate = (agent ?? spot.broke) ? isle.mates.find((one) => one.id === (agent ?? spot.broke)!.session.teammate?.id) : undefined;
   const session = agent?.session ?? task?.session ?? null, sessionId = (session?.id ?? null) as EntityId | null, taskId = task?.id ?? null;
-  const team = agent ? teamOf(town, agent.id) : null, lead = agent?.lead ? town.agents.get(agent.lead) : null;
-  const started = agent ? [...town.agents.values()].filter((one) => one.lead === agent.id) : [];
+  const team = agent ? teamOf(town, agent.id) : null, lead = agent ? town.agents.get(agent.lead ?? agent.by ?? '') : null, beside = agent ? town.agents.get(agent.beside ?? '') : null;
+  const started = agent ? [...town.agents.values()].filter((one) => one.lead === agent.id || one.by === agent.id) : [];
   const read = useCallback(() => (taskId ? readOutputs(seam, spaceId, taskId, sessionId) : Promise.resolve([])), [seam, spaceId, taskId, sessionId]);
   const made = useKept(seam, read, [taskId, sessionId].filter(Boolean).join(' '));
   const { words } = useLastWords(seam, sessionId, agent !== null);
@@ -287,10 +288,11 @@ function Look({ data, isle, named, spot, agent, reads, now, onPick, onOpenTask, 
         {spot.rest !== null ? <div><dt>Left</dt><dd>{restWords(spot.rest).replace(/^about (.*) left$/, 'About $1')}</dd></div> : null}
         {pull ? <div><dt>Pull request</dt><dd><button type="button" className="dk-link" onClick={() => onPeek(pull.pull.id as EntityId, 'pull_request', spaceId)}>#{pull.pull.number}</button> {PULL_STATE[pull.state]}</dd></div> : null}
       </dl>
-      {lead ? <p>Started by <button type="button" className="dk-link" onClick={() => onPick(lead.id)}>{town.nicks.get(lead.id) ?? lead.name}</button></p> : null}
+      {lead ? <p>{agent?.by ? 'Sent out by' : 'Started by'} <button type="button" className="dk-link" onClick={() => onPick(lead.id)}>{town.nicks.get(lead.id) ?? lead.name}</button></p> : null}
+      {beside ? <p>Sits beside <button type="button" className="dk-link" onClick={() => onPick(beside.id)}>{town.nicks.get(beside.id) ?? beside.name}</button></p> : null}
       {agent && isle.extras.mail.has(agent.id) ? <Mail letters={isle.extras.mail.get(agent.id)!} now={now} /> : null}
-      {started.length > 0 && team ? (
-        <section><h3>Its team</h3><ul className="dt-team">{started.map((one) => <li key={one.id}><button type="button" onClick={() => onPick(one.id)}><RobotOf session={one.session} size={22} /><span className="dk-row__title">{town.nicks.get(one.id) ?? one.name}</span><span className="dk-quiet dk-row__title">{one.now}</span></button></li>)}</ul></section>
+      {started.length > 0 && (team || agent?.role === 'dispatcher') ? (
+        <section><h3>{team ? 'Its team' : 'Sent out'}</h3><ul className="dt-team">{started.map((one) => <li key={one.id}><button type="button" onClick={() => onPick(one.id)}><RobotOf session={one.session} size={22} /><span className="dk-row__title">{town.nicks.get(one.id) ?? one.name}</span><span className="dk-quiet dk-row__title">{one.now}</span></button></li>)}</ul></section>
       ) : null}
       {agent && agent.helpers > 0 ? <Helpers reads={reads} sessionId={agent.id} /> : null}
       {words ? <section><h3>Said last{words.at ? <span className="dk-quiet"> {past(Date.parse(words.at), now)}</span> : null}</h3><p className="dt-said">{words.text.trim().slice(0, 400)}</p></section> : null}

@@ -10,6 +10,7 @@ import { workIn } from './TaskList';
 import { PLACE, PLACES, standsIn, townOf, whereOf, type Town } from './model';
 import { dropOf, flightAt, lieOn, PLATFORM } from './camp';
 import { clockOf, NO_EXTRAS, type Extras, type Letter } from './extras';
+import { roleOf } from './roles';
 import { signOf } from './signs';
 import { farWords, isLate, restOf, restWords } from './status';
 
@@ -205,6 +206,82 @@ describe('what stands by the camp', () => {
   });
 });
 
+describe('who stands at no ordinary desk', () => {
+  const ROLE = (n: number, name: string, some: object = {}) => session(n, { task: null, title: name, teammate: { id: `mate-${name}`, title: name }, ...some });
+  const mates = ['Dispatcher', 'Helper', 'Dreamer', 'Worker'].map((name) => ({ id: `mate-${name}`, name, model: null, mode: name === 'Dispatcher' ? 'dispatcher' : 'worker' }));
+  it('is known by its name, and a dispatcher by what tm8 calls it', () => {
+    expect(['Dispatcher', 'TM8 Helper', 'Tax advisor', 'Dreamer', 'Coordinator', 'Worker', null].map((name) => roleOf(name))).toEqual(['dispatcher', 'advisor', 'advisor', 'dreamer', null, null, null]);
+    expect(roleOf('Front desk', 'dispatcher')).toBe('dispatcher');
+  });
+  it('a dispatcher is at the post office, and who it sent out is on its own and no team of it', () => {
+    const post = ROLE(1, 'Dispatcher'), now = town([task(1), task(2)], [post, on(2, 1), on(3, 2)], { launchedBy: new Map([[session(2).id, post.id], [session(3).id, post.id]]) });
+    expect(now.teams).toEqual([]);
+    expect(now.spots.get(post.id)!.seat).toBe('post');
+    expect([...now.agents.values()].map((one) => one.by)).toEqual([null, post.id, post.id]);
+    expect(PLACES.flatMap((place) => standsIn(now, place)).map((spot) => spot.id)).not.toContain(post.id);
+    const land = new Land();
+    land.settle(now, mates);
+    expect(land.post).toBe('open');
+    const at = land.walkers.get(post.id)!, [x, z] = land.postAt();
+    expect(Math.hypot(at.x - x, at.z - z)).toBeLessThan(.2);
+    expect(land.sentBy(post.id)).toHaveLength(2);
+    expect(land.sentBy(session(2).id)).toEqual([]);
+  });
+  it('is on no round, also when a coordinator started it', () => {
+    const post = ROLE(3, 'Dispatcher'), now = town([task(1), task(2)], [on(1, 1), on(2, 2), post], { launchedBy: new Map([[session(2).id, session(1).id], [post.id, session(1).id]]) });
+    expect(now.teams[0]!.kids).toEqual([session(2).id]);
+  });
+  it('the post office is shut while no dispatcher works, and not there where the Space has none', () => {
+    const land = new Land(), none = new Land();
+    land.settle(town([task(1)]), mates);
+    none.settle(town([task(1)]), mates.slice(1));
+    expect([land.post, none.post]).toEqual(['shut', null]);
+  });
+  it('the post office is clear of the camp, of the ways and of every place', () => {
+    for (const many of [1, 20, 60]) {
+      const land = new Land(), all = Array.from({ length: many }, (_, n) => n + 1);
+      land.settle(town(all.map((n) => task(n)), all.map((n) => on(n, n))), Array.from({ length: many }, (_, n) => ({ ...mates[0]!, id: `m${n}` })));
+      const [x, z] = land.postAt();
+      expect(Math.hypot(x, z)).toBeGreaterThan(land.camp + 2);
+      expect(Math.abs(z)).toBeGreaterThan(3.5);
+      for (const disc of land.discs) expect(Math.hypot(x - disc.x, z - disc.z)).toBeGreaterThan(disc.r + 2);
+    }
+  });
+  it('an advisor sits beside the one that started it, on the edge of its round, and counts as no hand of it', () => {
+    const helper = ROLE(4, 'Helper'), by = new Map([[session(2).id, session(1).id], [session(3).id, session(1).id], [helper.id, session(1).id]]);
+    const now = town([task(1), task(2), task(3)], [on(1, 1), on(2, 2), on(3, 3), helper], { launchedBy: by });
+    expect(now.teams[0]!.kids).toHaveLength(2);
+    expect(now.agents.get(helper.id)).toMatchObject({ role: 'advisor', lead: null, beside: session(1).id });
+    const land = new Land();
+    land.settle(now, mates);
+    const stool = land.stools.get(helper.id)!, round = land.roundAt(session(1).id)!;
+    expect(stool.round).toBe(session(1).id);
+    expect(Math.hypot(stool.at[0] - round.x, stool.at[1] - round.z)).toBeCloseTo(round.r - 1);
+    for (const { x, z } of land.desks()) expect(Math.hypot(stool.at[0] - x, stool.at[1] - z)).toBeGreaterThan(1.8);
+    expect(land.seatOf(land.walkers.get(helper.id)!)).toBeGreaterThan(0);
+  });
+  it('or beside whom it talked with last, and by the fire while it talked with nobody', () => {
+    const helper = ROLE(4, 'Helper'), talk = (b: string, at: string) => ({ a: helper.id, b, at }) as never;
+    const beside = (said?: never[]) => town([task(1), task(2)], [on(1, 1), on(2, 2), helper], { said }).agents.get(helper.id)!.beside;
+    expect(beside([talk(session(1).id, back(9)), talk(session(2).id, back(3))])).toBe(session(2).id);
+    expect(beside()).toBeNull();
+    const land = new Land();
+    land.settle(town([task(1)], [helper]), mates);
+    expect(Math.hypot(...land.stools.get(helper.id)!.at)).toBeLessThan(land.camp);
+  });
+  it('with work of its own it has a desk like everybody', () => {
+    expect(town([], [ROLE(4, 'Helper', { title: 'Fix the sign in' })]).spots.get(session(4).id)!.seat).toBe('desk');
+    expect(town([task(1)], [session(1, { task: { id: tid(1), title: 'Thing 1', status: 'in_progress' } as never, teammate: { id: 'h', title: 'Helper' } })]).spots.get(tid(1))!.seat).toBe('desk');
+  });
+  it('the dreamer is at a desk in the Library, with a task or without, until its work is to be looked at', () => {
+    const mate = { id: 'mate-Dreamer', title: 'Dreamer' }, at = (status: string, group: string) => town([task(1, { title: 'Tidy up', status, group } as never)], [on(1, 1, { teammate: mate })]).spots.get(tid(1))!;
+    expect(at('in_progress', 'working')).toMatchObject({ seat: 'memories', place: 'docs' });
+    expect(at('in_review', 'look').place).toBe('review');
+    const alone = ROLE(1, 'Dreamer'), now = town([], [alone]);
+    expect(standsIn(now, 'docs').map((spot) => spot.id)).toEqual([alone.id]);
+  });
+});
+
 describe('a team', () => {
   const tasks = [task(1, { title: 'Plan the release' }), task(2, { title: 'Fix a' }), task(3, { title: 'Fix b' }), task(4, { title: 'Test c' })];
   const all = [on(1, 1, { startedAt: back(90) }), on(2, 2, { startedAt: back(80) }), on(3, 3, { startedAt: back(70) }), on(4, 4, { startedAt: back(60) })];
@@ -231,7 +308,7 @@ describe('a team', () => {
     expect([...town(tasks, all, { launchedBy: round }).agents.values()].filter((a) => a.lead)).toHaveLength(1);
   });
   it('has a name of its own, however many there are', () => {
-    const many = Array.from({ length: 50 }, (_, n) => [session(2 * n + 10), session(2 * n + 11)] as const);
+    const many = Array.from({ length: 50 }, (_, n) => [session(2 * n + 10, { teammate: null }), session(2 * n + 11, { teammate: null })] as const);
     const now = town([], many.flat(), { launchedBy: new Map(many.map(([head, kid]) => [kid.id as string, head.id as string])) });
     expect(new Set(now.teams.map((team) => team.nick)).size).toBe(50);
   });

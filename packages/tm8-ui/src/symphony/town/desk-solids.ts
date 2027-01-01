@@ -1,13 +1,14 @@
 /** THE DESKS IN 3D. Every desk is the same table, and on it stands the thing that says what kind of work it is. It is lit while somebody works there. */
 import type { Kind } from './kinds';
 import { darker as D, lighter as L, type Paint } from './paint';
+import { memoriesSolid } from './role-solids';
 import type { Solid } from './solids';
 
 /** How high the top of the table is. */
 const TOP = 1.02;
 
 /** `open`: the task was started. Before that the desk is pale and nothing on it is lit. */
-export function furnish(s: Solid, kind: Kind, open: boolean, paint: Paint): void {
+export function furnish(s: Solid, kind: Kind | 'memories', open: boolean, paint: Paint): void {
   const c = paint.of, WOOD = open ? c('wood') : L(c('wood'), .5), CREAM = c('cream'), INK = c('ink'), SLATE = c('slate'), GOLD = c('gold'), PAPER = c('paper'), METAL = c('metal'), ROSE = c('rose'), GLASS = L(c('note-3'), .45);
   s.box(WOOD, 2.5, .16, 1.15, 0, .86, 0).box(D(WOOD, .12), 2.1, .36, .08, 0, .5, .42);
   for (const x of [-1.1, 1.1]) s.box(D(WOOD, .2), .14, .86, .95, x, 0, 0);
@@ -19,6 +20,7 @@ export function furnish(s: Solid, kind: Kind, open: boolean, paint: Paint): void
     s.box(METAL, .86, .07, .34, -.72, TOP, .2, .06).box(PAPER, .76, .03, .24, -.72, TOP + .07, .2, .06);
   };
   ({
+    memories: () => memoriesSolid(s, open, TOP, paint),
     code: () => {
       computer(.5);
       const off = D(METAL, .45), lines: [number, number, number, string][] = [[0, 0, .5, 'eye'], [.16, 1, .72, 'note-3'], [.16, 2, .42, 'note'], [.66, 2, .3, 'note-2'], [.3, 3, .6, 'note-3'], [0, 4, .34, 'eye']];
@@ -98,5 +100,5 @@ export function furnish(s: Solid, kind: Kind, open: boolean, paint: Paint): void
       s.rod(SLATE, .13, .11, .3, 1.06, TOP, .3, 12).bar(GOLD, .035, [1.06, TOP + .2, .3], [1.14, TOP + .62, .26]);
       if (open) s.bar(GOLD, .045, [-.72, TOP + .08, .26], [-.3, TOP + .12, .02]);
     },
-  } satisfies Record<Kind, () => void>)[kind]();
+  } satisfies Record<Kind | 'memories', () => void>)[kind]();
 }
