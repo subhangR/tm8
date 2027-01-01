@@ -3,9 +3,9 @@
  * what it asks, and at the end a field to write to it: a message on a task reaches the session that works on it. The
  * session itself and all details of the task are one press away, over this page.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AttentionRequest, DurableWorkspaceEvent, EntityId, EntitySummary, MessageView } from '@tm8/contract';
-import { doing, isOver, past, whoOf } from '../agents-board/agents';
+import { doing, isOver, whoOf } from '../agents-board/agents';
 import { useWork, type WorkReads } from '../agents-board/reads';
 import { RequestCard, useAttentionOptional, type NeedsYouDoors } from '../attention';
 import { Markdown } from '../kit';
@@ -13,16 +13,16 @@ import { useMobileSurface } from '../mobile';
 import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
 import type { Clear } from './clear';
 import { asideOf } from './later';
-import { absTime, useNow } from '../kit/time';
-import { isSendKey, useEnterSends } from '../rich-input/enterSends';
+import { useNow } from '../kit/time';
 import { useLastWords } from '../transcript/last-words';
 import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
 import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask, type Tree } from './symphony-model';
 import { TaskPage } from './TaskPage';
 import { readOutputs } from './outputs';
-import { Robot, RobotOf } from './Robot';
+import { RobotOf } from './Robot';
 import { Icon, IconButton, Long, Outputs } from './parts';
+import { Ago, Reply, Said } from './said';
 
 interface Page { messages: readonly MessageView[]; subtasks: readonly EntitySummary[]; made: readonly EntitySummary[] }
 const NOTHING: Page = { messages: [], subtasks: [], made: [] };
@@ -192,66 +192,16 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
         ))}
       </div>
 
-      {look !== 'timeline' ? null : <Reply key={task.id} data={data} taskId={task.id} hears={live ? session.teammate?.title ?? 'the session' : null}
-        onBringBack={session && over && session.outcome !== 'completed' ? () => act(() => onBringBack(session.id)) : undefined} onSent={() => { atEnd.current = true; again(); }} />}
+      {look !== 'timeline' ? null : <Reply key={task.id} draft={task.id} placeholder={live ? `Write to ${session.teammate?.title ?? 'the session'}` : 'Write on this task'}
+        note={live ? null : <>No session is running on this, so your words are only kept here.{session && session.outcome !== 'completed' ? <> <button type="button" className="dk-link" onClick={() => void act(() => onBringBack(session.id))}>Bring the session back</button></> : null}</>}
+        onSend={async (body) => { await data.postMessage({ clientMutationId: crypto.randomUUID(), anchorIds: [task.id], body }); atEnd.current = true; again(); }} />}
     </section>
   );
 }
-
-const Ago = ({ at, now }: { at: string; now: number }) => <time className="dk-quiet" dateTime={at} title={absTime(Date.parse(at))}>{past(Date.parse(at), now)}</time>;
 
 function SubTask({ task, now, onOpen }: { task: EntitySummary; now: number; onOpen(): void }) {
   const status = task.state.kind === 'task' ? task.state.status.replace('_', ' ') : '';
   return (
     <li className="dk-sub"><button type="button" onClick={onOpen} data-testid="symphony-subtask"><span className="dk-quiet">Sub-task</span><strong>{task.title}</strong><span className="dk-quiet">{status}</span></button><Ago at={task.createdAt} now={now} /></li>
-  );
-}
-
-function Said({ message, mine, now, runsOn, onOpen }: { message: MessageView; mine: boolean; now: number; /** The model of the session, when the one that works here wrote it: then it is the same robot as above. */ runsOn: string | null; onOpen(id: EntityId, kind?: string): void }) {
-  const { body, attachments } = message.content;
-  const author = message.createdBy;
-  return (
-    <li className="dk-said" data-mine={mine || undefined} data-testid="symphony-message">
-      <p className="dk-said__who">{author.isAgent || author.kind === 'team_member' ? <Robot id={author.id} name={author.displayName} size={22} model={runsOn} /> : null}<strong>{mine ? 'You' : message.createdBy.displayName}</strong><Ago at={message.createdAt} now={now} />{message.replyCount > 0 ? <span className="dk-quiet">{message.replyCount === 1 ? '1 reply' : `${message.replyCount} replies`}</span> : null}</p>
-      <Long text={body}><Markdown source={body} onOpenEntity={(id) => onOpen(id as EntityId)} /></Long>
-      {attachments.length > 0 ? <p>{attachments.map((file) => <button key={file.fileEntityId} type="button" className="dk-link" onClick={() => onOpen(file.fileEntityId, 'file')}>{file.name}</button>)}</p> : null}
-    </li>
-  );
-}
-
-const unsent = new Map<string, string>();
-function Reply({ data, taskId, hears, onBringBack, onSent }: {
-  data: HostedColumnBundle['data']; taskId: EntityId; hears: string | null; onBringBack?: (() => void) | undefined; onSent(): void;
-}) {
-  const [words, setWords] = useState(() => unsent.get(taskId) ?? '');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
-  const sends = useEnterSends();
-  useEffect(() => { if (words) unsent.set(taskId, words); else unsent.delete(taskId); }, [taskId, words]);
-  useEffect(() => { const box = field.current; if (box) { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 200)}px`; } }, [words]);
-  const send = async (event: FormEvent) => {
-    event.preventDefault();
-    const body = words.trim();
-    if (!body || busy) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      await data.postMessage({ clientMutationId: crypto.randomUUID(), anchorIds: [taskId], body });
-      setWords((now) => (now.trim() === body ? '' : now));
-      onSent();
-    } catch (error) { setProblem(String((error as { message?: string } | null)?.message ?? error)); } finally { setBusy(false); field.current?.focus(); }
-  };
-  return (
-    <form className="dk-reply" onSubmit={(event) => void send(event)}>
-      {problem ? <p className="dk-told" role="alert">{problem}</p> : null}
-      {hears ? null : <p className="dk-note">No session is running on this, so your words are only kept here.{onBringBack ? <> <button type="button" className="dk-link" onClick={onBringBack}>Bring the session back</button></> : null}</p>}
-      <div className="dk-reply__row">
-        <textarea ref={field} rows={1} data-keeps-draft value={words} aria-label="Reply" placeholder={hears ? `Write to ${hears}` : 'Write on this task'} enterKeyHint={sends ? 'send' : 'enter'}
-          onChange={(event) => setWords(event.target.value)}
-          onKeyDown={(event) => { if (isSendKey(event, sends)) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} data-testid="symphony-reply" />
-        <button type="submit" className="dk-btn dk-btn--main" disabled={busy || !words.trim()}>Send</button>
-      </div>
-    </form>
   );
 }

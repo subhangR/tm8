@@ -22,9 +22,9 @@
  * needed the identical mount. Two copies of this file would have been the
  * second dialect of a surface whose whole point is that there is one.
  */
-import { useMemo } from 'react';
-import type { EntityId } from '@tm8/contract';
-import type { ControlHost, DetailReasons } from '../panels';
+import { useCallback, useMemo } from 'react';
+import type { EntityId, ExecutionSpawnInput } from '@tm8/contract';
+import type { ControlHost, DetailReasons, PanelTab } from '../panels';
 import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
 import { attachmentsFor } from '../files/port';
 import { AuxEntityPanel, type AuxPanelHost } from './auxPanel';
@@ -61,6 +61,10 @@ export interface HostedEntityColumnProps extends HostedColumnBundle {
   omitConnectors?: boolean | undefined;
   /** The host draws the panel's title and controls in a row of its own (`EntityDetailPanel`). */
   embeddedChrome?: EmbeddedChrome | null | undefined;
+  /** Run starts a session from here. Absent ⇒ its form says that this surface does not launch, as before. */
+  launches?: boolean | undefined;
+  /** The host chooses the section (the page, its links or its messages). Absent ⇒ the panel does, with its tabs. */
+  section?: { active: PanelTab; onChange(next: PanelTab): void } | undefined;
 }
 
 /** What stands in the place of a page that is not there to be read; null while it is, or while it may still come. */
@@ -85,10 +89,14 @@ export function HostedEntityColumn({
   onClose,
   omitConnectors,
   embeddedChrome,
+  section,
+  launches,
 }: HostedEntityColumnProps) {
   const notify = (text: string) => onNotice?.(text);
 
-  const launchPort = useLaunchPort(data, {});
+  const { spawn } = data;
+  const onSpawn = useCallback(async (input: ExecutionSpawnInput) => { await spawn(input); }, [spawn]);
+  const launchPort = useLaunchPort(data, launches ? { onSpawn } : {});
   const primaries = usePanelPrimaries({
     seam: data.seam,
     reconcileCommand: data.reconcileCommand,
@@ -167,7 +175,7 @@ export function HostedEntityColumn({
       {/* Spec D1 §5.4/§5.5 — the session outcome dialogs (fixed-position). */}
       {primaries.dialog}
       <EntityPageAge key={entityId} data={data} id={entityId} />
-      <AuxEntityPanel host={host} entityId={entityId} onOpenEntity={onOpenEntity} onClose={onClose} panelProps={{ omitConnectors, ...(embeddedChrome ? { embeddedChrome } : {}) }} />
+      <AuxEntityPanel host={host} entityId={entityId} onOpenEntity={onOpenEntity} onClose={onClose} panelProps={{ omitConnectors, ...(embeddedChrome ? { embeddedChrome } : {}), ...(section ? { activeTab: section.active, onTabChange: section.onChange } : {}) }} />
     </>
   );
 }

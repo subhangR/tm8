@@ -22,9 +22,11 @@ import { useBarMemory } from './bar-memory';
 import { sessionsInOrder, type SymphonyTask } from './symphony-model';
 import { LaunchDialog } from './LaunchDialog';
 import { useClear, type Clear } from './clear';
-import { EntityDialog, Icon, IconButton, type Opened } from './parts';
+import { EntityDialog } from './EntityDialog';
+import { Icon, IconButton, type Opened } from './parts';
 import { useSpaceTasks } from './space-tasks';
 import { RobotOf } from './Robot';
+import { Sheet } from './Sheet';
 import { StartBox } from './StartBox';
 import { add, close, follow, named, pageOfKind, tabsOf, type Place } from './tabs';
 import { TabStrip } from './TabStrip';
@@ -174,7 +176,9 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
         ) : page === 'town' ? (
           <Town key={spaceId} data={data} here={here} sessions={sessions} reads={reads} spaceName={data.spaces.find((space) => space.id === spaceId)?.name ?? 'This Space'}
             onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
-        ) : (page === 'chats' || page === 'items') && id ? (
+        ) : page === 'items' && id ? (
+          <Sheet key={id} opened={{ id, kind: known?.kind ?? 'entity' }} host={host} sessions={sessions} reads={reads} onBringBack={onBringBack} onOpen={(one, kind) => onPeek(one, kind)} onClose={() => onGo('tasks')} />
+        ) : page === 'chats' && id ? (
           <div className="dk-hosted" data-testid="symphony-item"><HostedEntityColumn {...host} key={id} entityId={id} omitConnectors onOpenEntity={(e) => onPeek(e)} onClose={() => onGo('tasks')} /></div>
         ) : (page === 'tasks' || page === 'launch') && id ? (
           shown ? (
@@ -198,7 +202,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
       ) : null}
       <Told {...clear} />
       {peek ? (
-        <EntityDialog opened={peek} host={host} onOpen={(one) => onPeek(one, undefined, peek.spaceId)} onClose={() => setPeek(null)}
+        <EntityDialog opened={peek} host={host} sessions={sessions} reads={reads} onBringBack={onBringBack} onOpen={(one, kind) => onPeek(one, kind, peek.spaceId)} onClose={() => setPeek(null)}
           onTab={(e) => { setPeek(null); inTab({ spaceId: peek.spaceId, page: pageOfKind(e.kind), id: e.id }, data.detailOf(e.id)?.title ?? null, e.kind); }} />
       ) : null}
     </div>

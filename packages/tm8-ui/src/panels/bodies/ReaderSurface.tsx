@@ -69,6 +69,10 @@ export interface ReaderSurfaceProps {
    * null ⇒ the host's slot is not mounted yet, so nothing is drawn.
    */
   toolbarSlot?: HTMLElement | null;
+  /** Where Download goes when the host wants only Edit in `toolbarSlot`. Absent ⇒ beside Edit. */
+  toolbarRestSlot?: HTMLElement | null;
+  /** The host names the doc, so a first heading that repeats its title is left out (see `ReaderBody`). */
+  titleOnce?: boolean;
   /** Where the reader's outline renders (see `ReaderBody.outlineSlot`). */
   outlineSlot?: HTMLElement | null;
   /**
@@ -288,6 +292,7 @@ export function ReaderSurface(props: ReaderSurfaceProps) {
     );
   }
 
+  const download = <DownloadDocControl detail={detail} onDownload={downloadPdf} compact={oneSurface && props.toolbarRestSlot === undefined} />;
   const barControls = (
     <>
       <EditEntryControl
@@ -297,7 +302,7 @@ export function ReaderSurface(props: ReaderSurfaceProps) {
         onEnterEdit={commands ? () => setEditing(true) : undefined}
         compact={oneSurface}
       />
-      <DownloadDocControl detail={detail} onDownload={downloadPdf} compact={oneSurface} />
+      {props.toolbarRestSlot === undefined ? download : null}
     </>
   );
   /* THE PHONE'S BAR IS TWO GLYPHS AT THE TOP RIGHT (owner ruling 2026-10-19):
@@ -310,6 +315,7 @@ export function ReaderSurface(props: ReaderSurfaceProps) {
       ) : props.toolbarSlot === undefined ? (
         <div className={oneSurface ? 'rs-bar rs-bar--phone' : 'rs-bar'}>{barControls}</div>
       ) : null}
+      {props.toolbarRestSlot ? createPortal(download, props.toolbarRestSlot) : null}
       <div className="rs-body" ref={bodyRef}>
         <ReaderBody
           detail={detail}
@@ -318,6 +324,7 @@ export function ReaderSurface(props: ReaderSurfaceProps) {
           onOpenEntity={onOpenEntity}
           fileHref={props.fileHref}
           {...(props.outlineSlot !== undefined ? { outlineSlot: props.outlineSlot } : {})}
+          {...(props.titleOnce ? { titleOnce: true } : {})}
         />
       </div>
     </div>

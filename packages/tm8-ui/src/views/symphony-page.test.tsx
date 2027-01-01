@@ -206,8 +206,28 @@ describe('TM8 Symphony', () => {
     press((await kindRows())[0]!);
     const dialog = await screen.findByTestId('symphony-dialog');
     expect(dialog.dataset['kind']).toBe('pull_request');
-    await waitFor(() => expect(dialog.querySelector('.dk-dialog__title')!.textContent).not.toBe(''));
+    await waitFor(() => expect(within(dialog).getByTestId('symphony-sheet-title').textContent).not.toBe(''));
     expect(within(dialog).queryByRole('tab')).toBeNull();
+  });
+
+  it('a doc has the same row: no second head, its rare buttons behind the dots, its links a step away and back', async () => {
+    mount('/symphony');
+    await rows();
+    show('doc');
+    press((await kindRows())[0]!);
+    const dialog = await screen.findByTestId('symphony-dialog');
+    const title = within(dialog).getByTestId('symphony-sheet-title');
+    await waitFor(() => expect(title.textContent).not.toBe(''));
+    expect(within(dialog).queryByRole('tab')).toBeNull();
+    const menu = within(dialog).getByTestId('symphony-sheet-menu');
+    expect(menu.hidden).toBe(true);
+    expect(within(menu).getByTestId('doc-download-pdf')).toBeTruthy();
+    fireEvent.click(within(dialog).getByTestId('symphony-sheet-more'));
+    expect(menu.hidden).toBe(false);
+    fireEvent.click(within(menu).getByText('Connections'));
+    expect(menu.hidden).toBe(true);
+    fireEvent.click(await within(dialog).findByTestId('symphony-sheet-back'));
+    expect(within(dialog).queryByTestId('symphony-sheet-back')).toBeNull();
   });
 
   it('a Space has one line of icons: the one that is pressed fills the list with that kind, and it stays so', async () => {
