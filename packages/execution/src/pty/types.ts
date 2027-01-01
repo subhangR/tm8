@@ -158,9 +158,15 @@ export interface PtyHostOptions {
   onPromptSettled?: (
     sessionId: string,
     deliveryId: string,
-    outcome: 'delivered' | 'unknown',
+    /** `refused`: nothing was typed. */
+    outcome: 'delivered' | 'refused' | 'unknown',
     reason?: string,
   ) => void | Promise<void>;
+  /**
+   * Where Claude Code can have its records, for a session that was not started by this process. Where one that was has
+   * them is known from its environment. See `open-dialog.ts`.
+   */
+  claudeConfigDirs?: (sessionId: string) => Promise<readonly string[]>;
   /**
    * BLOCK DETECTION — fires when a live PTY crosses the quiescence threshold in
    * either direction, and never for any other reason.

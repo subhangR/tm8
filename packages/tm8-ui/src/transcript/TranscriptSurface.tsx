@@ -178,7 +178,7 @@ export function TranscriptSurface({
           panel's "the panel is the frame".) */}
       <div className="tch-composer-wrap tr-surface__foot">
         {mayGrow ? <Behind since={behindSince} onRetry={refresh} /> : null}
-        <TranscriptComposer seam={seam} sessionId={sessionId} liveness={liveness} />
+        <TranscriptComposer seam={seam} sessionId={sessionId} liveness={liveness} onSwitchToTerminal={onSwitchToTerminal} />
       </div>
     </div>
   );
@@ -532,14 +532,17 @@ function TranscriptComposer({
   seam,
   sessionId,
   liveness,
+  onSwitchToTerminal,
 }: {
   seam: TranscriptSeam;
   sessionId: EntityId;
   liveness: SessionLiveness;
+  onSwitchToTerminal: (() => void) | undefined;
 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [held, setHeld] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
 
   const canSend = liveness === 'live';
@@ -550,6 +553,7 @@ function TranscriptComposer({
     if (!message || sending || !canSend) return;
     setSending(true);
     setFailure(null);
+    setHeld(false);
     try {
       /* `messages.post`, NOT `execution.prompt`. The latter is now a
          Server-INTERNAL delivery adapter and refuses every public caller with
@@ -563,11 +567,12 @@ function TranscriptComposer({
          it into the PTY. So the bytes still land in the terminal — they now
          also exist as a durable row, which is the whole point of the
          amendment that closed the public door. */
-      await seam.commands.postMessage({
+      const result = await seam.commands.postMessage({
         clientMutationId: nextMutationId(),
         anchorIds: [sessionId],
         body: message,
       });
+      setHeld('delivery' in result && result.delivery?.some((d) => d.targetWorkSessionId === sessionId && d.reason === 'dialog_open') === true);
       // Cleared, not echoed. There is no id to echo WITH — the turn appears
       // when the agent writes it to the transcript, and inventing a bubble here
       // would be a claim about a file this surface has not read yet.
@@ -650,6 +655,12 @@ function TranscriptComposer({
               ) : null}
             </div>
           )}
+          {held ? (
+            <p className="tr-composer__held" role="status" data-testid="transcript-composer-held">
+              Your message is kept. The agent waits for an answer in its terminal, and reads your message after that.{' '}
+              {onSwitchToTerminal ? <button type="button" className="tr-linkbtn" onClick={onSwitchToTerminal}>Open the terminal</button> : null}
+            </p>
+          ) : null}
           {failure === null ? null : (
             <p
               className="ri-attachments__refusal tr-composer__error"

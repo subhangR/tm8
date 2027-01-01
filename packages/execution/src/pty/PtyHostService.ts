@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { OutputBuffer, type ReplaySlice } from '@tm8/host';
 import {
@@ -8,6 +9,7 @@ import {
   type AgentIsolation,
 } from '../spawn/agent-isolation.js';
 import { openHere, type TerminalHandle, type TerminalStart } from './terminal.js';
+import { dialogByRecord, dialogOnScreen, type OpenDialog } from './open-dialog.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
 import type {
   AttachResult,
@@ -158,10 +160,14 @@ interface PendingPromptDelivery {
 /** Outcome `writePromptToEntry`'s closed loop concluded with, reported through
  *  {@link PtyHostOptions.onPromptSettled} for deliveries that carry a deliveryId. */
 interface PromptDeliveryOutcome {
-  outcome: 'delivered' | 'unknown';
-  /** Present only for 'unknown' — always free text, never a code. */
+  /** `refused`: not a byte was typed, and it is not stored anywhere to be typed later. */
+  outcome: 'delivered' | 'refused' | 'unknown';
+  /** Absent only for 'delivered' — always free text, never a code. */
   reason?: string;
 }
+
+/** Why a message was not typed: see `open-dialog.ts`. */
+export const DIALOG_OPEN = 'dialog_open';
 
 interface PendingPromptQueue {
   deliveries: PendingPromptDelivery[];
@@ -170,6 +176,7 @@ interface PendingPromptQueue {
   overflowWarned: boolean;
 }
 
+const DIALOG_POLL_MS = 250;
 const DEFAULT_COLS = 80;
 const DEFAULT_ROWS = 24;
 const MAX_PENDING_SNAPSHOT_BYTES = 4 * 1024 * 1024;
@@ -458,10 +465,13 @@ export class PtyHostService {
     status: PtySessionStatus,
     exitInfo: PtyExitInfo,
   ) => void | Promise<void>;
+  private readonly otherConfigDirs: PtyHostOptions['claudeConfigDirs'];
+  /** Of the sessions that were started here: what their environment says. */
+  private readonly configDirs = new Map<string, string>();
   private readonly onPromptSettled?: (
     sessionId: string,
     deliveryId: string,
-    outcome: 'delivered' | 'unknown',
+    outcome: 'delivered' | 'refused' | 'unknown',
     reason?: string,
   ) => void | Promise<void>;
   private readonly onActivityChange?: (
@@ -512,6 +522,7 @@ export class PtyHostService {
     this.onSessionStatus = options.onSessionStatus;
     this.onPromptSettled = options.onPromptSettled;
     this.onActivityChange = options.onActivityChange;
+    this.otherConfigDirs = options.claudeConfigDirs;
     this.idleAfterMs = options.idleAfterMs ?? DEFAULT_IDLE_AFTER_MS;
     this.coalesceMs = options.coalesceMs ?? DEFAULT_SEND_COALESCE_MS;
     this.coalesceMaxBytes = options.coalesceMaxBytes ?? DEFAULT_SEND_COALESCE_MAX_BYTES;
@@ -586,6 +597,8 @@ export class PtyHostService {
         sessionId, uid: launch.uid, cwd,
       });
     }
+    const configDir = env.CLAUDE_CONFIG_DIR || (env.HOME ? join(env.HOME, '.claude') : undefined);
+    if (configDir) this.configDirs.set(sessionId, configDir);
     const epoch = this.newEpoch();
     const proc = this.open({
       sessionId, epoch, file: launch.file, args: launch.args, cwd, env, cols: initialCols, rows: initialRows, tag: params.tag ?? null,
@@ -1275,6 +1288,9 @@ export class PtyHostService {
       }
     }
 
+    // A spawn's first turn needs none of this: it is seen in the input line before Enter is pressed, and not in a dialog.
+    if (!delivery.requireReadyOutput && await this.openDialog(sessionId)) return this.notInto(sessionId, delivery);
+
     if (delivery.begin) {
       // Its host may be silent, or still hand over what the terminal printed before. Until then it is not begun, and stays stored.
       const goesOn = () => this.sessions.get(sessionId) === entry && !entry.exited && !this.linesAreClosed;
@@ -1284,6 +1300,8 @@ export class PtyHostService {
         entry.mayHoldMessage = false;
         if (await this.promptStillAtCursor(entry, MESSAGE_END)) await this.submitWithVerify(sessionId, entry, '', MESSAGE_END);
       }
+      // The host may have been away for long.
+      if (goesOn() && await this.openDialog(sessionId)) return this.notInto(sessionId, delivery);
       if (!goesOn() || !(await delivery.begin())) return { outcome: 'unknown', reason: 'not_begun' };
     }
 
@@ -1519,6 +1537,12 @@ export class PtyHostService {
     await this.waitForOutputIdle(entry, PROMPT_IDLE_MS, PROMPT_PRE_SUBMIT_IDLE_TIMEOUT_MS);
     if (!isLive()) return { outcome: 'unknown', reason: 'session_replaced_or_exited' };
 
+    // A dialog can open between the typing and now. The text stays in the input line behind it, and is sent from there.
+    if (await this.openDialog(sessionId)) {
+      await this.dialogClosed(sessionId, entry);
+      if (!isLive()) return { outcome: 'unknown', reason: 'session_replaced_or_exited' };
+      if (!(await this.promptStillAtCursor(entry, tailToken))) return { outcome: 'unknown', reason: 'dialog_opened_while_typing' };
+    }
     entry.proc.write('\r');
     // No anchor to verify against: this is the pre-existing blind-submit shape
     // (a body of pure control chars), unchanged from before this change — we
@@ -1538,7 +1562,7 @@ export class PtyHostService {
       if (!stillPresent) return { outcome: 'delivered' };
 
       // Still parked at the cursor: resend Enter, unless this was the last attempt.
-      if (attempt < PROMPT_SUBMIT_ATTEMPTS) entry.proc.write('\r');
+      if (attempt < PROMPT_SUBMIT_ATTEMPTS && !(await this.openDialog(sessionId))) entry.proc.write('\r');
     }
 
     // Exhausted every attempt and our text is STILL sitting unsubmitted. Surface it
@@ -1550,6 +1574,38 @@ export class PtyHostService {
       { sessionId, reason: 'submit_unverified', attempts: PROMPT_SUBMIT_ATTEMPTS },
     );
     return { outcome: 'unknown', reason: 'submit_unverified' };
+  }
+
+  /**
+   * The dialog that waits for a person in this session's terminal, or null. See `open-dialog.ts` for how that is known.
+   * Null also where it cannot be known: an agent that says nothing and draws its dialogs in another way.
+   */
+  async openDialog(sessionId: string): Promise<OpenDialog | null> {
+    const entry = this.sessions.get(sessionId);
+    if (!entry || entry.exited) return null;
+    const { pid } = entry.proc;
+    const said = pid === null ? null : await dialogByRecord(pid, await this.configDirsOf(sessionId));
+    if (said) return said;
+    const screen = await this.readScreen(sessionId).catch(() => null);
+    return screen !== null && dialogOnScreen(screen) ? 'dialog' : null;
+  }
+
+  private async configDirsOf(sessionId: string): Promise<readonly string[]> {
+    const own = this.configDirs.get(sessionId);
+    return own ? [own] : await this.otherConfigDirs?.(sessionId).catch(() => []) ?? [];
+  }
+
+  /** One that is stored is asked for again in a few seconds. Of any other, whoever sent it is told. */
+  private notInto(sessionId: string, delivery: PendingPromptDelivery): PromptDeliveryOutcome {
+    if (!delivery.begin) this.logger.warn('PtyHostService: a dialog is open, so nothing was typed', { sessionId });
+    return { outcome: 'refused', reason: DIALOG_OPEN };
+  }
+
+  private async dialogClosed(sessionId: string, entry: PtyEntry): Promise<void> {
+    while (this.sessions.get(sessionId) === entry && !entry.exited && !this.linesAreClosed && await this.openDialog(sessionId)) {
+      await delay(DIALOG_POLL_MS);
+    }
+    await this.waitForOutputIdle(entry, PROMPT_IDLE_MS, PROMPT_PRE_SUBMIT_IDLE_TIMEOUT_MS);
   }
 
   /** Last up-to-{@link PROMPT_TAIL_TOKEN_MAX} visible chars of the body, with ANSI

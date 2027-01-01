@@ -31,7 +31,7 @@
  */
 
 export interface PromptSettlementResult {
-  outcome: 'delivered' | 'unknown';
+  outcome: 'delivered' | 'refused' | 'unknown';
   reason?: string;
 }
 
@@ -46,7 +46,7 @@ export class PromptSettlementWaiter {
   readonly resolve = (
     _sessionId: string,
     deliveryId: string,
-    outcome: 'delivered' | 'unknown',
+    outcome: 'delivered' | 'refused' | 'unknown',
     reason?: string,
   ): void => {
     const resolvePending = this.pending.get(deliveryId);

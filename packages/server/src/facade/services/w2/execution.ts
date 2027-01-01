@@ -102,6 +102,8 @@ export function refusePublicExecutionPrompt(): never {
  */
 export interface InternalPromptPty {
   hasSession(sessionId: string): boolean;
+  /** The dialog that waits for a person in its terminal. Nothing is typed until it is answered. */
+  openDialog?(sessionId: string): Promise<'permission' | 'question' | 'dialog' | null>;
   deliverPrompt(
     sessionId: string,
     content: string,
@@ -121,7 +123,7 @@ export interface InternalPromptPty {
  * matching how `InternalPromptPty` already narrows `PtyHostService`.
  */
 export interface InternalPromptDeliverySettlement {
-  awaitOutcome(deliveryId: string): Promise<{ outcome: 'delivered' | 'unknown'; reason?: string }>;
+  awaitOutcome(deliveryId: string): Promise<{ outcome: 'delivered' | 'refused' | 'unknown'; reason?: string }>;
   cancel(deliveryId: string): void;
 }
 
@@ -250,6 +252,8 @@ export async function promptInternal(
   }
 
   const result = await outcomePromise;
+  // Nothing was typed: a dialog stands open in the terminal. One that is kept still waits, and is typed when it is closed.
+  if (result.outcome === 'refused') return { outcome: 'refused', reason: result.reason ?? 'refused' };
   return result.outcome === 'delivered'
     ? { outcome: 'delivered' }
     // Plainly, not a code: the closed loop's own exhausted-retries case already
@@ -1022,6 +1026,7 @@ export interface W2ExecutionDeliveryWiring {
     readonly reserve: (intent: W2DeliveryReservationIntent) => Promise<ReservedMessageDelivery | null>;
     readonly adapter: PreReservedMessageDeliveryAdapter;
     readonly principalFor: (reservation: ReservedMessageDelivery) => unknown;
+    readonly openDialog: (sessionId: string) => Promise<'permission' | 'question' | 'dialog' | null>;
   };
   /** Types what waits in the database for sessions that run here. */
   typeWaiting(): Promise<void>;
@@ -1080,6 +1085,7 @@ export function createW2ExecutionDelivery(options: {
       reserve: (intent) => service.reserve(intent),
       adapter: service,
       principalFor: (reservation) => service.principalFor(reservation),
+      openDialog: async (sessionId) => await options.pty.openDialog?.(sessionId) ?? null,
     },
     typeWaiting: () => service.typeWaiting(),
     typeNoMore: () => { service.typeNoMore(); },
