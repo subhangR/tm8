@@ -225,7 +225,7 @@ describe('spaces.navigation counts unread once', () => {
   function navigationDb(): RecordingDb & { rpcArgs: unknown[][] } {
     const db = new RecordingDb((sql) => {
       if (sql.includes('from public.members where space_id')) return [{ entity_id: MEMBER_ENTITY }];
-      if (sql.includes("e.kind = 'channel'")) return [channelRow(CHANNEL_ID, 'general', 0), channelRow(CHANNEL_B, 'random', 1)];
+      if (sql.includes("e.kind = 'channel'") || sql.includes('/* entities:rows */')) return [channelRow(CHANNEL_ID, 'general', 0), channelRow(CHANNEL_B, 'random', 1)];
       return [];
     }) as RecordingDb & { rpcArgs: unknown[][] };
     db.rpcArgs = [];

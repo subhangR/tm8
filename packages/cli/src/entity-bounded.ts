@@ -57,7 +57,10 @@ function edgeCounts(groups: unknown): Record<string, number> {
     if (!isRecord(g) || typeof g['type'] !== 'string') continue;
     // A group that is counted says how many there are, whatever it inlined.
     const counted = isRecord(g['summary']) && typeof g['summary']['count'] === 'number' ? g['summary']['count'] : null;
-    const n = counted ?? (Array.isArray(g['edges']) ? g['edges'].length : 0);
+    const edges = Array.isArray(g['edges']) ? g['edges'] : [];
+    // The count is of the messages in it. What else the same type holds, a doc written from a session, is all there.
+    const beside = counted === null ? 0 : edges.filter((e) => isRecord(e) && isRecord(e['source']) && e['source']['kind'] !== 'message').length;
+    const n = counted === null ? edges.length : counted + beside;
     // A group with a cursor has more edges than it inlined; say so rather than undercount.
     const more = counted === null && typeof g['nextCursor'] === 'string' && g['nextCursor'].length > 0;
     out[g['type']] = (out[g['type']] ?? 0) + n;

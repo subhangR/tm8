@@ -25,7 +25,7 @@ interface Options { shape?: 'desk' | 'phone'; port?: Partial<HomePort>; board?: 
 
 async function mount(rows: AttentionRequest[] = [], { shape = 'desk', port = {}, board: answers, configure }: Options = {}) {
   const fake = fakeSeam(rows, { v2: true });
-  vi.mocked(fake.seam.entity).mockImplementation(async (id) => ({ title: `Title ${id}`, state: { kind: id.startsWith('s') ? 'work_session' : 'task' } }) as never);
+  vi.mocked(fake.seam.query).mockImplementation(async ({ filters }) => ({ page: { items: (filters?.idIn ?? []).map((id) => ({ id, title: `Title ${id}`, state: { kind: id.startsWith('s') ? 'work_session' : 'task' } })), nextCursor: null } }) as never);
   configure?.(fake);
   const doors = { openEntity: vi.fn(), openView: vi.fn(), memberName: () => null, openSession: vi.fn(), openPullRequest: vi.fn(), openAgents: vi.fn() };
   const begin = vi.fn<HomePort['begin']>(async () => ({ said: null }));

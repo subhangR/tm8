@@ -8,7 +8,7 @@
  * opened. Nobody reads the messages there. They are `messages.list`, and a
  * detail says how many there are and shows the newest.
  *
- * `summary.count` is all of them and `nextCursor` reads on from the newest, by
+ * `summary.count` is all the messages and `nextCursor` reads on from the newest, by
  * `entities.connections`. A message counts once: one that a session posted on
  * itself is with what it wrote, as the page says it ("12 messages, 5 sent").
  */
