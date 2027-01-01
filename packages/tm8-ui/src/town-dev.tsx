@@ -29,10 +29,11 @@ const now = Date.now(), earlier = (minutes: number) => new Date(now - minutes * 
 
 const isles = number('isles', 1), each = number('each', 14), rest = number('rest', 8), from = number('from', 0);
 const facts = Array.from({ length: isles }, (_, at) => {
-  const mates = Array.from({ length: each + rest }, (_, n) => { const k = at * 7 + n + from; return { id: id(6, at * 1_000 + n), name: JOBS[k % JOBS.length]!.name, model: MODELS[(k + Math.floor(k / JOBS.length)) % MODELS.length]!, avatar: n % 5 === 4 ? `bot:${JOBS[(k * 3) % JOBS.length]!.id}` : null }; });
+  const mates = Array.from({ length: each + rest }, (_, n) => { const k = at * 7 + n + from; return { id: id(6, at * 1_000 + n), name: JOBS[k % JOBS.length]!.name, model: MODELS[(k + Math.floor(k / JOBS.length)) % MODELS.length]!, avatar: n % 5 === 4 ? `bot:${JOBS[(k * 3) % JOBS.length]!.id}` : null, memories: [0, 6, 40][n % 3]! }; });
   const sessions = Array.from({ length: each }, (_, n): BoardSession => ({
-    id: id(5, at * 1_000 + n), title: TITLES[n % TITLES.length]!, teammate: n % 13 === 12 ? null : { id: mates[n]!.id, title: mates[n]!.name }, model: mates[n]!.model, agentTool: 'claude-code', project: null,
-    status: n % 6 === 4 ? 'idle' : 'running', statusSince: earlier(n % 6 === 4 ? 25 : 2), outcome: 'open', endedKind: null, startedAt: earlier(30 + n), endedAt: null,
+    id: id(5, at * 1_000 + n), title: n % 11 === 6 ? 'Move the old orders' : TITLES[n % TITLES.length]!, teammate: n % 13 === 12 ? null : { id: mates[n]!.id, title: mates[n]!.name }, model: mates[n]!.model, agentTool: 'claude-code', project: null,
+    /* One in eleven broke off. */
+    ...(n % 11 === 6 ? { status: 'failed', endedKind: 'crashed', endedAt: earlier(20) } : { status: n % 6 === 4 ? 'idle' : 'running', endedKind: null, endedAt: null }), statusSince: earlier(n % 6 === 4 ? 25 : 2), outcome: 'open', startedAt: earlier(30 + n),
     task: { id: id(7, at * 1_000 + n), title: '', status: 'in_progress' } as never, tasks: 1,
     ask: n % 7 === 2 ? { id: id(3, n), entityId: id(4, n), entityKind: 'form', words: 'Should it stay?', person: null, at: earlier(6), toMerge: false } : null, asks: n % 7 === 2 ? 1 : 0, pullRequests: [], pulls: 0,
   }));
