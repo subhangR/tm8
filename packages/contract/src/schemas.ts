@@ -1376,6 +1376,7 @@ const CollectionFiltersSchema = z.object({
   }).strict().optional(),
   skillProvider: z.string().optional(), skillLevel: z.string().optional(), skillRoot: z.string().optional(), skillMissing: z.boolean().optional(),
   skillEquipped: z.boolean().optional(),
+  unseen: z.boolean().optional(),
   readyToPull: z.boolean().optional(),
   inReviewForActorId: EntityIdSchema.optional(),
   mentionedActorId: EntityIdSchema.optional(),

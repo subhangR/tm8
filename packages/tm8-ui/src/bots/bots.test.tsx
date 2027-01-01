@@ -4,12 +4,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { HOUSE_TEAMMATE_NAMES, LAUNCH_MODEL_CATALOG } from '@tm8/contract';
 import { Avatar } from '../kit/Avatar';
 import { BotBlock } from './BotBlock';
+import { botPicture } from './bot-picture';
+import { buildBot } from './bot-model';
 import { BotDrawing } from './BotDrawing';
 import { BotFinishPicker } from './BotFinishPicker';
 import { FAMILIES, JOBS } from './characters';
-import { publishTeammateLooks } from './directory';
+import { addTeammateLooks, publishTeammateLooks } from './directory';
 import { BOT_FINISH_KEY, resetBotFinishForTest } from './finish-store';
-import { COMPANY, botAvatar, effortLook, isBotAvatar, jobForName, modelLook, pickedJob } from './resolve';
+import { crowdBody, crowdHead } from './crowd';
+import { COMPANY, botAvatar, botOf, effortLook, isBotAvatar, jobForName, modelLook, pickedJob } from './resolve';
 
 /* jsdom has no WebGL: the stage is covered in a browser, and its fallback here. */
 const bot = (root: ParentNode) => root.querySelector('[data-bot]');
@@ -73,6 +76,44 @@ describe('which bot a teammate is', () => {
   });
 });
 
+describe('a bot among many', () => {
+  const colour = () => 'rgb(10, 200, 30)';
+  it('is the same bot with fewer corners: one shape that stands on its neck', () => {
+    for (const j of [...JOBS.map((one) => one.id), 'plain']) {
+      const [near, far] = [.5, .12].map((fine) => crowdHead({ job: j, company: 'kimi', tier: 4, finish: 'toy' }, colour, fine, 1)) as [ReturnType<typeof crowdHead>, ReturnType<typeof crowdHead>];
+      expect(far.head.index!.count * 4, j).toBeLessThan(near.head.index!.count);
+      expect(far.head.index!.count / 3, j).toBeLessThan(1_000);
+      expect(crowdHead({ job: j, company: 'kimi', tier: 4, finish: 'toy' }, colour, .12, 1, false).eyes, j).toBeNull();
+      for (const { head, eyes: seen, eyeY } of [near, far]) {
+        const eyes = seen!;
+        for (const shape of [head, eyes]) { shape.computeBoundingBox(); expect([...shape.attributes.position!.array].every(Number.isFinite), j).toBe(true); }
+        expect(eyeY, j).toBeGreaterThan(eyes.boundingBox!.min.y);
+        expect(eyeY, j).toBeLessThan(eyes.boundingBox!.max.y);
+      }
+      near.head.boundingBox!.getSize(near.head.boundingBox!.min);
+      far.head.boundingBox!.getSize(far.head.boundingBox!.min);
+      for (const side of ['x', 'y', 'z'] as const) expect(Math.abs(near.head.boundingBox!.min[side] - far.head.boundingBox!.min[side]), `${j} ${side}`).toBeLessThan(.2);
+    }
+    expect(crowdBody('kimi', 'clay', colour, .12).all.index!.count / 3).toBeLessThan(400);
+  });
+  it('leaves the one on its stage as round as it was', () => {
+    const bot = buildBot({ job: 'coordinator', company: 'claude', tier: 4, effort: 0, finish: 'toy' }, colour);
+    let corners = 0;
+    bot.root.traverse((one) => { const shape = (one as { geometry?: { index: { count: number } | null; attributes: { position: { count: number } } } }).geometry; if (shape) corners += shape.index?.count ?? shape.attributes.position.count; });
+    expect(corners).toBe(76_098);
+  });
+  it('is a picture without anything of the page in it, with other eyes when it asks for them', () => {
+    const look = botOf({ name: 'Reviewer', model: 'claude-opus-5-5' });
+    for (const detail of ['small', 'full'] as const) {
+      const own = botPicture(look, 'toy', detail, (name) => (name === 'claude-glow' ? 'rgb(1, 2, 3)' : 'rgb(9, 9, 9)'));
+      expect(own.svg).not.toMatch(/var\(|NaN|undefined/);
+      expect(own.svg).toContain('rgb(1, 2, 3)');
+      expect(own.neck).toBeLessThan(own.y + own.h);
+      expect(botPicture(look, 'toy', detail, colour, 'rgb(4, 5, 6)').svg).toContain('rgb(4, 5, 6)');
+    }
+  });
+});
+
 describe('Avatar', () => {
   it('draws an agent as a bot over its letter, and a person as a letter', () => {
     const agent = render(<Avatar actorId="t1" provenance="agent" label="Reviewer" />).container;
@@ -97,6 +138,11 @@ describe('Avatar', () => {
     act(() => publishTeammateLooks(new Map([['t1', { name: 'Reviewer', model, avatar: 'bot:tester' }]])));
     expect(bot(container)?.getAttribute('data-bot-company')).toBe('chatgpt');
     expect(bot(container)?.getAttribute('data-bot')).toBe('tester');
+  });
+
+  it('knows a teammate of another Space that is on screen', () => {
+    act(() => addTeammateLooks(new Map([['far', { name: 'Mira', model: null, avatar: 'bot:tester' }]])));
+    expect(bot(render(<Avatar actorId="far" provenance="agent" label="Mira" />).container)?.getAttribute('data-bot')).toBe('tester');
   });
 
   it('shows the run’s own model and effort when it names them', () => {

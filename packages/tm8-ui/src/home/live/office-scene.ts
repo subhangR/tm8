@@ -14,14 +14,14 @@ import { buildBot } from '../../bots/bot-model';
 import type { BotFinish } from '../../bots/finish-store';
 import type { Look, Mood } from './crew';
 
-export interface Seat { id: string; who: string; mood: Mood; helpers: number; look: Look }
-export interface Plan { rooms: readonly { key: string; name: string; seats: readonly Seat[] }[]; lounge: { name: string; seats: readonly Seat[] } | null }
+export interface Seat { id: string; who: string; mood: Mood; helpers: number; look: Look; /** It started a moment ago. */ fresh: boolean }
+export interface Plan { rooms: readonly { key: string; name: string; seats: readonly Seat[] }[]; /** Where those without work stand, each trade by itself. */ corners: readonly { key: string; name: string; seats: readonly Seat[] }[] }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export interface Spot { x: number; y: number; foot: number }
 export interface OfficeScene { set(plan: Plan): void; resize(width: number, height: number, insets: Insets): void; dispose(): void }
 
 const YAW = .7, PITCH = .56, FRAME_MS = 32;
-const STEP_X = 2.45, STEP_Z = 2.35, HIGH = 2.1, GAP = .55, BOT = .62, HEAD = 1.46;
+const STEP_X = 2.45, STEP_Z = 2.35, HIGH = 2.1, GAP = .9, BOT = .62, HEAD = 1.46;
 const ROOM_COLOURS = 6;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -30,9 +30,11 @@ interface Placed extends Box { x: number; z: number }
 interface Figure { seat: Seat; group: THREE.Group; bot: THREE.Group; hands: THREE.Mesh[]; to: THREE.Vector3; size: number; leaves: boolean; phase: number; turn: number }
 
 const deskRoom = (n: number): Box => { const cols = n <= 1 ? 2 : n <= 4 ? 2 : 3; return { cols, w: cols * STEP_X + .7, d: Math.max(1, Math.ceil(Math.max(n, 2) / cols)) * STEP_Z + .95 }; };
-const loungeRoom = (n: number): Box => { const cols = 4; return { cols, w: 8.6, d: 3.6 + Math.ceil(n / cols) * 1.95 }; };
+/** Four stand round a table. More have a lounge with a sofa. */
+const ROUND = 4;
+const cornerRoom = (n: number): Box => (n <= ROUND ? { cols: 2, w: 5.6, d: 4.9 } : { cols: 4, w: 8.6, d: 3.6 + Math.ceil(n / 4) * 1.95 });
 
-/** Rooms fill columns from the back, each where there is most room left. */
+/** Rooms fill columns from the front, each where there is most room left. So the busiest stands where no wall is before it. */
 function columns(boxes: readonly Box[], cols: number): Placed[] {
   const wide = Array<number>(cols).fill(0), deep = Array<number>(cols).fill(0), where = boxes.map((box) => {
     const c = deep.indexOf(Math.min(...deep)), z = deep[c]!;
@@ -42,7 +44,7 @@ function columns(boxes: readonly Box[], cols: number): Placed[] {
   });
   const from = wide.map((_, c) => wide.slice(0, c).reduce((sum, w) => sum + w + GAP, 0));
   const w = wide.reduce((sum, one) => sum + one + GAP, -GAP), d = Math.max(...deep) - GAP;
-  return boxes.map((box, i) => ({ ...box, w: wide[where[i]!.c]!, x: from[where[i]!.c]! + wide[where[i]!.c]! / 2 - w / 2, z: where[i]!.z + box.d / 2 - d / 2 }));
+  return boxes.map((box, i) => ({ ...box, w: wide[where[i]!.c]!, x: w / 2 - from[where[i]!.c]! - wide[where[i]!.c]! / 2, z: d / 2 - where[i]!.z - box.d / 2 }));
 }
 
 /** Throws when the browser has no WebGL. */
@@ -139,6 +141,8 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
   let floor = new THREE.Group(), floorMade: { dispose(): void }[] = [];
   const ball = keep(new THREE.SphereGeometry(.1, 16, 12));
   const ringShape = keep(new THREE.RingGeometry(.7, .78, 56).rotateX(-Math.PI / 2));
+  const beamShape = keep(new THREE.CylinderGeometry(.5, .95, 4.2, 40, 1, true));
+  const beamPaint = keep(new THREE.MeshBasicMaterial({ color: office('on'), transparent: true, opacity: .2, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
   const rings = { work: paint('on', .5), start: paint('on', .9), ask: paint('ask', .9), quiet: paint('off'), free: paint('off') } satisfies Record<Mood, THREE.Material>;
   const at = (x: number, y: number, z: number, turn = 0) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
 
@@ -187,13 +191,13 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
     };
 
     placed.forEach(({ x, z, w, d, cols }, i) => {
-      const room = plan.rooms[i], left = x - w / 2, back = z - d / 2, colour = room ? `room-${i % ROOM_COLOURS + 1}` : 'lounge';
+      const room = plan.rooms[i], corner = plan.corners[i - plan.rooms.length], left = x - w / 2, back = z - d / 2, colour = room || plan.corners.length > 1 ? `room-${i % ROOM_COLOURS + 1}` : 'lounge';
       block('base', w + .24, .3, d + .24, x, -.2, z, 0, .14);
       block(colour, w, .12, d, x, -.02, z, 0, .05);
       block('wall', w + .2, HIGH, .16, x, HIGH / 2, back - .02, 0, .07);
       block('wall', .16, HIGH, d + .2, left - .02, HIGH / 2, z, 0, .07);
       /* On the floor at the front, where nobody stands before it. */
-      sign(room?.name ?? plan.lounge!.name, w - .6, x + .05, z + d / 2 - .42);
+      sign(room?.name ?? corner?.name ?? '', w - .6, x + .05, z + d / 2 - .42);
       /* Daylight on the left wall. */
       const panes = Math.max(1, Math.floor(d / 1.9));
       for (let n = 0; n < panes; n++) block('glass', .05, 1.02, 1.3, left + .07, 1.14, z - d / 2 + (n + .5) * d / panes, .35, .02);
@@ -211,6 +215,18 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
         }
         plant(x + w / 2 - .36, back + .42, 1.05);
         if (w > 7) { block('wood', 1.3, .07, .26, left + .95, .62, back + .22); block('wood', 1.3, .07, .26, left + .95, .22, back + .22); for (let b = 0; b < 6; b++) block(`room-${b % ROOM_COLOURS + 1}`, .12, .3, .2, left + .45 + b * .17, .8, back + .22, 0, .015); }
+      } else if ((corner?.seats.length ?? 0) <= ROUND) {
+        /* A table to stand at, and a screen on the wall behind it. */
+        put(paint('base'), new THREE.CylinderGeometry(1.95, 1.95, .03, 56), at(x + .1, .055, z - .1));
+        round('desk', .82, .08, x + .1, .98, z - .1);
+        round('metal', .08, .92, x + .1, .5, z - .1);
+        round('metal', .42, .05, x + .1, .09, z - .1);
+        block('lid', .5, .03, .34, x - .1, 1.04, z - .2, 0, .012);
+        round('pot', .07, .14, x + .45, 1.09, z + .05);
+        block('lid', 2.5, 1.15, .08, x + .1, 1.24, back + .12, 0, .05);
+        block('glass', 2.3, .96, .03, x + .1, 1.24, back + .175, .28, .02);
+        for (let n = 0; n < 4; n++) block(`room-${n + 1}`, .26, .2 + (n * 7 % 4) * .15, .02, x - .62 + n * .46, .9 + (n * 7 % 4) * .075, back + .2, .25, .02);
+        plant(x + w / 2 - .42, back + .46, 1.15);
       } else {
         const rug = new THREE.CylinderGeometry(1.5, 1.5, .03, 56);
         put(paint('room-5'), rug, at(left + 2.1, .055, back + 1.75));
@@ -242,14 +258,15 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
     const row = Math.floor(n / cols), inRow = Math.min(cols, seats - row * cols);
     return [x + .1 + (n % cols - (inRow - 1) / 2) * STEP_X, z - d / 2 + 1.3 + row * STEP_Z];
   };
-  const standAt = ({ x, z, d, cols }: Placed, n: number): [number, number] => {
+  const standAt = ({ x, z, d, cols }: Placed, n: number, seats: number): [number, number] => {
+    if (seats <= ROUND) return [x + .1 + (n % 2 ? 1.5 : -1.5), z - .1 + (n < 2 ? -.72 : 1.02)];
     const row = Math.floor(n / cols);
     return [x + (n % cols - (cols - 1) / 2) * 1.95 + (row % 2 ? .5 : -.2), z - d / 2 + 3.5 + row * 1.95];
   };
 
   /* ---- who is there */
   const figures = new Map<string, Figure>();
-  let plan: Plan = { rooms: [], lounge: null }, shape = '', size = { w: 0, h: 0 }, insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  let plan: Plan = { rooms: [], corners: [] }, shape = '', size = { w: 0, h: 0 }, insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   let inColumns = 0, floorPlan: readonly Placed[] = [], unit = 1, moving = true, frame = 0, last = 0;
 
   /** How large the floor can be drawn in what the page leaves free, and its middle as the camera sees it. */
@@ -310,6 +327,13 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
       small.name = 'helper';
       group.add(small);
     }
+    /* Light falls on who has just started. */
+    if (seat.fresh) {
+      const beam = new THREE.Mesh(beamShape, beamPaint);
+      beam.position.y = 2.1;
+      beam.name = 'beam';
+      group.add(beam);
+    }
     group.position.copy(from ?? to);
     const start = from || still ? 1 : .01;
     group.scale.setScalar(start);
@@ -318,10 +342,10 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
     for (const c of seat.id) hash = (hash * 31 + c.charCodeAt(0)) % 997;
     return { seat, group, bot, hands, to, size: start, leaves: false, phase: hash / 997 * Math.PI * 2, turn: YAW * .72 };
   };
-  const sameSeat = (a: Seat, b: Seat) => a.look.job === b.look.job && a.look.company === b.look.company && a.look.tier === b.look.tier && Math.min(3, a.helpers) === Math.min(3, b.helpers);
+  const sameSeat = (a: Seat, b: Seat) => a.look.job === b.look.job && a.look.company === b.look.company && a.look.tier === b.look.tier && Math.min(3, a.helpers) === Math.min(3, b.helpers) && a.fresh === b.fresh;
 
   const arrange = () => {
-    const boxes = [...plan.rooms.map(({ seats }) => deskRoom(seats.length)), ...(plan.lounge ? [loungeRoom(plan.lounge.seats.length)] : [])];
+    const boxes = [...plan.rooms.map(({ seats }) => deskRoom(seats.length)), ...plan.corners.map(({ seats }) => cornerRoom(seats.length))];
     if (boxes.length === 0) return;
     const ways = [1, 2, 3, 4].filter((n) => n <= boxes.length).map((n) => { const placed = columns(boxes, n); return { n, placed, scale: fit(placed).scale }; });
     const largest = ways.reduce((a, b) => (b.scale > a.scale ? b : a)), before = ways.find(({ n }) => n === inColumns);
@@ -329,7 +353,7 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
     const best = before && before.scale * 1.15 > largest.scale ? before : largest;
     inColumns = best.n;
     floorPlan = best.placed;
-    const now = JSON.stringify([best.placed, plan.lounge?.name, plan.rooms.map(({ name, seats }) => [name, seats.map(({ mood }) => mood)])]);
+    const now = JSON.stringify([best.placed, plan.corners.map(({ name }) => name), plan.rooms.map(({ name, seats }) => [name, seats.map(({ mood }) => mood)])]);
     if (now !== shape) {
       shape = now;
       buildFloor(plan, best.placed);
@@ -339,7 +363,7 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
     }
     const spots = new Map<string, { seat: Seat; to: THREE.Vector3 }>();
     plan.rooms.forEach(({ seats }, i) => seats.forEach((seat, n) => { const [x, z] = deskAt(best.placed[i]!, n, Math.max(seats.length, 2)); spots.set(seat.id, { seat, to: new THREE.Vector3(x, 0, z - .42) }); }));
-    plan.lounge?.seats.forEach((seat, n) => { const [x, z] = standAt(best.placed.at(-1)!, n); spots.set(seat.id, { seat, to: new THREE.Vector3(x, 0, z) }); });
+    plan.corners.forEach(({ seats }, i) => seats.forEach((seat, n) => { const [x, z] = standAt(best.placed[plan.rooms.length + i]!, n, seats.length); spots.set(seat.id, { seat, to: new THREE.Vector3(x, 0, z) }); }));
 
     /* Whoever takes up work walks over from the lounge, and back to it when it is done. */
     const lastSeen = new Map([...figures.values()].map(({ seat, group }) => [seat.who, group.position.clone()]));
@@ -375,7 +399,12 @@ export function openOffice(host: HTMLElement, { still, small, finish, onPlaced }
       if (mood === 'ask' && n === 1) hand.position.set(.82 + Math.sin(t * 8 + k) * .07, 2.02, .12);
       else hand.position.set(s * .26, .93 + (burst ? Math.max(0, Math.sin(t * 15 + k + n * Math.PI)) * .07 : 0), .5);
     });
-    one.group.children.forEach((child, n) => { if (child.name === 'helper') child.position.y = .36 + Math.abs(Math.sin(t * 3 + n + k)) * .07; });
+    one.group.children.forEach((child, n) => {
+      if (child.name === 'helper') child.position.y = .36 + Math.abs(Math.sin(t * 3 + n + k)) * .07;
+      /* The ring of who works breathes. */
+      if (child.name === 'ring') child.scale.setScalar(one.seat.fresh ? 1 + (t * .9 + k) % 1 * .45 : mood === 'work' ? 1.04 + Math.sin(t * 2.4 + k) * .07 : 1);
+      if (child.name === 'beam') child.scale.set(1 + Math.sin(t * 3) * .06, 1, 1 + Math.sin(t * 3) * .06);
+    });
   };
   const draw = (now: number) => {
     const step = Math.min(.1, (now - last) / 1000);

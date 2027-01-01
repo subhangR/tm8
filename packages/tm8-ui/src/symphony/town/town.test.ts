@@ -1,10 +1,17 @@
 /** THE TOWN: in which place a task stands, who leads whom and what they are called, and that what has a seat keeps it. */
 import { describe, expect, it } from 'vitest';
 import type { BoardSession } from '@tm8/contract';
-import { NOW, ask, back, finished, pull, session, withPull } from '../../agents-board/work-board.testkit';
+import { ME, NOW, OTHER, ask, back, checking, cutOff, failing, finished, pull, session, withPull } from '../../agents-board/work-board.testkit';
 import type { SymphonyTask } from '../symphony-model';
 import { BEDS, Land } from './land';
-import { PLACE, PLACES, percent, standsIn, townOf, whereOf, workOfTitle, type Town } from './model';
+import { isActive, Sea } from './sea';
+import { KIND, KINDS, kindOfMate, kindOfTitle } from './kinds';
+import { workIn } from './TaskList';
+import { PLACE, PLACES, standsIn, townOf, whereOf, type Town } from './model';
+import { dropOf, flightAt, lieOn, PLATFORM } from './camp';
+import { clockOf, NO_EXTRAS, type Extras, type Letter } from './extras';
+import { signOf } from './signs';
+import { farWords, isLate, restOf, restWords } from './status';
 
 const tid = (n: number) => `task-${String(n).padStart(4, '0')}`;
 const task = (n: number, some: Partial<SymphonyTask> = {}): SymphonyTask => ({
@@ -17,7 +24,7 @@ const placeOf = (one: Partial<SymphonyTask>, sessions: BoardSession[] = []) => t
 
 describe('where a task stands', () => {
   it.each([
-    ['plan', { status: 'open', group: 'resting' }], ['done', { status: 'done', group: 'done' }], ['done', { status: 'cancelled', group: 'done' }], ['review', { status: 'in_review', group: 'look' }], ['review', { group: 'look' }],
+    ['plan', { status: 'open', group: 'resting' }], ['done', { status: 'done', group: 'done' }], ['review', { status: 'in_review', group: 'look' }], ['review', { group: 'look' }],
   ] as const)('is %s by its state', (place, some) => expect(placeOf(some)).toBe(place));
   it.each([['Research map libraries', 'find'], ['Redesign the empty pages', 'design'], ['Fix the seat map', 'build'], ['Test the sign in', 'test'], ['Write the guide', 'docs'], ['Plan the release', 'plan']] as const)('is where the work in its title is done: %s', (title, place) => expect(placeOf({ title })).toBe(place));
   it('goes by the job of its teammate when the title says nothing, and is built when nobody says anything', () => {
@@ -29,7 +36,25 @@ describe('where a task stands', () => {
     expect(placeOf({ title: 'Fix it' }, [on(1, 1, withPull(pull(1, { state: 'draft' })))])).toBe('build');
     expect(placeOf({ title: 'Fix it' }, [on(1, 1, withPull(pull(1, { fetchedAt: null })))])).toBe('build');
   });
-  it('takes the first telling word of a title', () => { expect(workOfTitle('Test the new design')).toBe('check'); expect(workOfTitle('Thing')).toBeNull(); });
+});
+
+describe('the desk of a task', () => {
+  it.each([
+    ['Save trips offline', null], ['Build the login page', 'code'], ['Write the migration for payments', 'code'], ['Fix the seat map', 'fix'], ['Crash on old phones', 'fix'], ['Redesign the empty pages', 'design'], ['Test the new design', 'test'],
+    ['Add more tests for refunds', 'test'], ['Fix the flaky e2e test', 'test'], ['Review the pricing page', 'review'], ['Verify refunds', 'review'], ['New checkout page', null], ['Compare map libraries', 'find'], ['Write the guide', 'write'], ['Plan the release', 'plan'], ['Release 2.4', 'ship'],
+  ] as const)('goes by the first telling word of its title: %s', (title, kind) => expect(kindOfTitle(title)).toBe(kind));
+  it('goes by the job of its teammate where the title says nothing', () => {
+    expect(['Designer', 'Tester', 'Reviewer', 'Debugger', 'Backend engineer', 'Researcher', 'Coordinator', 'Writer', 'DevOps', 'Mira', null].map(kindOfMate)).toEqual(['design', 'test', 'review', 'fix', 'code', 'find', 'plan', 'write', 'ship', null, null]);
+    const kindAt = (one: Partial<SymphonyTask>, sessions: BoardSession[] = []) => town([task(1, one)], sessions).spots.get(tid(1))!.kind;
+    expect(kindAt({}, [on(1, 1, { teammate: { id: 'a', title: 'Designer' } as never })])).toBe('design');
+    expect(kindAt({ title: 'Fix it' }, [on(1, 1, { teammate: { id: 'a', title: 'Designer' } as never })])).toBe('fix');
+    expect(kindAt({})).toBe('other');
+  });
+  it('stays the same while the task goes from place to place', () => {
+    const spots = [{ status: 'open', group: 'resting' }, {}, { status: 'in_review', group: 'look' }].map((some) => town([task(1, { title: 'Build the login page', ...some } as never)]).spots.get(tid(1))!);
+    expect(spots.map(({ place, kind }) => [place, kind])).toEqual([['plan', 'code'], ['build', 'code'], ['review', 'code']]);
+  });
+  it('is a different one for every kind', () => expect(new Set(KINDS.map((kind) => KIND[kind].thing)).size).toBe(KINDS.length));
 });
 
 describe('who is in the town', () => {
@@ -47,11 +72,136 @@ describe('who is in the town', () => {
     expect(agents.get(session(1).id)).toMatchObject({ now: 'Run the tests', helpers: 2, mood: 'works' });
     expect(agents.get(session(2).id)).toMatchObject({ now: 'Question 1?', mood: 'asks' });
   });
+  it('is the bot of its teammate: the one that was picked or its name says, on the model it runs on, and a plain one without a teammate', () => {
+    const who = { id: 'a', title: 'Reviewer' } as never, look = (some: Partial<BoardSession>, looks?: Parameters<typeof townOf>[0]['looks']) => town([task(1)], [on(1, 1, some)], { looks }).agents.get(session(1).id)!.look;
+    expect(look({ teammate: who, model: 'claude-opus-5-5' })).toEqual({ job: 'reviewer', company: 'claude', tier: 3 });
+    const known = new Map([['a', { name: 'Reviewer', model: 'claude-haiku-5-5', avatar: 'bot:designer' }]]);
+    expect(look({ teammate: who, model: 'claude-opus-5-5' }, known)).toEqual({ job: 'designer', company: 'claude', tier: 3 });
+    expect(look({ teammate: who, model: null }, known)).toEqual({ job: 'designer', company: 'claude', tier: 1 });
+    expect(look({ teammate: null, model: 'claude-opus-5-5' })).toEqual({ job: 'plain', company: 'claude', tier: 3 });
+  });
   it('says how far a task is by its points, or else by its sub-tasks, or not at all', () => {
     const { spots } = town([task(1, { points: { done: 2, of: 5 } }), task(2), task(3, { parentId: tid(2) as never, group: 'done', status: 'done' }), task(4, { parentId: tid(2) as never })]);
-    expect(percent(spots.get(tid(1))!.far!)).toBe(40);
-    expect(spots.get(tid(2))!.far).toEqual({ done: 1, of: 2, what: 'sub-tasks' });
+    expect(spots.get(tid(1))!.far).toMatchObject({ percent: 40, points: { done: 2, of: 5 } });
+    expect(spots.get(tid(2))!.far).toEqual({ percent: 50, points: null, kids: { done: 1, of: 2 } });
     expect(spots.get(tid(4))!.far).toBeNull();
+  });
+});
+
+describe('the status of a task and of its agent', () => {
+  const at = (one: Partial<SymphonyTask>, sessions: BoardSession[] = [], some: Partial<Parameters<typeof townOf>[0]> = {}) => { const now = town([task(1, one), task(2)], sessions, some); return { spot: now.spots.get(tid(1))!, agent: now.agents.get(session(1).id) }; };
+  const idle = { status: 'idle', statusSince: back(12) } as const;
+  it('are two: the desk says how the task is, whoever is at it', () => {
+    expect(at({ status: 'open', group: 'resting' }).spot.state).toBe('todo');
+    expect(at({ status: 'open', group: 'working' }, [on(1, 1)]).spot.state).toBe('started');
+    expect(at({ status: 'in_progress', group: 'resting' }).spot).toMatchObject({ state: 'started', agents: [], broke: null });
+    expect(at({ status: 'in_review', group: 'look' }).spot.state).toBe('review');
+    expect(at({}, [on(1, 1, idle)])).toMatchObject({ spot: { state: 'started' }, agent: { mood: 'quiet', word: 'Quiet for 12 min' } });
+  });
+  it('has a lock where the task is blocked or waits for another one, and that is no question', () => {
+    const waits = at({ group: 'needs', waitsFor: [{ id: tid(2), title: 'Thing 2' }] }, [on(1, 1)]).spot;
+    expect([waits.state, waits.asks, signOf(waits)]).toEqual(['blocked', false, 'lock']);
+    expect(at({ status: 'blocked', group: 'needs' }).spot).toMatchObject({ state: 'blocked', asks: false });
+  });
+  it('leaves out what was called off', () => expect(town([task(1, { status: 'cancelled', group: 'done' })]).spots.size).toBe(0));
+  it('asks the person who looks, and says whom it asks where that is somebody else', () => {
+    const asks = (person: typeof ME | null) => at({}, [on(1, 1, { ask: ask(1, { person }), asks: 1 })], { me: ME.id });
+    expect(asks(ME)).toMatchObject({ spot: { asks: true }, agent: { mood: 'asks', word: 'Waits for you', asksYou: true } });
+    expect(asks(null).agent!.asksYou).toBe(true);
+    expect(asks(OTHER)).toMatchObject({ spot: { asks: false }, agent: { mood: 'asks', word: `Waits for ${OTHER.title}`, asksYou: false } });
+    expect(at({ asks: [{ person: OTHER.id, name: null }] }, [], { me: ME.id }).spot.asks).toBe(false);
+    expect(at({ asks: [{ person: ME.id, name: null }] }, [], { me: ME.id }).spot.asks).toBe(true);
+  });
+  it('tells a quiet one that waits for others or for checks from one that is only quiet', () => {
+    const now = town([task(1), task(2, { parentId: tid(1) as never })], [on(1, 1, idle), on(2, 2)]);
+    expect(now.agents.get(session(1).id)).toMatchObject({ mood: 'waits', word: 'Waits for its helper' });
+    expect(at({}, [on(1, 1, { ...idle, ...withPull(pull(1, checking)) })]).agent).toMatchObject({ mood: 'waits', word: 'Waits for checks' });
+  });
+  it('shows one that broke off at its desk, until somebody works there again', () => {
+    const cut = on(1, 1, cutOff);
+    expect(at({ group: 'resting' }, [cut]).spot).toMatchObject({ agents: [], broke: { id: session(1).id, mood: 'broke', word: 'Broke off: it crashed' } });
+    expect(at({}, [cut, on(2, 1)]).spot.broke).toBeNull();
+    expect(at({ status: 'done', group: 'done' }, [cut]).spot.broke).toBeNull();
+    expect(at({ group: 'resting' }, [on(1, 1, finished)]).spot.broke).toBeNull();
+    const land = new Land();
+    land.settle(town([task(1)], [on(1, 1)]), []);
+    expect(land.walkers.size).toBe(1);
+    land.settle(town([task(1, { group: 'resting' })], [cut]), []);
+    expect(land.walkers.size).toBe(0);
+  });
+  it('has its pull request beside it as a parcel', () => {
+    const parcel = (some: object) => at({}, [on(1, 1, withPull(pull(1, some)))]).spot.pull?.state ?? null;
+    expect([parcel({}), parcel(failing), parcel(checking), parcel({ state: 'draft' }), parcel({ state: 'merged' })]).toEqual(['ready', 'fix', 'checks', 'plain', null]);
+  });
+});
+
+describe('how far a task is, and how long the rest takes', () => {
+  it("goes by tm8's own count where the server has it, and says nothing where nothing can be counted", () => {
+    const far = (some: Partial<SymphonyTask>) => town([task(1, some)]).spots.get(tid(1))!.far;
+    expect(far({ points: { done: 1, of: 2 }, share: { percent: 31, kids: 4, kidsDone: 1 } })).toEqual({ percent: 31, points: { done: 1, of: 2 }, kids: { done: 1, of: 4 } });
+    expect(farWords(far({ points: { done: 1, of: 2 }, share: { percent: 31, kids: 4, kidsDone: 1 } })!)).toBe('1 of 2 points, 1 of 4 sub-tasks');
+    expect(far({ share: { percent: null, kids: 0, kidsDone: 0 } })).toBeNull();
+  });
+  const MIN = 60_000, from = NOW - 60 * MIN;
+  it('takes its pace from when its points were ticked', () => {
+    const six = Array.from({ length: 6 }, (_, n) => from + (n + 1) * 10 * MIN);
+    expect(restOf(six, { startedAt: from, open: 2, now: NOW })).toBe(20 * MIN);
+    expect(restOf(six, { startedAt: from, open: 2, now: NOW + 5 * MIN })).toBe(15 * MIN);
+  });
+  it('gives no guess with fewer than two ticks, with all at once, or when it already takes longer', () => {
+    expect(restOf([from + MIN], { startedAt: from, open: 2, now: NOW })).toBeNull();
+    expect(restOf([NOW, NOW, NOW], { startedAt: from, open: 2, now: NOW })).toBeNull();
+    expect(restOf([from + MIN, from + 3 * MIN], { startedAt: from, open: 1, now: NOW })).toBeNull();
+    expect(restOf([from - 9 * MIN, from - 5 * MIN], { startedAt: from, open: 1, now: NOW })).toBeNull();
+  });
+  it('is never said exactly', () => expect([4.2, 23, 58, 95, 240].map((n) => restWords(n * MIN))).toEqual(['about 5 min left', 'about 25 min left', 'about 1 h left', 'about 1½ h left', 'about 4 h left']));
+  it('is late after its day, or when the rest takes longer than that', () => {
+    expect(isLate('2020-01-01', null, NOW)).toBe(true);
+    expect(isLate(new Date(NOW + 30 * MIN).toISOString(), 20 * MIN, NOW)).toBe(false);
+    expect(isLate(new Date(NOW + 30 * MIN).toISOString(), 40 * MIN, NOW)).toBe(true);
+    expect(isLate(null, 40 * MIN, NOW)).toBe(false);
+  });
+});
+
+describe('what stands by the camp', () => {
+  const thing = (n: number, kind = 'doc') => ({ id: `new-${n}`, kind, title: `New ${n}`, createdAt: back(n) }) as never;
+  const loop = (some: object = {}) => ({ id: 'loop', kind: 'loop', state: { kind: 'loop', enabled: true, pausedUntil: null, lastError: null, ...some } }) as never;
+  const land = () => { const one = new Land(); one.settle(town([task(1), task(2, { parentId: tid(1) as never })], [on(1, 1), on(2, 2)]), []); return one; };
+  const extras = (some: Partial<Extras>): Extras => ({ ...NO_EXTRAS, ...some });
+  it('is a pile of what is new, at most twelve of each kind, the newest on top', () => {
+    const one = land();
+    one.dress(extras({ fresh: [...Array.from({ length: 20 }, (_, n) => thing(n)), thing(90, 'artifact'), thing(91, 'pull_request')] }), NOW);
+    expect(one.pile.filter((it) => it.what === 'papers')).toHaveLength(12);
+    expect(one.pile.filter((it) => it.what === 'papers').at(-1)!.id).toBe('new-0');
+    for (const it of one.pile) { const { x, z } = lieOn(it); expect(Math.abs(x)).toBeLessThan(PLATFORM.w / 2); expect(Math.abs(z)).toBeLessThan(PLATFORM.d / 2); }
+  });
+  it('drops what comes, and what is opened flies to where it belongs', () => {
+    const one = land();
+    one.dress(extras({ fresh: [thing(1), thing(2, 'pull_request')] }), NOW);
+    expect(one.pile.every((it) => dropOf(it.age) === 0)).toBe(true);
+    one.dress(extras({ fresh: [thing(0), thing(1)] }), NOW);
+    expect(dropOf(one.pile.find((it) => it.id === 'new-0')!.age)).toBeGreaterThan(1);
+    expect(one.flights).toMatchObject([{ what: 'box', to: [one.centres.review.x, one.centres.review.z] }]);
+    for (let n = 0; n < 40; n += 1) one.step(.1);
+    expect(one.flights).toEqual([]);
+    expect(flightAt({ what: 'box', from: [0, 0], to: [4, 2], t: 1 })).toMatchObject({ x: 4, z: 2 });
+  });
+  it('is a mailbox for a coordinator, with the letters it has not taken and a flag after ten minutes', () => {
+    const one = land(), head = session(1).id as string, letter = (n: number, minutes: number): Letter => ({ id: `l${n}`, at: NOW - minutes * 60_000, from: session(2).id, name: 'Mira', words: 'Done', purpose: null });
+    expect(one.mailboxAt(head)).not.toBeNull();
+    one.dress(extras({ mail: new Map([[head, [letter(1, 3)]]]) }), NOW);
+    expect(one.mailOf(head, NOW)).toEqual({ letters: 1, long: false });
+    expect(one.flights).toEqual([]);
+    one.dress(extras({ mail: new Map([[head, [letter(2, 0), letter(1, 11)]]]) }), NOW);
+    expect(one.mailOf(head, NOW)).toEqual({ letters: 2, long: true });
+    expect(one.flights).toMatchObject([{ what: 'letter', to: one.mailboxAt(head) }]);
+  });
+  it('is a clock where work starts by itself, and it says when a run failed', () => {
+    expect([clockOf([], NOW), clockOf([loop()], NOW), clockOf([loop({ enabled: false })], NOW), clockOf([loop(), loop({ lastError: 'timed out' })], NOW), clockOf([loop({ enabled: false, lastError: 'timed out' }), loop()], NOW)]).toEqual([null, 'on', 'off', 'failed', 'on']);
+  });
+  it('counts what is not started under a coordinator', () => {
+    const now = town([task(1), task(2, { parentId: tid(1) as never }), task(3, { parentId: tid(1) as never, status: 'open', group: 'resting' })], [on(1, 1), on(2, 2)]);
+    expect(now.teams[0]!.todo).toBe(1);
   });
 });
 
@@ -101,6 +251,7 @@ describe('the land', () => {
     expect(clash).toEqual([]);
     expect(land.walkers.size).toBe(100);
     expect(land.resting.length).toBeLessThanOrEqual(BEDS);
+    expect(land.resting[0]!.look).toEqual({ job: 'worker', company: 'other', tier: 2 });
     for (const walker of land.walkers.values()) expect(land.shore(walker.x, walker.z)).toBeLessThan(0);
     const at = [...land.walkers.values()].map((w) => `${w.x.toFixed(1)} ${w.z.toFixed(1)}`);
     expect(new Set(at).size).toBe(100);
@@ -120,5 +271,59 @@ describe('the land', () => {
     for (let n = 0; n < 400; n += 1) land.step(.1);
     expect(land.placeAt(walker.x, walker.z)).toBe('review');
     expect(land.walkers.size).toBe(1);
+  });
+});
+
+describe('the tasks beside the map', () => {
+  it('are those a session works or worked on, what waits for the person first and what is done last', () => {
+    const was = session(8, finished);
+    const all = workIn(town([
+      task(1, { group: 'done', status: 'done', session: was }), task(2, { status: 'open', group: 'resting' }), task(3), task(4, { group: 'look', status: 'in_review', session: was }), task(5, { group: 'needs', status: 'blocked' }),
+    ], [on(3, 3)]));
+    expect(all.map(({ spot }) => spot.id)).toEqual([tid(5), tid(3), tid(4), tid(1)]);
+    expect(all[1]!.agent?.id).toBe(session(3).id);
+  });
+});
+
+describe('a sea of Spaces', () => {
+  const isle = (id: string, tasks: number, agents = 0) => ({ id, name: id, mates: [], town: town(Array.from({ length: tasks }, (_, n) => task(n + 1, { status: 'open', group: 'resting' })), Array.from({ length: agents }, (_, n) => on(n + 1, n + 1))) });
+  const apart = (sea: Sea): boolean => sea.isles.every((a) => sea.isles.every((b) => {
+    if (a === b) return true;
+    const p = sea.boxOf(a.id)!, q = sea.boxOf(b.id)!;
+    return p.x1 < q.x0 || q.x1 < p.x0 || p.z1 < q.z0 || q.z1 < p.z0;
+  }));
+  it('shows a Space where somebody works or asks, or did within a day, and no other', () => {
+    const long = back(60 * 30);
+    expect(isActive([session(1)], NOW)).toBe(true);
+    expect(isActive([session(1, { status: 'idle', statusSince: back(60) })], NOW)).toBe(true);
+    expect(isActive([session(1, { status: 'idle', statusSince: long })], NOW)).toBe(false);
+    expect(isActive([session(1, { status: 'idle', statusSince: long, ask: ask(1), asks: 1 })], NOW)).toBe(true);
+    expect(isActive([session(1, { ...finished, endedAt: back(60) })], NOW)).toBe(true);
+    expect(isActive([session(1, { ...finished, endedAt: long, statusSince: long })], NOW)).toBe(false);
+    expect(isActive([], NOW)).toBe(false);
+  });
+  it('gives each an island with water round it, also when there are many, and quickly', () => {
+    const sea = new Sea(), from = performance.now();
+    sea.settle(Array.from({ length: 24 }, (_, n) => isle(`s${n}`, (n * 7) % 30)));
+    expect(sea.isles).toHaveLength(24);
+    expect(apart(sea)).toBe(true);
+    expect(performance.now() - from).toBeLessThan(4_000);
+  });
+  it('keeps an island where it is when others come and go, and makes room when one grows', () => {
+    const sea = new Sea(), at = (id: string) => { const one = sea.isles.find((i) => i.id === id)!; return [one.x, one.z]; };
+    sea.settle([isle('a', 3), isle('b', 3), isle('c', 3)]);
+    const was = at('c'), first = at('a');
+    sea.settle([isle('a', 3), isle('c', 3), isle('d', 3)]);
+    expect(at('c')).toEqual(was);
+    sea.settle([isle('a', 28, 24), isle('c', 28, 20), isle('d', 3)]);
+    expect(at('a')).toEqual(first);
+    expect(apart(sea)).toBe(true);
+  });
+  it('finds what was picked on the island it is on', () => {
+    const sea = new Sea();
+    sea.settle([isle('a', 2), { ...isle('b', 0), town: town([task(9, { status: 'open', group: 'resting' })]) }]);
+    const found = sea.where(tid(9))!;
+    expect(found.isle.id).toBe('b');
+    expect(sea.isleAt(found.x, found.z)?.id).toBe('b');
   });
 });

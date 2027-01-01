@@ -1402,6 +1402,13 @@ export interface CollectionQuery {
     skillProvider?: string; skillLevel?: string; skillRoot?: string; skillMissing?: boolean;
     /** Skills (or spells) that some actor currently equips: an incoming `equips` edge from anyone. */
     skillEquipped?: boolean;
+    /**
+     * Additive: what the caller has never opened from a list, by the rule of
+     * `KindCounts.unseen`: created since this member's baseline, with no seen
+     * mark of theirs (313). For a caller who is no member of the Space there
+     * is nothing. Only `true` narrows.
+     */
+    unseen?: boolean;
     readyToPull?: boolean; inReviewForActorId?: EntityId; mentionedActorId?: EntityId;
     /**
      * Additive (board/people wave): entities this actor WORKED, resolved

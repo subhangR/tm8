@@ -650,6 +650,12 @@ export interface EmbeddedChrome {
   outlineSlot?: HTMLElement | null;
   /** The host's title bar: the entity title, double-click to rename. */
   titleSlot?: HTMLElement | null;
+  /** Where the rarely used half of a reader's toolbar goes (Download PDF). Absent ⇒ it stays beside Edit. */
+  kindRestSlot?: HTMLElement | null;
+  /** The host's title is the only one: a body that opens by repeating it leaves that line out. */
+  titleOnce?: boolean;
+  /** The host draws this row on a phone as well, so the title goes there and the panel draws no head of its own. */
+  onPhone?: boolean;
   /** No presence / author / version footer row (the host shows the byline). */
   omitFooter?: boolean;
   /** Primaries drawn in `commonVerbsSlot` rather than `verbsSlot`. */
@@ -1600,7 +1606,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
     >
       {embeddedMenu}
       {commonBar}
-      {embedded?.titleSlot && !oneSurface
+      {embedded?.titleSlot && (!oneSurface || embedded.onPhone)
         ? createPortal(
             <EmbeddedTitle
               entityId={detail.id}
@@ -1620,7 +1626,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
             embedded.titleSlot,
           )
         : null}
-      {embedded?.verbsSlot && !oneSurface ? createPortal(barEnd, embedded.verbsSlot) : null}
+      {embedded?.verbsSlot && (!oneSurface || embedded.onPhone) ? createPortal(barEnd, embedded.verbsSlot) : null}
       {canvas || embedded || phoneReader ? null : <PanelHeader
         detail={detail}
         config={config}
@@ -1663,7 +1669,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
           keep their one implementation. The phone keeps `TabStrip`, which on
           that shell is already only the save affordance — the verbs live in the
           floating action menu there. */}
-      {embedded && !oneSurface ? null : canvas && !oneSurface ? (
+      {embedded && (!oneSurface || embedded.onPhone) ? null : canvas && !oneSurface ? (
         <div className="pn-canvas-bar" data-testid="panel-canvas-bar" ref={setCanvasBarEl}>
           {barEnd}
         </div>
@@ -2513,6 +2519,8 @@ function PanelBody(
               toolbarSlot: props.embeddedChrome.kindSlot,
               outlineSlot: props.embeddedChrome.outlineSlot ?? null,
               titleSlot: props.embeddedChrome.titleSlot ?? null,
+              ...(props.embeddedChrome.kindRestSlot !== undefined ? { toolbarRestSlot: props.embeddedChrome.kindRestSlot } : {}),
+              ...(props.embeddedChrome.titleOnce ? { titleOnce: true } : {}),
             }
           : {})}
       />

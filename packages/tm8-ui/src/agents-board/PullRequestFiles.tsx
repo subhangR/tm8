@@ -5,11 +5,13 @@
  * a file are drawn when somebody comes near it. Until then an empty box as high as they will be stands there. What is long
  * starts folded, because it is mostly made by a machine, or a file that went away. So does what has no lines, such as a picture.
  */
+import { createPortal } from 'react-dom';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { PULL_REQUEST_FILES_MAX, PULL_REQUEST_TALK_MAX, type PullRequestFile, type PullRequestLineThread } from '@tm8/contract';
 import { DiffFileBody } from '../kit/DiffView';
 import { fileRowCount, parseUnifiedDiff, type DiffLine } from '../kit/diff-parse';
 import { VectorIcon } from '../kit/VectorIcon';
+import { useBeside } from './beside';
 import { LineThread, NotReadNote, isOpenThread } from './PullRequestTalk';
 import type { Conversation, OnGitHub } from './on-github';
 import { Mark } from './parts';
@@ -57,6 +59,7 @@ export function Files({ github, talk }: { github: OnGitHub; talk: Conversation }
   const [all, setAll] = useState(false);
   /** What a person folded or opened by hand. */
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const beside = useBeside();
   const box = useRef<HTMLElement>(null);
   const whenNear = useWhenNear(box);
   useEffect(() => {
@@ -93,17 +96,25 @@ export function Files({ github, talk }: { github: OnGitHub; talk: Conversation }
 
   const wanted = find.trim().toLowerCase();
   const found = wanted === '' ? files : files.filter((file) => file.path.toLowerCase().includes(wanted));
-  const listed = all ? found : found.slice(0, FILES_AT_FIRST);
+  const listed = all || beside ? found : found.slice(0, FILES_AT_FIRST);
   const cut = !github.filesComing && files.length < talk.files;
 
   return (
     <section aria-label="Files" ref={box}>
       <h3>Files{talk.files > 0 ? <span className="ab-count">{plainCount(talk.files)}</span> : null}</h3>
       {talk.files === 0 ? <p className="ab-note">It changes no file.</p> : null}
-      {files.length > FILES_AT_FIRST ? (
+      {beside ? createPortal(
+        <ul className="ab-beside__files" aria-label="The changed files">
+          {files.map((file) => (
+            <li key={file.path}>
+              <button type="button" data-path={file.path} title={file.path} onClick={() => goTo(file)}><span className="ab-beside__name">{file.path.slice(file.path.lastIndexOf('/') + 1)}</span><ThreadCount threads={of(file.path)} /><Edits {...file} /></button>
+            </li>
+          ))}
+        </ul>, beside) : null}
+      {!beside && files.length > FILES_AT_FIRST ? (
         <label className="ab-find"><Mark art="search" size={14} /><input type="search" value={find} placeholder="Find a file" aria-label="Find a file" onChange={(event) => setFind(event.target.value)} /></label>
       ) : null}
-      <ul className="ab-files" aria-label="The changed files">
+      {beside ? null : <ul className="ab-files" aria-label="The changed files">
         {listed.map((file) => (
           <li key={file.path}>
             <button type="button" onClick={() => goTo(file)}>
@@ -114,10 +125,10 @@ export function Files({ github, talk }: { github: OnGitHub; talk: Conversation }
             </button>
           </li>
         ))}
-      </ul>
+      </ul>}
       {wanted !== '' && found.length === 0 ? <p className="ab-note">No file has “{find.trim()}” in its name.</p> : null}
       <div className="ab-files__foot">
-        {found.length > FILES_AT_FIRST ? <button type="button" className="ab-btn" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show the first ${FILES_AT_FIRST}` : `Show all ${plainCount(found.length)}`}</button> : null}
+        {!beside && found.length > FILES_AT_FIRST ? <button type="button" className="ab-btn" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show the first ${FILES_AT_FIRST}` : `Show all ${plainCount(found.length)}`}</button> : null}
         {files.length > 1 ? <button type="button" className="ab-btn" onClick={() => setFolds(new Map(files.map((file) => [file.path, !anyOpen])))}>{anyOpen ? 'Fold all edits' : 'Open all edits'}</button> : null}
         {github.filesComing ? <span className="ab-quiet" role="status">Reading the files, {plainCount(files.length)} of {plainCount(talk.files)}…</span> : null}
       </div>

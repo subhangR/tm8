@@ -83,7 +83,7 @@ function reachOf(p: BotPart): number {
   return p.y + p.r * (p.k === 'S' ? p.sy ?? 1 : 1) + (p.k === 'T' ? p.t : 0);
 }
 
-const SCALE: Readonly<Record<BotTier, number>> = { 1: .84, 2: .92, 3: 1, 4: 1.07 };
+export const SCALE: Readonly<Record<BotTier, number>> = { 1: .84, 2: .92, 3: 1, 4: 1.07 };
 const SHINE_X: Readonly<Record<string, number>> = { help: -.2, lead: -.34, check: -.36, make: -.3, data: -.34 };
 
 export interface BotDrawingProps {
@@ -129,7 +129,7 @@ export const BotDrawing = memo(function BotDrawing({ job: jobId, company, tier =
   let box = '-160 -252 320 462';
   if (small) {
     /* Head and topper fill the tile whatever their proportions. */
-    const high = job.head ? 133 : n(lift + Math.max(...parts.map(({ p }) => reachOf(p))));
+    const high = job.head ? 133 : n(lift + Math.max(0, ...parts.map(({ p }) => reachOf(p))));
     const height = high + n(under) + 24, side_ = Math.max(height, 262);
     box = [-side_ / 2, -high - 12 - (side_ - height) / 2, side_, side_].map((v) => +v.toFixed(1)).join(' ');
   }

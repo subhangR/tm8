@@ -2,12 +2,14 @@
  * THE TOWN, WORKED OUT FROM THE TASKS AND SESSIONS OF A SPACE: in which place a task belongs, who works on it, and who started
  * whom. One rule holds for all of it: a task stands where it is being worked on. No React, no reads and no drawing here.
  */
-import type { BoardSession } from '@tm8/contract';
-import { doing, isOver, nameOf } from '../../agents-board/agents';
+import type { AgentsBoard, BoardSession, WorkPullRequest } from '@tm8/contract';
+import { cutOffOf, doing, isOver, nameOf } from '../../agents-board/agents';
 import type { Doing } from '../../agents-board/port';
-import { jobOf, type FamilyId } from '../../bots/characters';
-import { jobForName, modelLook, type BotCompany } from '../../bots/resolve';
+import { botOf, type BotLook } from '../../bots/resolve';
+import type { TeammateLook } from '../../bots/directory';
 import type { SymphonyTask } from '../symphony-model';
+import { kindOfMate, kindOfTitle, type Kind } from './kinds';
+import { agentDoes, agentLeft, farOf, isLate, pullOf, taskState, type AgentWait, type Far, type PullState, type TaskState } from './status';
 
 /** Round the camp, always in these directions, so a person finds a place without looking for it. */
 export const PLACES = ['plan', 'find', 'design', 'build', 'test', 'review', 'done', 'docs'] as const;
@@ -23,41 +25,25 @@ export const PLACE: Readonly<Record<TownPlace, { name: string; says: string; at:
   docs: { name: 'Library', says: 'The docs and artifacts, and the writing in progress.', at: [-1, .84] },
 };
 
-/** What kind of work it is. An agent wears it as a hat. */
-export type Work = 'lead' | 'find' | 'design' | 'build' | 'check' | 'words';
-const HOME: Readonly<Record<Work, TownPlace>> = { lead: 'plan', find: 'find', design: 'design', build: 'build', check: 'test', words: 'docs' };
-const OF_FAMILY: Readonly<Record<FamilyId, Work>> = { lead: 'lead', build: 'build', check: 'check', data: 'find', make: 'design', ops: 'build', words: 'words', help: 'find' };
+/** Where each kind of work is done. */
+const HOME: Readonly<Record<Kind, TownPlace>> = { plan: 'plan', find: 'find', design: 'design', code: 'build', fix: 'build', test: 'test', review: 'review', write: 'docs', ship: 'build', other: 'build' };
 
-const WORDS: readonly (readonly [Work, RegExp])[] = [
-  ['check', /\b(tests?|testing|qa|verif\w*|audit\w*|regression|e2e|smoke|validat\w*|check\w*)\b/i],
-  ['design', /\b(design\w*|redesign\w*|mock-?ups?|figma|ui|ux|wireframes?|layouts?|visuals?|logo|icons?|prototypes?|illustrat\w*|sketch\w*|draw\w*|colou?rs?)\b/i],
-  ['find', /\b(research\w*|explor\w*|investigat\w*|poc|spike|compar\w*|analy[sz]\w*|evaluat\w*|study|find out|look into|look up|discover\w*)\b/i],
-  ['words', /\b(docs?|document\w*|writ\w*|copy|readme|guides?|blog|posts?|notes?|prd|brief|content|script|newsletter|reports?)\b/i],
-  ['lead', /\b(plan|plans|planning|coordinat\w*|roadmap|epic|milestones?|strateg\w*|orchestrat\w*|kick-?off)\b/i],
-  ['build', /\b(build\w*|implement\w*|fix\w*|add|refactor\w*|bugs?|code|coding|migrat\w*|integrat\w*|api|develop\w*|backend|frontend|make|deploy\w*|releas\w*|ship\w*)\b/i],
-];
-/** The first telling word of a title decides. Null: it has none. */
-export function workOfTitle(title: string): Work | null {
-  let best: Work | null = null, first = Infinity;
-  for (const [work, words] of WORDS) { const at = title.search(words); if (at >= 0 && at < first) { first = at; best = work; } }
-  return best;
-}
-/** What a teammate's name says it does. Null: a name that says no job. */
-function workOfName(name: string | null | undefined): Work | null {
-  const job = name ? jobForName(name) : 'worker';
-  return job === 'worker' ? null : OF_FAMILY[jobOf(job)!.fam];
-}
-
-export type Mood = 'asks' | 'works' | 'quiet';
+/** What a robot shows of what it does: a hand up, work, open eyes while it waits for others, closed eyes, or it lies there. */
+export type Mood = 'asks' | 'works' | 'waits' | 'quiet' | 'broke';
+const MOOD: Readonly<Record<AgentWait, Mood>> = { starting: 'works', works: 'works', person: 'asks', agents: 'waits', checks: 'waits', quiet: 'quiet' };
 export interface TownAgent {
   id: string;
   session: BoardSession;
   name: string;
   /** What it stands at. */
   spot: string;
-  company: BotCompany;
-  work: Work;
+  /** The bot of its teammate, in the colours of the model it runs on. */
+  look: BotLook;
   mood: Mood;
+  /** What it does, or what it waits for: "Working", "Waits for checks". */
+  word: string;
+  /** Its question is for the person who looks, or for nobody in particular. */
+  asksYou: boolean;
   /** What it does at the moment, in its own words where they are known. */
   now: string;
   /** How many helpers it has at work inside its session. */
@@ -70,14 +56,25 @@ export interface TownSpot {
   id: string;
   title: string;
   place: TownPlace;
+  /** What kind of work it is. Its desk shows it. */
+  kind: Kind;
   /** Null: a session that works on no task of this Space. */
   task: SymphonyTask | null;
   agents: readonly string[];
+  /** Where the task stands, whoever works on it. */
+  state: TaskState;
+  /** It waits for an answer of the person who looks, or of nobody in particular. */
   asks: boolean;
   far: Far | null;
+  /** About how long the rest takes, in milliseconds. Null: nobody can say. */
+  rest: number | null;
+  /** Its day has passed, or comes before the rest is done. */
+  late: boolean;
+  /** The one that worked on it until it broke off. Nobody took its place. */
+  broke: TownAgent | null;
+  /** Its open pull request that needs the most. */
+  pull: { pull: WorkPullRequest; state: PullState } | null;
 }
-/** How far it is: its points, or else its sub-tasks. Null where neither says anything. */
-export interface Far { done: number; of: number; what: 'points' | 'sub-tasks' }
 
 export interface TownTeam {
   /** The session that started the others. */
@@ -86,6 +83,8 @@ export interface TownTeam {
   nick: string;
   /** Where most of its work is. */
   place: TownPlace;
+  /** So many tasks under its own are not started. */
+  todo: number;
 }
 export interface Town {
   spots: ReadonlyMap<string, TownSpot>;
@@ -100,21 +99,16 @@ export interface Town {
 const NICKS = ['Mango', 'Kiwi', 'Fig', 'Guava', 'Papaya', 'Cherry', 'Melon', 'Apple', 'Lychee', 'Coconut', 'Pear', 'Grape', 'Banana', 'Jamun', 'Lemon', 'Almond', 'Walnut', 'Cashew', 'Pepper', 'Ginger', 'Basil', 'Clove', 'Sesame', 'Cocoa', 'Biscuit', 'Waffle', 'Noodle', 'Pickle', 'Dumpling', 'Cookie', 'Peanut', 'Toffee', 'Muffin', 'Bagel', 'Samosa', 'Pretzel'] as const;
 export const scatter = (words: string): number => { let h = 7; for (const c of words) h = (h * 31 + c.charCodeAt(0)) % 99_991; return h; };
 
-const farOf = (task: SymphonyTask, kids: readonly SymphonyTask[]): Far | null => {
-  if (task.points.of > 0) return { done: task.points.done, of: task.points.of, what: 'points' };
-  return kids.length > 0 ? { done: kids.filter((kid) => kid.group === 'done').length, of: kids.length, what: 'sub-tasks' } : null;
-};
-export const percent = (far: Far): number => Math.round((Math.min(far.done, far.of) / far.of) * 100);
+/** Its title says it, or else the teammate that works or worked on it. A task that was split up and says nothing is a plan. */
+const kindOf = (task: SymphonyTask, kids: readonly SymphonyTask[], sessions: readonly BoardSession[]): Kind =>
+  kindOfTitle(task.title) ?? (kids.length > 0 ? 'plan' : kindOfMate((sessions[0] ?? task.session)?.teammate?.title) ?? 'other');
 
-function placeOf(task: SymphonyTask, kids: readonly SymphonyTask[], sessions: readonly BoardSession[]): TownPlace {
+function placeOf(task: SymphonyTask, kind: Kind, sessions: readonly BoardSession[]): TownPlace {
   if (task.group === 'done') return 'done';
   const waits = sessions.some((s) => s.pullRequests.some((pr) => pr.state === 'open' && pr.fetchedAt !== null));
   if (task.status === 'in_review' || task.group === 'look' || waits) return 'review';
   if (sessions.length === 0 && task.status === 'open') return 'plan';
-  const named = workOfTitle(task.title);
-  if (named) return HOME[named];
-  if (kids.length > 0) return 'plan';
-  return HOME[workOfName((sessions[0] ?? task.session)?.teammate?.title) ?? 'build'];
+  return HOME[kind];
 }
 
 /** One name for one team, and two teams never share one. */
@@ -135,35 +129,60 @@ export interface TownFacts {
   doing?: ReadonlyMap<string, Doing> | null | undefined;
   /** Who started a session: a chat or another session, as tm8 recorded it. */
   launchedBy?: ReadonlyMap<string, string | null> | undefined;
+  /** The teammates of the Space: a bot can be picked, and then the name does not say which it is. */
+  looks?: ReadonlyMap<string, TeammateLook> | undefined;
   now: number;
+  /** About how long the rest of a task takes, in milliseconds, where that can be said. */
+  rest?: ReadonlyMap<string, number> | undefined;
+  /** The person who looks, as a member of this Space. Null: not known. */
+  me?: string | null | undefined;
   /** The town as it was. Teams keep their names, and move only when most of their work has. */
   before?: Town | null | undefined;
 }
 
-export function townOf({ tasks, sessions, doing: steps, launchedBy, now, before }: TownFacts): Town {
+const DAY = 86_400_000;
+
+export function townOf({ tasks: all, sessions, doing: steps, launchedBy, looks, now, me, rest, before }: TownFacts): Town {
+  /* What was called off is not on the map. */
+  const tasks = new Map([...all].filter(([, task]) => task.status !== 'cancelled'));
+  /** A question to somebody else is not for the person who looks. */
+  const mine = (person: string | null): boolean => person === null || !me || person === me;
   const kids = new Map<string, SymphonyTask[]>();
   for (const task of tasks.values()) if (task.parentId) kids.set(task.parentId, [...(kids.get(task.parentId) ?? []), task]);
   const live = new Map(sessions.filter((s) => !isOver(s)).map((s) => [s.id as string, s]));
   const at = new Map<string, BoardSession[]>();
   for (const s of live.values()) if (s.task && tasks.has(s.task.id)) at.set(s.task.id, [...(at.get(s.task.id) ?? []), s]);
 
+  const of = new Map<string, BoardSession[]>();
+  for (const s of sessions) if (s.task) of.set(s.task.id, [...(of.get(s.task.id) ?? []), s]);
+  const robot = (s: BoardSession, spot: string) => {
+    return { id: s.id as string, session: s, name: s.teammate?.title ?? nameOf(s), spot, look: botOf(s.teammate && (looks?.get(s.teammate.id) ?? { name: s.teammate.title ?? '' }), s.model), lead: null };
+  };
+  const cut = new Map<string, BoardSession>();
+  for (const s of cutOffOf({ sessions: [...sessions], since: new Date(now - DAY).toISOString() } as AgentsBoard, now).flatMap((one) => one.sessions)) if (s.task && !cut.has(s.task.id)) cut.set(s.task.id, s);
+
   const spots = new Map<string, TownSpot>();
   for (const task of tasks.values()) {
-    const on = task.group === 'done' ? [] : at.get(task.id) ?? [];
-    spots.set(task.id, { id: task.id, title: task.title, place: placeOf(task, kids.get(task.id) ?? [], on), task, agents: on.map((s) => s.id), asks: task.group === 'needs', far: farOf(task, kids.get(task.id) ?? []) });
+    const on = task.group === 'done' ? [] : at.get(task.id) ?? [], state = taskState(task, on.length > 0), last = state === 'done' || on.length > 0 ? undefined : cut.get(task.id);
+    const kind = kindOf(task, kids.get(task.id) ?? [], on);
+    spots.set(task.id, { id: task.id, title: task.title, place: placeOf(task, kind, on), kind, task, agents: on.map((s) => s.id), state,
+      asks: state !== 'done' && (task.asks ?? []).some((one) => mine(one.person)), far: farOf(task, kids.get(task.id) ?? []), pull: state === 'done' ? null : pullOf(of.get(task.id) ?? [], now),
+      rest: rest?.get(task.id) ?? null, late: state !== 'done' && isLate(task.due, rest?.get(task.id) ?? null, now),
+      broke: last ? { ...robot(last, task.id), mood: 'broke', word: agentLeft(last), asksYou: false, now: agentLeft(last), helpers: 0 } : null,
+    });
   }
-  const agents = new Map<string, TownAgent>();
+  const agents = new Map<string, TownAgent>(), asks = new Map<string, { you: boolean; name: string | null } | null>();
   for (const s of live.values()) {
     const task = s.task ? tasks.get(s.task.id) : undefined;
-    const work = workOfName(s.teammate?.title) ?? workOfTitle(task?.title ?? s.title ?? '') ?? 'build';
+    const kind = kindOfTitle(s.title ?? '') ?? kindOfMate(s.teammate?.title) ?? 'other';
     const known = steps?.get(s.id);
     const spot = task && task.group !== 'done' ? task.id : s.id;
-    const asks = s.ask !== null || (task?.group === 'needs' && task.status !== 'blocked');
-    if (spot === s.id) spots.set(s.id, { id: s.id, title: nameOf(s), place: HOME[workOfTitle(s.title ?? '') ?? work], task: null, agents: [s.id], asks, far: null });
-    agents.set(s.id, {
-      id: s.id, session: s, name: s.teammate?.title ?? nameOf(s), spot, company: modelLook(s.model).company, work, mood: asks ? 'asks' : s.status === 'idle' ? 'quiet' : 'works',
-      now: s.ask ? s.ask.words : doing(s, now, known), helpers: known?.helpers ?? 0, lead: null,
-    });
+    /* What it asks itself, or what is asked on its task. */
+    const asked = [...(s.ask ? [{ person: s.ask.person?.id ?? null, name: s.ask.person?.title ?? null }] : []), ...(spot === s.id ? [] : task?.asks ?? [])], yours = asked.some((one) => mine(one.person));
+    if (spot === s.id) spots.set(s.id, { id: s.id, title: nameOf(s), place: HOME[kind], kind, task: null, agents: [s.id], state: 'started', asks: yours, far: null, rest: null, late: false, broke: null, pull: pullOf([s], now) });
+    if (yours) spots.get(spot)!.asks = true;
+    asks.set(s.id, asked.length > 0 ? { you: yours, name: asked.find((one) => one.name)?.name ?? null } : null);
+    agents.set(s.id, { ...robot(s, spot), mood: 'works', word: '', asksYou: asked.length > 0 && yours, now: s.ask ? s.ask.words : doing(s, now, known), helpers: known?.helpers ?? 0 });
   }
 
   /* Who started whom. Where nothing recorded it, the session on the task above is the one that handed the work out. */
@@ -177,6 +196,13 @@ export function townOf({ tasks, sessions, doing: steps, launchedBy, now, before 
   }
   const led = new Map<string, TownAgent[]>();
   for (const agent of agents.values()) if (agent.lead) led.set(agent.lead, [...(led.get(agent.lead) ?? []), agent]);
+  /* What one waits for shows only once it is known who it started. */
+  for (const agent of agents.values()) {
+    const { state, word } = agentDoes(agent.session, { asked: asks.get(agent.id) ?? null, helpers: agent.helpers, kids: (led.get(agent.id) ?? []).filter((kid) => kid.session.status !== 'idle').length, now });
+    agent.mood = MOOD[state];
+    agent.word = word;
+    if (state === 'agents' || state === 'checks' || state === 'quiet') agent.now = word;
+  }
   const heads = [...led.keys()].sort();
   const names = nicksFor(heads, new Map(before?.teams.map((team) => [team.head, team.nick])));
   const nicks = new Map<string, string>(names);
@@ -189,9 +215,10 @@ export function townOf({ tasks, sessions, doing: steps, launchedBy, now, before 
     for (const kid of all) { const place = spots.get(kid.spot)!.place; votes.set(place, (votes.get(place) ?? 0) + 1); }
     const most = PLACES.filter((place) => votes.has(place)).sort((a, b) => votes.get(b)! - votes.get(a)!)[0]!;
     const was = before?.teams.find((team) => team.head === head)?.place;
-    return { head, kids: all.filter((kid) => !led.has(kid.id)).map((kid) => kid.id), nick: names.get(head)!, place: was && (votes.get(was) ?? 0) + 1 >= votes.get(most)! && votes.has(was) ? was : most };
+    const todo = (kids.get(agents.get(head)!.spot) ?? []).filter((task) => spots.get(task.id)?.state === 'todo').length;
+    return { head, kids: all.filter((kid) => !led.has(kid.id)).map((kid) => kid.id), nick: names.get(head)!, todo, place: was && (votes.get(was) ?? 0) + 1 >= votes.get(most)! && votes.has(was) ? was : most };
   });
-  return { spots, agents, teams, nicks, made: [...tasks.values()].reduce((sum, task) => sum + task.made, 0) };
+  return { spots, agents, teams, nicks, made: [...tasks.values()].reduce((sum, task) => sum + task.made - (task.pulls ?? 0), 0) };
 }
 
 /** What stands in a place: its desks, and the agents of the teams that have their round beside it. */

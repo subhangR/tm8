@@ -11,6 +11,7 @@ import type { BarProps } from './Bar';
 import { apart, resting } from './apart';
 import { useKindTree, type KindTree } from './kind-tree';
 import { Icon, IconButton } from './parts';
+import { lookAt } from './looks';
 import { Robot } from './Robot';
 import { pageOfKind } from './tabs';
 
@@ -75,7 +76,7 @@ export function MakeMenu({ spaceName, onPick, onClose }: { spaceName: string; on
 /* ------------------------------------------------------ the tree of one kind */
 
 const ROWS = 25;
-interface ListProps extends Pick<BarProps, 'data' | 'memory' | 'page' | 'id' | 'onGo' | 'onTab' | 'onPeek'> { spaceId: SpaceId; kind: EntityKind; onUnder(id: EntityId): void; naming: EntityId | null; field(depth: number): React.ReactNode }
+interface ListProps extends Pick<BarProps, 'data' | 'memory' | 'page' | 'id' | 'onGo' | 'onTab' | 'onPeek'> { spaceId: SpaceId; kind: EntityKind; onUnder(id: EntityId): void; naming: EntityId | null; field(depth: number): React.ReactNode; /** The task a session works on, where that is known. */ taskOf?: ((sessionId: string) => EntityId | null) | undefined }
 
 export function KindList(props: ListProps) {
   const { data, spaceId, kind } = props;
@@ -108,11 +109,12 @@ export function KindList(props: ListProps) {
 const SAID: Readonly<Record<string, string>> = { running: 'Running', interrupted: 'Interrupted', completed: 'Completed', stopped: 'Stopped' };
 
 function KindRow({ row, depth, all, ...props }: ListProps & { row: EntitySummary; depth: number; all: KindTree }) {
-  const { memory, id, spaceId, kind, naming, onUnder, field, onGo, onTab, onPeek } = props;
+  const { memory, id, spaceId, kind, naming, onUnder, field, taskOf, onGo, onTab, onPeek } = props;
   const count = all.countOf(row);
   const key = `in:${row.id}`;
   const open = count > 0 && memory.isOpen(key) === true;
-  const current = id === row.id;
+  const task = kind === 'work_session' ? taskOf?.(row.id) ?? null : null;
+  const current = id === row.id || (task !== null && id === task);
   const [failed, setFailed] = useState(false);
   const { openUp } = all;
   useEffect(() => { if (open) { setFailed(false); openUp(row.id).catch(() => setFailed(true)); } }, [open, openUp, row.id]);
@@ -122,13 +124,14 @@ function KindRow({ row, depth, all, ...props }: ListProps & { row: EntitySummary
   const title = row.title || `Untitled ${getKind(kind).label.toLowerCase()}`;
   const page = pageOfKind(kind);
   /* A session and a chat need the whole panel. The rest opens over what is on the screen, as it does from a task. */
-  const go = () => (kind === 'work_session' || kind === 'chat' ? onGo(spaceId, page, row.id) : onPeek(row.id, kind, spaceId));
+  /* A session is shown on its task, so what belongs to it is there too. */
+  const go = () => (task ? (lookAt(task, 'session'), onGo(spaceId, 'tasks', task)) : kind === 'work_session' || kind === 'chat' ? onGo(spaceId, page, row.id) : onPeek(row.id, kind, spaceId));
   const inset = `calc(${Math.min(depth, 8)} * var(--dk-step))`;
   return (
     <li data-testid="symphony-kind-row" data-id={row.id}>
       <div className="dk-row" data-current={current || undefined} style={{ paddingInlineStart: inset }}>
         <button type="button" className="dk-turn" data-open={open || undefined} aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} what is in ${title}`} hidden={count === 0} onClick={() => memory.set(key, !open)}><Icon art="turn" size={12} /></button>
-        <button type="button" className="dk-row__main" aria-current={current ? 'page' : undefined} title={state ? `${title}: ${SAID[state]}` : title} {...resting(() => { if (spaceId === props.data.spaceId) props.data.pull?.(row.id); })} {...apart(go, () => onTab({ spaceId, page, id: row.id }, title, kind))}>
+        <button type="button" className="dk-row__main" aria-current={current ? 'page' : undefined} title={state ? `${title}: ${SAID[state]}` : title} {...resting(() => { if (spaceId === props.data.spaceId) props.data.pull?.(row.id); })} {...apart(go, () => (task ? (lookAt(task, 'session'), onTab({ spaceId, page: 'tasks', id: task }, title, 'task')) : onTab({ spaceId, page, id: row.id }, title, kind)))}>
           {row.state.kind === 'team_member' ? <Robot id={row.id} name={title} size={20} model={row.state.model} /> : <KindIcon kind={kind} size={14} />}
           <span className="dk-row__title">{title}</span>
           {state ? <span className="dk-live" data-state={state}><span className="dk-sr">{SAID[state]}</span></span> : null}

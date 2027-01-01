@@ -12,9 +12,11 @@
  * not call it ready although nothing stops the merge, the confirmation says so in the same words (`onDoubt`).
  */
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { groupOf, pullRequestState, shortCommit, whyNotRead, type PullRequestCheck, type PullRequestPage as Page, type PullRequestThread, type WorkTone } from '@tm8/contract';
 import { absTime, useNow } from '../kit/time';
 import { readAt, when } from '../observability/words';
+import { useBeside } from './beside';
 import { gitHubText } from './github-text';
 import { useOnGitHub, type Conversation, type OnGitHub } from './on-github';
 import { Commit, Door, Face, Facts, Marks, Stale, State, useFirst, waitingFor } from './parts';
@@ -103,19 +105,36 @@ function Read({ page, github, now, onOpenEntity, onMerge }: { page: Page; github
   const headRef = pr.headRef ?? talk?.headRef;
   const baseRef = pr.baseRef ?? talk?.baseRef;
   const moved = open && pr.headSha && talk?.headSha && talk.headSha.toLowerCase() !== pr.headSha.toLowerCase() ? talk.headSha : null;
+  const beside = useBeside();
+  /* With a list of its parts beside it, the page is what one reads: what is fine, and what is looked up rarely, is folded. */
+  const calm = beside !== undefined;
+  const goTo = (part: string) => {
+    const section = box.current?.querySelector<HTMLElement>(`[aria-label="${part}"]`);
+    if (section instanceof HTMLDetailsElement) section.open = true;
+    section?.scrollIntoView({ block: 'start' });
+  };
+  const about = gitHubText(talk?.text ?? '') !== '';
+  const tone = checksSaid(ran.checks);
   const named = (entity: { id: string; title: string | null }, none: string) => (
     onOpenEntity ? <Door open={() => onOpenEntity(entity.id)}>{entity.title ?? none}</Door> : <>{entity.title ?? none}</>);
   return (
     <div className="ab-pr__parts" ref={box}>
+      {beside ? createPortal(
+        <nav className="ab-beside" aria-label="Parts of this pull request">
+          {about ? <button type="button" onClick={() => goTo('Description')}>Description</button> : null}
+          {talk ? <button type="button" data-after onClick={() => goTo('Comments')}>Comments</button> : null}
+          <button type="button" data-after onClick={() => goTo('Checks')}>Checks</button>
+          <button type="button" data-after onClick={() => goTo('In tm8')}>In tm8</button>
+        </nav>, beside) : null}
       <header className="ab-pr__head">
         <div className="ab-pr__line">
           <a className="ab-door ab-num" href={pr.url} target="_blank" rel="noreferrer" title={`${pr.repository} #${pr.number}, on GitHub`}>#{pr.number}</a>
           <State word={word.word} tone={word.tone} strong />
           {headRef ? <span className="ab-pr__refs"><code className="ab-code">{headRef}</code>{baseRef ? <> into <code className="ab-code">{baseRef}</code></> : null}</span> : null}
           {talk ? <Edits {...talk} /> : null}
-          <button type="button" className="ab-door ab-pr__ran" onClick={() => box.current?.querySelector('[aria-label="Checks"]')?.scrollIntoView({ block: 'start' })}><State {...checksSaid(ran.checks)} /></button>
+          <button type="button" className="ab-door ab-pr__ran" onClick={() => goTo('Checks')}><State {...checksSaid(ran.checks)} /></button>
           <Out href={pr.url}>On GitHub</Out>
-          {mergeable && onMerge ? <button type="button" className="pn-btn pn-btn--primary" onClick={onMerge}>{`Merge${pr.headSha ? ` ${shortCommit(pr.headSha)}` : ''}…`}</button> : null}
+          {mergeable && onMerge && !calm ? <button type="button" className="pn-btn pn-btn--primary" onClick={onMerge}>{`Merge${pr.headSha ? ` ${shortCommit(pr.headSha)}` : ''}…`}</button> : null}
         </div>
         <p className="ab-pr__why">{why}{open ? <> <b data-person={move.person || undefined}>Who acts now: {move.text}</b></> : null}</p>
         {moved ? <p className="ab-note">GitHub has a newer commit, <Commit sha={moved} />. What tm8 says about the merge is about <Commit sha={pr.headSha!} />, which it read last.</p> : null}
@@ -124,13 +143,13 @@ function Read({ page, github, now, onOpenEntity, onMerge }: { page: Page; github
       {!talk && !github.failure ? <p className="ab-note" role="status">Reading its edits and comments from GitHub…</p> : null}
       {talk ? (
         <>
-          {gitHubText(talk.text) === '' ? null : <section aria-label="Description"><h3>Description</h3><Written text={talk.text} lines={10} /></section>}
+          {!about ? null : <section aria-label="Description"><h3>Description</h3><Written text={talk.text} lines={10} /></section>}
           <Files github={github} talk={talk} />
           <Comments talk={talk} />
         </>
-      ) : github.failure ? <Threads threads={page.threads} /> : null}
-      <section aria-label="In tm8">
-        <h3>In tm8</h3>
+      ) : github.failure && !(calm && page.threads.length === 0) ? <Threads threads={page.threads} /> : null}
+      {calm ? <Checks {...ran} state={pr.state} folded={tone.tone !== 'block' ? tone.word : null} /> : null}
+      <Part name="In tm8" folded={calm ? 'Its task, its agent and what happened' : null}>
         <div className="ab-pr__sides">
           {open ? <section><h4>What the merge needs</h4><Marks label="What the merge needs" items={needsOf(pr, now)} /></section> : null}
           <section>
@@ -159,22 +178,28 @@ function Read({ page, github, now, onOpenEntity, onMerge }: { page: Page; github
             ]} />
           </section>
           <Story page={page} />
-          <section>
+          {calm ? null : <section>
             <h4>Not recorded</h4>
             <p className="ab-note">Reviews by agents, test runs before the pull request, and where it runs.</p>
-          </section>
+          </section>}
         </div>
-      </section>
-      <Checks {...ran} state={pr.state} />
+      </Part>
+      {calm ? null : <Checks {...ran} state={pr.state} folded={null} />}
     </div>
   );
 }
 
-function Checks({ checks, sha, state, more: cut }: ReturnType<typeof checksOf> & { state: Page['pullRequest']['state'] }) {
+/** A part of the page. `folded`: it opens on a press, and this is what it says until then. */
+function Part({ name, count, folded, children }: { name: string; count?: number; folded: string | null; children: ReactNode }) {
+  const title = <>{name}{count ? <span className="ab-count">{count}</span> : null}</>;
+  return folded === null ? <section aria-label={name}><h3>{title}</h3>{children}</section>
+    : <details className="ab-fold" aria-label={name}><summary><h3>{title}</h3><span className="ab-quiet">{folded}</span></summary>{children}</details>;
+}
+
+function Checks({ checks, sha, state, more: cut, folded }: ReturnType<typeof checksOf> & { state: Page['pullRequest']['state']; folded: string | null }) {
   const { shown, more } = useFirst(checks, 30);
   return (
-    <section aria-label="Checks">
-      <h3>Checks{checks.length > 0 ? <span className="ab-count">{checks.length}</span> : null}</h3>
+    <Part name="Checks" count={checks.length} folded={checks.length === 0 ? null : folded}>
       {checks.length === 0 ? <p className="ab-note">{sha ? <>tm8 has none for commit <Commit sha={sha} />.</> : 'None is recorded.'}{state === 'open' ? ' Look at it on GitHub before you merge.' : ''}</p> : (
         <ul className="ab-checks">
           {shown.map((check) => {
@@ -191,7 +216,7 @@ function Checks({ checks, sha, state, more: cut }: ReturnType<typeof checksOf> &
       )}
       {more}
       {cut ? <p className="ab-note">GitHub has more checks than the first {checks.length}.</p> : null}
-    </section>
+    </Part>
   );
 }
 
