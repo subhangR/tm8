@@ -422,3 +422,14 @@
   --pn-bot-other-deep: #8f8265;
   --pn-bot-other-glow: #fff6e0;
 }
+
+/* THE FACTORY LOOK'S OWN COLOURS (styles/factory.css): the sidebar's pastel ramp
+   and its selected row. */
+:root {
+  --fx-sidebar: linear-gradient(168deg, #DFF3EE 0%, #F3DDE8 54%, #DCEBF5 100%);
+  --fx-selected: rgba(190, 142, 172, 0.30);
+}
+:root[data-tm8-foundation='builtin:factory-dark'] {
+  --fx-sidebar: linear-gradient(168deg, #1B2A2A 0%, #2B2029 54%, #1C2632 100%);
+  --fx-selected: rgba(231, 211, 221, 0.15);
+}

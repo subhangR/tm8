@@ -137,6 +137,7 @@ const DESKTOP_ONLY: Record<string, string> = {
   '.crf-hsw__tabs': 'craft — the desktop’s top band; on the phone the header names the craft',
   '.cpt__tabs': 'craft — the desktop’s top band; on the phone a page is a screen of its own',
   '.project-browser__roots': 'project browser — desktop settings only',
+  '.ov-views': 'overview panel — beside the desktop shell only, no phone mount',
   '.pr-body': 'prompts screen — no phone route',
   '.pr-text': 'prompts screen — no phone route',
   '.stg-scroll': 'story graph — no phone layout',

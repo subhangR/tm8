@@ -19,6 +19,7 @@ import { getRailStore } from '../runtime/railStore';
 import { getWorkspaceListStore } from '../bridge/workspaceList';
 import { PanelResizer } from '../../kit/PanelResizer';
 import { VectorIcon } from '../../kit/VectorIcon';
+import { WithOverview } from '../../overview/WithOverview';
 import { isWorkspaceKind, type KindId } from '../runtime/types';
 import { noticeOfToast } from './toastNotice';
 import { Browser } from './Browser';
@@ -64,6 +65,8 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
      and « on that row collapses the panel to leave the rail alone. */
   const pinnedRail = useMemo(() => isPinnedRailEnabled(), []);
   const panelCollapsed = pinnedRail && (navCollapsedStored ?? false);
+  const sidebarOpen = useStore(getRailStore(spaceId), (s) => s.sidebarOpen);
+  const sidebar = pinnedRail && sidebarOpen;
   const bounds = useMemo(() => browserBounds(), []);
   const [railAnimating, setRailAnimating] = useState(false);
   const railMounted = useRef(false);
@@ -75,7 +78,7 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
     setRailAnimating(true);
     const timer = window.setTimeout(() => setRailAnimating(false), 400);
     return () => window.clearTimeout(timer);
-  }, [railExpanded]);
+  }, [railExpanded, sidebarOpen]);
 
   const { onNotice, navigateView } = gate;
   useEffect(
@@ -169,11 +172,12 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
     /* The navigator rides the same persisted width (§10: the stored field is
        still `browserWidth`), and the collapsed strip is the rail's 48px. */
     '--tws-nav-w': navCollapsed ? 'var(--tws-rail-w-collapsed)' : `${layout.browserWidth}px`,
-    '--tws-rail-w': railExpanded ? 'var(--tws-rail-w-expanded)' : 'var(--tws-rail-w-collapsed)',
+    '--tws-rail-w': sidebar ? 'var(--tws-sidebar-w)' : railExpanded && !pinnedRail ? 'var(--tws-rail-w-expanded)' : 'var(--tws-rail-w-collapsed)',
   } as CSSProperties;
   return (
     <WorkspaceProvider value={value}>
       <LaunchPageHostProvider>
+      <WithOverview>
       <div
         className="tws-root"
         data-expanded={layout.expanded || undefined}
@@ -182,6 +186,7 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
         data-pinned-rail={pinnedRail || undefined}
         data-panel-collapsed={panelCollapsed || undefined}
         data-rail-expanded={railExpanded || undefined}
+        data-sidebar={sidebar || undefined}
         data-rail-animating={railAnimating || undefined}
         style={style}
         data-testid="tab-workspace"
@@ -218,6 +223,7 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
         <ScopeRepairBanner />
         <RevealPrompt />
       </div>
+      </WithOverview>
       </LaunchPageHostProvider>
     </WorkspaceProvider>
   );

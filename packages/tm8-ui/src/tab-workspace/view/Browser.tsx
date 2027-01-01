@@ -44,6 +44,7 @@ import { useShellFrame, useWorkspace, useWorkspaceState } from './context';
 import { useListCursor } from './listCursor';
 import { isNavigatorEnabled, isPinnedRailEnabled } from './navigatorFlag';
 import { VectorIcon } from '../../kit/VectorIcon';
+import { SpaceStepper } from '../../overview/SpaceStepper';
 import { getRailStore } from '../runtime/railStore';
 import { nextScene, sceneById, setPanelScene, usePanelScene } from './panelSceneStore';
 import { PanelSceneBackdrop, SCENE_ICON_ART, SceneMenu } from './PanelScene';
@@ -205,6 +206,7 @@ export function PanelTop({ searchable = false, below }: { searchable?: boolean; 
             ? cloneElement(gate.switcherSlot, { collapsed: false, quiet: true })
             : gate.switcherSlot}
         </div>
+        <SpaceStepper />
         <span className="tws-paneltop__spacer" />
         <button
           type="button"
@@ -266,6 +268,14 @@ export function PanelTop({ searchable = false, below }: { searchable?: boolean; 
  * project and starts a shell; every other cell opens that kind's draft.
  */
 const QUICK_NEW_CELLS = ['chat', 'task', 'terminal', 'doc', 'drawing'] as const satisfies readonly (KindId | 'terminal')[];
+/** The word under each mark: an icon alone had to be learned. */
+const QUICK_NEW_WORDS: Record<(typeof QUICK_NEW_CELLS)[number], string> = {
+  chat: 'Chat',
+  task: 'Task',
+  terminal: 'Terminal',
+  doc: 'Doc',
+  drawing: 'Draw',
+};
 
 /** A project the tile's Terminal can open in (`data.launch.projects`). */
 export interface TerminalProjectOption {
@@ -326,6 +336,7 @@ export function QuickNew({ terminal }: { terminal: QuickNewTerminal }) {
                 <span className="tws-quicknew__glyph" aria-hidden>
                   <VectorIcon paths={KIND_ART.work_session} size={16} strokeWidth={1.5} />
                 </span>
+                <span className="tws-quicknew__name" aria-hidden>{QUICK_NEW_WORDS[cell]}</span>
               </button>
             );
           }
@@ -350,6 +361,7 @@ export function QuickNew({ terminal }: { terminal: QuickNewTerminal }) {
               <span className="tws-quicknew__glyph" aria-hidden>
                 <VectorIcon paths={KIND_ART[cell]} size={16} strokeWidth={1.5} />
               </span>
+              <span className="tws-quicknew__name" aria-hidden>{QUICK_NEW_WORDS[cell]}</span>
             </button>
           );
         })}

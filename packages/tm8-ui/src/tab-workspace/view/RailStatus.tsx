@@ -19,18 +19,21 @@ import { createPortal } from 'react-dom';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
 import { AttentionList, useAttentionOptional, viewOf } from '../../attention';
-import { CRAFT_KIND } from '../../domain';
+import { CRAFT_KIND, SIDEBAR_PEOPLE_KIND } from '../../domain';
 import { useAnchoredPopover } from '../../kit/anchoredPopover';
 import { Avatar } from '../../kit/Avatar';
 import { VectorIcon } from '../../kit/VectorIcon';
 import { useDismissable } from '../../panels/useDismissable';
 import { build, defaultRoute } from '../../routes';
 import { ServerHealth } from '../../status-strip/ServerHealth';
+import { getRailStore } from '../runtime/railStore';
 import { useShellFrame } from './context';
 import { RAIL_BELL_ART, RAIL_USER_ART } from './railArt';
+import { useOpenKind } from './railParts';
 
 /** The popover's offset from the rail (R39). */
 const POP_OFFSET_PX = 8;
+const CHART_ART = ['M2.8 13.2h10.4', 'M4.6 10.8V8', 'M8 10.8V3.6', 'M11.4 10.8V6'];
 
 interface RailPopoverButtonProps {
   label: string;
@@ -207,12 +210,30 @@ export function RailAttention({ expanded }: { expanded: boolean }) {
  * With no account (a node without sign-in) the card still opens: status,
  * then the viewer's name and a Settings row.
  */
-export function RailUser({ expanded }: { expanded: boolean }) {
+export function RailUser({ expanded, align, subtitle, places = false }: {
+  expanded: boolean; align?: 'start' | 'end'; subtitle?: string | undefined;
+  /** Also lead to the people, the usage and Settings, where nothing else in the rail does. */
+  places?: boolean;
+}) {
   const { gate, spaceId } = useShellFrame();
+  const openKind = useOpenKind();
   const viewer = gate.data?.viewerActor ?? null;
   const seam = gate.data?.seam;
   const name = viewer?.displayName ?? 'You';
-  const settings = gate.shellTabs.find((tab) => tab.id === 'settings');
+  const tabs = [...(gate.viewTabs ?? []), ...(gate.shellTabs ?? [])];
+  const settings = tabs.find((tab) => tab.id === 'settings');
+  const observe = tabs.find((tab) => tab.id === 'graph');
+  const rows: { label: string; paths: readonly string[]; open(): void }[] = !places ? [] : [
+    {
+      label: 'People in this space', paths: RAIL_USER_ART,
+      open: () => {
+        getRailStore(spaceId).getState().setCollapsed(false);
+        openKind(SIDEBAR_PEOPLE_KIND);
+      },
+    },
+    ...(observe ? [{ label: 'Activity and usage', paths: CHART_ART, open: () => gate.onSelectViewTab(observe.id) }] : []),
+    ...(settings ? [{ label: 'Settings', paths: VIEW_ART.settings, open: () => gate.onSelectViewTab(settings.id) }] : []),
+  ];
   return (
     <RailPopoverButton
       label={`Account: ${name}`}
@@ -233,16 +254,32 @@ export function RailUser({ expanded }: { expanded: boolean }) {
         </span>
       }
       expanded={expanded}
-      rowLabel={name}
+      rowLabel={subtitle === undefined ? name : (
+        <>
+          <span className="tws-sb-name">{name}</span>
+          <span className="tws-sb-sub">{subtitle}</span>
+        </>
+      )}
       testId="tws-rail-user"
       popoverLabel="Account"
       variant="user"
+      {...(align ? { align } : {})}
     >
       {(close) => (
         <>
           {seam ? (
             <div className="tws-rail-user-status">
               <ServerHealth seam={seam} spaceId={spaceId as SpaceId} />
+            </div>
+          ) : null}
+          {rows.length > 0 ? (
+            <div className="auth-menu__group tws-rail-user-places" role="group" aria-label="Places">
+              {rows.map((place) => (
+                <button key={place.label} type="button" className="auth-menu__row auth-menu__row--live" onClick={() => { close(); place.open(); }}>
+                  <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden><VectorIcon paths={place.paths} size={15} /></span>
+                  {place.label}
+                </button>
+              ))}
             </div>
           ) : null}
           {isValidElement<{ inline?: boolean; onClose?: () => void }>(gate.accountSlot) ? (

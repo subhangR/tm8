@@ -30,13 +30,13 @@ const PROJECTS: TerminalProjectOption[] = [
 ];
 
 describe('the New chat · task · terminal · doc · drawing tile', () => {
-  it('is five icon-only cells: chat · task · terminal · doc · drawing, each named', () => {
+  it('is five cells, a mark over a word: chat · task · terminal · doc · drawing, each named', () => {
     render(<QuickNew terminal={{ start: vi.fn(), projects: PROJECTS }} />);
     const cells = [...screen.getByTestId('tws-quicknew').querySelectorAll('button')];
     expect(cells.map((b) => b.getAttribute('data-kind'))).toEqual(['chat', 'task', 'terminal', 'doc', 'drawing']);
     expect(cells.map((b) => b.getAttribute('aria-label'))).toEqual(['New chat', 'New task', 'New terminal', 'New doc', 'New drawing']);
+    expect(cells.map((b) => b.textContent)).toEqual(['Chat', 'Task', 'Terminal', 'Doc', 'Draw']);
     for (const cell of cells) {
-      expect(cell.textContent).toBe('');
       expect(cell.querySelector('svg')).not.toBeNull();
       expect(cell.getAttribute('title')).toBeTruthy();
     }

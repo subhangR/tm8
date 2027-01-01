@@ -31,6 +31,7 @@ import { subscribeDrafts } from '../runtime/draftStore';
 import { useLaunchRecord } from '../../launch-handoff';
 import { pinFileTab, useFileTabFacts } from '../adapters/projectFile';
 import { FileTypeBadge } from '../../project-file/FileTypeBadge';
+import { CornerButtons } from '../../overview/CornerButtons';
 import { baseName } from '../../project-file/paths';
 import { activeTabId, visibleTabs } from '../runtime/selectors';
 import type { Source, TabId, TabRecord } from '../runtime/types';
@@ -970,6 +971,7 @@ export function TabStrip({ leading }: TabStripProps = {}) {
           <PlusGlyph />
         </button>
       </div>
+      <CornerButtons />
       {menu ? (
         <StripMenu
           key={menu.type === 'tab' ? `tab-${menu.tabId}` : 'overflow'}

@@ -1,0 +1,201 @@
+/**
+ * Factory: component shape for the `builtin:factory-*` styles. It
+ * fills the browser edge to edge: a pastel sidebar that melts into white
+ * panels, white cards with hairlines, pill composers.
+ *
+ * EVERY RULE IS SCOPED to `:root[data-tm8-foundation^='builtin:factory']`, as
+ * native.css is to Native, so the other looks are untouched. Raw colours the
+ * token table has no key for are the `--fx-*` names in canvas-extra.css.
+ */
+
+/* ------------------------------------------------------- sidebar and strip */
+
+:root[data-tm8-foundation^='builtin:factory'] .cv2-root .tws-rail,
+:root[data-tm8-foundation^='builtin:factory'] .cv2-root .tws-nav {
+  border-right: 0;
+  background: var(--fx-sidebar);
+}
+:root[data-tm8-foundation^='builtin:factory'] .tws-root {
+  --tws-sb-selected: var(--fx-selected);
+  --tws-band: var(--pn-paper);
+  --tws-band-hover: var(--pn-hover);
+  --tws-band-press: var(--pn-active);
+  --tws-band-line: var(--pn-line);
+  --tws-header-h: 40px;
+  background: var(--pn-paper);
+}
+:root[data-tm8-foundation^='builtin:factory'] .tws-rail-btn[aria-current='true'],
+:root[data-tm8-foundation^='builtin:factory'] .tws-rail-btn[aria-current='page'] {
+  background: var(--fx-selected);
+}
+:root[data-tm8-foundation^='builtin:factory'] .tws-rail-btn[aria-current]::before {
+  display: none;
+}
+:root[data-tm8-foundation^='builtin:factory'] .tws-rail-pop {
+  border-radius: var(--pn-r-md);
+}
+
+/* ---------------------------------------------------------- list and panel */
+
+:root[data-tm8-foundation^='builtin:factory'] .cv2-root .tws-browser,
+:root[data-tm8-foundation^='builtin:factory'] .app-frame-panel,
+:root[data-tm8-foundation^='builtin:factory'] .frame-nav {
+  background: var(--pn-surface);
+}
+
+/* ------------------------------------------------------------ settings nav */
+
+:root[data-tm8-foundation^='builtin:factory'] :is(.frame-nav__heading, .frame-nav__subheading) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--pn-ink-3);
+}
+:root[data-tm8-foundation^='builtin:factory'] .frame-nav__row {
+  width: calc(100% - 16px);
+  min-height: 32px;
+  margin: 1px 8px;
+  padding: 6px 10px;
+  border-left: 0;
+  border-radius: var(--pn-r-sm);
+  font-size: 14px;
+}
+:root[data-tm8-foundation^='builtin:factory'] .frame-nav__row[data-depth='1'] {
+  padding-left: 22px;
+}
+:root[data-tm8-foundation^='builtin:factory'] .frame-nav[data-variant='settings'] {
+  background: var(--pn-surface);
+}
+:root[data-tm8-foundation^='builtin:factory'] .frame-nav[data-variant='settings'] .frame-nav__row[aria-current='page'],
+:root[data-tm8-foundation^='builtin:factory'] .frame-nav__row[aria-current='page'] {
+  background: var(--pn-active);
+  color: var(--pn-ink);
+  font-weight: 650;
+}
+
+/* ------------------------------------------------------- settings section */
+
+:root[data-tm8-foundation^='builtin:factory'] .set-root {
+  --set-measure: 720px;
+  --set-gutter: 24px;
+}
+:root[data-tm8-foundation^='builtin:factory'] .set-section__head {
+  border-bottom: 1px solid var(--pn-line);
+}
+:root[data-tm8-foundation^='builtin:factory'] .set-section__title {
+  font-family: var(--pn-ui);
+  font-weight: 650;
+  letter-spacing: 0;
+}
+:root[data-tm8-foundation^='builtin:factory'] .set-eyebrow {
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--pn-ink-2);
+}
+:root[data-tm8-foundation^='builtin:factory'] :is(.set-prose, .set-note) {
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  line-height: 1.5;
+}
+:root[data-tm8-foundation^='builtin:factory'] :is(.set-ghost, .set-add) {
+  height: 32px;
+  padding: 0 14px;
+  border-style: solid;
+  border-color: var(--pn-line-2);
+  border-radius: 999px;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font-family: var(--pn-ui);
+  font-size: 13px;
+}
+:root[data-tm8-foundation^='builtin:factory'] .set-add {
+  color: var(--pn-brand);
+}
+:root[data-tm8-foundation^='builtin:factory'] .set-chip {
+  min-height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pn-brand);
+  color: var(--pn-paper);
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  font-weight: 500;
+}
+:root[data-tm8-foundation^='builtin:factory'] .set-field {
+  height: 34px;
+  border-color: var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  font-family: var(--pn-ui);
+  font-size: 14px;
+}
+:root[data-tm8-foundation^='builtin:factory'] .set-panel {
+  border-color: var(--pn-line);
+  border-radius: 14px;
+  box-shadow: none;
+}
+:root[data-tm8-foundation^='builtin:factory'] .set-scope-chip {
+  font-family: var(--pn-ui);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 999px;
+}
+
+/* --------------------------------------------------------- chat, composer */
+
+:root[data-tm8-foundation^='builtin:factory'] .ri-card {
+  border-color: var(--pn-line-2);
+  border-radius: 24px;
+  box-shadow: var(--pn-sh-md);
+}
+:root[data-tm8-foundation^='builtin:factory'] .ri-card:focus-within {
+  border-color: color-mix(in srgb, var(--pn-brand) 45%, var(--pn-line-2));
+}
+:root[data-tm8-foundation^='builtin:factory'] .cv2-root .tch-send {
+  border-radius: 999px;
+}
+:root[data-tm8-foundation^='builtin:factory'] .cv2-root .md-root.tch-user-body {
+  padding: 9px 14px;
+  border-color: transparent;
+  border-radius: var(--pn-r-lg);
+  background: var(--pn-active);
+  color: var(--pn-ink);
+  font-size: var(--pn-fs-body);
+}
+
+/* The one filled button of a chat carries the accent, not ink. */
+:root[data-tm8-foundation^='builtin:factory'] .cv2-root .tch-composer .tch-send:not([aria-disabled='true']):not(.tch-send--working) {
+  background: var(--pn-brand);
+  color: var(--pn-paper);
+}
+
+/* ------------------------------------------------- files, filters, the tile */
+
+/* The Files page paints its accent from the information blue; here it is the one accent. */
+:root[data-tm8-foundation^='builtin:factory'] .fx-root {
+  --pn-info: var(--pn-brand);
+  --pn-info-soft: var(--pn-brand-soft);
+}
+:root[data-tm8-foundation^='builtin:factory'] .cv2-root .att-list__f--on {
+  border-color: transparent;
+  background: var(--pn-active);
+  color: var(--pn-ink);
+}
+:root[data-tm8-foundation^='builtin:factory'] .cv2-root .tws-browser .tws-quicknew {
+  --tws-qn-ink: var(--pn-ink);
+  --tws-qn-fill: var(--pn-card);
+  --tws-qn-edge: var(--pn-line);
+  border-radius: 14px;
+  box-shadow: var(--pn-sh-sm);
+}
+
+/* ---------------------------------------------------------- phone's menu */
+
+:root[data-tm8-foundation^='builtin:factory'] .mdrawer__panel {
+  background: var(--fx-sidebar);
+}
