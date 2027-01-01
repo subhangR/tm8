@@ -4,7 +4,7 @@ import { KindIcon } from '../domain/KindIcon';
 import { Icon, IconButton } from './parts';
 import type { Place, Tab } from './tabs';
 
-const EMPTY: Readonly<Record<string, string>> = { tasks: 'New task', new: 'New task', teammates: 'Teammates' };
+const EMPTY: Readonly<Record<string, string>> = { tasks: 'New task', new: 'New task', teammates: 'Teammates', town: 'Town' };
 
 export function TabStrip({ tabs, active, spaces, here, onShow, onClose, onNew, onBar }: {
   tabs: readonly Tab[]; active: string; spaces: readonly SpaceSummary[]; here: string; onShow(place: Place): void; onClose(key: string): void; onNew(): void; /** Brings the bar back. Absent: it is there. */ onBar?: (() => void) | undefined;

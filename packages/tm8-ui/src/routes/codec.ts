@@ -530,7 +530,7 @@ function parseTarget(
     }
     case 'symphony': {
       const page = SYMPHONY_PLACES.find((p) => p === rest[1]) ?? 'tasks';
-      return page === rest[1] && page !== 'teammates' && rest[2] && ID_LIKE.test(rest[2]) ? { view: 'symphony', page, id: rest[2] as EntityId } : { view: 'symphony', page };
+      return page === rest[1] && page !== 'teammates' && page !== 'town' && rest[2] && ID_LIKE.test(rest[2]) ? { view: 'symphony', page, id: rest[2] as EntityId } : { view: 'symphony', page };
     }
     case 'agents': {
       const page = AGENTS_PAGES.find((p) => p === rest[1]) ?? 'list';

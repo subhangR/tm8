@@ -1,0 +1,401 @@
+/**
+ * WHERE EVERYTHING STANDS. The places lie round the camp, always in the same directions. In each the desks stand in half
+ * circles before its symbol. A place grows when it has to and the others step back a little, and what has a seat keeps it
+ * for as long as it stays there. A team has a round of its own, beside the place where most of its work is. Units are of the
+ * land, and both views use them. No React and no drawing here.
+ */
+import { PLACE, PLACES, scatter, teamAt, teamOf, type Town, type TownAgent, type TownPlace, type TownSpot } from './model';
+
+export type At = readonly [x: number, z: number];
+export interface Disc { x: number; z: number; r: number }
+export interface Mate { id: string; name: string; model: string | null }
+interface Yard { team: string | null; seats: number; x: number; z: number; r: number }
+interface Centre extends Disc { /** Where the round road passes it. */ gate: At }
+/** An agent on its way or at its desk. */
+export interface Walker { agent: TownAgent; x: number; z: number; dir: number; size: number; moving: boolean; age: number; gone: boolean; place: TownPlace | 'camp'; goal: At | null; path: At[] }
+
+const TAU = Math.PI * 2;
+/** The same place always gives the same number, from 0 to 1. */
+export function chance(x: number, y: number): number {
+  let h = Math.trunc(x) * 374_761_393 + Math.trunc(y) * 668_265_263;
+  h = (h ^ (h >> 13)) * 1_274_126_177;
+  return ((h ^ (h >> 16)) >>> 0) / 4_294_967_296;
+}
+/** 0, 1, -1, 2, -2: from the middle outwards. */
+const outwards = (i: number): number => (i % 2 ? 1 : -1) * ((i + 1) >> 1);
+
+/* ------------------------------------------------ seats, rounds and beds */
+
+const ROW = { desk: { first: 5.9, step: 3.7, gap: 3.7, span: 4.2 }, tree: { first: 5.2, step: 2.5, gap: 2.5, span: 4.6 } } as const;
+export function rowOf(place: TownPlace, row: number): { r: number; seats: number; turn: number } {
+  const { first, step, gap, span } = ROW[place === 'done' ? 'tree' : 'desk'], r = first + step * row;
+  return { r, seats: Math.floor((span * r) / gap) + 1, turn: gap / r };
+}
+/** The first seat is right in front, the next ones left and right of it. */
+function seatAt(place: TownPlace, seat: number): At {
+  let row = 0, of = rowOf(place, 0), i = seat;
+  while (i >= of.seats) { i -= of.seats; row += 1; of = rowOf(place, row); }
+  const a = (outwards(i) + (of.seats % 2 ? 0 : .5)) * of.turn + (place === 'done' ? (chance(i, row) - .5) * .12 : 0);
+  return [Math.sin(a) * of.r, Math.cos(a) * of.r];
+}
+function rowsFor(place: TownPlace, count: number): number {
+  let row = 0, room = rowOf(place, 0).seats;
+  while (room < count) { row += 1; room += rowOf(place, row).seats; }
+  return row + 1;
+}
+const radiusOf = (place: TownPlace, rows: number): number => rowOf(place, rows - 1).r + (place === 'done' ? 2.2 : 2.9);
+/** Only so many desks without an agent, or trees, are drawn in one place. Its name still counts them all. */
+const IDLE_MAX: Readonly<Partial<Record<TownPlace, number>>> = { plan: 28, done: 56 };
+
+/** The sizes a team's round comes in: one ring for up to ten, and then ring round ring. */
+function roomFor(count: number): number {
+  if (count <= 10) return count <= 4 ? 4 : count <= 7 ? 7 : 10;
+  let rings = 2;
+  while (3 * rings * (rings + 1) < count) rings += 1;
+  return 3 * rings * (rings + 1);
+}
+function ringsOf(seats: number): { seats: number; r: number }[] {
+  if (seats <= 10) return [{ seats, r: Math.max(3.4, (seats * 3.6) / TAU) }];
+  return Array.from({ length: Math.round(Math.sqrt(seats / 3 + .25) - .5) }, (_, i) => ({ seats: 6 * (i + 1), r: 3.7 + i * 3.6 }));
+}
+const roundOf = (seats: number): number => ringsOf(seats).at(-1)!.r + 2.3;
+const chairs = new Map<number, At[]>();
+function chairAt(seats: number, chair: number): At {
+  const all = chairs.get(seats) ?? ringsOf(seats).flatMap((ring) => Array.from({ length: ring.seats }, (_, k) => { const a = ((2 * k + 1) * Math.PI) / ring.seats; return a > Math.PI + .001 ? a - TAU : a; })
+    .sort((a, b) => Math.abs(a) - Math.abs(b)).map((a): At => [Math.sin(a) * ring.r, Math.cos(a) * ring.r]));
+  chairs.set(seats, all);
+  return all[chair]!;
+}
+export const BEDS = 42;
+function bedAt(bed: number): At {
+  const [r, of, from] = bed < 8 ? [3.6, 8, 0] : bed < 22 ? [5.9, 14, 8] : [8.2, 20, 22], a = ((bed - from) / of) * TAU + .35 + from;
+  return [Math.sin(a) * r, Math.cos(a) * r];
+}
+const campFor = (mates: number): number => (mates <= 8 ? 6.4 : mates <= 22 ? 8.6 : 11);
+
+/* ------------------------------------------------------------- the island */
+
+const GAP = 3.2, SHORE = 6.5;
+const unit = (place: TownPlace): { x: number; z: number; far: number } => { const [x, z] = PLACE[place].at, far = Math.hypot(x, z); return { x: x / far, z: z / far, far }; };
+
+function inside(ring: readonly At[], x: number, z: number): boolean {
+  let odd = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const [ax, az] = ring[i]!, [bx, bz] = ring[j]!;
+    if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
+  }
+  return odd;
+}
+
+/** Plots touch their place on the side away from the camp, the oldest one closest. */
+function pack(yards: Yard[], place: TownPlace, r0: number): void {
+  const [ax, az] = PLACE[place].at, face = Math.atan2(ax, az), set: Yard[] = [];
+  for (const yard of yards) {
+    yard.r = roundOf(yard.seats);
+    let best = Infinity;
+    for (let i = 0; i < 21; i += 1) {
+      const a = outwards(i) * .08, s = Math.sin(face + a), c = Math.cos(face + a);
+      for (let d = r0 + yard.r - .6; d + Math.abs(a) * 3 < best; d += .7) {
+        if (!set.every((o) => Math.hypot(o.x - s * d, o.z - c * d) >= o.r + yard.r + 1.1)) continue;
+        best = d + Math.abs(a) * 3;
+        yard.x = s * d;
+        yard.z = c * d;
+        break;
+      }
+    }
+    set.push(yard);
+  }
+}
+
+export class Land {
+  town: Town | null = null;
+  centres = Object.fromEntries(PLACES.map((place) => [place, { x: 0, z: 0, r: 1, gate: [0, 0] }])) as unknown as Record<TownPlace, Centre>;
+  rows = Object.fromEntries(PLACES.map((place) => [place, 1])) as Record<TownPlace, number>;
+  camp = 0;
+  discs: Disc[] = [];
+  /** The round road past every place, as a smooth closed line. */
+  road: At[] = [];
+  trees: { x: number; z: number; kind: number; size: number }[] = [];
+  box = { x0: 0, x1: 1, z0: 0, z1: 1 };
+  /** Goes up when the ground itself has changed. */
+  shape = 0;
+  walkers = new Map<string, Walker>();
+  resting: { mate: Mate; x: number; z: number; dir: number }[] = [];
+  free = 0;
+
+  private seats = new Map<string, { place: TownPlace; seat: number }>();
+  private yards = Object.fromEntries(PLACES.map((place) => [place, [] as Yard[]])) as Record<TownPlace, Yard[]>;
+  private chairs = new Map<string, { team: string; chair: number }>();
+  private key = '';
+  private mid = 0;
+  private ring: At[] = [];
+
+  /** The town has changed. What was there keeps its seat. */
+  settle(town: Town, mates: readonly Mate[]): void {
+    const first = this.town === null;
+    this.town = town;
+    this.seatTeams(town);
+    this.seatTasks(town);
+    this.reshape(mates.length);
+    this.staff(town, mates, first);
+  }
+
+  private seatTeams(town: Town): void {
+    for (const place of PLACES) {
+      const yards = this.yards[place];
+      for (const yard of yards) if (!town.teams.some((team) => team.head === yard.team && team.place === place)) yard.team = null;
+      while (yards.length > 0 && yards.at(-1)!.team === null) yards.pop();
+    }
+    const kept = new Map<string, { team: string; chair: number }>();
+    for (const team of town.teams) {
+      const taken = new Set<number>();
+      for (const kid of team.kids) { const had = this.chairs.get(kid); if (had?.team === team.head) { taken.add(had.chair); kept.set(kid, had); } }
+      for (const kid of team.kids) {
+        if (kept.has(kid)) continue;
+        let chair = 0;
+        while (taken.has(chair)) chair += 1;
+        taken.add(chair);
+        kept.set(kid, { team: team.head, chair });
+      }
+      const seats = roomFor(Math.max(0, ...taken) + 1), yards = this.yards[team.place];
+      let yard = yards.find((one) => one.team === team.head) ?? yards.find((one) => one.team === null);
+      if (!yard) { yard = { team: null, seats, x: 0, z: 0, r: 0 }; yards.push(yard); }
+      yard.team = team.head;
+      yard.seats = Math.max(yard.seats, seats);
+    }
+    this.chairs = kept;
+  }
+
+  private seatTasks(town: Town): void {
+    const next = new Map<string, { place: TownPlace; seat: number }>(), idle = new Map<TownPlace, number>();
+    const loose = [...town.spots.values()].filter((spot) => !teamAt(town, spot)).sort((a, b) => PLACES.indexOf(a.place) - PLACES.indexOf(b.place) || Number(b.agents.length > 0) - Number(a.agents.length > 0) || (a.place === 'done' ? -1 : 1) * (a.id < b.id ? -1 : 1));
+    const taken = Object.fromEntries(PLACES.map((place) => [place, new Set<number>()])) as Record<TownPlace, Set<number>>;
+    const has = (spot: TownSpot): boolean => {
+      if (spot.agents.length > 0 || spot.asks) return true;
+      const count = (idle.get(spot.place) ?? 0) + 1;
+      idle.set(spot.place, count);
+      return count <= (IDLE_MAX[spot.place] ?? 20);
+    };
+    const waiting: TownSpot[] = [];
+    const kept = (spot: TownSpot): boolean => this.seats.get(spot.id)?.place === spot.place;
+    for (const spot of [...loose.filter(kept), ...loose.filter((one) => !kept(one))]) {
+      if (!has(spot)) continue;
+      const had = this.seats.get(spot.id);
+      if (had?.place === spot.place) { next.set(spot.id, had); taken[spot.place].add(had.seat); } else waiting.push(spot);
+    }
+    for (const spot of waiting) {
+      let seat = 0;
+      while (taken[spot.place].has(seat)) seat += 1;
+      taken[spot.place].add(seat);
+      next.set(spot.id, { place: spot.place, seat });
+    }
+    this.seats = next;
+  }
+
+  /** The places step back as far as their sizes ask, and no further, always in the same directions. */
+  private reshape(mates: number): void {
+    const most = Object.fromEntries(PLACES.map((place) => [place, 0])) as Record<TownPlace, number>;
+    for (const { place, seat } of this.seats.values()) most[place] = Math.max(most[place], seat + 1);
+    for (const place of PLACES) this.rows[place] = Math.max(this.rows[place], rowsFor(place, most[place]));
+    this.camp = Math.max(this.camp, campFor(mates));
+    const key = JSON.stringify([this.rows, this.camp, PLACES.map((place) => this.yards[place].map((yard) => yard.seats))]);
+    if (key === this.key) return;
+    this.key = key;
+    this.shape += 1;
+    const sides = PLACES.map((place) => {
+      const r = radiusOf(place, this.rows[place]);
+      pack(this.yards[place], place, r);
+      return { ...unit(place), r, off: 0, parts: [{ x: 0, z: 0, r }, ...this.yards[place].map(({ x, z, r: size }) => ({ x, z, r: size }))] };
+    });
+    const fits = (side: (typeof sides)[number], off: number): boolean => side.parts.every((part, n) => {
+      const x = side.x * off + part.x, z = side.z * off + part.z;
+      return Math.hypot(x, z) >= part.r + this.camp + GAP * (n ? 2.8 : 1.9)
+        && sides.every((other) => other === side || other.parts.every((o) => Math.hypot(other.x * other.off + o.x - x, other.z * other.off + o.z - z) >= part.r + o.r + GAP));
+    });
+    for (let scale = 8; scale < 400; scale += 1) {
+      for (const side of sides) side.off = side.far * scale;
+      if (sides.every((side) => fits(side, side.off))) break;
+    }
+    for (let n = 0, moved = true; moved && n < 200; n += 1) {
+      moved = false;
+      for (const side of sides) if (fits(side, side.off - .5)) { side.off -= .5; moved = true; }
+    }
+    sides.forEach((side, i) => {
+      const near = side.off - side.r - GAP * .75;
+      this.centres[PLACES[i]!] = { x: side.x * side.off, z: side.z * side.off, r: side.r, gate: [side.x * near, side.z * near] };
+    });
+    this.discs = sides.flatMap((side) => side.parts.map((part) => ({ x: side.x * side.off + part.x, z: side.z * side.off + part.z, r: part.r })));
+    this.box = {
+      x0: Math.min(...this.discs.map((d) => d.x - d.r)) - SHORE, x1: Math.max(...this.discs.map((d) => d.x + d.r)) + SHORE,
+      z0: Math.min(...this.discs.map((d) => d.z - d.r)) - SHORE, z1: Math.max(...this.discs.map((d) => d.z + d.r)) + SHORE,
+    };
+    const gates = PLACES.map((place) => this.centres[place].gate);
+    this.mid = gates.reduce((sum, gate) => sum + Math.hypot(...gate), 0) / gates.length + 5;
+    this.road = gates.flatMap((b, i) => {
+      const a = gates[(i + 7) % 8]!, c = gates[(i + 1) % 8]!, d = gates[(i + 2) % 8]!;
+      return Array.from({ length: 8 }, (_, s): At => {
+        const t = s / 8, on = (k: 0 | 1) => .5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3);
+        return [on(0), on(1)];
+      });
+    });
+    this.ring = this.road.filter((_, i) => i % 2 === 0);
+    this.trees = this.plant();
+  }
+
+  /** How far a point is from the water's edge. Below zero is land. */
+  shore(x: number, z: number): number {
+    const soft = 7;
+    let d = Math.hypot(x, z) - this.mid;
+    for (const disc of this.discs) {
+      const to = Math.hypot(x - disc.x, z - disc.z) - disc.r - SHORE + 1.6, h = Math.max(soft - Math.abs(d - to), 0) / soft;
+      d = Math.min(d, to) - (h * h * soft) / 4;
+    }
+    for (let i = 0; i < this.ring.length; i += 2) d = Math.min(d, Math.hypot(x - this.ring[i]![0], z - this.ring[i]![1]) - 11.5);
+    if (d > -4 && inside(this.ring, x, z)) d = -4;
+    return d + .7 * Math.sin(x * .21 + 1) + .7 * Math.sin(z * .25 + 2) + .4 * Math.sin((x + z) * .43);
+  }
+
+  private plant(): Land['trees'] {
+    const out: Land['trees'] = [], { x0, x1, z0, z1 } = this.box;
+    for (let i = Math.floor(x0 / 3); i < x1 / 3; i += 1) for (let j = Math.floor(z0 / 3); j < z1 / 3; j += 1) {
+      const h = chance(i + 40, j + 70), x = (i + chance(i, j + 9)) * 3, z = (j + chance(i + 5, j)) * 3;
+      if (h > .3 || Math.hypot(x, z) < this.mid + 1 || this.shore(x, z) > -2.6) continue;
+      if (this.discs.some((d) => Math.hypot(x - d.x, z - d.z) <= d.r + (z > d.z ? 3 : 1.4)) || inside(this.ring, x, z) || this.road.some((p) => Math.hypot(x - p[0], z - p[1]) <= 3.2)) continue;
+      const k = (h * 97) % 1;
+      out.push({ x, z, kind: Math.trunc(k * 3), size: k });
+    }
+    return out;
+  }
+
+  /* ---------------------------------------------------------- who stands where */
+
+  /** A team's round. */
+  roundAt(head: string): Disc | null {
+    for (const place of PLACES) {
+      const yard = this.yards[place].find((one) => one.team === head);
+      if (yard) { const c = this.centres[place]; return { x: c.x + yard.x, z: c.z + yard.z, r: yard.r }; }
+    }
+    return null;
+  }
+  /** Where an agent of a team stands on its round. */
+  memberAt(agentId: string): At | null {
+    const team = this.town && teamOf(this.town, agentId), round = team && this.roundAt(team.head);
+    if (!team || !round) return null;
+    if (team.head === agentId) return [round.x, round.z];
+    const chair = this.chairs.get(agentId), yard = PLACES.flatMap((place) => this.yards[place]).find((one) => one.team === team.head)!;
+    if (!chair) return null;
+    const [x, z] = chairAt(yard.seats, chair.chair);
+    return [round.x + x, round.z + z];
+  }
+  /** The desk or the tree of a task. Null: it is counted, and not drawn. */
+  spotAt(id: string): At | null {
+    const had = this.seats.get(id);
+    if (had) { const c = this.centres[had.place], [x, z] = seatAt(had.place, had.seat); return [c.x + x, c.z + z]; }
+    const agent = this.town?.spots.get(id)?.agents[0];
+    return agent ? this.memberAt(agent) : null;
+  }
+  placeAt(x: number, z: number): TownPlace | null {
+    return PLACES.find((place) => { const c = this.centres[place]; return Math.hypot(x - c.x, z - c.z) < c.r + .6; }) ?? null;
+  }
+  teamAt(x: number, z: number): string | null {
+    return this.town?.teams.find(({ head }) => { const round = this.roundAt(head); return round && Math.hypot(x - round.x, z - round.z) < round.r; })?.head ?? null;
+  }
+
+  private standOf(agent: TownAgent): { at: At; place: TownPlace } | null {
+    const town = this.town!, team = teamOf(town, agent.id), on = team && this.memberAt(agent.id);
+    if (team && on) return { at: [on[0], on[1] - (team.head === agent.id ? 0 : .95)], place: team.place };
+    const spot = town.spots.get(agent.spot), at = spot && this.spotAt(spot.id);
+    if (!spot || !at) return null;
+    const n = spot.agents.indexOf(agent.id);
+    return { at: [at[0] + (n % 3) * 1.1 * (n % 2 ? 1 : -1), at[1] - .95 - Math.trunc(n / 3) * .9], place: spot.place };
+  }
+  sizeOf(agentId: string): number {
+    const team = this.town && teamOf(this.town, agentId);
+    return !team ? 1 : team.head === agentId ? 1.3 : .84;
+  }
+
+  private staff(town: Town, mates: readonly Mate[], first: boolean): void {
+    const busy = new Set<string>();
+    for (const agent of town.agents.values()) if (agent.session.teammate) busy.add(agent.session.teammate.id);
+    const bed = (id: string): At => bedAt(Math.max(0, mates.findIndex((mate) => mate.id === id)) % BEDS);
+    for (const agent of town.agents.values()) {
+      const stand = this.standOf(agent);
+      if (!stand) continue;
+      let walker = this.walkers.get(agent.id);
+      if (!walker) {
+        /* A new helper steps out of the one that started it. Everybody else comes from the camp. */
+        const from = first ? null : this.walkers.get(agent.lead ?? '');
+        const [x, z] = first ? stand.at : from ? [from.x, from.z] : bed(agent.session.teammate?.id ?? '');
+        walker = { agent, x, z, dir: 0, size: first ? this.sizeOf(agent.id) : from ? .15 : 1, moving: false, age: (scatter(agent.id) % 70) / 10, gone: false, place: first ? stand.place : from?.place ?? 'camp', goal: first ? stand.at : null, path: [] };
+        this.walkers.set(agent.id, walker);
+      }
+      walker.agent = agent;
+      walker.gone = false;
+      this.send(walker, stand.at, stand.place);
+    }
+    for (const walker of this.walkers.values()) {
+      if (town.agents.has(walker.agent.id) || walker.gone) continue;
+      walker.gone = true;
+      const lead = this.walkers.get(walker.agent.lead ?? '');
+      if (lead && !lead.gone) this.send(walker, [lead.x, lead.z], lead.place); else this.send(walker, bed(walker.agent.session.teammate?.id ?? ''), 'camp');
+    }
+    const resting = mates.filter((mate) => !busy.has(mate.id));
+    this.free = resting.length;
+    this.resting = resting.flatMap((mate) => { const n = mates.indexOf(mate); if (n >= BEDS) return []; const [x, z] = bedAt(n); return [{ mate, x, z, dir: Math.atan2(-x, -z) * .35 }]; });
+  }
+
+  /** Along the round road, when the way leads to another place. */
+  private send(walker: Walker, to: At, place: TownPlace | 'camp'): void {
+    if (walker.goal && walker.goal[0] === to[0] && walker.goal[1] === to[1]) return;
+    const path: At[] = [];
+    if (walker.place !== place) {
+      if (walker.place !== 'camp') {
+        path.push(this.centres[walker.place].gate);
+        if (place !== 'camp') {
+          const from = PLACES.indexOf(walker.place), until = PLACES.indexOf(place), step = (until - from + 8) % 8 <= 4 ? 1 : -1;
+          for (let i = from * 8; i !== until * 8; i = (i + step + 64) % 64) path.push(this.road[i]!);
+        }
+      }
+      if (place !== 'camp') path.push(this.centres[place].gate);
+    }
+    walker.path = [...path, to];
+    walker.goal = to;
+    walker.place = place;
+  }
+
+  /** Time passes: everybody takes a step. */
+  step(seconds: number): void {
+    for (const [id, walker] of this.walkers) {
+      walker.age += seconds;
+      const size = walker.gone && walker.agent.lead && walker.path.length <= 1 ? .2 : this.sizeOf(id);
+      walker.size += (size - walker.size) * Math.min(1, seconds * 3);
+      let left = seconds * (walker.path.length > 5 ? 13 : 7);
+      walker.moving = false;
+      while (walker.path.length > 0 && left > 0) {
+        const [x, z] = walker.path[0]!, far = Math.hypot(x - walker.x, z - walker.z);
+        if (far > .01) { walker.dir = Math.atan2(x - walker.x, z - walker.z); walker.moving = true; }
+        if (far <= left) { walker.x = x; walker.z = z; walker.path.shift(); left -= far; } else { walker.x += ((x - walker.x) / far) * left; walker.z += ((z - walker.z) / far) * left; left = 0; }
+      }
+      if (walker.moving) continue;
+      walker.dir = 0;
+      if (walker.gone) this.walkers.delete(id);
+    }
+  }
+  /** Everybody is where they go. For those who want no movement. */
+  arrive(): void { for (const walker of this.walkers.values()) { const last = walker.path.at(-1); if (last) { [walker.x, walker.z] = last; walker.path = []; } walker.size = this.sizeOf(walker.agent.id); } this.step(0); }
+
+  /** Where something is that was picked: an agent, a team's round, or a desk. */
+  where(id: string): Disc | null {
+    const walker = this.walkers.get(id);
+    if (walker && !walker.gone) return { x: walker.x, z: walker.z, r: .9 };
+    const at = this.spotAt(id);
+    return at ? { x: at[0], z: at[1], r: this.seats.get(id)?.place === 'done' ? 1.1 : 1.75 } : null;
+  }
+  /** What is drawn at every seat. */
+  *desks(): Generator<{ x: number; z: number; spot: TownSpot; team: boolean }> {
+    const town = this.town;
+    if (!town) return;
+    for (const id of this.seats.keys()) { const spot = town.spots.get(id), at = spot && this.spotAt(id); if (spot && at) yield { x: at[0], z: at[1], spot, team: false }; }
+    for (const team of town.teams) for (const kid of team.kids) { const at = this.memberAt(kid), spot = town.spots.get(town.agents.get(kid)!.spot); if (at && spot) yield { x: at[0], z: at[1], spot, team: true }; }
+  }
+}
