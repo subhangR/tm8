@@ -138,6 +138,8 @@ const DESKTOP_ONLY: Record<string, string> = {
   '.cpt__tabs': 'craft — the desktop’s top band; on the phone a page is a screen of its own',
   '.dk-tabs ul': 'TM8 Symphony — the tab strip is not rendered on the phone (`SymphonyScreen`, `oneSurface`)',
   '.project-browser__roots': 'project browser — desktop settings only',
+  '.lv-trades': 'the teams over the live office — the phone’s Home has the small office without them',
+  '.lv-talks': 'the conversations over the live office, which the phone’s small office does not have',
   '.ov-views': 'overview panel — beside the desktop shell only, no phone mount',
   '.pr-body': 'prompts screen — no phone route',
   '.pr-text': 'prompts screen — no phone route',

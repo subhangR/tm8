@@ -185,7 +185,7 @@ describe('composer acceptance', () => {
     fireEvent.click(view.getByTestId('tch-mode-options-parallelism'));
     fireEvent.click(view.getByTestId('tch-mode-options-parallelism-6'));
     // Sanity: the policy under the crew panel reflects the ⚙.
-    expect(view.getByTestId('tch-crew-policy').textContent).toContain('auto-dispatch');
+    expect(view.getByTestId('tch-crew-policy').textContent).toContain('Up to 6 at a time, started without asking you.');
   });
 
   it('/build on an empty input selects the mode instead of sending', async () => {

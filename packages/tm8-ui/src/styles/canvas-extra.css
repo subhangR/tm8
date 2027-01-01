@@ -505,6 +505,8 @@
   --pn-office-wood: #D9A873; --pn-office-metal: #C8CDD8; --pn-office-lid: #E9ECF2; --pn-office-sofa: #EE8F6E;
   --pn-office-leaf: #4FAF74; --pn-office-pot: #F4F1EA; --pn-office-glass: #CFEAF9; --pn-office-ink: #23242B;
   --pn-office-on: #19C37D; --pn-office-off: #AEB4C0; --pn-office-ask: #FF9F1C; --pn-office-sun: #FFF1DC; --pn-office-air: #DCE8FF;
+  --pn-office-on-ink: #05331F; --pn-office-talk: #5B5BF0; --pn-office-talk-ink: #FFFFFF;
+  --pn-office-talk-1: #5146E5; --pn-office-talk-2: #C2255C; --pn-office-talk-3: #0B7A6F; --pn-office-talk-4: #A84B00; --pn-office-talk-5: #8A2BC9; --pn-office-talk-6: #0A6CB0;
   --pn-office-light: 1;
 }
 [data-theme='dark'] {
@@ -515,5 +517,7 @@
   --pn-office-wood: #8C6844; --pn-office-metal: #6B7080; --pn-office-lid: #777D90; --pn-office-sofa: #B7654A;
   --pn-office-leaf: #3C8A5B; --pn-office-pot: #7D7A74; --pn-office-glass: #7FB6E8; --pn-office-ink: #F4F5FA;
   --pn-office-on: #34E39A; --pn-office-off: #565B6A; --pn-office-ask: #FFB23E; --pn-office-sun: #C9D2FF; --pn-office-air: #6E7BC0;
+  --pn-office-on-ink: #06301D; --pn-office-talk: #A5A3FF; --pn-office-talk-ink: #17163D;
+  --pn-office-talk-1: #A5A3FF; --pn-office-talk-2: #FF94BB; --pn-office-talk-3: #5CD9C6; --pn-office-talk-4: #F5B46B; --pn-office-talk-5: #DBA6FF; --pn-office-talk-6: #76C5F7;
   --pn-office-light: 0.62;
 }

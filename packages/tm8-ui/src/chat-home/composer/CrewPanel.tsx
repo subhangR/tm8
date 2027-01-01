@@ -18,6 +18,9 @@
  * receives is already capped, so the cap holds even against a stale pick.
  */
 import type { LaunchModelEffort } from '@tm8/contract';
+import { BotDrawing } from '../../bots/BotDrawing';
+import { jobForName, modelLook, pickedJob } from '../../bots/resolve';
+import { shortName, TEAMS, teamOf } from '../../bots/teams';
 import { Avatar } from '../../kit';
 import { ComposerSelect } from '../ComposerSelect';
 import type { ChatModelOption, ChatTeammateOption } from '../types';
@@ -50,13 +53,28 @@ export interface CrewPanelProps {
 }
 
 const MAX_WORKERS = 8;
+/** So many trades are offered at a time. */
+const TRADES = 6;
+
+const Bot = ({ label, avatar, model }: { label: string; avatar?: string | null | undefined; model: string | null }) => {
+  const { company, tier } = modelLook(model);
+  return <BotDrawing job={pickedJob(avatar) ?? jobForName(label)} company={company} tier={tier} effort={0} detail="small" />;
+};
+
+/** The rules of the crew in a sentence. */
+function policyWords(policy: ModeOptionValues | undefined): string {
+  const [most, autonomy, failure] = MODE_OPTION_FIELDS.orchestrate.map((field) => String(modeOptionValue(field, policy)));
+  const start = autonomy === 'auto-dispatch' ? 'started without asking you' : 'proposed to you first';
+  const fails = failure === 'pause' ? 'If one fails, it waits.' : failure === 'continue' ? 'If one fails, the others go on.' : 'If one fails, it is tried once more.';
+  return `Up to ${most} at a time, ${start}. ${fails}`;
+}
 
 export function CrewPanel({ crew, onChange, teammates, models, permission, policy, skillIds = [], testId = 'tch-crew' }: CrewPanelProps) {
   const update = (key: string, patch: Partial<CrewWorker>) =>
     onChange({ workers: crew.workers.map((worker) => (worker.key === key ? { ...worker, ...patch } : worker)) });
   const remove = (key: string) => onChange({ workers: crew.workers.filter((worker) => worker.key !== key) });
-  const add = () => {
-    const firstWorker = teammates.find((teammate) => teammate.mode === 'worker' || teammate.mode === 'coordinated-worker') ?? teammates[0];
+  const add = (picked?: ChatTeammateOption) => {
+    const firstWorker = picked ?? teammates.find((teammate) => teammate.mode === 'worker' || teammate.mode === 'coordinated-worker') ?? teammates[0];
     const firstModel = models[0];
     onChange({
       workers: [
@@ -75,18 +93,22 @@ export function CrewPanel({ crew, onChange, teammates, models, permission, polic
     actor: { id: teammate.id, avatar: teammate.avatar ?? null },
     ...(teammate.mode ? { hint: teammate.mode } : {}),
   }));
+  /* One of each trade that is not in the crew yet, so that a good team is a few presses. */
+  const taken = new Set<string>(crew.workers.map((worker) => worker.teammateId));
+  const trades = TEAMS.flatMap(({ key, name }) => {
+    const all = teammates.filter((one) => teamOf(one.label, pickedJob(one.avatar)) === key);
+    const free = all.find((one) => !taken.has(one.id));
+    return free && all.every((one) => !taken.has(one.id)) ? [{ key, name, free }] : [];
+  }).slice(0, TRADES);
   const modelChoices = workerModelChoices(models);
   const brief = crewBrief(crew, { teammates, models, permission, options: policy });
 
   return (
     <section className="tch-crew" data-testid={testId} aria-label="Crew">
       <header className="tch-crew__head">
-        <span className="tch-crew__title">Crew</span>
-        <span className="tch-crew__sub">the pool this coordinator may dispatch · assignment happens at dispatch</span>
+        <span className="tch-crew__title">{crew.workers.length === 0 ? 'Who should help?' : `${crew.workers.length} ${crew.workers.length === 1 ? 'helper' : 'helpers'} ready`}</span>
+        <span className="tch-crew__sub">{crew.workers.length === 0 ? 'Add helpers, or the coordinator does all of it alone.' : 'The coordinator gives each of them a part of the work.'}</span>
       </header>
-      {crew.workers.length === 0 ? (
-        <p className="tch-crew__empty">No workers yet — the coordinator will have to do everything itself.</p>
-      ) : null}
       <ol className="tch-crew__list">
         {crew.workers.map((worker, index) => {
           const { accessMode, capped } = capWorkerAccess(permission, worker.accessMode);
@@ -95,7 +117,7 @@ export function CrewPanel({ crew, onChange, teammates, models, permission, polic
           const teammate = teammates.find((entry) => entry.id === worker.teammateId);
           return (
             <li key={worker.key} className="tch-crew__row" data-testid={wid}>
-              <span className="tch-crew__n">{index + 1}</span>
+              <span className="tch-crew__bot" aria-hidden><Bot label={teammate?.label ?? ''} avatar={teammate?.avatar} model={worker.model} /></span>
               <ComposerSelect
                 label={`Worker ${index + 1} teammate`}
                 testId={`${wid}-teammate`}
@@ -175,7 +197,7 @@ export function CrewPanel({ crew, onChange, teammates, models, permission, polic
                 className="tch-crew__remove"
                 data-testid={`${wid}-remove`}
                 aria-label={`Remove worker ${index + 1}`}
-                title="remove this worker"
+                title="Remove this helper"
                 onClick={() => remove(worker.key)}
               >
                 ×
@@ -187,24 +209,30 @@ export function CrewPanel({ crew, onChange, teammates, models, permission, polic
       <div className="tch-crew__foot">
         <button
           type="button"
-          className="tch-linkbtn"
+          className="tch-crew__add"
           data-testid={`${testId}-add`}
-          onClick={add}
+          onClick={() => add()}
           disabled={crew.workers.length >= MAX_WORKERS || teammates.length === 0}
-          title={teammates.length === 0 ? 'no teammate is available to be a worker' : crew.workers.length >= MAX_WORKERS ? `at most ${MAX_WORKERS} workers` : undefined}
+          title={teammates.length === 0 ? 'there is no teammate to add' : crew.workers.length >= MAX_WORKERS ? `At most ${MAX_WORKERS} helpers` : undefined}
         >
-          + Add worker
+          + Add a helper
         </button>
+        {trades.length > 1 && crew.workers.length < MAX_WORKERS ? (
+          <span className="tch-crew__trades" role="group" aria-label="Add a helper from a team">
+            {trades.map(({ key, name, free }) => (
+              <button key={key} type="button" className="tch-crew__trade" onClick={() => add(free)} title={`Add ${shortName(free.label)}`}>
+                <Bot label={free.label} avatar={free.avatar} model={null} />{name}
+              </button>
+            ))}
+          </span>
+        ) : null}
         <span className="tch-crew__policy" data-testid={`${testId}-policy`}>
-          {MODE_OPTION_FIELDS.orchestrate.map((field) => (
-            <span key={field.key}>{field.label} <b>{String(modeOptionValue(field, policy))}</b></span>
-          ))}
-          <span className="tch-crew__policyhint">· change in ⚙</span>
+          {policyWords(policy)} <span className="tch-crew__policyhint">Change this in ⚙</span>
         </span>
       </div>
       {brief ? (
         <details className="tch-crew__brief" data-testid={`${testId}-brief`}>
-          <summary>Sent to the coordinator with your first message</summary>
+          <summary>What the coordinator is told</summary>
           <pre>{brief.trim()}</pre>
         </details>
       ) : null}
