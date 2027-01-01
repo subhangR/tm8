@@ -552,6 +552,17 @@ function buildWhere(query: CollectionQuery, p: Params): string[] {
     // cannot disagree about which skills are equipped.
     where.push(`${f.skillEquipped ? '' : 'not '}exists (select 1 from public.edges eq where eq.dst_id = e.id and eq.type = 'equips')`);
   }
+  if (f.unseen) {
+    // The rows behind `space_kind_counts.unseen` (313), by the same rule, so a
+    // list of them and the number in the rail cannot disagree. Row security
+    // leaves each caller their own marks only.
+    where.push(`exists (
+      select 1 from public.members sm
+       where sm.space_id = e.space_id and sm.identity_id = internal.identity_id() and sm.status = 'active'
+         and e.created_at > sm.entities_seen_since
+         and not exists (select 1 from public.entity_seen es where es.member_id = sm.entity_id and es.entity_id = e.id)
+    )`);
+  }
   if (f.readyToPull) {
     // Phase 5 (152): the category, not the two literals it used to enumerate.
     // `open` and `pulled` were exactly the `to_do` literals, so this is the same

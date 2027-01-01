@@ -25,9 +25,26 @@ export interface SymphonyTask {
   word: string;
   /** How many docs, artifacts, drawings and pull requests the server counts on it. What only its session knows is not in it. */
   made: number;
+  /** So many of them are pull requests. */
+  pulls?: number;
   /** Its points: the pieces of work inside it. */
   points: { done: number; of: number };
+  /** tm8's own count of how far it is, over its points and its sub-tasks. Null: nothing says it. Absent: an older server. */
+  share?: { percent: number | null; kids: number; kidsDone: number };
+  /** Who is asked for an answer. `person` null: nobody in particular. That another task has to be done first is not a question. */
+  asks?: readonly { person: string | null; name: string | null }[];
+  /** The tasks that have to be done before it. */
+  waitsFor?: readonly { id: string; title: string }[];
+  due?: string | null;
 }
+
+/** tm8 raises a request by itself while a task waits for another one, and clears it by itself. */
+const WAITS_FOR_A_TASK = 'depends_on';
+const shareOf = ({ state }: EntitySummary): SymphonyTask['share'] => {
+  if (state.kind !== 'task' || !state.progress) return undefined;
+  const { percent, tasks, openSubtasks } = state.progress, kids = Math.max(0, tasks - 1);
+  return { percent: kids > 0 || (state.acceptance?.total ?? 0) > 0 ? percent : null, kids, kidsDone: Math.max(0, kids - openSubtasks) };
+};
 
 const statusOf = (task: EntitySummary): string => (task.state.kind === 'task' ? task.state.status : 'open');
 
@@ -66,11 +83,16 @@ export function symphonyTasks(tasks: readonly EntitySummary[], sessions: readonl
     if (task.kind !== 'task' || task.deletedAt) continue;
     const session = sessionOf(task.id, sessions);
     /* What waits is known for the Space the person is in. Of another one the board says it. */
-    const asks = asksOf(requests, task.id, session?.id).length > 0 || Boolean(session?.ask);
+    const asked = asksOf(requests, task.id, session?.id), asks = asked.length > 0 || Boolean(session?.ask), share = shareOf(task);
     all.set(task.id, {
       id: task.id, title: task.title, parentId: task.parentId, status: statusOf(task), activityAt: task.activityAt, session,
       points: task.state.kind === 'task' ? { done: task.state.acceptance?.completed ?? 0, of: task.state.acceptance?.total ?? 0 } : { done: 0, of: 0 },
       made: (task.counters?.docs ?? 0) + (task.counters?.artifacts ?? 0) + (task.counters?.drawings ?? 0) + (task.counters?.prs ?? 0),
+      pulls: task.counters?.prs ?? 0,
+      asks: [...asked.filter((r) => r.signal !== WAITS_FOR_A_TASK).map((r) => ({ person: r.assigneeId ?? null, name: null })), ...(session?.ask ? [{ person: session.ask.person?.id ?? null, name: session.ask.person?.title ?? null }] : [])],
+      waitsFor: (task.badges?.blocked?.waitingOn ?? []).map(({ id, title }) => ({ id, title })),
+      due: task.state.kind === 'task' ? task.state.dueDate ?? null : null,
+      ...(share ? { share } : {}),
       ...standing(statusOf(task), session, asks),
     });
   }

@@ -1,7 +1,13 @@
 /** THE SOLIDS OF THE TOWN: the symbol of each place, desks, trees and the parts of a robot, each put together from simple shapes into one. */
 import * as THREE from 'three';
+import { campSolids } from './camp-solids';
+import { furnish } from './desk-solids';
+import type { Kind } from './kinds';
 import type { TownPlace, Work } from './model';
 import { darker, lighter, type Paint } from './paint';
+import { parcelSolid, signSolid } from './sign-solids';
+import type { Sign } from './signs';
+import type { PullState } from './status';
 
 type Spot3 = readonly [number, number, number];
 interface Heap { position: number[]; normal: number[]; color: number[] }
@@ -25,7 +31,7 @@ export class Solid {
   /** Boxes, rods and cones stand on `y`. */
   box(c: string, w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0): this { return this.add(new THREE.BoxGeometry(w, h, d), c, [x, y + h / 2, z], [rx, ry, rz]); }
   rod(c: string, top: number, foot: number, h: number, x: number, y: number, z: number, sides = 10, rx = 0, rz = 0): this { return this.add(new THREE.CylinderGeometry(top, foot, h, sides), c, [x, y + h / 2, z], [rx, 0, rz]); }
-  ball(c: string, r: number, x: number, y: number, z: number, detail = 1, squash = 1): this { const shape = new THREE.IcosahedronGeometry(r, detail); shape.scale(1, squash, 1); return this.add(shape, c, [x, y, z]); }
+  ball(c: string, r: number, x: number, y: number, z: number, detail = 1, squash = 1, deep = 1): this { const shape = new THREE.IcosahedronGeometry(r, detail); shape.scale(1, squash, deep); return this.add(shape, c, [x, y, z]); }
   dome(c: string, r: number, x: number, y: number, z: number, sides = 22): this { return this.add(new THREE.SphereGeometry(r, sides, 9, 0, 6.29, 0, 1.571), c, [x, y, z]); }
   cone(c: string, r: number, h: number, x: number, y: number, z: number, sides = 8, rz = 0, ry = 0): this { return this.add(new THREE.ConeGeometry(r, h, sides), c, [x, y, z], [0, ry, rz]); }
   ring(c: string, r: number, thick: number, x: number, y: number, z: number, rx = 0): this { return this.add(new THREE.TorusGeometry(r, thick, 8, 28), c, [x, y, z], [rx, 0, 0]); }
@@ -132,11 +138,9 @@ export function solidsOf(paint: Paint) {
   const grey = (t: number) => D(PAPER, t), y = 1.66;
   return {
     symbol: (place: TownPlace) => one(SYMBOL[place]),
-    desk: (open: boolean) => one((s) => {
-      s.box(WOOD, 2.5, .16, 1.15, 0, .86, 0).box(D(WOOD, .12), 2.1, .36, .08, 0, .5, .42).box(PAPER, .85, .05, .62, -.35, 1.02, .08, .12);
-      for (const x of [-1.1, 1.1]) s.box(D(WOOD, .2), .14, .86, .95, x, 0, 0);
-      if (open) s.box(PAPER, .7, .05, .5, .55, 1.02, -.05, -.2).bar(GOLD, .05, [.3, 1.12, .3], [.75, 1.16, .12]);
-    }),
+    desk: (kind: Kind, open: boolean) => one((s) => furnish(s, kind, open, paint)),
+    sign: (sign: Sign) => one((s) => signSolid(s, sign, paint)),
+    parcel: (state: PullState) => one((s) => parcelSolid(s, state, paint)),
     round: () => one((s) => s.rod(c('round-edge'), 1, 1, .07, 0, 0, 0, 56).rod(c('round'), .965, .965, .1, 0, 0, 0, 56)),
     podium: () => one((s) => s.rod(c('round-edge'), 1.35, 1.45, .36, 0, 0, 0, 28).rod(c('spoke'), 1.25, 1.25, .38, 0, 0, 0, 28)),
     pole: () => one((s) => s.rod(c('trunk'), .07, .09, 5.9, 0, 0, 0, 8).ball(GOLD, .16, 0, 5.9, 0)),
@@ -152,6 +156,7 @@ export function solidsOf(paint: Paint) {
     books: (count: number) => one((s) => { const all = ['book', 'book-2', 'book-3', 'metal', 'stone'].map(c); for (let i = 0; i < count; i += 1) { const turn = ((i % 3) - 1) * .2; s.box(all[(i + count) % 5]!, 1.3, .3, .95, 0, i * .31, 0, turn).box(PAPER, 1.2, .18, .97, .08, i * .31 + .06, 0, turn); } }),
     camp: () => one((s) => { for (let i = 0; i < 9; i += 1) { const a = (i / 9) * 6.283; s.ball(STONE, .34, Math.sin(a) * 1.25, .12, Math.cos(a) * 1.25, 1, .75); } s.bar(D(c('trunk'), .1), .17, [-.75, .18, .3], [.7, .5, -.3]).bar(c('trunk'), .17, [.75, .18, .3], [-.7, .5, -.3]); }),
     flame: () => one((s) => { s.glow = true; s.cone(c('fire'), .55, 1.7, 0, 1.1, 0, 7).cone(c('note'), .34, 1.15, 0, .95, .22, 7).cone(c('fire'), .3, 1, .38, .8, -.1, 6); }),
+    ...campSolids(one, paint),
     /** Each part is a pool of its own, so every robot can move. What is white or grey takes the colour of the model. */
     robot: {
       body: () => one((s) => s.rod(PAPER, .3, .38, .62, 0, .34, 0).box(grey(.35), .42, .34, .16, 0, .48, -.36)),
@@ -159,12 +164,14 @@ export function solidsOf(paint: Paint) {
       eyes: () => one((s) => { s.glow = true; s.box(PAPER, .13, .16, .04, -.16, 1.25, .36).box(PAPER, .13, .16, .04, .16, 1.25, .36); }),
       arm: () => one((s) => s.rod(grey(.15), .08, .08, .4, 0, -.4, 0, 6).ball(grey(.38), .11, 0, -.4, 0, 0)),
       leg: () => one((s) => s.rod(SLATE, .09, .09, .3, 0, -.3, 0, 6).ball(INK, .12, 0, -.3, 0, 0)),
+      pack: () => one((s) => { const bag = c('trunk'); s.box(bag, .68, .6, .3, 0, .42, -.5); for (const x of [-.2, .2]) s.box(D(bag, .2), .08, .56, .05, x, .42, .3); }),
+      'pack-full': () => one((s) => { const bag = c('trunk'); s.box(bag, .98, .8, .46, 0, .36, -.58).box(D(bag, .15), .5, .3, .2, 0, .4, -.86).bar(c('leaf'), .17, [-.62, 1.16, -.5], [.62, 1.16, -.5]); for (const x of [-.2, .2]) s.box(D(bag, .2), .08, .56, .05, x, .42, .3); }),
       lead: () => one((s) => s.rod(PAPER, .46, .38, .3, 0, y, 0, 14).rod(grey(.7), .47, .47, .08, 0, y, 0, 14).box(grey(.7), .62, .06, .34, 0, y, .46)),
       build: () => one((s) => s.dome(PAPER, .45, 0, y, 0, 14).rod(grey(.15), .6, .6, .07, 0, y, .04, 16).box(PAPER, .13, .1, .84, 0, y + .39, 0)),
       design: () => one((s) => s.rod(PAPER, .42, .56, .2, .08, y, 0, 14, 0, .14).ball(grey(.7), .07, .08, y + .24, 0, 0)),
       words: () => one((s) => s.rod(PAPER, .4, .45, .16, 0, y, 0, 14).box(PAPER, .07, .8, .2, .38, y + .08, 0, 0, 0, -.4)),
       check: () => one((s) => s.dome(PAPER, .44, 0, y, 0, 14).box(grey(.15), .62, .07, .5, 0, y, .52)),
       find: () => one((s) => s.rod(PAPER, .32, .38, .34, 0, y, 0, 12).rod(PAPER, .7, .7, .06, 0, y, 0, 18).rod(grey(.7), .39, .39, .09, 0, y + .06, 0, 12)),
-    } satisfies Record<'body' | 'head' | 'eyes' | 'arm' | 'leg' | Work, () => Solid>,
+    } satisfies Record<'body' | 'head' | 'eyes' | 'arm' | 'leg' | 'pack' | 'pack-full' | Work, () => Solid>,
   };
 }

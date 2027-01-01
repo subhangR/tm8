@@ -5,12 +5,13 @@
 import type { BoardSession } from '@tm8/contract';
 import { isOver, overAt } from '../../agents-board/agents';
 import { instant } from '../../observability/words';
+import type { Extras } from './extras';
 import { Land, type Disc, type Mate } from './land';
 import type { Town } from './model';
 
 /** One Space, and where the middle of its camp lies in the sea. */
 export interface Isle { id: string; name: string; land: Land; x: number; z: number }
-export interface IsleFacts { id: string; name: string; town: Town; mates: readonly Mate[] }
+export interface IsleFacts { id: string; name: string; town: Town; mates: readonly Mate[]; extras?: Extras | undefined }
 
 const DAY = 86_400_000;
 /** Something goes on there: a session works or asks, or one went quiet or ended within the last day. */
@@ -52,11 +53,12 @@ export class Sea {
   settle(facts: readonly IsleFacts[]): void {
     const had = new Map(this.isles.map((isle) => [isle.id, isle])), was = this.key();
     const fresh = new Set<Isle>();
-    const now = facts.map(({ id, name, town, mates }) => {
+    const now = facts.map(({ id, name, town, mates, extras }) => {
       let isle = had.get(id);
       if (!isle) { isle = { id, name, land: new Land(), x: 0, z: 0 }; fresh.add(isle); }
       isle.name = name;
       isle.land.settle(town, mates);
+      if (extras) isle.land.dress(extras, Date.now());
       return isle;
     });
     /* Those that were there have their place first. */
