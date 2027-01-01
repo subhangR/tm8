@@ -139,6 +139,8 @@
 .dk-reply__row { display: flex; align-items: flex-end; gap: 8px; }
 .dk-reply__row textarea { flex: 1; min-width: 0; resize: none; padding: 8px 12px; border: 1px solid var(--pn-line-2); border-radius: 12px; background: none; font-size: max(16px, var(--pn-fs-body, 16px)); line-height: 1.4; }
 .dk-reply__row .dk-btn { min-height: 40px; }
+.dk-reply__row .dt-host { --dt-mic-bottom: 6px; }
+.dk-box > .dt-host { --dt-mic-bottom: 0px; }
 
 .dk-mates__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 16px !important; }
 .dk-mates__list li { padding: 12px 14px; border: 1px solid var(--pn-line); border-radius: 12px; }

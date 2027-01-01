@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import { createdIdOf, newEntityInput } from '../authoring';
+import { Mic } from '../dictation';
 import { canLaunch } from '../domain/launch';
 import { useLaunchComposerState } from '../new-session';
 import { launchPrompt } from '../new-session/launch-prompt';
@@ -143,15 +144,18 @@ export function StartBox({ data, under, lastProject, teammateId, autoFocus, onMa
   const who = launch.teammates.find(({ id }) => id === teammate);
   return (
     <form className="dk-box" onSubmit={submit} data-testid={under ? 'symphony-box-under' : 'symphony-box'}>
-      <textarea ref={field} rows={1} data-keeps-draft className="dk-box__words" value={words} enterKeyHint={sends ? 'send' : 'enter'}
-        aria-label={under ? `Sub-task of ${under.title}` : 'What do you want done?'} placeholder={under ? 'What is the sub-task?' : 'What do you want done?'}
-        onChange={(event) => { setWords(event.target.value); if (told) tell(null); }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && onCancel) { event.preventDefault(); event.stopPropagation(); return onCancel(); }
-          if (!isSendKey(event, sends)) return;
-          event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
-        }} />
+      <div className="dt-host dt-line">
+        <textarea ref={field} rows={1} data-keeps-draft className="dk-box__words" value={words} enterKeyHint={sends ? 'send' : 'enter'}
+          aria-label={under ? `Sub-task of ${under.title}` : 'What do you want done?'} placeholder={under ? 'What is the sub-task?' : 'What do you want done?'}
+          onChange={(event) => { setWords(event.target.value); if (told) tell(null); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && onCancel) { event.preventDefault(); event.stopPropagation(); return onCancel(); }
+            if (!isSendKey(event, sends)) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }} />
+        <Mic />
+      </div>
       <div className="dk-box__row">
         {who ? <Robot id={who.id} name={who.name} size={32} model={config.model} effort={config.reasoningEffort} /> : null}
         <select aria-label="Teammate" value={teammate} onChange={(event) => bind.onPickTeammate(event.target.value)}>

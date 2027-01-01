@@ -73,6 +73,8 @@
   flex: 1; min-width: 0; min-height: 46px; max-height: 168px; box-sizing: border-box; field-sizing: content; resize: none;
   border: 0; background: none; color: inherit; padding: 11px 8px 11px 15px; font-size: 17px; line-height: 24px;
 }
+.hm-ask__field > .dt-host { --dt-mic-bottom: 9px; }
+.hm-ask__field .dt-mic:not([data-phase='hearing']) { color: inherit; opacity: 0.75; }
 .hm-ask__field textarea::placeholder { color: var(--pn-paper); opacity: 0.62; }
 /* The app draws no box around a field, so what holds it says where the keyboard is. */
 .hm-ask__field:focus-within { box-shadow: 0 0 0 2px var(--pn-paper), 0 0 0 4px var(--pn-wait); }
@@ -101,6 +103,7 @@
   flex: 1 1 220px; min-width: 0; min-height: 46px; max-height: 192px; box-sizing: border-box; field-sizing: content; resize: none;
   border: 0; background: none; color: var(--pn-ink); padding: 11px 6px; font-size: 17px; line-height: 24px;
 }
+.hm-box__form > .dt-host { flex: 1 1 220px; --dt-mic-bottom: 9px; }
 .hm-box__words::placeholder { color: var(--hm-soft); opacity: 1; }
 .hm-box__runs { display: flex; flex-wrap: wrap; align-items: center; padding: 0 0 0 18px; font-size: 14px; color: var(--pn-ink-3); }
 .hm-box__runs[data-tone='bad'] { color: var(--pn-block); }
@@ -221,7 +224,8 @@
 
 .hm[data-shape='phone'] .hm-box { position: sticky; bottom: 0; z-index: 1; gap: 0; margin-top: auto; padding: 10px 10px calc(10px + var(--mobile-safe-bottom, 0px)); background: var(--pn-paper); }
 .hm[data-shape='phone'] .hm-box__form { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 4px; padding: 5px 5px 5px 8px; }
-.hm[data-shape='phone'] .hm-box__words { grid-column: 1 / -1; min-height: 44px; max-height: 134px; padding: 10px; }
+.hm[data-shape='phone'] .hm-box__words { min-height: 44px; max-height: 134px; padding: 10px; }
+.hm[data-shape='phone'] .hm-box__form > .dt-host { grid-column: 1 / -1; }
 .hm[data-shape='phone'] .hm-box__runs { grid-column: 2; flex-wrap: nowrap; padding: 0; font-size: 13px; line-height: 1.25; color: var(--hm-soft); }
 .hm[data-shape='phone'] .hm-box__runs[data-tone='bad'] { color: var(--pn-block); }
 .hm[data-shape='phone'] .hm-box__runs > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

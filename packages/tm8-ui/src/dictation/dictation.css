@@ -1,0 +1,94 @@
+/* The microphone at the end of a text field, and the small box that says what it does. Colours are tokens, so dark comes by itself. */
+.dt-host { position: relative; }
+/* Room for the button. The fields get their padding from many sheets, and this has to hold in all of them. */
+.dt-host:has(> .dt-mic) > :is(textarea, .ri-host > textarea) { padding-inline-end: 38px !important; }
+:where(.dt-host > textarea) { display: block; box-sizing: border-box; width: 100%; }
+.dt-host:has(> textarea:is(:disabled, :read-only)) > .dt-mic { display: none; }
+
+.dt-mic {
+  position: absolute;
+  inset-inline-end: 4px;
+  bottom: var(--dt-mic-bottom, 3px);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--pn-ink-3);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* These can be drawn larger by their lower corner, so the button is in the upper one. */
+:is(.ri-field, .dk-tp__edit) .dt-mic { top: 4px; bottom: auto; }
+.dt-mic:hover { background: var(--pn-hover); color: var(--pn-ink); }
+.dt-mic:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+.dt-mic[data-phase='opening'], .dt-mic[data-phase='ending'], .dt-mic[data-phase='fetching'] { color: var(--pn-block); }
+.dt-mic[data-phase='hearing'] { background: var(--pn-block); color: var(--pn-card); animation: dt-on 1.6s ease-in-out infinite; }
+@keyframes dt-on { 50% { box-shadow: 0 0 0 5px var(--pn-block-soft); } }
+
+.dt-panel {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  max-width: calc(100vw / 1.1 - 16px);
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 12px;
+  background: var(--pn-card);
+  box-shadow: var(--pn-sh-pop);
+  color: var(--pn-ink-2);
+  font: var(--pn-fs-label, 13px)/1.45 var(--pn-ui);
+}
+.dt-panel[data-wide] { display: flex; flex-direction: column; gap: 8px; width: 340px; padding: 12px 14px; }
+.dt-panel p { margin: 0; }
+.dt-panel strong { display: block; color: var(--pn-ink); font-weight: 600; }
+.dt-panel .dt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dt-panel .dt-row--top { flex-wrap: nowrap; align-items: flex-start; }
+.dt-panel:not([data-wide]) .dt-row { flex-wrap: nowrap; white-space: nowrap; }
+.dt-gap { flex: 1; }
+
+.dt-btn, .dt-select {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pn-ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dt-select { padding: 0 4px; }
+.dt-select option { background: var(--pn-card); color: var(--pn-ink); }
+.dt-btn:hover { background: var(--pn-hover); }
+.dt-btn--main, .dt-btn--main:hover { border-color: var(--pn-brand-2); background: var(--pn-brand-2); color: var(--pn-card); }
+.dt-link { padding: 4px 0; border: 0; background: none; color: var(--pn-ink-3); font: inherit; text-decoration: underline; cursor: pointer; }
+.dt-link:hover { color: var(--pn-ink); }
+.dt-panel :is(button, select, textarea):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+
+.dt-words { display: block; box-sizing: border-box; width: 100%; padding: 8px; border: 1px solid var(--pn-line-2); border-radius: 7px; background: transparent; color: var(--pn-ink); font: max(16px, var(--pn-fs-label, 13px))/1.4 var(--pn-ui); resize: vertical; }
+.dt-bar { display: block; width: 100%; height: 6px; accent-color: var(--pn-brand-2); }
+
+/* As loud as the voice is, so a person sees that they are heard. */
+.dt-loud { display: inline-flex; align-items: center; gap: 2px; height: 16px; color: var(--pn-block); }
+.dt-loud i { width: 3px; height: calc(4px + 12px * var(--dt-level, 0)); border-radius: 2px; background: currentColor; transition: height 90ms linear; }
+.dt-loud i:nth-child(odd) { height: calc(4px + 7px * var(--dt-level, 0)); }
+
+/* A finger needs 44px. In the field only the round mark is seen, and the room to press is around it. */
+.cv2-root[data-shell='mobile'] .dt-mic { width: 32px; height: 32px; }
+.cv2-root[data-shell='mobile'] .dt-mic::after { content: ''; position: absolute; inset: -6px; }
+.cv2-root[data-shell='mobile'] .dt-panel :is(.dt-btn, .dt-select, .dt-link) { min-height: 44px; }
+.cv2-root[data-shell='mobile'] .dt-select { font-size: 16px; }
+
+@media (prefers-reduced-motion: reduce) { .dt-mic[data-phase='hearing'] { animation: none; } .dt-loud i { transition: none; } }
+
+/* A field that stood alone in a line, now with its microphone. */
+.dt-line { flex: 1; min-width: 0; }
+.dt-line > textarea { display: block; box-sizing: border-box; width: 100%; }
+/* A document is longer than the screen: its microphone stays at the lower edge of what is seen. */
+.de-rich > .dt-mic { position: sticky; bottom: 8px; display: flex; margin: 4px 0 0 auto; }

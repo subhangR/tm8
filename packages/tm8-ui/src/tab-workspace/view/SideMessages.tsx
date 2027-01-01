@@ -11,6 +11,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { EntityId, FeedItem, MessageView } from '@tm8/contract';
 import { useAnchorFeed } from '../../channel-screen/useAnchorFeed';
+import { Mic } from '../../dictation';
 import type { GateData } from '../../views/useGateData';
 import { Avatar } from '../../kit/Avatar';
 import { Markdown } from '../../kit/Markdown';
@@ -257,16 +258,19 @@ function Composer({
         send();
       }}
     >
-      <textarea
-        ref={ref}
-        rows={1}
-        className="tws-side-composer__input"
-        aria-label="Write a message"
-        placeholder="Write a message…"
-        value={draft}
-        onChange={(e) => onDraft(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
+      <div className="dt-host dt-line">
+        <textarea
+          ref={ref}
+          rows={1}
+          className="tws-side-composer__input"
+          aria-label="Write a message"
+          placeholder="Write a message…"
+          value={draft}
+          onChange={(e) => onDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <Mic />
+      </div>
       <button
         type="submit"
         className="tws-side-composer__send"

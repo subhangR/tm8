@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { Mic } from '../../dictation';
 import { UploadCancelledError } from '../../files/upload';
 import { fileReference, filterTriggerOptions, type TriggerOption } from '../../rich-input';
 import type { DocAttach } from '../DocSource';
@@ -7,6 +8,7 @@ import { InsertBar } from '../DocSource';
 import type { DocSaveHandle } from '../useDocSave';
 import { installMinimalEscaping, renderedShape, richExtensions } from './markdown';
 import { SLASH_BLOCKS, slashAt, type SlashRange } from './slash';
+import { spokenInto } from './spokenInto';
 
 /**
  * THE BODY, WRITTEN AS IT READS (New doc UX, 2026-10-07).
@@ -251,7 +253,7 @@ export function RichBody({
   };
 
   return (
-    <div className="de-rich">
+    <div className="de-rich dt-host">
       <EditorContent editor={editor} className="de-rich__body" />
       {slash && slash.items.length > 0 ? (
         <SlashMenu state={slash} onPick={(item) => pickRef.current(item)} onHover={(current) => setSlash({ ...slash, current })} />
@@ -264,6 +266,7 @@ export function RichBody({
         readOnly={readOnly}
         button={insertButton}
       />
+      {editor && !readOnly ? <Mic editor={{ element: () => editor.view.dom, place: () => spokenInto(editor) }} /> : null}
     </div>
   );
 }
