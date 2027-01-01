@@ -72,9 +72,8 @@ import {
   contentOf,
   customScalarFields,
   hydrateDetail,
-  ENTITY_COLUMNS,
   readAncestorRows,
-  ENTITY_FROM,
+  readEntityRows,
   iso,
   isoOrNull,
   loadActors,
@@ -422,10 +421,7 @@ async function loadUniversalSummaries(
 }
 
 async function liveRow(q: Querier, id: string): Promise<EntityRow> {
-  const rows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = $1 and e.deleted_at is null`,
-    [id],
-  );
+  const rows = await readEntityRows(q, [id], { live: true });
   const row = rows[0];
   if (!row) throw new CollabError('not_found', `no such entity: ${id}`);
   return row;
@@ -684,10 +680,7 @@ async function queryConnections(
   );
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
-  const endpointRows = pageRows.length === 0 ? [] : await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[]) and e.deleted_at is null`,
-    [[...new Set(pageRows.flatMap((row) => [row.src_id, row.dst_id]))]],
-  );
+  const endpointRows = pageRows.length === 0 ? [] : await readEntityRows(q, [...new Set(pageRows.flatMap((row) => [row.src_id, row.dst_id]))], { live: true });
   const summaries = new Map(
     (await loadUniversalSummaries(q, endpointRows, viewerIdentityId)).map((summary) => [summary.id, summary]),
   );
@@ -729,8 +722,8 @@ async function hierarchyFor(
   // Deleted ancestors are EXCLUDED here (unlike `entities.get`), preserving
   // what the single query did by filtering in its outer select.
   const ancestors = (await readAncestorRows(q, row.id, { includeDeleted: false })).reverse();
-  const childRows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM}
+  const childIds = await q.query<{ id: string }>(
+    `select e.id from public.entities e
       where e.parent_id = $1 and e.deleted_at is null
       order by e.position, e.id
       limit ${childLimit + 1}`,
@@ -740,6 +733,7 @@ async function hierarchyFor(
   const pageRows = hasMore ? childRows.slice(0, childLimit) : childRows;
   const path = await loadUniversalSummaries(q, ancestors, viewerIdentityId);
   const children = await loadUniversalSummaries(q, pageRows, viewerIdentityId);
+  const childRows = await readEntityRows(q, childIds.map((child) => child.id));
   const last = pageRows.at(-1);
   return {
     parent: path.at(-1) ?? null,
@@ -811,11 +805,7 @@ async function collectionItems(
   if (ordered.length === 0) return [];
 
   const ids = ordered.map((r) => r.id);
-  const rows = await q.query<EntityRow>(
-    `/* collections.items:rows */
-     select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[])`,
-    [ids],
-  );
+  const rows = await readEntityRows(q, ids);
   // `= any()` does not preserve argument order and step 1 IS the order, so
   // the rows are put back into it here rather than re-sorted in SQL.
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -988,17 +978,11 @@ async function commandResult(
   viewerIdentityId: string,
 ): Promise<CommandResult> {
   const patchIds = [...new Set((raw.patches ?? []).map((patch) => patch.id).filter(Boolean))];
-  const patchRows = patchIds.length === 0 ? [] : await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[])`,
-    [patchIds],
-  );
+  const patchRows = patchIds.length === 0 ? [] : await readEntityRows(q, patchIds);
   const patches = await loadUniversalSummaries(q, patchRows, viewerIdentityId);
   const liveEntity = raw.entity?.id
     ? patchRows.find((row) => row.id === raw.entity?.id && row.deleted_at === null)
-      ?? (await q.query<EntityRow>(
-        `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = $1 and e.deleted_at is null`,
-        [raw.entity.id],
-      ))[0]
+      ?? (await readEntityRows(q, [raw.entity.id], { live: true }))[0]
     : undefined;
   const entity = liveEntity ? await buildUniversalDetail(q, liveEntity.id, viewerIdentityId) : undefined;
 
@@ -1012,10 +996,7 @@ async function commandResult(
     );
     const edgeRow = rows[0];
     if (edgeRow) {
-      const endpointRows = await q.query<EntityRow>(
-        `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[]) and e.deleted_at is null`,
-        [[edgeRow.src_id, edgeRow.dst_id]],
-      );
+      const endpointRows = await readEntityRows(q, [edgeRow.src_id, edgeRow.dst_id], { live: true });
       const summaries = new Map(
         (await loadUniversalSummaries(q, endpointRows, viewerIdentityId)).map((summary) => [summary.id, summary]),
       );
@@ -2144,8 +2125,8 @@ export class W2EntitiesCommandsTrackingService {
         params.push(position, cursorUuid(decoded.k[2]));
         keyset = 'and (e.position, e.id) > ($2::double precision, $3::uuid)';
       }
-      const rows = await q.query<EntityRow>(
-        `select ${ENTITY_COLUMNS} ${ENTITY_FROM}
+      const ids = await q.query<{ id: string }>(
+        `select e.id from public.entities e
           where e.parent_id = $1 and e.deleted_at is null ${keyset}
           order by e.position, e.id limit ${limit + 1}`,
         params,
@@ -2169,6 +2150,7 @@ export class W2EntitiesCommandsTrackingService {
 
   readonly listConnections = async (ctx: RequestContext): Promise<Page<EdgeView>> => {
     const owner = await this.deps.owner();
+      const rows = await readEntityRows(q, ids.map((child) => child.id));
     const id = requireUuidParam(ctx, 'id');
     return this.deps.db.tx(claimsFor(owner, ctx), (q) =>
       queryConnections(q, normalizedConnections(id, ctx.query), owner.identityId));

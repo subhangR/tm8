@@ -31,8 +31,7 @@ import { claimsFor, cursorInstant, cursorUuid, limitOf, requireUuidParam } from 
 import {
   assembleSummaries,
   contentOf,
-  ENTITY_COLUMNS,
-  ENTITY_FROM,
+  readEntityRows,
   MICROS,
   iso,
   loadActors,
@@ -70,10 +69,7 @@ export async function hydrateEntityRows(
   ids: readonly string[],
 ): Promise<EntityRow[]> {
   if (ids.length === 0) return [];
-  const rows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[])`,
-    [[...ids]],
-  );
+  const rows = await readEntityRows(q, [...ids]);
   // Postgres does not promise `any(...)` comes back in array order, and the
   // caller's order IS the thread order — it came from the keyset read.
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -229,11 +225,7 @@ export async function loadMessageViewsByIds(
 ): Promise<MessageView[]> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (unique.length === 0) return [];
-  const rows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM}
-      where e.id = any($1::uuid[]) and e.kind = 'message'`,
-    [unique],
-  );
+  const rows = (await readEntityRows(q, unique)).filter((row) => row.kind === 'message');
   const views = await toMessageViews(q, rows, viewerIdentityId);
   const byId = new Map(views.map((view) => [view.id, view]));
   return unique.map((id) => byId.get(id)).filter((view): view is MessageView => view !== undefined);

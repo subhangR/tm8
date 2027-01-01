@@ -446,8 +446,8 @@ describe.sequential('task assignment provenance (129)', () => {
     // which this partial chain lacks, so only the two columns are mirrored.
     await database.query(`alter table public.work_sessions
       add column boot_phase text, add column boot_phase_at timestamptz`);
-    // 307 (task progress): `entity-read.ts` and the projector select
-    // `internal.task_progress(e.id)` on task rows. 307 itself rewrites
+    // 307 (task progress): the projector selects `internal.task_progress(e.id)`
+    // on task rows, and `entity-read.ts` asks 514's `task_progress_many`. 307 itself rewrites
     // story_summary over 289/295 and adds triggers this partial chain does not
     // need, so — like the styles/mcp shims — only the read's signature is
     // mirrored: a stub returning NULL, which the readers treat as "no figure".
@@ -456,6 +456,9 @@ describe.sequential('task assignment provenance (129)', () => {
       create or replace function internal.task_progress(p_task_id uuid) returns jsonb
         language sql stable as 'select null::jsonb';
       grant execute on function internal.task_progress(uuid) to tm8_app;
+      create or replace function internal.task_progress_many(p_ids uuid[]) returns table (task_id uuid, progress jsonb)
+        language sql stable as 'select null::uuid, null::jsonb where false';
+      grant execute on function internal.task_progress_many(uuid[]) to tm8_app;
       reset role;`);
   }, 180_000);
 

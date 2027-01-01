@@ -20,9 +20,8 @@ import {
   assembleSummaries,
   entityCapabilities,
   contentOf,
-  ENTITY_COLUMNS,
   readAncestorRows,
-  ENTITY_FROM,
+  readEntityRows,
   iso,
   loadActors,
   type EntityRow,
@@ -40,10 +39,7 @@ import {
  * asked to see the graves.
  */
 async function fetchRow(q: Querier, id: string): Promise<EntityRow> {
-  const rows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = $1`,
-    [id],
-  );
+  const rows = await readEntityRows(q, [id]);
   const row = rows[0];
   // RLS makes an unreadable entity indistinguishable from a missing one, which
   // is the right answer to give — it leaks nothing about what exists.
@@ -122,10 +118,7 @@ async function loadConnections(
   // Both endpoints of every edge are rendered as summaries, so they are
   // fetched and assembled through the one assembler like everything else.
   const endpointIds = [...new Set(visible.flatMap((e) => [e.src_id, e.dst_id]))];
-  const endpointRows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[])`,
-    [endpointIds],
-  );
+  const endpointRows = await readEntityRows(q, endpointIds);
   const summaries = new Map(
     (await assembleSummaries(q, endpointRows, viewerIdentityId)).map((s) => [s.id, s]),
   );
@@ -207,8 +200,8 @@ async function loadHierarchy(
   // walking the chain, so the helper's nearest-first is fine as-is.
   const pathRows = await readAncestorRows(q, row.id, { includeDeleted: true });
 
-  const childRows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM}
+  const childIds = await q.query<{ id: string }>(
+    `select e.id from public.entities e
       where e.parent_id = $1 and e.deleted_at is null
       order by e.position asc, e.id asc
       limit ${childLimit + 1}`,
@@ -226,6 +219,7 @@ async function loadHierarchy(
   let cursor = row.parent_id;
   while (cursor) {
     const next = byId.get(cursor);
+  const childRows = await readEntityRows(q, childIds.map((child) => child.id));
     if (!next) break;
     ordered.unshift(next);
     cursor = next.parentId;
@@ -416,10 +410,7 @@ async function patchesAndEdge(
   const patchRows =
     patchIds.length === 0
       ? []
-      : await q.query<EntityRow>(
-          `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[])`,
-          [patchIds],
-        );
+      : await readEntityRows(q, patchIds);
   const patches = await assembleSummaries(q, patchRows, viewerIdentityId);
 
   let edge: EdgeView | undefined;

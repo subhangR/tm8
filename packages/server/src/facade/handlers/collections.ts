@@ -41,7 +41,7 @@ import type { OperationHandler } from '../../http/types.js';
 import type { FacadeDeps } from '../deps.js';
 import { claimsFor, commandEnvelope, limitOf, MAX_LIMIT, requireUuidParam } from '../context.js';
 import {
-  assembleSummaries, withChildCounts, ENTITY_COLUMNS, ENTITY_FROM, MICROS, type EntityRow,
+  assembleSummaries, withChildCounts, readEntityRows, ENTITY_FROM, MICROS,
 } from '../entity-read.js';
 import { toCommandResult, type RpcCommandResult } from './entities.js';
 import { runsOnListedFrom } from '../services/w2/runs-on-visibility.js';
@@ -837,8 +837,11 @@ export async function queryCollection(
   // Fetch one extra row: its existence is what says "there is another page",
   // without a second COUNT query that could disagree with the page itself.
   const fetchLimit = Math.min(limit, MAX_LIMIT) + 1;
-  const rows = await q.query<EntityRow & { __sort: unknown; __sort_cursor: string | number }>(
-    `select ${ENTITY_COLUMNS}, ${sort.expr} as __sort, ${sort.cursorExpr} as __sort_cursor
+  // Which ones first, then their rows by id (`readEntityRows`, whose plan is kept). Every join that the filters and the
+  // order do not name falls away from this statement, so it is planned and answered in a few milliseconds.
+  const rows = await q.query<{ id: string; __sort: unknown; __sort_cursor: string | number }>(
+    `/* collections.query:ids */
+     select e.id, ${sort.expr} as __sort, ${sort.cursorExpr} as __sort_cursor
      ${ENTITY_FROM}
       where ${where.join('\n        and ')}
       order by ${sort.expr} ${sort.dir}, e.id ${sort.dir}
@@ -847,10 +850,11 @@ export async function queryCollection(
   );
 
   const hasMore = rows.length > limit;
-  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const pageIds = hasMore ? rows.slice(0, limit) : rows;
+  const pageRows = await readEntityRows(q, pageIds.map((row) => row.id));
   const items = await withCraftWork(q, await withChildCounts(q, await assembleSummaries(q, pageRows, viewerIdentityId)));
 
-  const last = pageRows[pageRows.length - 1];
+  const last = pageIds[pageIds.length - 1];
   const page: Page<EntitySummary> = {
     items,
     nextCursor: hasMore && last
@@ -982,7 +986,7 @@ async function readTree(
     const p = new Params();
     const where = buildWhere(step, p);
     const perParent = p.add(tree.perParent);
-    const rows = await q.query<EntityRow>(
+    const ids = await q.query<{ id: string }>(
       `with ranked as (
          select e.id, ${sort.expr} as __sort,
                 row_number() over (
@@ -991,19 +995,16 @@ async function readTree(
            ${ENTITY_FROM}
           where ${where.join('\n            and ')}
        ), kept as (
-         select id from ranked
+         select id, __sort from ranked
           where __rank <= ${perParent}::int
           order by __sort ${sort.dir}, id ${sort.dir}
           limit ${COLLECTION_TREE_LEVEL_MAX + 1}
        )
-       select ${ENTITY_COLUMNS}
-         ${ENTITY_FROM}
-        where e.id = any(array(select id from kept))
-        order by ${sort.expr} ${sort.dir}, e.id ${sort.dir}`,
+       select id from kept order by __sort ${sort.dir}, id ${sort.dir}`,
       p.values,
     );
-    const capped = rows.length > COLLECTION_TREE_LEVEL_MAX;
-    const kept = capped ? rows.slice(0, COLLECTION_TREE_LEVEL_MAX) : rows;
+    const capped = ids.length > COLLECTION_TREE_LEVEL_MAX;
+    const kept = await readEntityRows(q, ids.slice(0, COLLECTION_TREE_LEVEL_MAX).map((row) => row.id));
     const items = await withChildCounts(q, await assembleSummaries(q, kept, viewerIdentityId));
     levels.push({ depth, parentIds, items, capped });
     above = items;
