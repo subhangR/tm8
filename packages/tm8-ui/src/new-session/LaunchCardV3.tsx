@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
+import { Mic } from '../dictation';
 import { VectorIcon } from '../kit';
 import { LaunchCardShell, useLaunchCardMenu } from './LaunchCard';
 
@@ -264,19 +265,22 @@ function Notes(props: LaunchCardV3Props) {
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, []);
   return (
-    <textarea
-      ref={ref}
-      rows={2}
-      className="lcd-in lcd3-notes"
-      data-testid="lcd3-notes"
-      value={props.notes}
-      aria-label="Notes for this launch"
-      aria-describedby={props.alerts.length > 0 ? 'lcd-refusal' : undefined}
-      disabled={props.busy}
-      autoFocus
-      placeholder={props.notesPlaceholder}
-      onChange={(event) => props.onNotesChange(event.target.value)}
-    />
+    <div className="dt-host dt-line lcd3-said">
+      <textarea
+        ref={ref}
+        rows={2}
+        className="lcd-in lcd3-notes"
+        data-testid="lcd3-notes"
+        value={props.notes}
+        aria-label="Notes for this launch"
+        aria-describedby={props.alerts.length > 0 ? 'lcd-refusal' : undefined}
+        disabled={props.busy}
+        autoFocus
+        placeholder={props.notesPlaceholder}
+        onChange={(event) => props.onNotesChange(event.target.value)}
+      />
+      <Mic />
+    </div>
   );
 }
 

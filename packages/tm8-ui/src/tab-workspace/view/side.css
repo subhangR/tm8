@@ -335,6 +335,7 @@
   font-size: var(--pn-fs-sm);
   line-height: 18px;
 }
+.tws-side-composer > .dt-host { --dt-mic-bottom: -2px; }
 .cv2-root .tws-side-composer__input::placeholder {
   color: var(--pn-ink-4);
 }

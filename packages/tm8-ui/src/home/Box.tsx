@@ -8,6 +8,7 @@
  * form with the same words.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Mic } from '../dictation';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
 import { useDismissable } from '../panels/useDismissable';
 import { NotStarted, type Becomes, type Begun, type HomePort } from './port';
@@ -96,13 +97,16 @@ export function Box({ port, shape, onBegun }: { port: Pick<HomePort, 'who' | 'be
             {MODES.map(({ id, name, does }) => <button key={id} type="button" className="hm-box__mode" aria-pressed={id === as} title={does} onClick={() => pick(id)}>{name}</button>)}
           </div>
         ) : null}
-        <textarea ref={field} className="hm-box__words" data-keeps-draft rows={1} aria-label={mode.hint} placeholder={mode.hint} enterKeyHint={sends ? 'send' : 'enter'}
-          value={words} onChange={(event) => { setWords(event.target.value); if (told) tell(null); }}
-          onKeyDown={(event) => {
-            if (!isSendKey(event, sends)) return;
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }} />
+        <div className="dt-host dt-line">
+          <textarea ref={field} className="hm-box__words" data-keeps-draft rows={1} aria-label={mode.hint} placeholder={mode.hint} enterKeyHint={sends ? 'send' : 'enter'}
+            value={words} onChange={(event) => { setWords(event.target.value); if (told) tell(null); }}
+            onKeyDown={(event) => {
+              if (!isSendKey(event, sends)) return;
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }} />
+          <Mic />
+        </div>
         {shape === 'phone' ? <><ModeMenu as={as} onPick={pick} />{caption}</> : null}
         <button type="submit" className="hm-btn hm-btn--main" disabled={busy || refused !== null} data-testid="home-begin">{busy ? mode.busy : mode.verb}</button>
       </form>

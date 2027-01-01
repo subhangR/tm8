@@ -68,6 +68,8 @@ export type KeyCommand =
   | 'panel.pin'
   | 'modal.close'
   | 'text.blur'
+  /** Speak into the focused field (`dictation/Mic`, which handles the key itself). */
+  | 'text.speak'
   | 'terminal.blur'
   /** Open the keyboard-shortcut help overlay. */
   | 'help.open'
@@ -570,6 +572,7 @@ export const BINDINGS: readonly Binding[] = [
   // -- Text entry -----------------------------------------------------------
   // The ONLY plain key alive inside a text-entry control: Esc blurs, consumed.
   { id: 'text.blur', layer: 'text-entry', keys: 'Esc', label: 'Leave this field', command: 'text.blur', guaranteed: true, match: { type: 'plain', key: 'Escape' } },
+  { id: 'text.speak', layer: 'text-entry', keys: 'Ctrl+;', label: 'Speak instead of type, and stop', command: 'text.speak', guaranteed: true, surfaceOwned: true, match: { type: 'code', code: 'Semicolon', ctrl: true } },
   { id: 'text.palette', layer: 'text-entry', keys: 'Mod+K', label: 'Command palette', command: 'palette.open', guaranteed: false, browserOwnedOn: ['other'], match: { type: 'mod', key: 'k' } },
 
   // -- Terminal -------------------------------------------------------------
@@ -626,7 +629,7 @@ export const BINDING_GROUPS: readonly BindingGroup[] = ['Focus', 'Lists', 'Works
 /** Which help section a binding belongs to — derived, so no row can forget one. */
 export function bindingGroup(binding: Binding): BindingGroup {
   if (binding.command.startsWith('launch.')) return 'Launch';
-  if (binding.command === 'text.blur' || binding.command.startsWith('terminal.')) return 'Focus';
+  if (binding.command.startsWith('text.') || binding.command.startsWith('terminal.')) return 'Focus';
   if (binding.command === 'work.create' || binding.command === 'work.newTab' || binding.command === 'list.create') return 'Create';
   if (binding.command === 'work.browser.focus' || binding.layer === 'focus') return 'Lists';
   if (binding.command.startsWith('work.') || binding.command === 'workspace.switcher') return 'Workspace';

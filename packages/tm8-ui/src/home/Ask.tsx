@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { AttentionRequest } from '@tm8/contract';
 import { past } from '../agents-board/agents';
 import { answeredThere, askerOf, inList, screenOf, toAnswer, useAnswer, useAttentionOptional, type AttentionApi } from '../attention';
+import { Mic } from '../dictation';
 import { useNow } from '../kit/time';
 import { useMobileSurface } from '../mobile';
 import { instant } from '../observability/words';
@@ -144,13 +145,16 @@ function Question({ request, doors, gone, place, onNext, onAnswered }: {
         <form className="hm-ask__form" {...form}>
           {asks ? null : (
             <div className="hm-ask__field">
-              <textarea ref={field} data-keeps-draft rows={1} maxLength={1000} aria-label="Your answer" placeholder="Your answer" enterKeyHint={sends ? 'send' : 'enter'}
-                value={note} readOnly={busy || gone} onChange={(event) => write(event.target.value)}
-                onKeyDown={(event) => {
-                  if (!isSendKey(event, sends)) return;
-                  event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
-                }} />
+              <div className="dt-host dt-line">
+                <textarea ref={field} data-keeps-draft rows={1} maxLength={1000} aria-label="Your answer" placeholder="Your answer" enterKeyHint={sends ? 'send' : 'enter'}
+                  value={note} readOnly={busy || gone} onChange={(event) => write(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (!isSendKey(event, sends)) return;
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }} />
+                <Mic />
+              </div>
               {gone || changed ? null : (
                 <button key="send" type="submit" className="hm-ask__send" disabled={busy} aria-label="Send your answer"><span>{busy ? 'Sending' : 'Send'}</span><Up /></button>
               )}

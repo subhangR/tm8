@@ -27,6 +27,7 @@
  */
 import { useRef } from 'react';
 import type React from 'react';
+import { Mic } from '../dictation';
 import type { FileUploadTask, UploadedFile } from '../files/upload';
 import { TriggerPopover } from './TriggerPopover';
 import { skillReference } from './skills';
@@ -130,7 +131,7 @@ export function ProseField({
 
   return (
     <div className="ri-field">
-      <div className="ri-host">
+      <div className="ri-host dt-host">
         <textarea
           ref={(element) => {
             area.current = element;
@@ -158,6 +159,7 @@ export function ProseField({
           )}
           emptyText="No matching skills"
         />
+        <Mic />
       </div>
       {problem ? (
         <p className="ri-field__why" role="alert">

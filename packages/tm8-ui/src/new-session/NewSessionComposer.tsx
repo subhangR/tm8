@@ -8,6 +8,7 @@ import {
   useRichInput,
   type TriggerOption,
 } from '../rich-input';
+import { Mic } from '../dictation';
 import type { FileUploadTask } from '../files/upload';
 import {
   accessModeLabel,
@@ -512,6 +513,7 @@ export function NewSessionComposer({
           Not a keyboard surface: Escape does the same job via useDismissable. */}
       <div
         className="nsx-composer"
+        data-dictation-box
         data-busy={busy || undefined}
         ref={card}
         onClick={close}
@@ -850,7 +852,7 @@ export function NewSessionComposer({
 
         <AttachmentChips attachments={attachments} testId="nsx-attachments" />
 
-        <div className="ri-host">
+        <div className="ri-host dt-host">
           <textarea
             ref={area}
             value={draft}
@@ -874,6 +876,7 @@ export function NewSessionComposer({
             emptyText="No matching skills"
             testId="nsx-skill-picker"
           />
+          <Mic />
         </div>
 
         {aboveControls}
