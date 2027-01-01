@@ -3290,6 +3290,7 @@ export const AttentionRequestSchema: z.ZodType<AttentionRequest> = z.object({
   // Attention v2: optional until the migration and S4 land (see the type).
   seenByMe: z.boolean().optional(),
   rootId: EntityIdSchema.optional(),
+  root: z.object({ kind: z.string(), title: z.string() }).strict().nullable().optional(),
   level: AttentionLevelSchema.optional(),
   actionType: AttentionActionTypeSchema.optional(),
   assigneeId: EntityIdSchema.nullable().optional(),

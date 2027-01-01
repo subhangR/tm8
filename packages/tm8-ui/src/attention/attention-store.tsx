@@ -115,6 +115,9 @@ export interface AttentionProviderProps {
   children?: ReactNode;
 }
 
+/** How many names one read asks for. */
+const NAMES_AT_ONCE = 50;
+
 function uuid(): string {
   return globalThis.crypto.randomUUID();
 }
@@ -175,25 +178,35 @@ export function AttentionProvider(props: AttentionProviderProps) {
 
   const byRoot = useMemo(() => groupByRoot(rows), [rows]);
 
-  // Hydrate titles, once per entity: every root's, and what a surface asks for.
+  /* The titles. A request brings its root's along, so the queue needs no read for them. What a surface asks for besides,
+     and every root of a server that does not say, is read once each: many in ONE read, and one read after the other. Each
+     by itself, with the whole entity for its title, filled the server's queue at every start, and the page waited in it. */
   const asked = useRef<Set<string>>(new Set());
   useEffect(() => {
     asked.current = new Set();
   }, [seam, spaceId]);
+  const reading = useRef<Promise<void>>(Promise.resolve());
   const readNames = useCallback((ids: Iterable<EntityId | string>) => {
-    for (const id of ids as Iterable<EntityId>) {
-      if (asked.current.has(id)) continue;
-      asked.current.add(id);
-      void seam.entity(id).then(
-        (detail) => setNames((current) => new Map(current).set(id, {
-          title: detail.title,
-          kind: detail.state.kind,
-        })),
-        () => { /* An unreadable root shows its id; there is nothing better to say. */ },
-      );
+    if (!spaceId) return;
+    const all = asked.current;
+    const open = [...new Set(ids as Iterable<EntityId>)].filter((id) => !all.has(id));
+    for (const id of open) all.add(id);
+    for (let at = 0; at < open.length; at += NAMES_AT_ONCE) {
+      const some = open.slice(at, at + NAMES_AT_ONCE);
+      reading.current = reading.current.then(async () => {
+        if (asked.current !== all) return;
+        const { items } = (await seam.query({ spaceId, filters: { idIn: some }, limit: some.length })).page;
+        /* An unreadable one is not among them and shows its id; there is nothing better to say. */
+        if (asked.current === all) setNames((current) => new Map([...current, ...items.map((e) => [e.id, { title: e.title, kind: e.state.kind }] as const)]));
+      }).catch(() => { for (const id of some) all.delete(id); });
     }
-  }, [seam]);
-  useEffect(() => readNames(byRoot.keys()), [readNames, byRoot]);
+  }, [seam, spaceId]);
+  useEffect(() => readNames([...byRoot].filter(([, of]) => of.every((row) => row.root === undefined)).map(([root]) => root)), [readNames, byRoot]);
+  const named = useMemo<ReadonlyMap<EntityId, EntityName>>(() => {
+    const all = new Map(names);
+    for (const row of rows) if (row.root) all.set(row.rootId ?? row.entityId, row.root as EntityName);
+    return all;
+  }, [names, rows]);
 
   // Latest values for the commands, which must not change identity per render.
   const live = useRef({ rows, undo });
@@ -317,18 +330,18 @@ export function AttentionProvider(props: AttentionProviderProps) {
     },
     queue(filter, scope) {
       const visible = new Map([...byRoot].filter(([root]) => !hiddenRoots.has(root)));
-      return buildQueue(visible, { filter, viewerId, names, scope });
+      return buildQueue(visible, { filter, viewerId, names: named, scope });
     },
     requestsFor(root) {
       if (hiddenRoots.has(String(root))) return [];
       return requestsOn(rows, root as EntityId).filter((row) => !aboutServer(row));
     },
-    nameOf: (id) => names.get(id as EntityId) ?? null,
+    nameOf: (id) => named.get(id as EntityId) ?? null,
     readNames,
     undo,
     error,
     refresh,
-  }), [commands, drafts, pending.state, rows, byRoot, badges, hiddenRoots, names, readNames, viewerId, undo, error, refresh]);
+  }), [commands, drafts, pending.state, rows, byRoot, badges, hiddenRoots, named, readNames, viewerId, undo, error, refresh]);
 
   const counts = api.counts();
   useEffect(() => {

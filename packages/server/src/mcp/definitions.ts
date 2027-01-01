@@ -4,7 +4,7 @@ import { CollabError, McpTestResultSchema, McpServerDefinitionSchema, McpResolve
   MCP_CATALOG, mcpCatalogEntry,
   type McpServerView, type McpResolveInput, type McpResolveResult, type McpResolvedSelection, type McpSelection,
   type McpSkippedSelection, type McpCredentialSource, type McpReadinessReason,
-  type McpCatalogEntry, type McpCatalogAdded, type McpServerDefinition } from '@tm8/contract';
+  type McpCredentialView, type McpCatalogEntry, type McpCatalogAdded, type McpServerDefinition } from '@tm8/contract';
 import type { Querier } from '../db/types.js';
 import type { FacadeDeps } from '../facade/deps.js';
 import type { HandlerRegistry } from '../facade/registry.js';
@@ -264,7 +264,10 @@ async function refuseIfOpenCatalogRequest(q:Querier,spaceId:string,definition:Mc
     {details:{serverId:open,catalogId:definition.catalogId}});
 }
 
-export function registerMcpDefinitionHandlers(registry:HandlerRegistry,deps:FacadeDeps):void {
+/** What only the runtime half of MCP knows (`registerMcpRuntimeHandlers` fills it in). Without it there is nothing to add to an account. */
+export interface McpAccountNotes { limitedAccess?(definition:McpServerDefinition,rows:McpCredentialView[]):McpCredentialView[] }
+
+export function registerMcpDefinitionHandlers(registry:HandlerRegistry,deps:FacadeDeps,notes:McpAccountNotes={}):void {
   registry.register('mcp.servers.list',async ctx=>{
     const spaceId=requireUuidParam(ctx,'spaceId');
     const limit=limitOf(ctx.query.get('limit'));
@@ -275,7 +278,10 @@ export function registerMcpDefinitionHandlers(registry:HandlerRegistry,deps:Faca
       const attach=await canAttachMcp(q,spaceId,ctx.query.get('targetId')??undefined);
       const rows=await q.query<DefinitionRow>(`${SELECT} and e.space_id=$1 and ($2::uuid is null or e.id>$2::uuid) order by e.id limit $3`,[spaceId,after,limit+1]);
       const page=rows.slice(0,limit);
-      return {items:page.map(row=>publicView(view(row,attach))),allowed:{register:permission?.member??false,attach},nextCursor:rows.length>limit?encodeCursor([spaceId,page.at(-1)!.id]):null};
+      const items=page.map(row=>publicView(view(row,attach)));
+      const all=ctx.query.get('accounts')==='1'?await q.rpc<McpCredentialView[]>('list_mcp_credentials',[null,null]):null;
+      return {items,allowed:{register:permission?.member??false,attach},nextCursor:rows.length>limit?encodeCursor([spaceId,page.at(-1)!.id]):null,
+        ...(all?{accounts:Object.fromEntries(items.map(({id,definition})=>{const own=all.filter(one=>one.serverId===id);return [id,notes.limitedAccess?.(definition,own)??own];}))}:{})};
     });
   });
   registry.register('mcp.servers.get',async ctx=>deps.db.tx(claimsFor(await deps.owner(),ctx),async q=>publicView(await loadMcpServer(q,requireUuidParam(ctx,'serverId'),ctx.query.get('targetId')??undefined))));

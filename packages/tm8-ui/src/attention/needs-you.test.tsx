@@ -23,7 +23,7 @@ interface Options { kinds?: Record<string, string>; rootId?: string; panel?: boo
 
 async function mount(rows: AttentionRequest[], { kinds = {}, rootId, panel, phone, configure }: Options = {}) {
   const fake = fakeSeam(rows, { v2: true });
-  vi.mocked(fake.seam.entity).mockImplementation(async (id) => ({ title: `Title ${id}`, state: { kind: kinds[id] ?? 'task' } }) as never);
+  vi.mocked(fake.seam.query).mockImplementation(async ({ filters }) => ({ page: { items: (filters?.idIn ?? []).map((id) => ({ id, title: `Title ${id}`, state: { kind: kinds[id] ?? 'task' } })), nextCursor: null } }) as never);
   configure?.(fake);
   const doors = { openEntity: vi.fn(), openView: vi.fn(), memberName: (id: string) => (id === 'mira' ? 'Mira' : null) };
   const onPick = vi.fn();
