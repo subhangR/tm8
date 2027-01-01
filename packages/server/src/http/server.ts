@@ -70,7 +70,7 @@ import type { SavedLoginsRoute } from '../saved-logins/route.js';
 import { CLIPBOARD_UPLOAD_PATH, type ClipboardUploadRoute } from './clipboard-upload.js';
 import type { RemoteSpaceLinkRoute } from '../facade/handlers/w2/space-link-remote-route.js';
 import { VOICE_WEBHOOK_PATH, type VoiceWebhookRoute } from './voice-webhook.js';
-import { oauthReturnRedirect } from './oauth-return.js';
+import { OAUTH_RETURN_SHELL_PAGE, oauthReturnForShell, oauthReturnRedirect } from './oauth-return.js';
 import { BRIDGE_RUNTIME_PATH_PREFIX, type BridgeRuntimeRoute } from '../bridges/runtime/routes.js';
 import { createWellKnownRoute } from './well-known.js';
 import { MCP_ENDPOINT_PATH, type McpEndpointRoute } from '../mcp/endpoint.js';
@@ -153,6 +153,8 @@ export interface FacadeServerOptions {
    * target served by the UI, so a prefix match here would swallow it.
    */
   readonly mcpEndpointRoute?: McpEndpointRoute;
+  /** Desktop only: takes the query an app's sign-in returned to the person's browser with. */
+  readonly oauthReturnToShell?: (search: string) => void;
   /** Same-origin relay for node-local named Server connections. */
   readonly remoteServerProxy?: RemoteServerProxy;
   /**
@@ -394,6 +396,17 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
       if (oauthReturn) {
         res.writeHead(303, { location: oauthReturn, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
         res.end();
+        return;
+      }
+
+      const shellReturn = opts.oauthReturnToShell ? oauthReturnForShell(method, url) : null;
+      if (shellReturn !== null) {
+        opts.oauthReturnToShell!(shellReturn);
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
+          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        });
+        res.end(OAUTH_RETURN_SHELL_PAGE);
         return;
       }
 

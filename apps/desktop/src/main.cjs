@@ -28,6 +28,7 @@ const path = require('node:path');
 const { inheritedEnv } = require('./server-env.cjs');
 const { windowChromeCss } = require('./window-chrome.cjs');
 const { keepPort, lastPort } = require('./port.cjs');
+const { finishUrl, isSignInWindow, mayOpenOutside, stateOf } = require('./sign-in.cjs');
 
 const PG_VERSION = '18.6.0';
 const PG_MAJOR = '18';
@@ -50,6 +51,10 @@ let win = null;
 let child = null;
 let quitting = false;
 let loadedApp = false;
+/** The app's own address, once the server is up. */
+let appUrl = null;
+/** The sign-in that waits for the person's browser: its hidden window and the `state` it was sent with. */
+let signIn = null;
 
 /**
  * Where the tm8 tree lives, unpackaged and packaged alike.
@@ -114,14 +119,52 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'status.html')).catch(() => undefined);
 
   // External links leave the app rather than replacing the tm8 window.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+  win.webContents.setWindowOpenHandler((request) => {
+    if (isSignInWindow(request)) {
+      return { action: 'allow', overrideBrowserWindowOptions: { show: false, webPreferences: { backgroundThrottling: false } } };
+    }
+    openOutside(request.url);
     return { action: 'deny' };
   });
+  win.webContents.on('did-create-window', (child) => holdSignIn(child));
 
   win.on('closed', () => {
     win = null;
   });
+}
+
+function openOutside(url) {
+  if (!mayOpenOutside(url)) return;
+  shell.openExternal(url).catch((err) => console.error(`tm8: could not open the browser: ${err.message}`));
+}
+
+/** See `sign-in.cjs`. The hidden window itself only ever shows tm8's own pages. */
+function holdSignIn(child) {
+  const waiting = { child, state: null };
+  signIn = waiting;
+  child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  child.webContents.on('will-navigate', (event) => {
+    if (appUrl !== null && new URL(event.url).origin === new URL(appUrl).origin) return;
+    event.preventDefault();
+    waiting.state = stateOf(event.url);
+    openOutside(event.url);
+  });
+  child.on('closed', () => {
+    if (signIn === waiting) signIn = null;
+  });
+}
+
+function finishSignIn(search) {
+  if (signIn === null || signIn.child.isDestroyed() || appUrl === null) return;
+  const url = finishUrl(appUrl, search, signIn.state);
+  if (url === null) return;
+  signIn.state = null;
+  // From inside the page, so that it keeps the window that waits for it.
+  signIn.child.webContents.executeJavaScript(`location.replace(${JSON.stringify(url)}); undefined`, true).catch(() => undefined);
+  if (win === null) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  app.focus({ steal: true });
 }
 
 /**
@@ -203,9 +246,11 @@ async function startServer() {
   // It ends after it has said why it could not start, and that reason has to stay on the screen.
   let failed = false;
   child.on('message', (msg) => {
+    if (msg !== null && typeof msg === 'object' && msg.type === 'tm8:oauth-return') return finishSignIn(msg.search);
     if (msg === null || typeof msg !== 'object' || msg.type !== 'tm8:desktop') return;
     if (msg.phase === 'ready' && typeof msg.url === 'string') {
       loadedApp = true;
+      appUrl = msg.url;
       keepPort(layout.dataDir, msg.url);
       win?.loadURL(msg.url).catch((err) => fatal('tm8 started but the window could not load it', String(err)));
       return;
