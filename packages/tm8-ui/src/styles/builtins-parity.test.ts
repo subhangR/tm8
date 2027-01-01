@@ -24,6 +24,10 @@ import {
   ATELIER_STYLE_IDS,
   BUILTIN_STYLES,
   BUILTIN_STYLE_IDS,
+  CHATGPT_DARK,
+  CHATGPT_LIGHT,
+  FACTORY_DARK,
+  FACTORY_LIGHT,
   STYLE_REGISTRY,
   resolveStyle,
   styleDocForBuiltin,
@@ -81,6 +85,9 @@ describe('built-in styles stay in sync with tokens.css', () => {
 
   it('paints every always-dark scope with the dark table of its own pair, from either half', () => {
     for (const id of Object.values(BUILTIN_STYLE_IDS)) {
+      expect(resolveStyle(styleDocForBuiltin(id)).alwaysDarkCssVars).toEqual(FACTORY_DARK.tokens);
+    }
+    for (const id of [CHATGPT_LIGHT.id, CHATGPT_DARK.id]) {
       expect(resolveStyle(styleDocForBuiltin(id)).alwaysDarkCssVars).toEqual(extracted['chatgpt-dark']!.tokens);
     }
     for (const id of Object.values(ATELIER_STYLE_IDS)) {
@@ -101,6 +108,13 @@ describe('the variable registry matches the CSS', () => {
     const flips = cssKeys.filter((k) => light[k] !== dark[k]).sort();
     const surface = STYLE_REGISTRY.entries.filter((e) => e.surface).map((e) => e.key).sort();
     expect(surface).toEqual(flips);
+  });
+
+  it('keeps the Factory pair to the registry keys, flipping only surface ones', () => {
+    const surface = new Set(STYLE_REGISTRY.entries.filter((e) => e.surface).map((e) => e.key));
+    expect(Object.keys(FACTORY_LIGHT.tokens).sort()).toEqual(Object.keys(CHATGPT_LIGHT.tokens).sort());
+    const flips = Object.keys(FACTORY_LIGHT.tokens).filter((k) => FACTORY_LIGHT.tokens[k] !== FACTORY_DARK.tokens[k]);
+    expect(flips.filter((k) => !surface.has(k))).toEqual([]);
   });
 
   it('lets the ChatGPT pair differ only on surface keys', () => {

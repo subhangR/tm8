@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, render, renderHook } from '@testing-library/react';
-import { CHATGPT_DARK, CHATGPT_LIGHT } from '@tm8/contract';
+import { CHATGPT_DARK, CHATGPT_LIGHT, FACTORY_DARK, FACTORY_LIGHT } from '@tm8/contract';
 
 import {
   ACTIVE_STYLE_ELEMENT_ID,
@@ -67,7 +67,7 @@ describe('style store — first paint', () => {
   it('installs one sheet carrying the light built-in when nothing is stored and the OS is light', () => {
     installActiveStyle();
     expect(document.querySelectorAll(`#${ACTIVE_STYLE_ELEMENT_ID}`)).toHaveLength(1);
-    expect(sheet()).toContain(`--pn-paper: ${CHATGPT_LIGHT.tokens['--pn-paper']};`);
+    expect(sheet()).toContain(`--pn-paper: ${FACTORY_LIGHT.tokens['--pn-paper']};`);
     expect(derivedTheme()).toBe('light');
     expect(getStyleState().followOs).toBe(true);
   });
@@ -77,7 +77,7 @@ describe('style store — first paint', () => {
     __resetStyleStoreForTests();
     installActiveStyle();
     expect(derivedTheme()).toBe('dark');
-    expect(sheet()).toContain(`--pn-paper: ${CHATGPT_DARK.tokens['--pn-paper']};`);
+    expect(sheet()).toContain(`--pn-paper: ${FACTORY_DARK.tokens['--pn-paper']};`);
   });
 
   it('honours the legacy tm8ui.theme key over the OS, and stops following it', () => {
@@ -104,7 +104,7 @@ describe('style store — first paint', () => {
     installActiveStyle();
     const text = sheet();
     const darkRule = text.slice(text.indexOf('[data-always-dark="true"]'));
-    expect(darkRule).toContain(`--pn-paper: ${CHATGPT_DARK.tokens['--pn-paper']};`);
+    expect(darkRule).toContain(`--pn-paper: ${FACTORY_DARK.tokens['--pn-paper']};`);
   });
 });
 
@@ -124,7 +124,7 @@ describe('theme-color follows the painted style (audit E2)', () => {
     installActiveStyle();
     expect(metas()).toHaveLength(1);
     expect(metas()[0]!.hasAttribute('media')).toBe(false);
-    expect(metas()[0]!.content).toBe(CHATGPT_LIGHT.tokens['--pn-surface']);
+    expect(metas()[0]!.content).toBe(FACTORY_LIGHT.tokens['--pn-surface']);
   });
 
   it('turns dark when the viewer chooses dark on a light OS, and back', () => {
@@ -208,14 +208,14 @@ describe('selectStyle — the "use" operation (spec §1.4)', () => {
     expect(seen).toEqual(['builtin:chatgpt-dark']);
   });
 
-  it('reads a retired Atelier ref as the ChatGPT built-in of the same mode', () => {
+  it('reads a retired Atelier ref as the default built-in of the same mode', () => {
     expect(selectStyle('builtin:atelier-dark')).toBe(true);
-    expect(getStyleState().ref).toBe('builtin:chatgpt-dark');
+    expect(getStyleState().ref).toBe('builtin:factory-dark');
     expect(selectStyle('builtin:atelier-light')).toBe(true);
-    expect(getStyleState().ref).toBe('builtin:chatgpt-light');
+    expect(getStyleState().ref).toBe('builtin:factory-light');
   });
 
-  it('paints an old cache holding Atelier as ChatGPT on the first frame', () => {
+  it('paints an old cache holding Atelier as the default on the first frame', () => {
     localStorage.setItem(
       STYLE_CACHE_KEY,
       JSON.stringify({
@@ -231,8 +231,8 @@ describe('selectStyle — the "use" operation (spec §1.4)', () => {
     );
     __resetStyleStoreForTests();
     installActiveStyle();
-    expect(getStyleState().ref).toBe('builtin:chatgpt-dark');
-    expect(sheet()).toContain(`--pn-paper: ${CHATGPT_DARK.tokens['--pn-paper']};`);
+    expect(getStyleState().ref).toBe('builtin:factory-dark');
+    expect(sheet()).toContain(`--pn-paper: ${FACTORY_DARK.tokens['--pn-paper']};`);
   });
 
   it('uses a personal style from its document and runs its sanitized css', () => {
@@ -344,7 +344,7 @@ describe('useTheme shim — same API, same behaviour', () => {
     expect(result.current.theme).toBe('dark');
     expect(result.current.isSystemDefault).toBe(false);
     expect(localStorage.getItem('tm8ui.theme')).toBe('dark');
-    expect(sheet()).toContain(`--pn-paper: ${CHATGPT_DARK.tokens['--pn-paper']};`);
+    expect(sheet()).toContain(`--pn-paper: ${FACTORY_DARK.tokens['--pn-paper']};`);
   });
 
   it('toggle flips both ways', () => {

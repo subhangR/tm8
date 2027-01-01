@@ -15,6 +15,8 @@ import './join/join.css';
 // Native's component shape. Scoped to its foundation attribute; lazily loaded
 // feature sheets come later, so its rules also out-rank them on specificity.
 import './styles/native.css';
+// Factory's, scoped the same way.
+import './styles/factory.css';
 import { installActiveStyle } from './theme/style-store';
 import { App } from './App';
 import { registerServiceWorker } from './pwa/register';
