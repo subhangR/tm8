@@ -49,6 +49,16 @@
 .dt-side__head { display: flex; align-items: flex-start; gap: 8px; }
 .dt-side__head h2 { flex: 1; min-width: 0; padding-top: 4px; font-size: var(--pn-fs-body, 15px); font-weight: 600; overflow-wrap: anywhere; }
 .dt-side h3 { margin-top: 14px; font-size: var(--pn-fs-sm); font-weight: 600; }
+.dt-work + .dt-work { margin-top: 18px; }
+.dt-work h3 { margin: 10px 0 2px; }
+.dt-work li { border-bottom: 1px solid var(--pn-line); }
+.dt-work li:last-child { border-bottom: 0; }
+.dk .dt-work__task { width: calc(100% + 12px); margin-inline: -6px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; min-height: 44px; padding: 7px 6px; border-radius: 8px; text-align: start; }
+.dk .dt-work__task:hover { background: var(--pn-hover); }
+.dt-work__title { grid-column: 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.dt-work__task .dk-word { grid-column: 3; font-size: var(--pn-fs-label); }
+.dt-work__task .dt-far { grid-column: 2 / -1; }
+.dt-work .dk-outputs[data-small] { padding: 2px 0 10px 32px; }
 .dt-rows { margin: 8px -6px 0 !important; }
 .dt-rows button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 6px; border-radius: 8px; }
 .dt-rows button:hover, .dt-team button:hover { background: var(--pn-hover); }

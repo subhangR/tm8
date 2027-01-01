@@ -5,6 +5,7 @@ import { NOW, ask, back, finished, pull, session, withPull } from '../../agents-
 import type { SymphonyTask } from '../symphony-model';
 import { BEDS, Land } from './land';
 import { isActive, Sea } from './sea';
+import { workIn } from './TaskList';
 import { PLACE, PLACES, percent, standsIn, townOf, whereOf, workOfTitle, type Town } from './model';
 
 const tid = (n: number) => `task-${String(n).padStart(4, '0')}`;
@@ -121,6 +122,17 @@ describe('the land', () => {
     for (let n = 0; n < 400; n += 1) land.step(.1);
     expect(land.placeAt(walker.x, walker.z)).toBe('review');
     expect(land.walkers.size).toBe(1);
+  });
+});
+
+describe('the tasks beside the map', () => {
+  it('are those a session works or worked on, what waits for the person first and what is done last', () => {
+    const was = session(8, finished);
+    const all = workIn(town([
+      task(1, { group: 'done', status: 'done', session: was }), task(2, { status: 'open', group: 'resting' }), task(3), task(4, { group: 'look', status: 'in_review', session: was }), task(5, { group: 'needs', status: 'blocked' }),
+    ], [on(3, 3)]));
+    expect(all.map(({ spot }) => spot.id)).toEqual([tid(5), tid(3), tid(4), tid(1)]);
+    expect(all[1]!.agent?.id).toBe(session(3).id);
   });
 });
 

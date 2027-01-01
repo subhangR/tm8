@@ -72,7 +72,7 @@ function Look({ of, data }: { of: EntitySummary; data: HostedColumnBundle['data'
 const LINE = 12;
 
 /** True once the box has been in sight. Each look is a page that runs, so what nobody scrolled to is not started. */
-function useSeen(box: RefObject<HTMLElement | null>): boolean {
+export function useSeen(box: RefObject<HTMLElement | null>): boolean {
   const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
   useEffect(() => {
     if (seen || !box.current) return;
