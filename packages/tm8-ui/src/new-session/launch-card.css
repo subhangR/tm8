@@ -73,7 +73,8 @@
 }
 .lcd-in::placeholder { color: var(--pn-ink-3); }
 .lcd-in:focus { border-color: var(--pn-info); outline: none; }
-.lcd3-notes { width: auto; margin: 4px var(--g) 0; padding: 10px 12px; border-radius: var(--pn-r-md); resize: none; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+.lcd .lcd3-said { flex: none; margin: 4px var(--g) 0; }
+.lcd3-notes { padding: 10px 12px; border-radius: var(--pn-r-md); resize: none; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
 
 /* What needs the person: one line each, over the row. */
 .lcd-alerts { margin: 10px var(--g) 0; font-size: 12.5px; }

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { isCollabError, type AcceptanceCriterion, type EntityDetail, type EntityId, type EntitySummary, type PatchTaskInput, type WorkStatus } from '@tm8/contract';
 import { past } from '../agents-board/agents';
+import { Mic } from '../dictation';
 import { Markdown } from '../kit';
 import { createCoalescedTrigger } from '../views/event-refresh';
 import type { HostedColumnBundle } from '../views/hostedEntityColumn';
@@ -119,8 +120,11 @@ function Description({ text, onSave }: { text: string; onSave(text: string): Pro
   if (draft !== null) {
     return (
       <form className="dk-tp__edit" onSubmit={(event) => void save(event)}>
-        <textarea autoFocus data-keeps-draft aria-label="Description" value={draft} rows={Math.min(24, Math.max(6, draft.split('\n').length + 1))} onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit(); }} />
+        <div className="dt-host dt-line">
+          <textarea autoFocus data-keeps-draft aria-label="Description" value={draft} rows={Math.min(24, Math.max(6, draft.split('\n').length + 1))} onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit(); }} />
+          <Mic />
+        </div>
         <p><button type="submit" className="dk-btn dk-btn--main" disabled={busy}>Save</button><button type="button" className="dk-btn" disabled={busy} onClick={() => setDraft(null)}>Cancel</button></p>
       </form>
     );

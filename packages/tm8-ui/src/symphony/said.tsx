@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { EntityId, MessageView } from '@tm8/contract';
 import { past } from '../agents-board/agents';
+import { Mic } from '../dictation';
 import { Markdown } from '../kit';
 import { absTime } from '../kit/time';
 import { isSendKey, useEnterSends } from '../rich-input/enterSends';
@@ -48,9 +49,12 @@ export function Reply({ draft, placeholder, note, onSend }: { draft: string; pla
       {problem ? <p className="dk-told" role="alert">{problem}</p> : null}
       {note ? <p className="dk-note">{note}</p> : null}
       <div className="dk-reply__row">
-        <textarea ref={field} rows={1} data-keeps-draft value={words} aria-label="Reply" placeholder={placeholder} enterKeyHint={sends ? 'send' : 'enter'}
-          onChange={(event) => setWords(event.target.value)}
-          onKeyDown={(event) => { if (isSendKey(event, sends)) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} data-testid="symphony-reply" />
+        <div className="dt-host dt-line">
+          <textarea ref={field} rows={1} data-keeps-draft value={words} aria-label="Reply" placeholder={placeholder} enterKeyHint={sends ? 'send' : 'enter'}
+            onChange={(event) => setWords(event.target.value)}
+            onKeyDown={(event) => { if (isSendKey(event, sends)) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} data-testid="symphony-reply" />
+          <Mic />
+        </div>
         <button type="submit" className="dk-btn dk-btn--main" disabled={busy || !words.trim()}>Send</button>
       </div>
     </form>

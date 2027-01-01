@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { DisabledIconControl } from '../panels/honesty/DisabledWithReason';
+import { Mic } from '../dictation';
 import type { FileUploadTask } from '../files/upload';
 import { skillReference, TriggerPopover, useRichInput, type TriggerOption } from '../rich-input';
 import { blockLabel, blocksIn, isDiagram, type DocBlock } from './blocks';
@@ -118,7 +119,7 @@ export function DocSource({
 
   return (
     <div className="de-source">
-      <div className="ri-host">
+      <div className="ri-host dt-host">
         <textarea
           ref={area}
           className="de-source__area"
@@ -141,6 +142,7 @@ export function DocSource({
           )}
           emptyText="No matching skills"
         />
+        <Mic />
       </div>
       <InsertBar
         canInsert={canInsert}
