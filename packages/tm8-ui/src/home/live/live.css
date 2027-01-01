@@ -2,18 +2,63 @@
 
 .hm-in:has(> .lv) { padding: 0 0 28px; }
 .hm-in:has(> .lv) > .hm-two, .hm-in:has(> .lv) > .hm-note { padding-inline: 34px; }
-.lv { position: relative; container: live / inline-size; box-sizing: border-box; min-height: max(620px, calc(100dvh - 76px)); background: var(--pn-office-sky); isolation: isolate; overflow: clip; }
+.lv { position: relative; container: live / inline-size; box-sizing: border-box; min-height: max(620px, calc(100dvh - 76px), var(--need, 0px)); background: var(--pn-office-sky); isolation: isolate; overflow: clip; }
 
-.lv-head { position: absolute; z-index: 2; left: 26px; top: 20px; max-width: 46%; pointer-events: none; }
+/* What stands over the floor at the top. The floor begins under it. */
+.lv-top { position: absolute; z-index: 3; left: 0; right: 0; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 16px; align-items: start; padding: 18px 20px 0 26px; pointer-events: none; }
+.lv-top > * { pointer-events: auto; }
+.lv-top > .lv-head { pointer-events: none; }
 .lv-title { font-size: 30px; line-height: 1.08; font-weight: 650; letter-spacing: -0.032em; }
 .lv-rest { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-height: 20px; font-size: 14px; color: var(--pn-ink-2); }
 .lv-live { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 7px; border-radius: 99px; background: var(--pn-card); font-weight: 600; font-size: 12px; color: var(--pn-ink); box-shadow: var(--pn-sh-sm); }
 .lv-live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--pn-office-on); animation: lv-beat 1.8s ease-in-out infinite; }
 @keyframes lv-beat { 50% { opacity: 0.35; transform: scale(0.72); } }
 
-.lv-views { position: absolute; z-index: 3; right: 20px; top: 18px; display: flex; gap: 2px; padding: 3px; border-radius: 13px; background: color-mix(in srgb, var(--pn-card) 78%, transparent); backdrop-filter: blur(14px); box-shadow: var(--pn-sh-sm); }
+.lv-views { display: flex; gap: 2px; padding: 3px; border-radius: 13px; background: color-mix(in srgb, var(--pn-card) 78%, transparent); backdrop-filter: blur(14px); box-shadow: var(--pn-sh-sm); }
 .lv-views button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--pn-ink-2); font-size: 13px; font-weight: 500; }
 .lv-views button[aria-pressed='true'] { background: var(--pn-ink); color: var(--pn-paper); font-weight: 600; }
+
+/* The teams, each by its trade. */
+.lv-trades { grid-column: 1 / -1; display: flex; gap: 6px; margin: 0 -20px 0 -26px; padding: 2px 26px 6px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, black 26px calc(100% - 40px), transparent); }
+.lv-trades::-webkit-scrollbar { display: none; }
+.lv-trades button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 5px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--pn-card) 84%, transparent); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--pn-line) 70%, transparent), var(--pn-sh-sm); color: var(--pn-ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.lv-trades button[aria-pressed='true'] { background: var(--pn-ink); color: var(--pn-paper); }
+.lv-trades__n { opacity: 0.6; font-variant-numeric: tabular-nums; }
+.lv-trades__on { display: inline-flex; align-items: center; gap: 5px; margin-left: 2px; font-size: 12px; font-weight: 600; }
+.lv-trades__on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--pn-office-on); animation: lv-beat 1.8s ease-in-out infinite; }
+.lv-face { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; }
+.lv-face svg { width: 100%; height: 100%; }
+
+/* Beside the floor, where the page is wide enough. */
+.lv-side { --beside: 1; position: absolute; z-index: 3; right: 20px; top: calc(var(--head, 132px) + 12px); width: 276px; max-height: calc(100% - var(--head, 132px) - var(--foot, 60px) - 6px); display: flex; flex-direction: column; border-radius: 22px; background: color-mix(in srgb, var(--pn-card) 84%, transparent); backdrop-filter: blur(20px) saturate(1.3); box-shadow: 0 0 0 1px color-mix(in srgb, var(--pn-line) 70%, transparent), var(--pn-sh-pop); overflow: hidden; }
+.lv-side:empty { display: none; }
+.lv-side > section { display: flex; flex-direction: column; min-height: 0; padding: 14px 8px 8px; }
+.lv-side h2 { margin: 0; padding: 0 8px 8px; font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; }
+.lv-side ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.lv-side li button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 13px; background: none; color: var(--pn-ink); text-align: left; font-size: 12.5px; line-height: 1.35; }
+.lv-side li .lv-face { position: relative; width: 34px; height: 34px; overflow: visible; }
+.lv-news li .lv-face::after, .lv-team li[data-busy] .lv-face::after { content: ''; position: absolute; right: -1px; bottom: 0; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--pn-card); background: var(--pn-office-on); }
+.lv-news li[data-kind='talk'] .lv-face::after { background: var(--pn-office-talk); }
+.lv-news li:is([data-kind='done'], [data-kind='stop']) .lv-face::after { background: var(--pn-office-off); }
+.lv-news li { animation: lv-new 0.5s cubic-bezier(0.2, 0.9, 0.3, 1); }
+@keyframes lv-new { from { opacity: 0; transform: translateY(-10px); } }
+.lv-news__text { flex: 1; min-width: 0; }
+.lv-news__text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-news__text strong { font-weight: 600; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.lv-news__text span { color: var(--pn-ink-3); }
+.lv-news__when { flex: none; align-self: flex-start; padding-top: 1px; font-size: 11.5px; color: var(--pn-ink-3); }
+.lv-team header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; }
+.lv-team h2 { padding-bottom: 0; }
+.lv-team h2 span { margin-left: 7px; color: var(--pn-ink-3); font-weight: 500; }
+.lv-team header button { width: 30px; height: 30px; margin-right: 4px; border: 0; border-radius: 50%; background: none; color: var(--pn-ink-2); font-size: 19px; line-height: 1; }
+.lv-team li[data-busy] .lv-news__text span { color: var(--pn-ink-2); }
+/* The last thing that happened, where there is no place beside the floor. */
+.lv-line { grid-column: 1 / -1; display: none; justify-self: start; max-width: 100%; box-sizing: border-box; margin: 0; padding: 6px 14px 6px 11px; gap: 7px; align-items: center; border-radius: 99px; background: color-mix(in srgb, var(--pn-card) 84%, transparent); box-shadow: var(--pn-sh-sm); font-size: 12.5px; animation: lv-new 0.5s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.lv-line::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pn-office-on); }
+.lv-line[data-kind='talk']::before { background: var(--pn-office-talk); }
+.lv-line:is([data-kind='done'], [data-kind='stop'])::before { background: var(--pn-office-off); }
+.lv-line strong { flex: none; font-weight: 600; }
+.lv-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pn-ink-2); }
 
 /* The box floats over the floor. */
 .lv-box { position: absolute; z-index: 4; left: 0; right: 0; bottom: 20px; width: min(760px, calc(100% - 40px)); margin-inline: auto; }
@@ -41,6 +86,8 @@
 /* On a phone. */
 .lv-pocket { position: relative; flex: none; height: clamp(250px, 42dvh, 380px); margin: 0 12px; border-radius: 24px; overflow: clip; background: var(--pn-office-sky); isolation: isolate; }
 .lv-pocket .of-says { max-width: 168px; font-size: 11.5px; }
+.lv-pocket .of-on[data-new] { padding: 4px; }
+.lv-pocket .of-on[data-new] span { display: none; }
 
 /* ------------------------------------------------------------- the office */
 
@@ -52,6 +99,32 @@
 .of[data-names] .of-one:not([data-says]) .of-name { display: block; }
 .of-one[data-mood='quiet'] .of-name, .of-one[data-mood='free'] .of-name { color: var(--pn-ink-3); }
 .of-one[data-mood='ask'] .of-name { background: var(--pn-office-ask); color: var(--pn-bot-visor); }
+
+/* Who works, over each head: three dots that type. Who has just started says so. */
+.of-on { position: absolute; z-index: 1; left: 50%; bottom: calc(100% - 2px); transform: translateX(-50%); display: inline-flex; align-items: center; gap: 3px; padding: 5px 7px; border-radius: 99px; background: var(--pn-office-on); color: var(--pn-office-on-ink); font-size: 11px; line-height: 14px; font-weight: 650; white-space: nowrap; box-shadow: var(--pn-sh-sm); }
+.of-on i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: of-type 1.2s ease-in-out infinite; }
+.of-on i:nth-child(2) { animation-delay: 0.16s; }
+.of-on i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes of-type { 0%, 60%, 100% { opacity: 0.4; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+.of-on[data-new] { gap: 6px; padding: 4px 10px 4px 8px; animation: of-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.of-on[data-new] i { width: 7px; height: 7px; border: 2px solid currentColor; border-right-color: transparent; background: none; animation: of-turn 0.9s linear infinite; }
+@keyframes of-pop { from { opacity: 0; transform: translateX(-50%) scale(0.5); } }
+@keyframes of-turn { to { rotate: 360deg; } }
+.of-one[data-fresh] { z-index: 1; }
+.of-one[data-says] .of-on, .of-hit:is(:hover, :focus-visible) .of-on { visibility: hidden; }
+.of-one[data-mood='work'] .of-name::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 5px 1px 0; border-radius: 50%; background: var(--pn-office-on); }
+
+/* Who talks to whom, and who started whom. */
+.of-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.of-links g { --line: var(--pn-office-talk); }
+.of-links g[data-kind='start'] { --line: var(--pn-office-on); }
+.of-links path { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 2 8; animation: of-run 1s linear infinite; visibility: hidden; }
+.of-links circle { fill: var(--line); stroke: var(--pn-card); stroke-width: 2; }
+.of-links path[style*='hidden'] + circle { display: none; }
+@keyframes of-run { to { stroke-dashoffset: -10; } }
+.of-note { position: absolute; z-index: 1; left: 0; top: 0; width: 0; height: 0; margin: 0; visibility: hidden; pointer-events: none; }
+.of-note span { position: absolute; left: 0; bottom: -10px; transform: translateX(-50%); max-width: 210px; padding: 3px 10px; border-radius: 99px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--pn-office-talk); color: var(--pn-office-talk-ink); font-size: 11.5px; line-height: 17px; font-weight: 600; box-shadow: var(--pn-sh-sm); }
+.of-note[data-kind='start'] span { background: var(--pn-office-on); color: var(--pn-office-on-ink); }
 
 .of-says { position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 9px); width: max-content; max-width: 216px; box-sizing: border-box; padding: 8px 12px 9px; border-radius: 16px; background: var(--pn-card); box-shadow: 0 0 0 1px color-mix(in srgb, var(--pn-line) 80%, transparent), var(--pn-sh-pop); text-align: left; font-size: 12.5px; line-height: 1.34; opacity: 0; transform: translate(-50%, 8px) scale(0.92); transform-origin: 50% 100%; transition: opacity 0.22s ease, transform 0.32s cubic-bezier(0.3, 1.5, 0.5, 1); pointer-events: none; }
 .of-says::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 12px; height: 12px; margin-left: -6px; border-radius: 0 0 4px 0; background: inherit; transform: rotate(45deg); }
@@ -70,7 +143,12 @@
 /* ------------------------------------------------------------- the storyboard */
 
 .lv[data-view='board'] { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); gap: 0; padding: 0 24px; }
-.lv[data-view='board'] .lv-head { position: static; grid-area: 1 / 1; max-width: none; padding: 20px 0 16px; }
+.lv:not([data-view='office']) .lv-top { position: relative; grid-area: 1 / 1; }
+.lv[data-view='board'] .lv-top { margin: 0 -24px; padding-bottom: 14px; }
+/* Beside a storyboard there is no place, so a team that is picked lies over it. */
+.lv:not([data-view='office']) .lv-side { max-height: min(60dvh, 520px); }
+.lv:not([data-view='office']) .lv-side:not([data-team]) { display: none; }
+.lv:not([data-view='office']) .lv-line { display: flex; }
 .lv[data-view='board'] .sb { grid-area: 2 / 1; }
 .lv[data-view='board'] .lv-box { position: sticky; grid-area: 3 / 1; margin-top: 20px; }
 /* The pictures fade out under the box. */
@@ -107,7 +185,9 @@
 
 /* ------------------------------------------------------------- the front desk */
 
-.lv[data-view='desk'] { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 110px 20px 60px; }
+.lv[data-view='desk'] { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 20px 60px; }
+.lv[data-view='desk'] .lv-top { align-self: stretch; margin: 0 -20px auto; }
+.lv[data-view='desk'] .lv-box { margin-bottom: auto; }
 .lv[data-view='desk'] .lv-box { position: relative; bottom: auto; }
 .lv-ask { position: relative; z-index: 1; margin: 0; padding: 22px 0 14px; text-align: center; font-size: 34px; line-height: 1.1; font-weight: 650; letter-spacing: -0.035em; }
 .lv[data-view='desk'] .lv-box::before { content: ''; position: absolute; z-index: -1; inset: 0 -60px -34px; border-radius: 44px 44px 30px 30px; background: linear-gradient(180deg, var(--pn-office-base), color-mix(in srgb, var(--pn-office-base) 70%, var(--pn-office-wood))); box-shadow: var(--pn-sh-pop); }
@@ -131,19 +211,28 @@
   .sb-frame > button:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px var(--pn-line-2), var(--pn-sh-pop); }
 }
 
+/* No place beside the floor: what happened stands in one line, and a team that is picked lies over it. */
+@container live (width < 1080px) {
+  .lv-side { --beside: 0; }
+  .lv-side:not([data-team]) { display: none; }
+  .lv-side[data-team] { width: 240px; }
+  .lv-line { display: flex; }
+}
+@container live (700px <= width < 1080px) { .lv-side[data-team] { --beside: 1; } }
 @container live (width >= 760px) { .sb-frame[data-lead] { grid-column: span 2; } }
 @container live (width >= 1180px) { .lv-title { font-size: 38px; } }
 @container live (width < 700px) {
-  .lv-head { max-width: none; top: 62px; left: 20px; }
-  .lv-views { left: 16px; right: auto; top: 14px; }
+  .lv-top { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px 0; }
+  .lv-views { order: -1; justify-self: start; }
+  .lv-trades { margin-inline: -16px; padding-inline: 16px; }
   .lv-title { font-size: 24px; }
   .sb { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
   .fd-row[data-back='0'] { --bot: 98px; } .fd-row[data-back='1'] { --bot: 86px; } .fd-row[data-back='2'] { --bot: 74px; }
-  .lv[data-view='board'] .lv-head { padding-top: 60px; }
   .sb-frame[data-lead] .sb-words { font-size: 16px; }
   .lv-ask { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lv-live::before, .sb-frame, .sb-bot, .sb-words, .sb-lid::after, .fd-one, .fd-one button > svg { animation: none !important; }
+  .lv-live::before, .sb-frame, .sb-bot, .sb-words, .sb-lid::after, .of-on, .of-on i, .of-links path, .lv-news li, .lv-line, .lv-trades__on::before, .fd-one, .fd-one button > svg { animation: none !important; }
   .of-says, .sb-frame > button { transition: none; }
+  .of-links circle { display: none; }
 }
