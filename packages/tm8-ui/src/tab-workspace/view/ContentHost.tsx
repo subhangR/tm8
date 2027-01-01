@@ -28,6 +28,7 @@ import { ActionStrip } from './ActionStrip';
 import { mayTakeFocus, scrollContentForKey } from './contentScroll';
 import { LinkedTrail } from './LinkedTrail';
 import { sideSectionOfSubview } from './sideSection';
+import { HOME_CHAT } from './HomeChat';
 import { StartSurface } from './StartSurface';
 import './content.css';
 
@@ -69,8 +70,13 @@ export function ContentHost() {
     const held = keptChat.heldTabId();
     if (held === null) return;
     const heldChat = keptChat.heldChatId();
+    /* The box on Home holds one too: it stays while Home is there, and goes along into the chat it started. */
+    if (held.startsWith(HOME_CHAT)) {
+      if (tab && keptEntityId !== heldChat) keptChat.release();
+      return;
+    }
     if (held !== keptTabId || (keptEntityId !== null && heldChat !== keptEntityId)) keptChat.release();
-  }, [keptChat, keptTabId, keptEntityId]);
+  }, [keptChat, keptTabId, keptEntityId, tab === null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => keptChat.release(), [keptChat]);
 
   const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLElement>) => {

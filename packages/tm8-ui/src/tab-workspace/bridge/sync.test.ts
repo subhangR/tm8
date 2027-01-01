@@ -63,7 +63,7 @@ describe('WorkspaceSync', () => {
     expect(runtime.store.getState().tabs[(apply['ids'] as string[])[0]!]).toBeDefined();
   });
 
-  it('opens a new window on the tab that was in front last, and one that was left on Home there', () => {
+  it('opens a new window on Home, one that is loaded again on its tab, and one without a memory on the last tab', () => {
     const { runtime, sync } = setup();
     const stored = nodeApply({ ...runtime.store.getState(), revision: 1 }, open('e1'), ['tab-1']);
     const frame = { type: 'workspace.state', spaceId: SPACE, revision: 1, state: { ...stored, revision: 1 } } as never;
@@ -71,7 +71,7 @@ describe('WorkspaceSync', () => {
     expect(runtime.store.getState().presentation).toEqual({ surface: 'tab', tabId: 'tab-1' });
 
     const again = setup();
-    vi.stubGlobal('sessionStorage', { getItem: (key: string) => (key === `tm8.ws.home.v1:${again.runtime.viewerId}:${SPACE}` ? '1' : null) });
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => (key === `tm8.ws.home.v1:${again.runtime.viewerId}:${SPACE}` ? null : '0') });
     again.sync.onFrame(frame);
     vi.unstubAllGlobals();
     expect(again.runtime.store.getState().presentation).toEqual({ surface: 'start' });

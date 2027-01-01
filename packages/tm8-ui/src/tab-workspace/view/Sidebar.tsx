@@ -37,7 +37,7 @@ import { VectorIcon } from '../../kit/VectorIcon';
 import { browserSources } from '../adapters/browserSources';
 import { getRailStore, workspacePinnedKinds } from '../runtime/railStore';
 import { useShellFrame } from './context';
-import { RAIL_BELL_ART, RAIL_COLLAPSE_ART } from './railArt';
+import { RAIL_BELL_ART, RAIL_COLLAPSE_ART, RAIL_HOME_ART } from './railArt';
 import { useCollapseKey, useOpenKind, useScrollHints, useTogglePin } from './railParts';
 import { RailPopoverButton, RailUser } from './RailStatus';
 import { railCountLabel, useRailCounts } from './useRailCounts';
@@ -235,6 +235,7 @@ export function Sidebar() {
         data-more-below={edges.below || undefined}
       >
         <div className="tws-sb-section">
+          <Row icon={<VectorIcon paths={RAIL_HOME_ART} size={17} />} label="Home" hint="Everybody at work, and a box to start a chat" onClick={gate.goHome} data-testid="tws-rail-home" />
           <Row icon={<VectorIcon paths={SEARCH_ART} size={17} />} label="Search" meta="⌘K" hint="Find anything in this space" onClick={gate.openPalette} />
           <Row
             icon={<VectorIcon paths={RAIL_BELL_ART} size={17} />}
