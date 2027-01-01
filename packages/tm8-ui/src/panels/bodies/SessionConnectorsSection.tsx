@@ -84,9 +84,10 @@ export function ConnectorsSection({
    * to a fact the reader cannot see.
    */
   const surface = harnessSurfaceOf(manifest);
+  const own = ownClaudeConnectorsOf(manifest);
   const harnessNote = manifest === null
     ? null
-    : 'Connectors are unaffected by the harness surface: both surfaces run --strict-mcp-config with this session’s own connector bridges, so Full adds none and Lean strips none.';
+    : 'Connectors are unaffected by the harness surface: both give a session only its own connectors, so Full adds none and Lean strips none.';
 
   return (
     <section className="pn-debug__launch" data-testid="session-debug-connectors">
@@ -109,6 +110,7 @@ export function ConnectorsSection({
               ))}
             </div>
             <div className="pn-debug__fields">
+              <Fact label="From the launcher’s own Claude account" value={own.length > 0 ? own.join(', ') : 'none'} />
               <Fact label="Harness surface" value={surface ?? 'not recorded'} />
             </div>
             {harnessNote ? <p className="pn-debug__note">{harnessNote}</p> : null}
@@ -203,6 +205,15 @@ function harnessSurfaceOf(manifest: Record<string, unknown> | null): string | nu
   if (typeof harness !== 'object' || harness === null || Array.isArray(harness)) return null;
   const surface = (harness as Record<string, unknown>).surface;
   return typeof surface === 'string' && surface.trim() !== '' ? surface : null;
+}
+
+/** `launch.harnessChoice.claudeConnectors`: the person's own claude.ai connectors this session was given. */
+function ownClaudeConnectorsOf(manifest: Record<string, unknown> | null): string[] {
+  const launch = manifest?.launch as { harnessChoice?: { claudeConnectors?: { picks?: unknown } } } | null | undefined;
+  const picks = launch?.harnessChoice?.claudeConnectors?.picks;
+  return Array.isArray(picks)
+    ? picks.flatMap((pick: { name?: unknown } | null) => (typeof pick?.name === 'string' ? [pick.name.replace(/^claude\.ai /, '')] : []))
+    : [];
 }
 
 function Fact({ label, value }: { label: string; value: string }) {

@@ -73,7 +73,17 @@ describe('socket: control-frame encoding — exact bytes (server parses .strict(
   it('has NO way to send a presence frame at all (R8 — structural, not a comment)', () => {
     const { handle } = connected();
     expect(handle).not.toHaveProperty('presence');
-    expect(Object.keys(handle).sort()).toEqual(['close', 'isOpen', 'resume', 'sendWorkspace', 'subscribe', 'unsubscribe']);
+    expect(Object.keys(handle).sort()).toEqual(['close', 'isOpen', 'resume', 'sendWorkspace', 'subscribe', 'unsubscribe', 'watchTranscript']);
+  });
+
+  it('asks to be told about a transcript, and hands on what it is told, by position only', () => {
+    const { ws, handle } = connected();
+    expect(handle.watchTranscript('se-1', true)).toBe(true);
+    expect(handle.watchTranscript('se-1', false)).toBe(true);
+    expect(ws.frames()).toEqual([{ type: 'transcript.watch', sessionId: 'se-1' }, { type: 'transcript.unwatch', sessionId: 'se-1' }]);
+    const frame = { type: 'transcript.grew', sessionId: '01900000-0000-7000-8000-0000000000a1', conversation: 'c', end: 7 };
+    expect(parseFrame(frame)).toEqual({ kind: 'transcript-grew', frame });
+    expect(parseFrame({ ...frame, text: 'words' }).kind).toBe('malformed');
   });
 
   it('the Workspace bridge sender carries workspace.* frames only (Spec C; R8 still holds)', () => {

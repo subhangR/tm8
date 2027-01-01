@@ -45,7 +45,7 @@ import {
   type WorkspaceControlFrame,
 } from '@tm8/contract';
 import type { BridgeConnectionAuthFrame, CraftWorkspaceFrame, CraftWorkspacesFrame } from '@tm8/contract';
-import { BridgeConnectionAuthFrameSchema } from '@tm8/contract';
+import { BridgeConnectionAuthFrameSchema, TranscriptGrewFrameSchema, type EntityId, type TranscriptGrewFrame } from '@tm8/contract';
 import {
   isChatContextFrame,
   isChatTurnFrame,
@@ -126,6 +126,8 @@ export interface SocketHandlers {
    * this identity made, pushed to its own sockets only and never stored.
    */
   onBridgeConnectionAuth?(frame: BridgeConnectionAuthFrame): void;
+  /** A session this socket watches has said something. The position, never the words. */
+  onTranscriptGrew?(frame: TranscriptGrewFrame): void;
   /** Socket closed or errored. Fires at most once per socket. */
   onClose(): void;
   /**
@@ -147,6 +149,8 @@ export interface SocketHandle {
    * presence frame can leave through it.
    */
   sendWorkspace(frame: WorkspaceBridgeFrame): boolean;
+  /** Ask to be told when this session says something, or no longer. False when the socket is not open. */
+  watchTranscript(sessionId: EntityId, on: boolean): boolean;
   isOpen(): boolean;
   /** Idempotent. After this, no handler fires again for this socket. */
   close(): void;
@@ -185,6 +189,7 @@ export type ParsedFrame =
   | { kind: 'workspace-sync'; frame: WorkspaceSyncFrame }
   | { kind: 'craft-workspace'; frame: CraftWorkspacePushFrame }
   | { kind: 'bridge-connection-auth'; frame: BridgeConnectionAuthFrame }
+  | { kind: 'transcript-grew'; frame: TranscriptGrewFrame }
   | { kind: 'presence' }
   | { kind: 'chat-step' }
   | { kind: 'malformed'; reason: string };
@@ -205,6 +210,7 @@ export function parseFrame(raw: unknown): ParsedFrame {
       frame: frame as WorkspaceControlAck['frame'],
       reason,
       ...(typeof raw.spaceId === 'string' ? { spaceId: raw.spaceId } : {}),
+      ...(typeof raw.sessionId === 'string' ? { sessionId: raw.sessionId } : {}),
     };
     return { kind: 'refused', ack };
   }
@@ -243,6 +249,11 @@ export function parseFrame(raw: unknown): ParsedFrame {
     const parsed = BridgeConnectionAuthFrameSchema.safeParse(raw);
     if (!parsed.success) return { kind: 'malformed', reason: 'bridge.connection.auth failed its schema' };
     return { kind: 'bridge-connection-auth', frame: parsed.data };
+  }
+
+  if (type === 'transcript.grew') {
+    const parsed = TranscriptGrewFrameSchema.safeParse(raw);
+    return parsed.success ? { kind: 'transcript-grew', frame: parsed.data } : { kind: 'malformed', reason: 'transcript.grew failed its schema' };
   }
 
   // R8: dropped here so no consumer downstream can ever observe one. The
@@ -300,6 +311,7 @@ export function openSocket(
       case 'workspace-command': handlers.onWorkspaceCommand?.(frame.frame); return;
       case 'workspace-sync': handlers.onWorkspaceSync?.(frame.frame); return;
       case 'craft-workspace': handlers.onCraftWorkspacePush?.(frame.frame); return;
+      case 'transcript-grew': handlers.onTranscriptGrew?.(frame.frame); return;
       case 'bridge-connection-auth': handlers.onBridgeConnectionAuth?.(frame.frame); return;
       case 'presence': case 'chat-step': return;
       case 'malformed': handlers.onMalformed?.(parsed, frame.reason); return;
@@ -332,6 +344,11 @@ export function openSocket(
       if (!BRIDGE_FRAME_TYPES.has(frame.type)) return false;
       if (closed || ws.readyState !== WS_OPEN) return false;
       send(frame);
+      return true;
+    },
+    watchTranscript(sessionId, on) {
+      if (closed || ws.readyState !== WS_OPEN) return false;
+      send({ type: on ? 'transcript.watch' : 'transcript.unwatch', sessionId });
       return true;
     },
     isOpen() {

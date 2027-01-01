@@ -1,3 +1,6 @@
+import { requireHumanSession } from './handlers/w2/credentials.js';
+import { claudeConnectorsHandler } from '../launch/claude-connectors.js';
+import { isConnectorPick } from '@tm8/execution';
 import { McpSessionBindings, type McpBindingClaims } from '../mcp/session-bindings.js';
 import { resolveHeaders } from '../headers/resolve.js';
 import { loadDispatcherRoster } from '../launch/roster.js';
@@ -37,7 +40,6 @@ import {
   SpawnService,
   PtyHostService,
   PromptSettlementWaiter,
-  readSessionTranscript,
   type GeneralBrowserLaunchProvider,
   type SessionHostPort,
   type SessionHomeFacts,
@@ -161,7 +163,7 @@ import {
 import { formatToken, generateSecret, hashToken } from '../identity/crypto.js';
 import { resolveBearerIdentity, SESSION_TTL_MS } from '../identity/pg-auth.js';
 import { probeNodeAgentLogin } from './services/w2/credential-probe.js';
-import { recordPlaceOf } from '../talk/record-place.js';
+import { createSessionTranscripts, privateCredentialSessionRefusal } from '../transcript/session-transcript.js';
 
 // Claims come from ./context.ts, deliberately NOT from a local helper.
 //
@@ -454,6 +456,12 @@ export class DbGraphPort implements GraphPort {
     const claims = this.claims(auth);
     if (claims.authKind === 'link' || claims.viaLinkId) return true;
     return Boolean((await resolveBearerIdentity(this.db, agentToken)).viaLinkId);
+  }
+
+  launcher(auth: GraphAuth): { identityId: string | null; nodeAdmin: boolean } {
+    const claims = this.claims(auth);
+    // Through a link nobody is an admin of this server, whoever made the link.
+    return { identityId: claims.identityId ?? null, nodeAdmin: claims.nodeAdmin === true && !claims.viaLinkId };
   }
 
   /**
@@ -2742,18 +2750,8 @@ const JOURNAL_LIMIT_MAX = 500;
 // bounds the turns.
 const TRANSCRIPT_LAST_DEFAULT = 20;
 const TRANSCRIPT_LAST_MAX = 200;
-
-/**
- * The journal and transcript refusal for a session on someone else's private
- * credential (doc 13 §3h, 257). Says nothing about the credential: no label,
- * hint, login or owner (threat review R16).
- */
-function privateCredentialSessionRefusal(): CollabError {
-  return new CollabError(
-    'forbidden',
-    'this session runs on a private credential; only its owner may read it',
-  );
-}
+/** Of one message. A page that shows it wants all of it, and hardly any is longer. */
+const TRANSCRIPT_CHARS_MAX = 100_000;
 
 /**
  * `relative()`-based containment: true iff `candidate` is at or beneath `root`.
@@ -4017,96 +4015,52 @@ function registerHandlers(
    * component of the path is then derived from that row's own columns
    * (`recordPlaceOf`) — the request contributes nothing but a uuid.
    */
+  const transcripts = createSessionTranscripts({ db, dataDir, pidOf: (sessionId) => pty.pidOf?.(sessionId) ?? null });
   registry.register('execution.transcript', async (ctx) => {
     const owner = await resolveOwner();
     const claims = claimsFor(owner, ctx);
     const sessionId = requireUuidParam(ctx, 'workSessionId');
-
-    const rows = await db.query<{
-      native_session_id: string | null;
-      workdir_path: string | null;
-      workdir_mode: string | null;
-      agent_tool: string | null;
-      agent_config_dir: string | null;
-      model: string | null;
-      words_open: boolean;
-    }>(
-      claims,
-      `select ws.native_session_id, ws.workdir_path, ws.workdir_mode, ws.agent_tool,
-              ws.agent_config_dir, ws.model, public.session_words_open(e.id) as words_open
-         from public.entities e
-         join public.work_sessions ws on ws.entity_id = e.id
-        where e.id = $1 and e.kind = 'work_session' and e.deleted_at is null`,
-      [sessionId],
-    );
-    const session = rows[0];
-    if (!session) {
-      throw new CollabError('not_found', `no such work session: ${sessionId}`);
-    }
-    // 489: the one rule for the words of a session, here and in Talk. The row
-    // was readable, so what is left of it is 257: owner-only on a private
-    // credential, as for the journal.
-    if (!session.words_open) throw privateCredentialSessionRefusal();
-
-    const rawLast = ctx.query.get('last');
-    let last = TRANSCRIPT_LAST_DEFAULT;
-    if (rawLast !== null && rawLast !== '') {
-      const parsed = Number.parseInt(rawLast, 10);
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        throw new CollabError('invalid_input', `last must be a positive integer, got ${rawLast}`);
+    /** A whole number that is given, or undefined. Below `least` it is refused by name. */
+    const whole = (name: string, least: number): number | undefined => {
+      const raw = ctx.query.get(name);
+      if (raw === null || raw === '') return undefined;
+      const parsed = Number.parseInt(raw, 10);
+      if (!Number.isSafeInteger(parsed) || parsed < least) {
+        throw new CollabError('invalid_input', `${name} must be ${least > 0 ? 'a positive integer' : 'zero or a positive integer'}, got ${raw}`);
       }
-      last = Math.min(parsed, TRANSCRIPT_LAST_MAX);
-    }
-
+      return parsed;
+    };
     /*
-     * THE PAGE-BACK CURSOR — a byte offset taken from a previous page's
-     * `windowStart`, and the only thing a request may ever say about the file.
-     * It names a POSITION INSIDE the file the session's own row already chose;
-     * it cannot name a file. The authorization story above is unchanged: the
-     * work_session entity read under the caller's claims is still the gate,
-     * and every path component still comes from that row.
-     *
-     * Positive, like `last`. 0 is the start of the file, where `hasOlder` is
-     * already false, so a client that reads its own cursor never sends it.
+     * THE CURSORS — byte offsets taken from a previous page: `before` is its
+     * `windowStart`, `after` its `end`. With `conversation` they are the only
+     * things a request may ever say about the file. They name a POSITION in
+     * the files the session's own row already chose; they cannot name a file.
      */
-    const rawBefore = ctx.query.get('before');
-    let before: number | undefined;
-    if (rawBefore !== null && rawBefore !== '') {
-      const parsed = Number.parseInt(rawBefore, 10);
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        throw new CollabError(
-          'invalid_input',
-          `before must be a positive integer, got ${rawBefore}`,
-        );
-      }
-      before = parsed;
-    }
-
-    // `files=1` also scans the WHOLE transcript for Edit/Write tool calls —
-    // "what did this session change", answerable without a worktree, labelled
-    // source:'transcript' (observed tool calls, not git).
-    const includeFileChanges = ctx.query.get('files') === '1';
-
-    return json(
-      await readSessionTranscript({
-        ...await recordPlaceOf({
-          sessionId, agentTool: session.agent_tool, nativeSessionId: session.native_session_id, workdirMode: session.workdir_mode,
-          workdirPath: session.workdir_path, agentConfigDir: session.agent_config_dir,
-        }, dataDir),
-        last,
-        ...(before === undefined ? {} : { before }),
-        includeFileChanges,
-        // The launch model, for the context reading's capacity — a column of
-        // the same authorized row, never a request parameter.
-        runtimeModel: session.model,
-      }),
-    );
+    const before = whole('before', 1);
+    const after = whole('after', 0);
+    const conversation = ctx.query.get('conversation');
+    const maxChars = whole('chars', 1);
+    return json(await transcripts.read(claims, sessionId, {
+      last: Math.min(whole('last', 1) ?? TRANSCRIPT_LAST_DEFAULT, TRANSCRIPT_LAST_MAX),
+      ...(before === undefined ? {} : { before }),
+      ...(after === undefined ? {} : { after }),
+      ...(conversation ? { conversation } : {}),
+      ...(maxChars === undefined ? {} : { maxChars: Math.min(maxChars, TRANSCRIPT_CHARS_MAX) }),
+      // `files=1` also scans the WHOLE transcript for Edit/Write tool calls —
+      // "what did this session change", answerable without a worktree, labelled
+      // source:'transcript' (observed tool calls, not git).
+      includeFileChanges: ctx.query.get('files') === '1',
+    }));
   });
   // The worktree-less half of the Changes rail — beside the transcript, whose
   // authorization (session row under the caller's claims) it shares.
   const checkouts = sessionCheckoutHandlers({ db, resolveOwner, ...(dataDir === undefined ? {} : { dataDir }) });
   registry.register('execution.gitCheckouts', checkouts.gitCheckouts);
   registry.register('execution.gitCheckoutDiff', checkouts.gitCheckoutDiff);
+  registry.registerAll({
+    'launch.claudeConnectors': requireHumanSession(claudeConnectorsHandler({ spawnService, owner: resolveOwner }),
+      'your Claude connectors are shown to you only, in a session you signed in to'),
+  });
   registry.register('execution.spawn', (ctx) =>
     singleFlight(inFlightKey('execution.spawn', ctx, commandEnvelope(ctx).clientMutationId), () =>
       executionSpawn(ctx)));
@@ -4132,6 +4086,15 @@ function registerHandlers(
     if (input.aboutEntityId !== undefined && ctx.identity.kind === 'bearer'
       && !isHumanAuthKind(ctx.identity.authKind) && runtimeChatIdOf(ctx) === null) {
       throw fail('forbidden', 'only a person, or a chat for its own sessions, sets aboutEntityId', { reason: 'about_not_allowed' });
+    }
+    // The agent acts with the person's own mail and files, so a person says so.
+    // An agent's bearer carries its launcher's identity and must not decide it.
+    if (input.claudeConnectors?.length) {
+      if (ctx.identity.kind === 'bearer' && !isHumanAuthKind(ctx.identity.authKind)) {
+        throw fail('forbidden', 'only a person can give a session connectors from their own Claude account', { reason: 'claude_connectors_not_allowed' });
+      }
+      const odd = input.claudeConnectors.find((pick) => !isConnectorPick(pick));
+      if (odd) throw fail('invalid_input', `claudeConnectors names something that is not a connector of a claude.ai account: ${odd.name}`, { reason: 'claude_connectors_invalid' });
     }
     if (input.storyId !== undefined && (input.taskIds !== undefined || input.newTask !== undefined || input.forceNewTask !== undefined)) {
       throw fail('invalid_input', 'storyId cannot be combined with taskIds, newTask or forceNewTask', { reason: 'story_spawn_conflict' });
@@ -4246,6 +4209,8 @@ function registerHandlers(
       ...(input.jevRunId ? { jevRunId: input.jevRunId } : {}),
       ...(input.harnessSurface ? { harnessSurface: input.harnessSurface } : {}),
       ...(input.plugins ? { plugins: input.plugins } : {}),
+      ...(input.claudeConnectors?.length && claims.identityId
+        ? { claudeConnectors: { by: claims.identityId, picks: input.claudeConnectors } } : {}),
       // Spread rather than `?? undefined` so an absent geometry stays ABSENT:
       // PtyHostService's clampDim falls back to 80x24 on any falsy value, and
       // an explicit `cols: undefined` would read the same way — but only the

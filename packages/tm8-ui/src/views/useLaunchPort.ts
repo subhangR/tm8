@@ -145,6 +145,7 @@ export function useLaunchPort(data: GateData, options: LaunchPortOptions = {}): 
       projectId: project.id,
       name: project.name,
       trusted: project.trusted,
+      ...(project.detail ? { detail: project.detail } : {}),
       ...(project.reason ? { untrustedReason: project.reason } : {}),
     })),
     [sourceProjects],

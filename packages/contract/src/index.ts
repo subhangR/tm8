@@ -23,6 +23,7 @@ export * from './pty-protocol.js';
 export * from './skill-reference.js';
 export * from './launch-suggest.js';
 export * from './launch-defaults.js';
+export * from './claude-connectors.js';
 export * from './teammate-rules.js';
 export * from './chat-defaults.js';
 export * from './chat-runtime.js';
@@ -73,6 +74,7 @@ export * from './telemetry.js';
 export * from './come-back.js';
 export * from './restart-gap.js';
 export * from './work-board.js';
+export * from './pull-request-read.js';
 export * from './talk.js';
 
 export * from "./seat-change.js";

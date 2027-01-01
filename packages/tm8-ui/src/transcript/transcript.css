@@ -147,9 +147,10 @@
   color: var(--pn-bad, var(--pn-ink-2));
 }
 
-.tr-turns__paused {
+/* Where the newest message would be, so it is read by whoever waits for one. */
+.tr-behind {
   margin: 0 0 var(--pn-space-2);
-  color: var(--pn-ink-3);
-  font-size: 10px;
+  color: var(--pn-ink-2);
+  font-size: 12px;
   text-align: center;
 }

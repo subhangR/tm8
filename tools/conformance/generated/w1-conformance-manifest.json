@@ -1,15 +1,15 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:5afe44106e10bd51662d17644ea5edd46c49930d8439c86df85df5a697d10da7",
+  "catalogDigest": "sha256:52b0cfcb0394af4824d5c59c0bdce9a82ecd7d20f1990f9c00c9e1f4bb37f240",
   "catalog": {
-    "total": 464,
-    "v1": 463,
+    "total": 467,
+    "v1": 466,
     "reserved": 1,
-    "http": 462,
+    "http": 465,
     "ws": 1,
-    "registerableV1Http": 461,
+    "registerableV1Http": 464,
     "methods": {
-      "GET": 166,
+      "GET": 169,
       "POST": 224,
       "PATCH": 25,
       "DELETE": 23,
@@ -17,12 +17,12 @@
       "WS": 2
     },
     "kinds": {
-      "read": 173,
+      "read": 176,
       "command": 289,
       "stream": 2
     },
-    "uniqueNames": 464,
-    "uniqueBindings": 463
+    "uniqueNames": 467,
+    "uniqueBindings": 466
   },
   "reservedOperations": [
     "bridge.fetchBlob"
@@ -963,6 +963,13 @@
         "source": "server-router"
       },
       {
+        "operation": "launch.claudeConnectors",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/launch/claude-connectors",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "spaces.chatDefaults.get",
         "method": "GET",
         "path": "/v2/spaces/:spaceId/chat-defaults",
@@ -1652,6 +1659,20 @@
         "operation": "tracking.pr.get",
         "method": "GET",
         "path": "/v2/tracking/pr/:id",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "tracking.pr.files",
+        "method": "GET",
+        "path": "/v2/tracking/pr/:id/files",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "tracking.pr.conversation",
+        "method": "GET",
+        "path": "/v2/tracking/pr/:id/conversation",
         "status": "registered",
         "source": "server-router"
       },
@@ -3651,7 +3672,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 433
+    "unimplementedV1Http": 436
   },
   "schemas": {
     "additive": {
@@ -5642,6 +5663,23 @@
         "publicComposite": null
       },
       {
+        "operation": "launch.claudeConnectors",
+        "noun": "session",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/launch.claudeConnectors",
+        "intentTags": [
+          "launch",
+          "claude",
+          "connectors"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
         "operation": "spaces.chatDefaults.get",
         "noun": "space",
         "exposure": "public",
@@ -7309,6 +7347,40 @@
           "tracking",
           "pr",
           "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "tracking.pr.files",
+        "noun": "tracking",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/tracking.pr.files",
+        "intentTags": [
+          "tracking",
+          "pr",
+          "files"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "tracking.pr.conversation",
+        "noun": "tracking",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/tracking.pr.conversation",
+        "intentTags": [
+          "tracking",
+          "pr",
+          "conversation"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

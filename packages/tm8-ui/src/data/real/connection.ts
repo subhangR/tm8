@@ -52,10 +52,11 @@ import {
   CollabError,
   type BridgeConnectionAuthFrame,
   type DurableWorkspaceEvent,
+  type EntityId,
   type SpaceId,
   type WorkspaceBridgeCommandFrame,
 } from '@tm8/contract';
-import type { ConnectionState, Unsubscribe } from '../seam';
+import type { ConnectionState, TranscriptFeed, Unsubscribe } from '../seam';
 import type { ChatContextFrame, ChatTurnFrame } from '../../chat-home/types';
 import type { DurableEventPage } from './ops';
 import { openSocket, type SocketHandle, type WebSocketFactory, type WorkspaceBridgeFrame, type WorkspaceSyncFrame, type CraftWorkspacePushFrame } from './socket';
@@ -248,6 +249,8 @@ export interface ConnectionManager {
   sendWorkspace(frame: WorkspaceBridgeFrame): boolean;
   onWorkspaceCommand(cb: (frame: WorkspaceBridgeCommandFrame) => void): Unsubscribe;
   onSocketOpen(cb: () => void): Unsubscribe;
+  /** The transcript of a session, told as it grows. See `TranscriptFeed` in `seam.ts`. */
+  transcriptFeed: TranscriptFeed;
   /** Spec D: the stored workspace frames for this page's identity. */
   onWorkspaceSync(cb: (frame: WorkspaceSyncFrame) => void): Unsubscribe;
   /** Lane L3: this page's identity's craft workspaces changed. */
@@ -316,6 +319,8 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
   const refusedSubs = new Set<(spaceId: SpaceId, error: CollabError) => void>();
   const reconnectSubs = new Set<() => void>();
   const socketOpenSubs = new Set<() => void>();
+  const transcriptSubs = new Set<Parameters<TranscriptFeed['onTold']>[0]>();
+  const socketSubs = new Set<(open: boolean) => void>();
   const workspaceCommandSubs = new Set<(frame: WorkspaceBridgeCommandFrame) => void>();
   const workspaceSyncSubs = new Set<(frame: WorkspaceSyncFrame) => void>();
   const craftWorkspaceSubs = new Set<(frame: CraftWorkspacePushFrame) => void>();
@@ -537,10 +542,15 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
     scheduleIdleCheck();
     if (reconnected) fanout(reconnectSubs);
     fanout(socketOpenSubs);
+    fanout(socketSubs, true);
   }
 
-  function handleRefused(ack: { frame: string; spaceId?: SpaceId; reason: string }): void {
+  function handleRefused(ack: { frame: string; spaceId?: SpaceId; sessionId?: EntityId; reason: string }): void {
     if (disposed) return;
+    if (ack.frame === 'transcript.watch') {
+      if (ack.sessionId !== undefined) fanout(transcriptSubs, { sessionId: ack.sessionId, at: 'refused' });
+      return;
+    }
     if (ack.frame === 'resume') {
       // Catch-up integrity is lost for that space: replay was refused, so the
       // gap cannot be closed from the log. Re-hydrate.
@@ -570,6 +580,7 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
     connecting = false;
     stopIdleWatchdog();
     if (disposed) return;
+    fanout(socketSubs, false);
     for (const spaceId of open) stopAccelerate(spaceId);
     if (disconnectedAtMs === null) disconnectedAtMs = now();
     setPhase(transportOk
@@ -607,6 +618,11 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
           if (disposed) return;
           lastInboundAtMs = now();
           fanout(bridgeAuthSubs, frame);
+        },
+        onTranscriptGrew: ({ sessionId, conversation, end }) => {
+          // Not a sign of life for the idle check: these come at a steady beat, and it asks whether EVENTS still arrive.
+          if (disposed) return;
+          fanout(transcriptSubs, { sessionId, at: { conversation, end } });
         },
         onRefused: handleRefused,
         onClose: handleClose,
@@ -908,6 +924,12 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
     onReconnect(cb) { reconnectSubs.add(cb); return () => { reconnectSubs.delete(cb); }; },
     sendWorkspace(frame) { return socket?.sendWorkspace(frame) ?? false; },
     onWorkspaceCommand(cb) { workspaceCommandSubs.add(cb); return () => { workspaceCommandSubs.delete(cb); }; },
+    transcriptFeed: {
+      watch: (sessionId) => socket?.watchTranscript(sessionId, true) ?? false,
+      unwatch: (sessionId) => { socket?.watchTranscript(sessionId, false); },
+      onTold(cb) { transcriptSubs.add(cb); return () => { transcriptSubs.delete(cb); }; },
+      onSocket(cb) { socketSubs.add(cb); return () => { socketSubs.delete(cb); }; },
+    },
     onSocketOpen(cb) { socketOpenSubs.add(cb); return () => { socketOpenSubs.delete(cb); }; },
     onWorkspaceSync(cb) { workspaceSyncSubs.add(cb); return () => { workspaceSyncSubs.delete(cb); }; },
     onCraftWorkspacePush(cb) { craftWorkspaceSubs.add(cb); return () => { craftWorkspaceSubs.delete(cb); }; },
@@ -926,6 +948,7 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
         // runs and no backoff is scheduled for a close this client chose.
         socket.close();
         socket = null;
+        fanout(socketSubs, false);
         connecting = false;
         stopIdleWatchdog();
       } else if (open.size === 0) {

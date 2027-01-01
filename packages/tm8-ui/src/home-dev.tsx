@@ -43,7 +43,7 @@ let tick = 0;
 const steps = () => new Map<string, Doing>(sessions.map((s, n) => [s.id, { step: { words: STEPS[(n + tick) % STEPS.length]!, at: earlier((n + tick) % 9) }, helpers: n % 5 === 0 ? 2 : 0 }]));
 const never = () => Promise.reject(new Error('Sample page'));
 const agents = workReads({
-  board: async () => board(), doing: async () => { tick += 1; return steps(); }, pullRequests: never, pullRequest: never, find: never, inside: never,
+  board: async () => board(), doing: async () => { tick += 1; return steps(); }, pullRequests: never, pullRequest: never, conversation: never, files: never, find: never, inside: never,
   onMoved: () => () => clearTimeout(0), onStep: (stepped) => { const beat = setInterval(stepped, 5_000); return () => clearInterval(beat); },
 }, 'sample');
 const say = (...what: unknown[]) => console.log(...what);

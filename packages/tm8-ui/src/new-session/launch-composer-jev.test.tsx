@@ -3,8 +3,8 @@
  * ✦ Jev on the launch card v3 (mock 01a0df08; owner answers 01a0df30 and
  * 01a0df3e; the v3 coordinator's Decision 7).
  *
- * What must hold: ✦ is icon-only and says why when it can't ask (no port,
- * no key before any click); one press asks, and the strip's picks land
+ * What must hold: ✦ is behind the robot, not drawn without Jev, and says why
+ * when it can't ask (no key, before any click); one press asks, and the strip's picks land
  * TICKED, marked ✦ in their groups; Jev's top teammate is applied while the
  * teammate is untouched, else it waits in the teammate menu; the model waits
  * in the model menu until clicked; "Undo Jev's changes" reverts Jev's picks
@@ -13,7 +13,7 @@
  * teammates are drawn in the Teammates group but not sent.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { act, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import type { CredentialsServiceKeysStatusView, LaunchSuggestResult } from '@tm8/contract';
 
 import { answeringPort, failedGroup, item, MEMORIES, okGroup } from '../jev/test-support';
@@ -43,6 +43,7 @@ function setup(groups: Partial<LaunchSuggestResult['groups']> = {}, over: Parame
   const view = renderPopup({ jev: port, ...over });
   const ask = async () => {
     await view.ready();
+    view.panel('robot');
     await act(async () => { fireEvent.click(view.getByTestId('lcd3-jev')); });
     await waitFor(() => expect(view.getByTestId('lcd3-jev').getAttribute('data-status')).toBe('done'));
   };
@@ -57,17 +58,17 @@ const keyStatus = (status: Partial<CredentialsServiceKeysStatusView> = {}) => as
 });
 
 describe('the ✦ button', () => {
-  it('is greyed with the reason when the host wires no Jev', () => {
+  it('is not drawn when the host wires no Jev', () => {
     const view = renderPopup();
-    const jev = view.getByTestId('lcd3-jev');
-    expect(jev.getAttribute('data-status')).toBe('off');
-    expect(jev.getAttribute('title')).toMatch(/isn’t wired/);
+    view.panel('robot');
+    expect(view.queryByTestId('lcd3-jev')).toBeNull();
   });
 
   it('is greyed BEFORE any click when no key resolves — neither yours nor the node’s', async () => {
     const view = setup({}, { jevKeyStatus: keyStatus() });
+    view.panel('robot');
     await waitFor(() => expect(view.getByTestId('lcd3-jev').getAttribute('data-status')).toBe('off'));
-    expect(view.getByTestId('lcd3-jev').getAttribute('title')).toMatch(/Add your TypeSafe key/);
+    expect(view.getByTestId('lcd3-jev').textContent).toMatch(/Add your TypeSafe key/);
     expect(view.port.inputs).toHaveLength(0);
   });
 
@@ -75,54 +76,50 @@ describe('the ✦ button', () => {
     const status = { keys: [{ provider: 'typesafe' as const, connected: false, keyHint: null, updatedAt: null, nodeFallback: true }] };
     const view = setup({}, { jevKeyStatus: keyStatus(status) });
     await view.ready();
+    view.panel('robot');
     expect(view.getByTestId('lcd3-jev').getAttribute('data-status')).toBe('ready');
   });
 });
 
 describe('asking', () => {
-  it('one press asks, and the strip’s picks land ticked, marked ✦', async () => {
+  it('one press asks, and what it picks lands ticked, marked as its own', async () => {
     const view = setup();
     await view.ask();
     expect(view.port.inputs).toHaveLength(1);
-    expect(view.getByTestId('lcd3-group-memory').textContent).toMatch(/✦ 2/);
+    view.panel('attached');
+    expect(view.getByTestId('lcd3-row-mem-a').textContent).toContain('suggested by Jev');
+    expect(view.says('attached')).toContain('3 memories');
     const input = await view.spawn();
     expect(input.selection?.memoryIds).toEqual(['ent-mem-tokens', 'mem-a', 'mem-b']);
     expect(input.jevRunId).toBeTruthy();
   });
 
-  it('its top teammate is applied while the teammate is untouched; the others are drawn but not sent', async () => {
+  it('its top teammate is applied while the teammate is untouched; the others ride as teammates to ask', async () => {
     const view = setup();
     await view.ask();
-    expect(view.getByTestId('nsx-team').getAttribute('aria-label')).toBe('Teammate: scout');
-    const group = view.getByTestId('lcd3-group-teammate');
-    expect(group.getAttribute('data-unsent')).toBe('true');
-    fireEvent.click(group);
-    expect(view.getByTestId('lcd3-group-unsent').textContent).toMatch(/can’t take teammates/);
+    expect(view.says('robot')).toMatch(/^scout, /);
+    expect(view.says('attached')).toMatch(/teammate/);
     const input = await view.spawn();
     expect(input.teamMemberId).toBe('tm-scout');
+    expect(input.selection?.teammateIds?.length).toBeGreaterThan(0);
+    expect(input.selection?.teammateIds).not.toContain('tm-scout');
   });
 
   it('after a hand-picked teammate, Jev’s pick waits in the teammate menu instead', async () => {
     const view = setup();
     await view.ready();
-    fireEvent.click(view.getByTestId('nsx-team'));
-    fireEvent.click(within(view.getByTestId('nsx-team-menu')).getByRole('menuitemradio', { name: /^forge/ }));
+    view.panel('robot');
+    fireEvent.click(view.getByTestId('lcd-bot-tm-forge'));
     await act(async () => { fireEvent.click(view.getByTestId('lcd3-jev')); });
     await waitFor(() => expect(view.getByTestId('lcd3-jev').getAttribute('data-status')).toBe('done'));
-    expect(view.getByTestId('nsx-team').getAttribute('aria-label')).toBe('Teammate: forge');
-    fireEvent.click(view.getByTestId('nsx-team'));
+    expect(view.says('robot')).toMatch(/^forge, /);
     fireEvent.click(view.getByTestId('lcd3-jev-teammate'));
-    expect(view.getByTestId('nsx-team').getAttribute('aria-label')).toBe('Teammate: scout');
+    expect(view.says('robot')).toMatch(/^scout, /);
   });
 
-  it('the model waits in the model menu until clicked', async () => {
+  it('the model waits until clicked', async () => {
     const view = setup({ model: okGroup({ tier: 'deep', model: 'claude-opus-5', agentTool: 'claude-code', effort: 'max', need: 2.4, workKind: 'design', reasons: ['Cross-package change.'] }) });
     await view.ask();
-    expect(view.getByTestId('nsx-model').textContent).toContain('✦');
-    fireEvent.click(view.getByTestId('lcd3-jev'));
-    expect(view.getByTestId('lcd3-jev-suggests').textContent).toMatch(/a model/);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(view.getByTestId('nsx-model'));
     const row = view.getByTestId('lcd3-jev-model');
     expect(row.textContent).toContain('Cross-package change.');
     fireEvent.click(row);
@@ -131,54 +128,48 @@ describe('asking', () => {
     expect(input.reasoningEffort).toBe('max');
   });
 
-  it('a failed group has a Retry in the ✦ menu', async () => {
+  it('a failed group can be tried again', async () => {
     const view = setup({ skills: failedGroup('timeout') });
     await view.ask();
-    fireEvent.click(view.getByTestId('lcd3-jev'));
     const retry = view.getByTestId('lcd3-jev-retry-skills');
-    expect(retry.textContent).toContain('timeout');
+    expect(view.getByTestId('lcd3-jev').textContent).toContain('timeout');
     await act(async () => { fireEvent.click(retry); });
     expect(view.port.inputs).toHaveLength(2);
   });
 
-  it('its cost shows in the menu', async () => {
+  it('its cost shows', async () => {
     const view = setup();
     await view.ask();
-    fireEvent.click(view.getByTestId('lcd3-jev'));
-    expect(view.getByTestId('lcd3-jev-menu').textContent).toMatch(/\$/);
+    expect(view.getByTestId('lcd3-jev').textContent).toMatch(/\$/);
   });
 });
 
 describe('an unticked Jev pick', () => {
-  it('stays one click away: listed under Attach → Suggested with its reason, and one click ticks it back', async () => {
+  it('stays in the list with its reason, one tick away', async () => {
     const view = setup();
     await view.ask();
-    const menu = await view.openGroup('memory');
-    fireEvent.click(within(within(menu).getByTestId('lcd3-row-mem-a')).getByRole('menuitemcheckbox'));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    const suggested = view.getByTestId('lcd3-attach-suggested-mem-a');
-    expect(suggested.textContent).toContain('✦ Jev');
-    expect(suggested.getAttribute('title')).toMatch(/^Jev: /);
-    fireEvent.click(suggested);
+    view.panel('attached');
+    view.tick('mem-a');
+    expect(view.says('attached')).toContain('2 memories');
+    expect(view.getByTestId('lcd3-row-mem-a').getAttribute('title')).toMatch(/^Jev: /);
+    view.tick('mem-a');
     const input = await view.spawn();
     expect([...(input.selection?.memoryIds ?? [])].sort()).toEqual(['ent-mem-tokens', 'mem-a', 'mem-b']);
   });
 });
 
 describe('a default Jev left out', () => {
-  it('when Jev leaves out every memory, the group leaves the card but the default is under Suggested with Jev’s reason', async () => {
+  it('stays in the list, unticked, with Jev’s reason, and one tick brings it back', async () => {
     /* ent-mem-tokens is LAUNCH_DEFAULTS' one memory default; Jev ranks it below the floor. */
     const view = setup({ memories: okGroup({ ...MEMORIES, items: [item('ent-mem-tokens', 'memory', 0.3, false, ['teammate'])] }) });
     await view.ask();
-    await waitFor(() => expect(view.queryByTestId('lcd3-group-memory')).toBeNull());
-    expect(view.getByTestId('lcd3-attach-suggested-count').textContent).toContain('1 suggested');
-    fireEvent.click(view.getByTestId('lcd3-attach'));
-    const row = view.getByTestId('lcd3-attach-suggested-ent-mem-tokens');
-    expect(row.textContent).toContain('✦ left out');
+    await waitFor(() => expect(view.says('attached')).not.toMatch(/memor/));
+    view.panel('attached');
+    const row = view.getByTestId('lcd3-row-ent-mem-tokens');
+    expect(row.textContent).toContain('left out by Jev');
     expect(row.getAttribute('title')).toMatch(/^Jev: /);
-    fireEvent.click(row);
-    await waitFor(() => expect(view.getByTestId('lcd3-group-memory')).toBeTruthy());
+    view.tick('ent-mem-tokens');
+    await waitFor(() => expect(view.says('attached')).toContain('1 memory'));
   });
 });
 
@@ -186,12 +177,12 @@ describe('undo and staleness', () => {
   it('Undo Jev’s changes reverts its picks and its teammate, and keeps a later edit of yours', async () => {
     const view = setup();
     await view.ask();
-    const menu = await view.openGroup('skill');
-    fireEvent.click(within(menu).getByTestId('lcd3-group-add-sk-extra'));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(view.getByTestId('lcd3-jev'));
+    view.openRow('more', 'skills');
+    fireEvent.focus(view.getByTestId('lcd-context-skills-find'));
+    fireEvent.click(view.getByTestId('lcd-context-skills-add-sk-extra'));
+    view.panel('robot');
     fireEvent.click(view.getByTestId('lcd3-jev-undo'));
-    expect(view.getByTestId('nsx-team').getAttribute('aria-label')).toBe('Teammate: forge');
+    expect(view.says('robot')).toMatch(/^forge, /);
     const input = await view.spawn();
     expect(input.selection?.memoryIds ?? ['ent-mem-tokens']).toEqual(['ent-mem-tokens']);
     expect(input.selection?.skillIds).toContain('sk-extra');
@@ -200,11 +191,11 @@ describe('undo and staleness', () => {
   it('a hand-picked teammate clears Jev’s picks and turns ✦ stale — without asking again', async () => {
     const view = setup();
     await view.ask();
-    fireEvent.click(view.getByTestId('nsx-team'));
-    fireEvent.click(within(view.getByTestId('nsx-team-menu')).getByRole('menuitemradio', { name: /^forge/ }));
+    fireEvent.click(view.getByTestId('lcd-bot-tm-forge'));
     await waitFor(() => expect(view.getByTestId('lcd3-jev').getAttribute('data-status')).toBe('stale'));
     expect(view.port.inputs).toHaveLength(1);
-    expect(view.getByTestId('lcd3-group-memory').textContent).not.toMatch(/✦/);
+    view.panel('attached');
+    expect(view.getByTestId('lcd-panel-attached').textContent).not.toMatch(/Jev/);
   });
 });
 

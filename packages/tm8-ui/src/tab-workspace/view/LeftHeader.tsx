@@ -29,7 +29,7 @@ export function LeftHeader() {
   return (
     <header className="tws-left-header" data-testid="tws-left-header">
       <div className="tws-mark-cell">
-        <button type="button" className="tws-icon-btn tws-mark" aria-label="Home" title="Home" onClick={gate.goHome}>
+        <button type="button" className="tws-icon-btn tws-mark" aria-label={gate.goSymphony ? 'TM8 Symphony' : 'Home'} title={gate.goSymphony ? 'TM8 Symphony' : 'Home'} onClick={gate.goSymphony ?? gate.goHome}>
           <BrandMark />
         </button>
       </div>

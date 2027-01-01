@@ -1,3 +1,4 @@
+import { asClaudeConnectorChoice, claudeConnectorSettings, type ClaudeConnectorChoice } from './claude-connectors.js';
 import { type GeneralBrowserSurface } from './general-browser.js';
 import { buildManifestContext } from './context-audit.js';
 import { collapsedMemoryEntry, contextBudgetsFrom, contextIndexCandidates, contextIndexCaps, fitLaunchContextIndex, launchTaskSnapshots } from './context-index.js';
@@ -368,6 +369,8 @@ export interface ResolvedLaunchConfig {
 export interface HarnessChoice {
   surface?: HarnessSurface;
   plugins?: string[];
+  /** The person's own claude.ai connectors, for this session only. */
+  claudeConnectors?: ClaudeConnectorChoice;
 }
 
 function asPluginList(value: unknown): string[] | null {
@@ -624,11 +627,17 @@ export function resolveLaunchConfig(
   // tool records one (and none can hand one to a Claude child). Under a
   // resolved `inherit` surface a plugin pick has no effect, so it is neither
   // applied nor recorded: a later lean resume must not revive a stale pick.
-  const effectiveChoice: HarnessChoice | null =
+  const surfaceChoice: HarnessChoice | null =
     agentTool !== 'claude-code' || !choice ? null
       : harnessSurface === 'inherit' && choice.plugins
         ? (choice.surface ? { surface: choice.surface } : null)
         : choice;
+  // From the REQUEST only, never from `inherited`: a child must not wake up
+  // with the mailbox its parent was given. Resume puts the recorded pick on
+  // its own request.
+  const claudeConnectors = agentTool === 'claude-code' ? asClaudeConnectorChoice(request.claudeConnectors) : null;
+  const effectiveChoice: HarnessChoice | null =
+    claudeConnectors ? { ...surfaceChoice, claudeConnectors } : surfaceChoice;
   // Same precedence, but the default is OFF: this hook is an experiment that
   // has not been through its A/B yet, so merging it changes no lane. Turning
   // an arm on is `TM8_READ_HINTS=on` node-wide, or the persona's
@@ -1122,6 +1131,8 @@ export function buildAgentCommand(
     skillOverrides?: Readonly<Record<string, 'off' | 'name-only'>>;
     /** `false` only when a replayed plan launched without `--no-chrome`. Default: emitted. */
     noChrome?: boolean;
+    /** Plugin servers that would win over a chosen claude.ai connector (`pluginServersAt`). */
+    connectorShadows?: readonly string[];
     /** The cwd already authorized and resolved by SpawnService. */
     antigravityCwd?: string;
   } = {},
@@ -1212,7 +1223,14 @@ export function buildAgentCommand(
   // (Claude Code takes a single `--settings`); each feature adds its own key.
   const settings: Record<string, unknown> = {};
   asMcpServers(launch.mcpServers);
-  args.push('--strict-mcp-config', '--mcp-config', shellQuote(JSON.stringify({mcpServers: agentMcpBridgeConfig(launch)})));
+  const bridges = agentMcpBridgeConfig(launch);
+  const connectors = launch.harnessChoice?.claudeConnectors;
+  // Strict mode also keeps the account's own connectors from being fetched. A
+  // launch that was given some runs on a closed list instead: the same
+  // servers as under strict, plus exactly the chosen ones (claude-connectors.ts).
+  if (connectors) Object.assign(settings, claudeConnectorSettings(connectors.picks, bridges, opts.connectorShadows));
+  else args.push('--strict-mcp-config');
+  args.push('--mcp-config', shellQuote(JSON.stringify({mcpServers: bridges})));
   if (launch.harnessSurface !== 'inherit') {
     // The Artifact half is env, not argv: see `harnessSurfaceEnv`. Resume
     // builds on this same base command, so these flags survive `--resume`.

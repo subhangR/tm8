@@ -1,5 +1,6 @@
 import type { SkillPort } from '../../skills/port';
 import type { JevPort } from '../../jev/port';
+import type { ClaudeConnectorsView } from '@tm8/contract';
 import type { LaunchDefaultsPort } from '../../launch-selection/port';
 import type { FormsOps, FormsRedeliverInput } from '../../forms/ops-port';
 /**
@@ -318,6 +319,9 @@ export interface DurableEventPage {
  * is now the only source of this path.
  */
 export const LIVENESS_OP = 'execution.liveness';
+
+/** More than any message has. */
+const TRANSCRIPT_CHARS = 100_000;
 
 export function livenessPath(spaceId: SpaceId): string {
   return bindPath(LIVENESS_OP, { spaceId });
@@ -1322,7 +1326,11 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
       // `windowStart`, sent only when that page said `hasOlder`.
       return http.call<SessionTranscriptPage>('execution.transcript', {
         params: { workSessionId },
-        query: { last: opts?.last, before: opts?.before, files: opts?.files ? '1' : undefined },
+        // `chars`: all of each message. Without it, and from an older server, one is cut after 2000 characters.
+        query: {
+          last: opts?.last, before: opts?.before, after: opts?.after, conversation: opts?.conversation,
+          files: opts?.files ? '1' : undefined, chars: TRANSCRIPT_CHARS,
+        },
       });
     },
     projectContention(projectId: string): Promise<ContentionReport> {
@@ -1679,6 +1687,12 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
     launchDefaults: {
       defaults(spaceId, input) { return http.call('launch.defaults', { params: { spaceId }, query: { ...input } }); },
     } satisfies LaunchDefaultsPort,
+    /** The connectors of the person's own claude.ai account, for the launch dialog. */
+    claudeConnectors(spaceId: SpaceId, ask: { model?: string | null; source?: 'member' | 'space' | 'node' | null; again?: boolean }) {
+      return http.call<ClaudeConnectorsView>('launch.claudeConnectors', { params: { spaceId }, query: {
+        ...(ask.model ? { model: ask.model } : {}), ...(ask.source ? { source: ask.source } : {}), ...(ask.again ? { again: 'true' } : {}),
+      } });
+    },
     /**
      * `forms.*` (FORMS-DESIGN §6) for the questionnaire block's real port.
      * `redeliver` is feature-detected: it exists only once this build's

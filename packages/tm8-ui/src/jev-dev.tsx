@@ -19,6 +19,7 @@ import { LaunchSheet } from './views/LaunchSheet';
 import { LAUNCH_CAPACITY, LAUNCH_DEFAULTS, LAUNCH_PROFILES, LAUNCH_PROJECTS, LAUNCH_REFERENCE_CANDIDATES } from './views/launch-fixtures';
 import { memoryCandidateRow } from './domain/launch-selection';
 import { LaunchComposerPopup } from './new-session/LaunchComposerPopup';
+import { LaunchOptionsProvider, type LaunchOptionsPort } from './new-session/launch-options';
 import type { LaunchMemory, LaunchTeammate } from './domain/launch';
 import { readyDefaults, type LaunchGroupEdit, type LaunchSelectionEdits } from './domain/launch-selection';
 import { JevEntryPoint, useJevSuggestions, type JevApplyHost, type JevModelChoice } from './jev';
@@ -57,6 +58,19 @@ const memories: LaunchMemory[] = fixtureSummaries
 const subject = fixtureSummaries.find((row) => row.state.kind === 'task')!;
 /* I9's `launch.defaults`, answered after a beat so the "reading…" line shows. */
 const loadLaunchDefaults = () => new Promise<typeof LAUNCH_DEFAULTS>((resolve) => setTimeout(() => resolve(LAUNCH_DEFAULTS), 300));
+
+/* The connectors of a Claude account, slow the first time as on a real node. */
+const connector = (label: string, state: 'ready' | 'needs-sign-in' | 'no-answer', tools: number | null = null) => ({ name: `claude.ai ${label}`, label, url: `https://${label.toLowerCase().replace(/ /g, '')}.example/mcp`, state, tools });
+let asks = 0;
+const launchOptions: LaunchOptionsPort = {
+  claudeConnectors: async () => {
+    asks += 1;
+    const checking = asks < 3;
+    return { login: 'node', unavailable: null, problem: null, checking, checkedAt: checking ? null : new Date(Date.now() - 240_000).toISOString(),
+      connectors: checking ? [] : [connector('Claude Docs', 'ready', 9), connector('Figma', 'ready', 60), connector('Gmail', 'ready', 31), connector('Google Drive', 'needs-sign-in'), connector('Notion', 'needs-sign-in'), connector('Canva', 'needs-sign-in')] };
+  },
+  profiles: LAUNCH_PROFILES,
+};
 
 const NO_EDIT: LaunchGroupEdit = { removed: [], added: [] };
 
@@ -111,7 +125,7 @@ function Harness() {
   }, [host]);
 
   const body = useMemo(() => surface === 'entry' ? <EntryHarness onChange={setLast} /> : surface === 'popup' ? (
-    <LaunchComposerPopup
+    <LaunchOptionsProvider port={launchOptions}><LaunchComposerPopup
       subject={{ id: subject.id, title: subject.title }}
       spaceId={FIXTURE_SPACE_ID}
       teammates={teammates.map((t) => ({ id: t.id, label: t.name, agentTool: t.agentTool, model: t.model }))}
@@ -122,7 +136,8 @@ function Harness() {
       loadDescription={() => Promise.resolve('Invite links should be single-use, and the join screen must say so when one has already been used.')}
       onSpawn={(input) => { setLast(JSON.stringify(input, null, 2)); }}
       onDismiss={() => {}}
-    />
+      onDispatch={() => {}}
+    /></LaunchOptionsProvider>
   ) : (
     <LaunchSheet
       subjectId={subject.id as EntityId}

@@ -2133,14 +2133,15 @@ const ROWS: Record<OperationName, Row> = {
   },
   'entities.commands.tick': {
     cmd: ['task', 'tick'],
-    syn: 'tm8 task tick <task-id> <criterion-id>... --expect-version <n> [--untick] [--mutation-id <id>]',
-    sum: 'Tick (or --untick) acceptance criteria by id — the write the task complete criteria gate asks for',
+    syn: 'tm8 task tick <task-id> <criterion-id>... --expect-version <n> [--untick] | --add <text>... [--mutation-id <id>]',
+    sum: 'Tick (or --untick) criteria by id, or --add new points — what the task complete gate asks for',
     authz: 'entity',
     input: 'bound',
     ver: 'expectedVersion',
-    tags: ['tick', 'untick', 'acceptance', 'criteria', 'criterion', 'checklist', 'check'],
+    tags: ['tick', 'untick', 'acceptance', 'criteria', 'criterion', 'checklist', 'check', 'point', 'points', 'add'],
     notes: [
       'merges by criterion id on the Server: criteria not named are left as stored, so the whole acceptanceCriteria list is never restated',
+      '`--add "<text>"` (repeatable) puts new points at the end: one for each thing the person asks for while you work on the task. It reads the version itself and takes no --expect-version',
       'an id the task does not carry is refused with the ids it does carry',
       'ids and the version are in `tm8 entity context <task-id>` (acceptance, acceptanceWrite)',
       'tick each criterion the moment it is met, not all at the end: the receipt shows acceptance done/total and the ids still open',
@@ -2149,6 +2150,7 @@ const ROWS: Record<OperationName, Row> = {
     examples: [
       'tm8 task tick <task-id> f1 f2 --expect-version <n>',
       'tm8 task tick <task-id> f2 --untick --expect-version <n>',
+      'tm8 task tick <task-id> --add "<what you were asked for>"',
     ],
   },
   'entities.commands.work': {
@@ -2252,6 +2254,28 @@ const ROWS: Record<OperationName, Row> = {
     reason: 'ui_board_only',
     notes: [
       'these are the facts tm8 stored when it last asked GitHub; a merge asks GitHub again',
+    ],
+  },
+  'tracking.pr.files': {
+    cmd: null,
+    sum: 'Read the changed files of one pull request with their edits from GitHub, a page at a time',
+    authz: 'space',
+    input: 'none',
+    tags: ['github', 'prs', 'diff', 'files', 'review'],
+    reason: 'ui_board_only',
+    notes: [
+      'for people only: it reads with their own GitHub login; an agent has `gh pr diff` and `git diff`',
+    ],
+  },
+  'tracking.pr.conversation': {
+    cmd: null,
+    sum: 'Read the description, comments, reviews, review comments and checks of one pull request from GitHub',
+    authz: 'space',
+    input: 'none',
+    tags: ['github', 'prs', 'comments', 'checks', 'review'],
+    reason: 'ui_board_only',
+    notes: [
+      'for people only: it reads with their own GitHub login; an agent has `gh pr view --comments`',
     ],
   },
 
@@ -2621,6 +2645,7 @@ const ROWS: Record<OperationName, Row> = {
   'launch.suggest': { cmd: null, sum: 'Ask Jev for model, teammate, memory and skill suggestions for a launch', authz: 'space', input: 'bound', tags: ['jev', 'launch', 'skills', 'memory', 'model'], notes: ['Launch-sheet API; no CLI — Jev is UI-only (design 01a0cb80).'] },
   'skills.preview': { cmd: null, sum: 'Preview equipped skill metadata for a launch', authz: 'space', input: 'none', tags: ['skills'], notes: ['Read-only launch-sheet API; effective CLI is deferred.'] },
   'launch.defaults': { cmd: null, sum: 'What a launch loads per selection group (memories, skills, references) when nothing is selected', authz: 'space', input: 'none', tags: ['launch', 'skills', 'memory', 'references'], notes: ['Launch-sheet API (design 01a0d348 §5.1, I9): spawn’s own default loaders, read in the caller’s RLS tx. Lenient — an unknown teammate or subject gives empty groups and a warning. `tm8 session spawn` needs no read: it sends no selection.'] },
+  'launch.claudeConnectors': { cmd: null, sum: 'The connectors of your own claude.ai account and whether a session can use them', authz: 'space', input: 'none', tags: ['launch', 'connectors', 'claude'], notes: ['Launch-dialog API; people only. They are off in every session. A person switches some on for one launch (`claudeConnectors` on execution.spawn), and the agent then acts with that account.'] },
   'skills.scan': { cmd: ['skill', 'scan'], syn: 'tm8 skill scan [--root <project-id>|--all]', sum: 'Scan authorized filesystem roots into skill references', authz: 'space', input: 'bound' },
   'skills.list': { cmd: ['skill', 'list'], syn: 'tm8 skill list [--root <root-ref>] [--limit <count>] [--cursor <cursor>]', sum: 'List skill references with cached metadata', authz: 'space', input: 'none' },
   'skills.show': { cmd: ['skill', 'show'], syn: 'tm8 skill show <skill-id>', sum: 'Read a skill and its current filesystem body', authz: 'entity', input: 'none' },
@@ -4741,6 +4766,7 @@ function exposureFor(operation: OperationName): Exposure {
 // to 161 rows. RECOMPUTED from `JSON.stringify(OPERATIONS)`, not adjusted.
 // Tools 3: re-computed from JSON.stringify(OPERATIONS); CLI wiring does not alter the catalog.
 export const CATALOG_DIGEST =
+  /* +2 tracking.pr.files|conversation: RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +3 agents board and pull requests (477, 478): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +8 telemetry reads (Observe, 469): RECOMPUTED from JSON.stringify(OPERATIONS), equal to the regenerated manifest digest. MEASURED. */
   /* +2 mcp.registry.search|resolve (MCP Registry import): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
@@ -4842,7 +4868,7 @@ export const CATALOG_DIGEST =
   /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +3 execution.board.get, tracking.pr.list|get (477, 478), beside the two above. MEASURED. */
   /* +5 talk.* (489, 492): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
-  'sha256:5afe44106e10bd51662d17644ea5edd46c49930d8439c86df85df5a697d10da7';
+  'sha256:52b0cfcb0394af4824d5c59c0bdce9a82ecd7d20f1990f9c00c9e1f4bb37f240';
 
 export const GRAMMAR_VERSION = '2';
 

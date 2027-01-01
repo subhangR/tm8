@@ -158,6 +158,8 @@ import type { BridgeCommandHook } from './bridges/runtime/command-hook.js';
 import { bridgeWatchdogJob } from './scheduler/jobs/bridge-watchdog.js';
 import { createTelemetry, type Telemetry } from './telemetry/index.js';
 import { MachineReader } from './telemetry/machine.js';
+import { TranscriptFeed } from './transcript/feed.js';
+import { createSessionTranscripts } from './transcript/session-transcript.js';
 import { TALK_JOB_NAME, TalkRecorder, createTalkJob } from './talk/recorder.js';
 import { HostMetricsSampler } from './node-metrics/host-metrics.js';
 import { createTokenRenewalJob } from './come-back/held.js';
@@ -928,6 +930,14 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         db.tx(await wsClaimsFor(identity), (q) => new PgDurableSeqSource(q).latest(spaceId))
     : undefined;
 
+  const transcriptFeed = db && execution
+    ? new TranscriptFeed({
+        transcripts: createSessionTranscripts({ db, dataDir, pidOf: (sessionId) => execution.pty.pidOf(sessionId) }),
+        claimsFor: wsClaimsFor,
+        onError: (message) => console.warn(`[transcript] ${message}`),
+      })
+    : undefined;
+
   const control = db && eventLog
     ? createControlChannel({
         registry: subscriptions,
@@ -944,6 +954,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           memberFor: async (identity, spaceId) => memberForClaims(db, await wsClaimsFor(identity), spaceId),
           ...(workspaceService ? { service: workspaceService } : {}),
         },
+        ...(transcriptFeed ? { transcripts: transcriptFeed } : {}),
         ...(pump ? { cursors: pump } : {}),
         ...(highWaterMark ? { highWaterMark } : {}),
         onError: (message) => console.warn(`ws control frame: ${message}`),
@@ -987,6 +998,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       presence.dropConnection(connId);
       workspaceBridge.dropConnection(connId);
       pump?.forget(connId);
+      transcriptFeed?.dropConnection(connId);
     },
   });
   pump?.start();

@@ -39,7 +39,7 @@ import { transcriptRoleLabel } from './transcript-model';
 import './transcript.css';
 
 export interface TranscriptTurnsProps {
-  entries: readonly SessionTranscriptEntry[];
+  entries: readonly (SessionTranscriptEntry & { readonly key?: string })[];
   /**
    * What sits above the first turn — the top boundary.
    *
@@ -79,13 +79,13 @@ const ROLE_AUTHORS: Record<SessionTranscriptEntry['source'], ActorSummary> = {
 };
 
 /** A transcript entry as the chat thread's turn shape. Exported for tests. */
-export function transcriptEntryToTurn(entry: SessionTranscriptEntry, index: number): ChatTurnModel {
+export function transcriptEntryToTurn(entry: SessionTranscriptEntry & { readonly key?: string }, index: number): ChatTurnModel {
   const text = entry.truncated ? `${entry.text}\n\n${TRUNCATED_NOTE}` : entry.text;
   const isAgent = entry.source === 'assistant';
   return {
-    // No message id exists; position + time is unique within one accumulation
-    // and stable across a poll that only appends.
-    messageId: `transcript:${entry.at ?? 'no-time'}:${String(index)}` as EntityId,
+    // No message id exists. The store names what it holds, and the name stays
+    // when older messages are put in front of it.
+    messageId: `transcript:${entry.key ?? `${entry.at ?? 'no-time'}:${String(index)}`}` as EntityId,
     role: isAgent ? 'assistant' : 'user',
     author: ROLE_AUTHORS[entry.source],
     // `Timestamp` renders an empty string as no time, which is the truth for

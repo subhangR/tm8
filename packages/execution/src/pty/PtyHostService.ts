@@ -931,6 +931,12 @@ export class PtyHostService {
       .map(([sessionId]) => sessionId);
   }
 
+  /** The process of a session's agent, or null when it does not run here. */
+  pidOf(sessionId: string): number | null {
+    const entry = this.sessions.get(sessionId);
+    return entry && !entry.exited ? entry.proc.pid : null;
+  }
+
   /** Current dimensions of a session's PTY, or null if no such session. */
   getSize(sessionId: string): { cols: number; rows: number } | null {
     const entry = this.sessions.get(sessionId);

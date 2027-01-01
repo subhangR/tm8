@@ -8,7 +8,7 @@
  * Each one is here because getting it wrong would mislead a reader rather than
  * merely look wrong.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionTranscriptPage } from '@tm8/contract';
 import { TranscriptSurface } from './TranscriptSurface';
@@ -396,81 +396,55 @@ describe('the Transcript surface', () => {
 
 
     /**
-     * RESIDUAL FROM RE-REVIEW (PR #452). A stall taken on the FIRST walk lands
-     * while `older.length` is still 0, so the poll is running again the moment
-     * the walk ends and can replace the tail with a window starting somewhere
-     * else. A session-wide `stalled` went on refusing on that new cursor's
-     * behalf — a cursor that had refused nothing — and the reader could not
-     * walk at all.
-     *
-     * The refusal belongs to the bytes that earned it. When the tail moves, it
-     * is lifted; the same giant record will very likely refuse the new cursor
-     * too, but on its own evidence rather than on a stale verdict.
+     * READING OLDER MESSAGES USED TO STOP THE READING OF NEW ONES. With a
+     * short list the surface loads older ones by itself, because its top is in
+     * view, so it stood still from the start: the agent answered, and whoever
+     * waited at the bottom never saw it (measured 2026-12-31: 40 s and counting,
+     * with the notice about it far above the screen).
      */
-    it('lifts a stall when the tail slides to a cursor that refused nothing', async () => {
+    it('goes on showing new messages while older ones are held', async () => {
       vi.useFakeTimers();
       try {
-        const stuck = page({ entries: [turn('the newest turn')], windowStart: 900, hasOlder: true });
-        const moved = page({ entries: [turn('a newer turn')], windowStart: 1200, hasOlder: true });
-        let tail = stuck;
-        const transcript = vi.fn((_id: string, opts?: { before?: number }) =>
-          opts?.before === undefined ? Promise.resolve(tail) : Promise.resolve(stuck));
-        const seam = { transcript, commands: { postMessage: vi.fn() } } as never;
-        render(<TranscriptSurface seam={seam} sessionId={SESSION} liveness="live" />);
-        await settleFake();
-
-        fireEvent.click(screen.getByTestId('transcript-load-older'));
-        await settleFake();
-        expect(screen.getByTestId('transcript-stalled')).toBeTruthy();
-
-        // The poll never paused — no window was ever held — so the tail moves.
-        tail = moved;
-        await vi.advanceTimersByTimeAsync(5_000);
-
-        // The poll's render and the lift it triggers are separate rounds.
-        await settleFake();
-
-        // A different cursor is on offer, so the refusal no longer applies.
-        expect(screen.queryByTestId('transcript-stalled')).toBeNull();
-        expect(screen.getByTestId('transcript-load-older')).toBeTruthy();
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    /**
-     * THE POLL PAUSE. The newest window is a tail, so its start slides forward
-     * as the file grows; replacing it under an accumulation would open a hole
-     * in the middle of the reader's history that no cursor points at. There is
-     * no "after" cursor to close such a hole with, so the surface stops the
-     * poll instead and says so.
-     */
-    it('stops polling while the reader is holding older windows, and says so', async () => {
-      vi.useFakeTimers();
-      try {
-        const { seam, transcript } = pagingSeam(windows());
+        const pages = windows();
+        const { seam } = pagingSeam(pages);
         render(<TranscriptSurface seam={seam} sessionId={SESSION} liveness="live" />);
         await settleFake();
         fireEvent.click(screen.getByTestId('transcript-load-older'));
         await settleFake();
+        expect(screen.getByText('the middle turn')).toBeTruthy();
 
-        const afterWalk = transcript.mock.calls.length;
-        await vi.advanceTimersByTimeAsync(30_000);
-        expect(transcript.mock.calls.length).toBe(afterWalk);
-        expect(screen.getByTestId('transcript-poll-paused').textContent)
-          .toMatch(/not being loaded while you read earlier ones/i);
-
-        // Resuming drops the walk and re-reads the tail — the one refresh that
-        // cannot leave a gap.
-        fireEvent.click(screen.getByRole('button', { name: /back to the newest turns/i }));
+        pages.tail = { ...pages.tail, entries: [...pages.tail.entries, turn('the answer')] };
+        await vi.advanceTimersByTimeAsync(2_000);
         await settleFake();
-        expect(transcript.mock.calls.length).toBeGreaterThan(afterWalk);
-        expect(screen.queryByTestId('transcript-poll-paused')).toBeNull();
-        expect(screen.queryByText('the middle turn')).toBeNull();
+        expect(screen.getByText('the answer')).toBeTruthy();
+        expect(screen.getByText('the middle turn')).toBeTruthy();
+        expect(screen.queryByText(/not being loaded/i)).toBeNull();
       } finally {
         vi.useRealTimers();
       }
     });
+  });
+
+  it('says that it is behind when nothing can be read, and keeps what it has', async () => {
+    vi.useFakeTimers();
+    try {
+      let broken = false;
+      const transcript = vi.fn(() => (broken ? Promise.reject(new Error('down')) : Promise.resolve(page())));
+      render(<TranscriptSurface seam={{ transcript, commands: { postMessage: vi.fn() } } as never} sessionId={SESSION} liveness="live" />);
+      await settleFake();
+      broken = true;
+      await act(() => vi.advanceTimersByTimeAsync(4_000));
+      expect(screen.queryByTestId('transcript-behind')).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(screen.getByTestId('transcript-behind').textContent).toMatch(/not up to date/i);
+      expect(screen.getByText('Reading the PTY resize path')).toBeTruthy();
+      broken = false;
+      fireEvent.click(screen.getByRole('button', { name: 'Try now' }));
+      await settleFake();
+      expect(screen.queryByTestId('transcript-behind')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // An absent transcript is a real and common state — not an error, and often

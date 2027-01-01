@@ -260,6 +260,10 @@ export function landingOfRoute(view: NavView): Landing | null {
          rewrite every page of the mode to it. */
       return { target: null, openEntity: null };
 
+    case 'symphony':
+      /* TM8 Symphony: an interface of its own, which no menu row owns. */
+      return { target: null, openEntity: null };
+
     case 'agents':
       /* The agents board and the pull requests beside it: route-only screens of Work. */
       return { target: null, openEntity: null };

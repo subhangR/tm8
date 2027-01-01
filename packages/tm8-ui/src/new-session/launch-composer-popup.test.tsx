@@ -10,7 +10,7 @@
  * pick carries its own tool; a session subject is continued, read-only.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, waitFor, within } from '@testing-library/react';
+import { fireEvent, waitFor } from '@testing-library/react';
 import { LAUNCH_MODEL_CATALOG } from '@tm8/contract';
 
 import { renderPopup } from './launch-test-kit';
@@ -22,7 +22,7 @@ it('names the dialog for the selected mode and describes the subject even when i
   await view.ready();
   const dialog = view.getByRole('dialog', { name: 'Run configuration' });
   expect(dialog.getAttribute('aria-description')).toBe(view.props.subject.title);
-  fireEvent.click(view.getByTestId('lcd-verb'));
+  view.panel('robot');
   fireEvent.click(view.getByTestId('lcd-verb-coordinator'));
   expect(view.getByRole('dialog', { name: 'Coordinate configuration' })).toBe(dialog);
 });
@@ -55,8 +55,8 @@ describe('the spawn payload', () => {
 
   it('a changed access posture is sent', async () => {
     const view = renderPopup();
-    fireEvent.click(view.getByTestId('nsx-perm'));
-    fireEvent.click(view.getByRole('menuitemradio', { name: /^Full access/ }));
+    view.openRow('robot', 'access');
+    fireEvent.click(view.getByTestId('nsx-perm-fullAccess'));
     expect((await view.spawn()).accessMode).toBe('fullAccess');
   });
 
@@ -82,10 +82,9 @@ describe('the spawn payload', () => {
 
   it('a scrim click closes an open menu first, then the card', () => {
     const view = renderPopup();
-    fireEvent.click(view.getByTestId('nsx-model'));
-    expect(view.getByTestId('nsx-model-menu')).toBeTruthy();
+    view.panel('robot');
     fireEvent.click(document.querySelector('.nsx-popup__scrim')!);
-    expect(view.queryByTestId('nsx-model-menu')).toBeNull();
+    expect(view.queryByTestId('lcd-panel-robot')).toBeNull();
     expect(view.onDismiss).not.toHaveBeenCalled();
     fireEvent.click(document.querySelector('.nsx-popup__scrim')!);
     expect(view.onDismiss).toHaveBeenCalled();
@@ -101,8 +100,7 @@ describe('the model menu', () => {
       const entry = LAUNCH_MODEL_CATALOG.find((candidate) => candidate.model === model)!;
       for (const kind of ['task', 'work_session']) {
         const view = renderPopup({ subject: { id: 'subject-1', title: 'Work', kind } });
-        fireEvent.click(view.getByTestId('nsx-model'));
-        fireEvent.click(within(view.getByTestId('nsx-model-menu')).getByText(entry.label));
+        view.pickModel(entry.label);
         expect(await view.spawn()).toMatchObject({ model, agentTool: entry.agentTool, taskIds: ['subject-1'] });
         view.unmount();
       }
@@ -111,16 +109,15 @@ describe('the model menu', () => {
 
   it('offers EVERY catalog model, not only the persona’s tool', () => {
     const view = renderPopup();
-    fireEvent.click(view.getByTestId('nsx-model'));
+    view.openRow('robot', 'model');
     const menu = view.getByTestId('nsx-model-menu');
     expect(menu.textContent).toContain('OpenAI GPT 6 Astra');
-    expect(menu.querySelectorAll('[role="menuitemradio"]')).toHaveLength(LAUNCH_MODEL_CATALOG.length);
+    expect(menu.querySelectorAll('[role="radio"]')).toHaveLength(LAUNCH_MODEL_CATALOG.length);
   });
 
   it('carries the picked model’s OWN tool into the spawn, across the vendor line', async () => {
     const view = renderPopup();
-    fireEvent.click(view.getByTestId('nsx-model'));
-    fireEvent.click(view.getByText('OpenAI GPT 6 Astra'));
+    view.pickModel('OpenAI GPT 6 Astra');
     const input = await view.spawn();
     expect(input.model).toBe('gpt-6-astra');
     expect(input.agentTool).toBe('codex');
@@ -135,7 +132,7 @@ describe('a session subject is continued, not edited', () => {
     const view = renderPopup({ subject: session, loadDescription, canEditSubject: true });
     expect(loadDescription).not.toHaveBeenCalled();
     fireEvent.click(view.getByTestId('lcd3-subject'));
-    expect(view.getByTestId('lcd3-subject-peek').textContent).toContain('Nothing here is loaded');
+    expect(view.getByTestId('lcd3-subject-peek').textContent).toContain('reads what happened in');
     expect(view.queryByTestId('lcd3-edit-subject')).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.change(view.getByTestId('lcd3-notes'), { target: { value: 'Then check the backoff constants.' } });

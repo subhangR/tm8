@@ -46,6 +46,7 @@ import {
   NODE_ADMIN_ROUTE_SECTIONS,
   OBSERVE_PAGES,
   AGENTS_PAGES,
+  SYMPHONY_PLACES,
   emptyPanels,
 } from './types';
 
@@ -527,6 +528,10 @@ function parseTarget(
       const session = page === 'agent' ? rest[2] : undefined;
       return { view: 'observe', page, ...(session && ID_LIKE.test(session) ? { sessionId: session as EntityId } : {}) };
     }
+    case 'symphony': {
+      const page = SYMPHONY_PLACES.find((p) => p === rest[1]) ?? 'tasks';
+      return page === rest[1] && page !== 'teammates' && rest[2] && ID_LIKE.test(rest[2]) ? { view: 'symphony', page, id: rest[2] as EntityId } : { view: 'symphony', page };
+    }
     case 'agents': {
       const page = AGENTS_PAGES.find((p) => p === rest[1]) ?? 'list';
       if (page !== 'agent') return { view: 'agents', page };
@@ -681,6 +686,8 @@ function pathOf(route: Route): string {
       if (!t.page) return `${base}/observe`;
       if (t.page === 'talk') return `${base}/observe/talk${talkPath(t.talk)}`;
       return `${base}/observe/${t.page}${t.page === 'agent' && t.sessionId ? `/${enc(t.sessionId)}` : ''}`;
+    case 'symphony':
+      return t.page === 'tasks' && !t.id ? `${base}/symphony` : `${base}/symphony/${t.page}${t.id ? `/${enc(t.id)}` : ''}`;
     case 'agents':
       return t.page === 'list' ? `${base}/agents` : `${base}/agents/${t.page}${t.sessionId ? `/${enc(t.sessionId)}` : ''}`;
     case 'files':

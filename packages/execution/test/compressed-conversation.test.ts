@@ -62,9 +62,11 @@ function longConversation(): string {
   return jsonl(records);
 }
 
-const ask = (dir: string, before?: number) => readSessionTranscript({
+const ask = async (dir: string, before?: number) => ({ ...await readSessionTranscript({
   sessionId: SESSION, agentTool: 'codex', nativeSessionId: null, cwd: CWD, home: dir, now: NOW, last: 25, ...(before === undefined ? {} : { before }),
-});
+}),
+  // The name of the file, and here there are two.
+  conversation: null });
 const usage = (dir: string) => readSessionUsage({ sessionId: SESSION, agentTool: 'codex', nativeSessionId: null, cwd: CWD, home: dir });
 
 describe('a compressed Codex conversation', () => {
@@ -86,7 +88,7 @@ describe('a compressed Codex conversation', () => {
     // It went through many windows, over the giant line and the silent stretch, and arrived at the beginning.
     expect(pages).toBeGreaterThan(20);
     expect(page.windowStart).toBe(0);
-    expect(page.entries[0]?.text).toContain('Zug 2 ');
+    expect(page.entries[0]?.text).toBe('task');
   }, 60_000);
 
   it('counts the same usage, and the bytes of the conversation instead of those on disk', async () => {

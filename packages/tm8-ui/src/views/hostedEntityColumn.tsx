@@ -25,6 +25,7 @@
 import { useMemo } from 'react';
 import type { EntityId } from '@tm8/contract';
 import type { ControlHost, DetailReasons } from '../panels';
+import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
 import { attachmentsFor } from '../files/port';
 import { AuxEntityPanel, type AuxPanelHost } from './auxPanel';
 import { EntityPageAge } from './PageAge';
@@ -58,6 +59,8 @@ export interface HostedEntityColumnProps extends HostedColumnBundle {
   onClose(): void;
   /** The host shows the page only to be read (`EntityDetailPanel`). */
   omitConnectors?: boolean | undefined;
+  /** The host draws the panel's title and controls in a row of its own (`EntityDetailPanel`). */
+  embeddedChrome?: EmbeddedChrome | null | undefined;
 }
 
 /** What stands in the place of a page that is not there to be read; null while it is, or while it may still come. */
@@ -81,6 +84,7 @@ export function HostedEntityColumn({
   onOpenEntity,
   onClose,
   omitConnectors,
+  embeddedChrome,
 }: HostedEntityColumnProps) {
   const notify = (text: string) => onNotice?.(text);
 
@@ -163,7 +167,7 @@ export function HostedEntityColumn({
       {/* Spec D1 §5.4/§5.5 — the session outcome dialogs (fixed-position). */}
       {primaries.dialog}
       <EntityPageAge key={entityId} data={data} id={entityId} />
-      <AuxEntityPanel host={host} entityId={entityId} onOpenEntity={onOpenEntity} onClose={onClose} panelProps={{ omitConnectors }} />
+      <AuxEntityPanel host={host} entityId={entityId} onOpenEntity={onOpenEntity} onClose={onClose} panelProps={{ omitConnectors, ...(embeddedChrome ? { embeddedChrome } : {}) }} />
     </>
   );
 }

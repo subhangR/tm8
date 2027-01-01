@@ -178,7 +178,7 @@ function IconRail() {
           {/* Home heads the rail (the space switcher is the panel's
               title now). */}
           <div className="tws-rail-logo" data-testid="tws-rail-logo">
-            <button type="button" className="tws-rail-logo__btn" aria-label="Home" title="Home" onClick={gate.goHome}>
+            <button type="button" className="tws-rail-logo__btn" aria-label={gate.goSymphony ? 'TM8 Symphony' : 'Home'} title={gate.goSymphony ? 'TM8 Symphony' : 'Home'} onClick={gate.goSymphony ?? gate.goHome}>
               <BrandMark />
             </button>
           </div>

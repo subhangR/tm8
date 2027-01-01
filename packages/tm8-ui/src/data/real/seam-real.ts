@@ -479,6 +479,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
     launch: (workSessionId: EntityId): Promise<SessionLaunchRecord> => ops.launch(workSessionId),
     transcript: (workSessionId: EntityId, opts?: TranscriptOpts): Promise<SessionTranscriptPage> =>
       ops.transcript(workSessionId, opts),
+    transcriptFeed: connection.transcriptFeed,
     projectContention: (projectId: string): Promise<ContentionReport> => ops.projectContention(projectId),
     projectFileHistory: (projectId: string, path: string, opts?: FileHistoryOpts): Promise<ProjectFileHistory> =>
       ops.projectFileHistory(projectId, path, opts),
@@ -529,6 +530,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
          line every launch surface on a real node read its defaults as
          unknown: the chips said "?" and nothing could be edited or attached. */
       launchDefaults: ops.launchDefaults,
+      claudeConnectors: (spaceId, ask) => ops.claudeConnectors(spaceId, ask),
       workBoard: createWorkBoardPort(http, (cb) => connection.onEvent(cb)),
       forms: ops.forms,
       createEdge: (input) => ops.createEdge(input),

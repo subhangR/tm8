@@ -47,6 +47,7 @@ import { MAX_POLL_LIMIT, type DurableEventLog } from './poll.js';
 import type { PresenceStore } from './presence.js';
 import type { SubscriptionRegistry } from './subscriptions.js';
 import { isCapable, type WorkspaceBridge } from '../workspace/bridge.js';
+import type { TranscriptFeed } from '../transcript/feed.js';
 import type { WorkspaceService } from '../workspace/service.js';
 import type { EventSink } from './ws-connection.js';
 
@@ -167,6 +168,8 @@ export interface ControlChannelDeps {
     /** Spec D: the stored workspace. Absent = windows get no state and cannot write. */
     readonly service?: WorkspaceService;
   };
+  /** Tells a page that a session has said something. Absent = `transcript.watch` refused, and the page goes on asking by itself. */
+  readonly transcripts?: Pick<TranscriptFeed, 'watch' | 'unwatch'>;
 }
 
 export interface ControlChannel {
@@ -309,6 +312,19 @@ export function createControlChannel(deps: ControlChannelDeps): ControlChannel {
           viewing: frame.viewing,
           typing: frame.typing,
         });
+        return;
+      }
+
+      case 'transcript.watch': {
+        // The feed asks who may read this session, as this caller, before it looks at anything.
+        if (deps.transcripts) await deps.transcripts.watch(sink, frame.sessionId);
+        else refuse(sink, { type: 'control.refused', frame: frame.type, sessionId: frame.sessionId, reason: 'forbidden' });
+        return;
+      }
+
+      case 'transcript.unwatch': {
+        // Deliberately unauthorized, like `unsubscribe`.
+        deps.transcripts?.unwatch(sink.id, frame.sessionId);
         return;
       }
 
@@ -486,6 +502,7 @@ const FRAME_TYPES = new Set<string>([
   'subscribe', 'unsubscribe', 'presence', 'resume', 'presence.set',
   'workspace.register', 'workspace.unregister', 'workspace.result',
   'workspace.apply', 'workspace.import', 'workspace.draft.patch',
+  'transcript.watch', 'transcript.unwatch',
 ]);
 
 /** Why a window's draft write failed, as `workspace.draft.rejected` names it. */

@@ -5,7 +5,7 @@
  */
 import type { ReactElement } from 'react';
 import { expect, vi } from 'vitest';
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import type { EntityId, ExecutionSpawnInput, ProjectId } from '@tm8/contract';
 
 import type { LaunchProjectOption } from '../domain/launch';
@@ -58,14 +58,23 @@ export function renderPopup(
     await waitFor(() => expect(onSpawn.mock.calls.length).toBe(calls + 1));
     return onSpawn.mock.calls[onSpawn.mock.calls.length - 1]![0];
   };
-  /** The defaults have landed once the strip shows its docs group. */
-  const ready = () => waitFor(() => expect(view.getByTestId('lcd3-group-doc')).toBeTruthy());
-  const openGroup = async (kind: string) => {
-    await ready();
-    fireEvent.click(view.getByTestId(`lcd3-group-${kind}`));
-    return view.getByTestId('lcd3-group-menu');
+  /** The defaults have landed once the paper clip counts them. */
+  const ready = () => waitFor(() => expect(view.getByTestId('lcd-i-attached').getAttribute('aria-label')).toMatch(/^Attached/));
+  /** Opens one of the icons, if it is not open, and answers its panel. */
+  const panel = (id: string) => {
+    if (view.getByTestId(`lcd-i-${id}`).getAttribute('aria-expanded') !== 'true') fireEvent.click(view.getByTestId(`lcd-i-${id}`));
+    return view.getByTestId(`lcd-panel-${id}`);
   };
-  return { ...view, props, onSpawn, onDismiss, load, spawn, ready, openGroup };
+  /** Opens one closed row of a panel. */
+  const row_ = (icon: string, id: string) => { panel(icon); fireEvent.click(view.getByTestId(`lcd-g-${id}`)); };
+  const says = (id: string) => view.getByTestId(`lcd-i-${id}`).getAttribute('aria-label') ?? '';
+  const pickModel = (label: string) => {
+    panel('robot');
+    if (!view.queryByTestId('nsx-model-menu')) fireEvent.click(view.getByTestId('lcd-g-model'));
+    fireEvent.click(within(view.getByTestId('nsx-model-menu')).getByText(label));
+  };
+  const tick = (id: string) => fireEvent.click(within(view.getByTestId(`lcd3-row-${id}`)).getByRole('checkbox'));
+  return { ...view, props, onSpawn, onDismiss, load, spawn, ready, panel, openRow: row_, says, pickModel, tick };
 }
 
 export function file(name: string, size = 1200): File {

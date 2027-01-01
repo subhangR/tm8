@@ -225,6 +225,10 @@ export const OPERATIONS = [
   // selected (design 01a0d348 §5.1, I9): spawn's own default loaders, read in
   // the caller's RLS tx, so the launch sheet pre-ticks exactly what spawn loads.
   { name: 'launch.defaults', method: 'GET', path: '/v2/spaces/:spaceId/launch/defaults', kind: 'read', status: 'v1' },
+  // launch.claudeConnectors — the connectors of the caller's own claude.ai
+  // account and the state a session would find them in. Human only: they are a
+  // person's own mail and files, not something an agent looks up.
+  { name: 'launch.claudeConnectors', method: 'GET', path: '/v2/spaces/:spaceId/launch/claude-connectors', kind: 'read', status: 'v1', humanOnly: true },
   // Per-kind chat defaults (entity-chat design 01a0da4e §3.4, migration 229):
   // space-wide teammate + model per entity kind. Read by any member; written
   // by a human owner/admin, the interactionProfile.setDefault gate.
@@ -372,6 +376,9 @@ export const OPERATIONS = [
   // The pull requests of a Space by what they need, and one of them with its checks one by one (478; work-board.ts).
   { name: 'tracking.pr.list',        method: 'GET',    path: '/v2/spaces/:spaceId/tracking/pr',             kind: 'read',    status: 'v1' },
   { name: 'tracking.pr.get',         method: 'GET',    path: '/v2/tracking/pr/:id',                         kind: 'read',    status: 'v1' },
+  // What GitHub has of it now, with the person's own login (pull-request-read.ts): the edits by file, and what was said.
+  { name: 'tracking.pr.files',       method: 'GET',    path: '/v2/tracking/pr/:id/files',                   kind: 'read',    status: 'v1', humanOnly: true },
+  { name: 'tracking.pr.conversation', method: 'GET',   path: '/v2/tracking/pr/:id/conversation',            kind: 'read',    status: 'v1', humanOnly: true },
 
   // edges
   { name: 'edges.list',              method: 'GET',    path: '/v2/edges',                                   kind: 'read',    status: 'v1' },

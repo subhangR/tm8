@@ -21,7 +21,7 @@ beforeEach(() => { localStorage.clear(); });
 describe('the launch card in a craft', () => {
   it('a Run inside a craft spawns the Crafter, shown as Auto’s current pick', async () => {
     const view = renderPopup({ teammates: ROSTER }, (card) => <CraftLaunchScope craftId="craft-1">{card}</CraftLaunchScope>);
-    expect(view.getByTestId('nsx-team').textContent).toContain('Crafter');
+    expect(view.says('robot')).toMatch(/^Crafter, /);
     const input = await view.spawn();
     expect(input.teamMemberId).toBe('tm-crafter');
     // …and is ABOUT the craft, so the session may manage its tabs (L3).

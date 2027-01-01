@@ -135,6 +135,8 @@ export interface MobileShellProps {
   home?: { gate: HomeGate; chatOpen: boolean; openChat(): void } | undefined;
   /** The drawer's door to the agents board. */
   agentsBoard?: { open(): void; current: boolean } | undefined;
+  /** TM8 Symphony, the page over all Spaces. */
+  symphony?: { open(): void; current: boolean } | undefined;
   /** The page Needs you, for the drawer and the bell's sheet. */
   onOpenNeedsYou?: () => void;
   /** Any other screen by its address, for what the bell's sheet leads to. */
@@ -987,6 +989,7 @@ export function MobileShell(props: MobileShellProps) {
               observing={props.placed?.route.view === 'observe'}
               {...(props.onOpenObserve ? { onOpenObserve: () => { resetScreenStacks(); props.onOpenObserve?.(); } } : {})}
               {...(props.home ? { home: { current: onHomeScreen, open: () => drawerNavigateTo(HOME) } } : {})}
+              {...(props.symphony ? { symphony: { current: props.symphony.current, open: () => { resetScreenStacks(); props.symphony?.open(); } } } : {})}
               {...(props.agentsBoard ? { agentsBoard: { current: props.agentsBoard.current, open: () => { resetScreenStacks(); props.agentsBoard?.open(); } } } : {})}
               needsYouCount={needsYouCount}
               {...(props.onOpenNeedsYou ? { onOpenAttention: () => { resetScreenStacks(); props.onOpenNeedsYou?.(); } } : {})}

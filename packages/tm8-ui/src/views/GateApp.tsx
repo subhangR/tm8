@@ -9,6 +9,7 @@
  * The three lanes keep their authority: geometry sizes, navStore owns panel
  * state and the URL, the panels own anatomy. This file is composition only.
  */
+import { LaunchOptionsProvider, useLaunchOptionsPort } from '../new-session/launch-options';
 import { EntitySeenProvider } from '../seen-entities/EntitySeen';
 import { DetailFreshnessProvider } from '../panels/detail/freshness';
 import { McpProvider } from '../mcp/context';
@@ -138,6 +139,7 @@ import { EntityView } from './EntityView';
 import { kindBySlug, slugOfKind } from '../domain';
 import { GraphScreen } from '../graph';
 import { AGENTS_TITLE, LazyAgentsScreen, workReads, type WorkDoors } from '../agents-board';
+import { SYMPHONY_TITLE, LazySymphonyScreen } from '../symphony';
 import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, talkReads, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
 import { AddServerDialog, LOCAL_SERVER, type AddServerInput, type UiServer } from '../servers';
 import { ChannelView } from './ChannelView';
@@ -615,6 +617,7 @@ export function GateApp(props: GateAppProps = {}) {
      desktop and the phone trees, so every chip, count and list reads the same
      rows and a Resolve anywhere settles everywhere. */
   const mcpPort = useMemo(() => data.spaceId ? data.seam.mcp?.(data.spaceId) ?? null : null, [data.seam, data.spaceId]);
+  const launchOptions = useLaunchOptionsPort(data.seam, data.spaceId ?? '', data.launch.profiles);
   const withPendingForms = (node: ReactNode) => (
     <PendingFormsProvider store={pendingFormsStore}>
       <AttentionProvider seam={data.seam} spaceId={data.spaceId} viewerId={data.viewerActor?.id ?? null}>
@@ -629,7 +632,9 @@ export function GateApp(props: GateAppProps = {}) {
             staleDetails={data.staleDetails}
             freshenDetail={data.freshenDetail}
           >
-            <McpProvider key={data.spaceId} port={mcpPort}>{node}</McpProvider>
+            <McpProvider key={data.spaceId} port={mcpPort}>
+              <LaunchOptionsProvider port={launchOptions}>{node}</LaunchOptionsProvider>
+            </McpProvider>
           </DetailFreshnessProvider>
         </EntitySeenProvider>
       </AttentionProvider>
@@ -2529,6 +2534,26 @@ export function GateApp(props: GateAppProps = {}) {
       who={`${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`} doors={agentsDoors} />
   ) : null;
   const agentsBoard = agents ? { open: () => navigateRouteView(AGENTS_VIEW), current: navView.view === 'agents' } : undefined;
+  /* TM8 SYMPHONY, a page over the whole app: it has the window to itself, with a bar of its own (`symphony/SymphonyScreen`). */
+  const symphonyNotice = useCallback((text: string) => notices.push({ id: `symphony:${Date.now()}`, tone: 'info', title: 'Task', body: text, ttlMs: 6000 }), [notices.push]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goInSymphony = useCallback<ComponentProps<typeof LazySymphonyScreen>['onGo']>((page, id, how) => {
+    const view: NavView = { view: 'symphony', page, ...(id ? { id } : {}) };
+    if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
+    else navigateRouteView(view);
+  }, [navigateRouteView]);
+  /* From the bar into another Space, straight to what was pressed there. Its last place does not come back over it. */
+  const enterSpace = useCallback((space: SpaceId, view: NavView) => {
+    leaveSpaceContext();
+    restoredSpace.current = space;
+    navStore.getState().setSpace(space);
+    navStore.getState().navigate(view);
+    data.selectSpace(space);
+  }, [leaveSpaceContext, data.selectSpace]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goSymphony = useCallback(() => navigateRouteView({ view: 'symphony', page: 'tasks' }), [navigateRouteView]);
+  const symphonyScreen = navView.view === 'symphony' && agents && data.spaceId ? (
+    <LazySymphonyScreen key={data.spaceId} page={navView.page} id={navView.id} reads={agents} doors={needsYouDoors} onGo={goInSymphony} onEnter={enterSpace} onBringBack={agentsDoors.bringBack}
+      host={{ data, reasons, serverBaseUrl: activeServer.routeBaseUrl, viewerMemberId, onNotice: symphonyNotice }} />
+  ) : null;
   /* HOME, on both shells: the readers of the Agents page and the doors of Needs you. */
   const home = useMemo<HomeGate>(() => ({
     agents,
@@ -2843,6 +2868,7 @@ export function GateApp(props: GateAppProps = {}) {
     const upTo = (label: string, view: NavView) =>
       ({ label, run: () => navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 })) });
     if (navView.view === 'needsYou') return { route: navView, title: 'Needs you', screen: needsYouScreen, up: null };
+    if (navView.view === 'symphony' && symphonyScreen) return { route: navView, title: SYMPHONY_TITLE[navView.page], screen: symphonyScreen, up: null };
     if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen, up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
@@ -2926,6 +2952,7 @@ export function GateApp(props: GateAppProps = {}) {
           onOpenView={openRequestScreen}
           home={{ gate: home, chatOpen: navView.view === 'home' && navView.root?.type === 'chats', openChat: openChatScreen }}
           agentsBoard={agentsBoard}
+          symphony={agents ? { open: goSymphony, current: navView.view === 'symphony' } : undefined}
           placed={placedOnPhone()}
           openByKind={openByKind}
           {...(viewerMemberId ? { viewerMemberId } : {})}
@@ -3196,6 +3223,10 @@ export function GateApp(props: GateAppProps = {}) {
      left header and icon rail — and the top bar is not drawn. The legacy bar
      (the rollback) and a boot that never became ready keep the top bar. */
   const framed = threeModes && !LEGACY_BAR && data.ready && !!data.spaceId;
+  /* TM8 Symphony has the window to itself from the first moment, also while a Space is still being read.
+     A Space that cannot be opened says why on its card, with the app's own bar over it as the way out. */
+  const bootFailed = bootBlocking && !data.ready;
+  const inSymphony = navView.view === 'symphony' && !bootFailed;
   const onGraph = activeTarget?.type === 'view' && activeTarget.ref === 'graph' && navView.view !== 'newSession' && navView.view !== 'boardV2';
   /* A Space may have put more than the graph into that group of its menu. Those screens are Observe's too. */
   const observing = onGraph || (activeGroupId === OBSERVE_GROUP_ID && navView.view !== 'newSession');
@@ -3270,6 +3301,7 @@ export function GateApp(props: GateAppProps = {}) {
     navigateTo,
     navigateView: navigateRouteView,
     goHome: goHomeTarget,
+    ...(agents ? { goSymphony } : {}),
     openInbox: openInboxView,
     viewTabs,
     shellTabs,
@@ -3330,7 +3362,7 @@ export function GateApp(props: GateAppProps = {}) {
         {/* D31: Work is the landing, so a boot that fails (sign-in, a refused
             Space, an unreachable node) on the Work route lands here, where
             the honest boot cards are. */}
-        {framed ? null : <TopBar
+        {framed || inSymphony ? null : <TopBar
           /* ONE ROW (owner, 2026-09-26): on the current bar the status strip
              is the right zone's lead, and the tabs move left beside the
              switcher. The legacy bar ignores the slot. */
@@ -3395,10 +3427,10 @@ export function GateApp(props: GateAppProps = {}) {
         />}
 
         {/* The legacy bar has no seat for the strip, so it keeps its own row. */}
-        {LEGACY_BAR ? statusStrip('row') : null}
+        {LEGACY_BAR && !inSymphony ? statusStrip('row') : null}
 
         <FramedBody
-          framed={framed}
+          framed={framed && !symphonyScreen}
           gate={workspaceGate}
           spaceId={data.spaceId}
           viewerId={viewerMemberId}
@@ -3495,6 +3527,8 @@ export function GateApp(props: GateAppProps = {}) {
             observeScreen({ withNav: !framed })
           ) : data.ready && needsYouScreen ? (
             needsYouScreen
+          ) : symphonyScreen && !bootFailed ? (
+            symphonyScreen
           ) : data.ready && agentsScreen ? (
             agentsScreen
           ) : data.ready &&

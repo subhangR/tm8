@@ -295,6 +295,8 @@ export interface MobileDrawerProps {
   readonly home?: { open(): void; current: boolean } | undefined;
   /** The agents board, route-only like Observe. Absent: no server to read it from. */
   readonly agentsBoard?: { open(): void; current: boolean } | undefined;
+  /** TM8 Symphony, the page over all Spaces. On the desktop the logo leads there. */
+  readonly symphony?: { open(): void; current: boolean } | undefined;
   readonly onNewThread: () => void;
 
   /**
@@ -508,8 +510,14 @@ export function MobileDrawer(props: MobileDrawerProps) {
           {/* ── HOME AND AGENTS ───────────────────────────────────
               Home first: it is what the phone opens on. Then who works on what,
               and who has to act; every session is behind that. */}
-          {props.home || props.agentsBoard ? (
+          {props.home || props.agentsBoard || props.symphony ? (
             <ul className="mdrawer__rows">
+              {props.symphony ? (
+                <DestinationRow
+                  art={VIEW_ART.workspace} label="TM8 Symphony" current={props.symphony.current}
+                  onPress={() => { props.symphony?.open(); onDismiss(); }}
+                />
+              ) : null}
               {props.home ? (
                 <DestinationRow
                   art={VIEW_ART.dashboard} label="Home" current={props.home.current}

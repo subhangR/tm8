@@ -58,6 +58,10 @@ export interface TalkPlace {
 export const AGENTS_PAGES = ['list', 'board', 'cut-off', 'agent', 'pull-requests'] as const;
 export type AgentsPage = (typeof AGENTS_PAGES)[number];
 
+/** TM8 Symphony (`/symphony`): the tasks, a new one, a chat, and the teammates. */
+export const SYMPHONY_PLACES = ['tasks', 'new', 'launch', 'chats', 'items', 'teammates'] as const;
+export type SymphonyPlace = (typeof SYMPHONY_PLACES)[number];
+
 /**
  * The three outer panel tabs, fixed order — the vocabulary of `t=`.
  *
@@ -306,6 +310,13 @@ export type NavView =
    * the agent that the page `agent` shows (`/agents/agent/{id}`).
    */
   | { view: 'agents'; page: AgentsPage; sessionId?: EntityId }
+  /*
+   * TM8 SYMPHONY (2026-12-31): an interface of its own over the whole app, with one bar that holds every Space and its
+   * tasks. Route-only, and no mode of the shell: it is drawn without the shell's frame. `id` is the task that is open
+   * (`/symphony/tasks/{id}`), the one whose launch is being set up (`/symphony/launch/{id}`), the chat (`/symphony/chats/{id}`), the
+   * doc, artifact or pull request (`/symphony/items/{id}`), or the task a new one goes under (`/symphony/new/{id}`).
+   */
+  | { view: 'symphony'; page: SymphonyPlace; id?: EntityId }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }
