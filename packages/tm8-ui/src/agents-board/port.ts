@@ -4,7 +4,7 @@
  * them has moved. Nothing here writes. A merge goes through the door every panel has (`views/mergePrPort.ts`).
  */
 import {
-  parseTalkParty,
+  TALK_MODEL_NOT_KNOWN, parseTalkParty,
   type AgentFacts, type AgentsBoard, type CollectionResult, type DurableWorkspaceEvent, type PullRequestConversation, type PullRequestFiles, type PullRequestList, type PullRequestPage, type TalkMap, type TalkParty,
 } from '@tm8/contract';
 import type { HttpClient } from '../data/real/http';
@@ -13,11 +13,19 @@ import type { HttpClient } from '../data/real/http';
 export interface FoundAgent extends AgentFacts { id: string; title: string }
 /** The most that one search brings. */
 export const FOUND_MAX = 40;
+/** So many of those that run are asked who started them, the last one active first. */
+export const LAUNCHED_MAX = 100;
 
 /** The last step of an agent in plain words, and when it took it. Null: nothing records it, or this person may not read it. */
 export type Step = TalkParty['step'];
 /** What an agent does, and how many helpers it has at work inside its session. */
-export interface Doing { step: Step; helpers: number }
+export interface Doing { step: Step; helpers: number; /** When its helpers and it last wrote to each other. */ saidAt?: string | null }
+/** The agent of a chat while it answers. */
+export interface ChatAtWork { id: string; title: string | null; teammate: { id: string; title: string | null } | null; model: string | null }
+/** Two agents that wrote to each other today, by the id of their session or chat, and what about: the senders' own words, the newest first. */
+export interface Exchange { a: string; b: string; aName: string | null; bName: string | null; at: string; count: number; about: string | null }
+/** What each session does, with the chats that answer and who talked to whom: one answer of the server has all three. */
+export type DoingNow = ReadonlyMap<string, Doing> & { readonly chats?: readonly ChatAtWork[]; readonly talked?: readonly Exchange[] };
 export type Helper = Pick<TalkParty, 'key' | 'name' | 'model' | 'step'>;
 
 export interface WorkBoardPort {
@@ -30,13 +38,17 @@ export interface WorkBoardPort {
   /** Agents of any age with these words in their name, the last one active first. */
   find(spaceId: string, words: string): Promise<FoundAgent[]>;
   /** What every agent does that works, by its session. */
-  doing(spaceId: string): Promise<ReadonlyMap<string, Doing>>;
+  doing(spaceId: string): Promise<DoingNow>;
+  /** Who started each session that runs now: the session or the chat behind it. One that a person started is not in it. */
+  launched(spaceId: string): Promise<ReadonlyMap<string, string>>;
   /** What one of them does, and each of its helpers. */
   inside(spaceId: string, sessionId: string): Promise<{ step: Step; helpers: Helper[] }>;
   /** Calls back when something happened that can move a card. The answer stops it. */
   onMoved(moved: () => void): () => void;
   /** The same when an agent took a step or said something. */
   onStep(stepped: () => void): () => void;
+  /** The same, and when anything is written in a chat: its agent starts on it. */
+  onTalk(said: () => void): () => void;
 }
 
 /** A session starts, goes quiet or ends, a pull request is read, and a question is asked or answered on any of them. */
@@ -63,9 +75,22 @@ const agentsOf = ({ page }: CollectionResult): FoundAgent[] => page.items.flatMa
     endedAt: state.status === 'exited' || state.status === 'failed' ? state.exitedAt ?? updatedAt : null,
   }]));
 
+const inChatOrSession = (key: string): string | null => { const who = parseTalkParty(key); return who && (who.kind === 'session' || who.kind === 'chat') ? who.id : null; };
+function doingNow({ parties, lines = [] }: Pick<TalkMap, 'parties'> & Partial<Pick<TalkMap, 'lines'>>): DoingNow {
+  const atWork = parties.filter((p) => p.state === 'at_work');
+  const steps = atWork.filter((p) => p.kind === 'session').map((p) => [parseTalkParty(p.key)!.id, { step: p.step, helpers: p.inside?.atWork ?? 0, ...(p.inside?.lastAt ? { saidAt: p.inside.lastAt } : {}) }] as const);
+  return Object.assign(new Map<string, Doing>(steps), {
+    chats: atWork.filter((p) => p.kind === 'chat').map((p): ChatAtWork => ({ id: parseTalkParty(p.key)!.id, title: p.title, teammate: p.teammate, model: p.model === TALK_MODEL_NOT_KNOWN ? null : p.model })),
+    talked: lines.flatMap((line): Exchange[] => {
+      const a = inChatOrSession(line.a.key), b = inChatOrSession(line.b.key);
+      return a && b && a !== b ? [{ a, b, aName: line.a.name, bName: line.b.name, at: line.lastAt, count: line.fromA + line.fromB, about: line.about[0] ?? null }] : [];
+    }),
+  });
+}
+
 export function createWorkBoardPort(http: Pick<HttpClient, 'call'>, onEvent: (cb: (event: DurableWorkspaceEvent) => void) => () => void): WorkBoardPort {
-  const atWork = async (spaceId: string, query?: { session: string }): Promise<TalkParty[]> =>
-    (await http.call<TalkMap>('talk.map', { params: { spaceId }, ...(query ? { query } : {}) })).parties.filter((p) => p.state === 'at_work');
+  const atWork = async (spaceId: string, query: { session: string }): Promise<TalkParty[]> =>
+    (await http.call<TalkMap>('talk.map', { params: { spaceId }, query })).parties.filter((p) => p.state === 'at_work');
   return {
     board: (spaceId) => http.call('execution.board.get', { params: { spaceId } }),
     pullRequests: (spaceId) => http.call('tracking.pr.list', { params: { spaceId } }),
@@ -73,12 +98,17 @@ export function createWorkBoardPort(http: Pick<HttpClient, 'call'>, onEvent: (cb
     conversation: (id) => http.call('tracking.pr.conversation', { params: { id } }),
     files: (id, page) => http.call('tracking.pr.files', { params: { id }, query: { page } }),
     find: async (spaceId, words) => agentsOf(await http.call<CollectionResult>('collections.query', { body: { spaceId, kinds: ['work_session'], filters: { words }, sort: 'activityAt_desc', limit: FOUND_MAX } })),
-    doing: async (spaceId) => new Map((await atWork(spaceId)).filter((p) => p.kind === 'session').map((p) => [parseTalkParty(p.key)!.id, { step: p.step, helpers: p.inside?.atWork ?? 0 }])),
+    doing: async (spaceId) => doingNow(await http.call<TalkMap>('talk.map', { params: { spaceId } })),
+    launched: async (spaceId) => {
+      const { page } = await http.call<CollectionResult>('collections.query', { body: { spaceId, kinds: ['work_session'], filters: { sessionStatus: ['spawning', 'running', 'idle'] }, sort: 'activityAt_desc', limit: LAUNCHED_MAX } });
+      return new Map(page.items.flatMap(({ id, state }) => (state.kind === 'work_session' && state.launchedBy ? [[id, state.launchedBy] as const] : [])));
+    },
     inside: async (spaceId, session) => {
       const parties = await atWork(spaceId, { session });
       return { step: parties.find((p) => p.kind === 'session')?.step ?? null, helpers: parties.filter((p) => p.kind === 'helper') };
     },
     onMoved: (moved) => onEvent((event) => { if (movesWork(event)) moved(); }),
     onStep: (stepped) => onEvent((event) => { if (event.type === 'session.talk_changed') stepped(); }),
+    onTalk: (said) => onEvent((event) => { if (event.type === 'session.talk_changed' || event.type === 'message.created') said(); }),
   };
 }

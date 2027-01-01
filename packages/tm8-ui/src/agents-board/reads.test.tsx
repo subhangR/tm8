@@ -62,14 +62,31 @@ describe('the port', () => {
     expect([inside.step, inside.helpers.map((h) => h.key)]).toEqual([step, [`helper.${lead}.1`]]);
   });
 
+  it('knows from the same answer which chats are answered and who talked to whom, and asks who started whom', async () => {
+    const [lead, build, talk] = ['a', 'b', 'c'].map((x) => `${x.repeat(8)}-0000-4000-8000-000000000000`);
+    const line = (a: string, b: string) => ({ a: { key: a, name: 'Lead' }, b: { key: b, name: 'Build' }, fromA: 2, fromB: 1, lastAt: '2026-12-22T13:59:00.000Z', about: ['Is it ready?', 'Hello'] });
+    const call = vi.fn(async (op: string) => (op === 'talk.map' ? {
+      parties: [{ kind: 'chat', key: `chat.${talk}`, state: 'at_work', title: 'Plan', teammate: null, model: 'not_known' }, { kind: 'chat', key: `chat.${lead}`, state: null }],
+      lines: [line(`session.${lead}`, `session.${build}`), line(`person.${lead}`, `chat.${talk}`)],
+    } : { page: { items: [{ id: build, state: { kind: 'work_session', launchedBy: lead } }, { id: lead, state: { kind: 'work_session', launchedBy: null } }] } }));
+    const port = createWorkBoardPort({ call } as never, () => () => undefined);
+    const now = await port.doing('sp-1');
+    expect(now.chats).toEqual([{ id: talk, title: 'Plan', teammate: null, model: null }]);
+    expect(now.talked).toEqual([{ a: lead, b: build, aName: 'Lead', bName: 'Build', at: '2026-12-22T13:59:00.000Z', count: 3, about: 'Is it ready?' }]);
+    expect([...await port.launched('sp-1')]).toEqual([[build, lead]]);
+  });
+
   it('hears of a new step, which moves no card', () => {
-    let tell: (event: DurableWorkspaceEvent) => void = () => undefined;
-    const port = createWorkBoardPort({} as never, (cb) => { tell = cb; return () => undefined; });
+    const hear: ((event: DurableWorkspaceEvent) => void)[] = [], tell = (event: DurableWorkspaceEvent) => hear.forEach((one) => one(event));
+    const port = createWorkBoardPort({} as never, (cb) => { hear.push(cb); return () => undefined; });
     const stepped = vi.fn();
     port.onStep(stepped);
+    const said = vi.fn();
+    port.onTalk(said);
     tell({ type: 'session.talk_changed' } as DurableWorkspaceEvent);
     tell({ type: 'message.created' } as unknown as DurableWorkspaceEvent);
     expect(stepped).toHaveBeenCalledTimes(1);
+    expect(said).toHaveBeenCalledTimes(2);
     expect(movesWork({ type: 'session.talk_changed' } as DurableWorkspaceEvent)).toBe(false);
   });
 

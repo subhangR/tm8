@@ -2852,27 +2852,30 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 }
 
 /* -- the crew ------------------------------------------------------------- */
-.tch-crew {
-  margin: 10px 4px 0;
-  padding: 8px 10px;
-  border: 1px dashed var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-ui);
-}
-.tch-crew__head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
-.tch-crew__title { font-weight: 600; color: var(--pn-ink); }
-.tch-crew__sub, .tch-crew__empty, .tch-crew__policyhint { color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-.tch-crew__empty { margin: 0 0 6px; }
-.tch-crew__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.tch-crew__row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.tch-crew__n { flex: none; width: 14px; color: var(--pn-ink-4); font: var(--pn-fs-tick) var(--pn-mono); }
-.tch-crew__remove { flex: none; border: 0; background: none; color: var(--pn-ink-4); font: var(--pn-fs-label) var(--pn-ui); cursor: pointer; padding: 0 4px; }
-.tch-crew__remove:hover { color: var(--pn-ink); }
-.tch-crew__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; }
-.tch-crew__policy { display: inline-flex; flex-wrap: wrap; gap: 10px; margin-left: auto; color: var(--pn-ink-3); font-size: var(--pn-fs-tick); }
-.tch-crew__brief { margin-top: 8px; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
+.tch-crew { margin: 8px 0 0; padding: 14px 14px 12px; border-radius: 22px; background: var(--pn-hover); color: var(--pn-ink-2); font: var(--pn-fs-sm)/1.4 var(--pn-ui); text-align: left; }
+.tch-crew__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; margin-bottom: 10px; }
+.tch-crew__title { font-size: var(--pn-fs-title); font-weight: 650; letter-spacing: -0.01em; color: var(--pn-ink); }
+.tch-crew__sub { color: var(--pn-ink-3); }
+.tch-crew__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px; }
+.tch-crew__row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 8px; border-radius: 16px; background: var(--pn-card); box-shadow: 0 0 0 1px var(--pn-line); animation: tch-crew-in 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes tch-crew-in { from { opacity: 0; transform: scale(0.94); } }
+.tch-crew__bot { flex: none; display: block; width: 38px; height: 38px; }
+.tch-crew :is(.tch-crew__bot, .tch-crew__trade) svg { width: 100%; height: 100%; }
+.tch-crew__remove { flex: none; width: 26px; height: 26px; margin-left: auto; border: 0; border-radius: 50%; background: none; color: var(--pn-ink-3); font: var(--pn-fs-h3)/1 var(--pn-ui); cursor: pointer; }
+.tch-crew__remove:hover { background: var(--pn-hover); color: var(--pn-ink); }
+.tch-crew__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.tch-crew__list:not(:empty) + .tch-crew__foot { margin-top: 10px; }
+.tch-crew__add { min-height: 34px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--pn-ink); color: var(--pn-paper); font: 600 var(--pn-fs-sm) var(--pn-ui); cursor: pointer; }
+.tch-crew__add:disabled { opacity: 0.45; cursor: default; }
+.tch-crew__trades { display: contents; }
+.tch-crew__trade { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 4px; border: 0; border-radius: 99px; background: var(--pn-card); box-shadow: 0 0 0 1px var(--pn-line); color: var(--pn-ink); font: 500 var(--pn-fs-sm) var(--pn-ui); cursor: pointer; }
+.tch-crew .tch-crew__trade svg { flex: none; width: 27px; height: 27px; }
+.tch-crew__trade:hover { box-shadow: 0 0 0 1.5px var(--pn-ink-3); }
+.tch-crew__policy { flex: 1 0 100%; margin-top: 3px; color: var(--pn-ink-3); font-size: var(--pn-fs-label); }
+.tch-crew__policyhint { white-space: nowrap; }
+.tch-crew__brief { margin-top: 6px; color: var(--pn-ink-3); font-size: var(--pn-fs-label); }
 .tch-crew__brief pre { margin: 4px 0 0; white-space: pre-wrap; font: var(--pn-fs-tick) var(--pn-mono); color: var(--pn-ink-3); }
+@media (prefers-reduced-motion: reduce) { .tch-crew__row { animation: none; } }
 
 /* ==========================================================================
    THE COMPOSER TOOLBAR (task 01a14a32): [+][⚙ role][👥 N] … [model·effort ▾][↑/■]
