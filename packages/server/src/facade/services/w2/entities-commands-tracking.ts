@@ -84,6 +84,7 @@ import { buildReceipt, receiptSnapshot, wantsReceipt, type ServerReceipt } from 
 import { parentKindRefusal } from '../../placement-guidance.js';
 import { assertChangeMeetable, assertMeetable, type UnmetSettingOf } from '../../../loops/settings.js';
 import { assertToolPersona, requireSpawnConfig, requireValidSchedule, scheduleWrite } from '../../../loops/write.js';
+import { MESSAGE_EDGES, MESSAGE_EDGES_SHOWN, countMessagesOn, messageGroupExtras, notAMessageOn } from '../../message-edges.js';
 import { RUNS_ON, RUNS_ON_USAGE_OPERATION, runsOnListedFrom } from './runs-on-visibility.js';
 import { projectForgeFacts, projectTrackingFreshness } from '../../../tracking/pr-projection.js';
 
@@ -522,6 +523,8 @@ interface ConnectionQuery {
   order: 'asc' | 'desc';
   cursor: string | null;
   limit: number;
+  /** For a detail, which has the messages on its entity as a count (`message-edges.ts`). */
+  withoutMessages?: boolean;
 }
 
 function listParam(search: URLSearchParams, singular: string, plural: string): string[] {
@@ -604,6 +607,7 @@ async function queryConnections(
       ? `g.dst_id = ${anchor}`
       : `(g.src_id = ${anchor} or g.dst_id = ${anchor})`];
   where.push(runsOnListedFrom('g', anchor));
+  if (query.withoutMessages) where.push(notAMessageOn('g', anchor, 'src.kind'));
   if (query.types.length > 0) where.push(`g.type = any(${params.add(query.types)}::text[])`);
   if (query.peerIds.length > 0) {
     where.push(`(case when g.src_id = ${anchor} then g.dst_id else g.src_id end) = any(${params.add(query.peerIds)}::uuid[])`);
@@ -729,11 +733,11 @@ async function hierarchyFor(
       limit ${childLimit + 1}`,
     [row.id],
   );
+  const childRows = await readEntityRows(q, childIds.map((child) => child.id));
   const hasMore = childRows.length > childLimit;
   const pageRows = hasMore ? childRows.slice(0, childLimit) : childRows;
   const path = await loadUniversalSummaries(q, ancestors, viewerIdentityId);
   const children = await loadUniversalSummaries(q, pageRows, viewerIdentityId);
-  const childRows = await readEntityRows(q, childIds.map((child) => child.id));
   const last = pageRows.at(-1);
   return {
     parent: path.at(-1) ?? null,
@@ -828,7 +832,8 @@ async function buildUniversalDetail(
   const hierarchy = HIERARCHY_DISABLED_KINDS.has(row.kind)
     ? { parent: null, path: [], children: { items: [], nextCursor: null } }
     : await hierarchyFor(q, row, viewerIdentityId);
-  const connectionQuery = { ...normalizedConnections(id, new URLSearchParams()), limit: 200 };
+  const allConnections = normalizedConnections(id, new URLSearchParams());
+  const connectionQuery = { ...allConnections, limit: 200, withoutMessages: true };
   const connectionItems: EdgeView[] = [];
   let connectionCursor: string | null = null;
   do {
@@ -840,6 +845,19 @@ async function buildUniversalDetail(
     connectionItems.push(...page.items);
     connectionCursor = page.nextCursor;
   } while (connectionCursor !== null);
+  const messagesOn = await countMessagesOn(q, id);
+  const messageCursors = new Map<string, string>();
+  if (messagesOn.size > 0) {
+    for (const type of MESSAGE_EDGES) {
+      const newest = await queryConnections(
+        q,
+        { ...allConnections, types: [type], direction: 'incoming', peerKinds: ['message'], limit: MESSAGE_EDGES_SHOWN },
+        viewerIdentityId,
+      );
+      connectionItems.push(...newest.items);
+      if (newest.nextCursor !== null) messageCursors.set(type, newest.nextCursor);
+    }
+  }
   // A credential's sessions are counted here, never listed (runs-on-visibility.ts).
   const runsOnCount = row.kind === 'credential'
     ? Number((await q.query<{ n: string }>(
@@ -859,6 +877,7 @@ async function buildUniversalDetail(
       direction,
       label: direction === 'outgoing' ? type : `${type} (incoming)`,
       edges,
+      ...(direction === 'incoming' ? messageGroupExtras(type, messagesOn, messageCursors.size > 0, messageCursors.get(type)) : {}),
     }));
     if (direction === 'incoming' && runsOnCount > 0) {
       groups.push({
@@ -2131,6 +2150,7 @@ export class W2EntitiesCommandsTrackingService {
           order by e.position, e.id limit ${limit + 1}`,
         params,
       );
+      const rows = await readEntityRows(q, ids.map((child) => child.id));
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
       const last = pageRows.at(-1);
@@ -2150,7 +2170,6 @@ export class W2EntitiesCommandsTrackingService {
 
   readonly listConnections = async (ctx: RequestContext): Promise<Page<EdgeView>> => {
     const owner = await this.deps.owner();
-      const rows = await readEntityRows(q, ids.map((child) => child.id));
     const id = requireUuidParam(ctx, 'id');
     return this.deps.db.tx(claimsFor(owner, ctx), (q) =>
       queryConnections(q, normalizedConnections(id, ctx.query), owner.identityId));

@@ -1276,6 +1276,10 @@ export interface Connections {
  * by `operation`, which applies its own gate.
  */
 export interface EdgeGroupSummary { count: number; operation: string }
+ *
+ * With `operation: 'entities.connections'` the group is the messages on an
+ * entity, of which `edges` has the newest: `count` is how many there are, each
+ * message in one group only, and `nextCursor` reads on from there.
 export interface EdgeGroup { type: string; direction: 'outgoing'|'incoming'; label: string; edges: EdgeView[]; nextCursor?: Cursor; summary?: EdgeGroupSummary }
 
 export interface EdgeView { id: string; type: string; source: EntitySummary; target: EntitySummary; props: Record<string, unknown>;

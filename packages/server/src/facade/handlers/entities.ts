@@ -13,6 +13,7 @@ import {
 } from '@tm8/contract';
 import type { Db, DbClaims, Querier } from '../../db/types.js';
 import type { OperationHandler } from '../../http/types.js';
+import { MESSAGE_EDGES_SHOWN, countMessagesOn, messageGroupExtras, notAMessageOn } from '../message-edges.js';
 import type { FacadeDeps } from '../deps.js';
 import { claimsFor } from '../context.js';
 import {
@@ -101,14 +102,24 @@ async function loadConnections(
   row: EntityRow,
   viewerIdentityId: string,
 ): Promise<Connections> {
-  const edgeRows = await q.query<EdgeRow>(
-    `select g.id, g.src_id, g.dst_id, g.type, g.props, g.created_by, g.created_at, g.updated_at,
+  // The messages on it come as a count and the newest few (`message-edges.ts`): one more than that says there are more.
+  const kind = '(select src.kind from public.entities src where src.id = g.src_id)';
+  const found = await q.query<EdgeRow & { nth: string | null }>(
+    `select g.id, g.src_id, g.dst_id, g.type, g.props, g.created_by, g.created_at, g.updated_at, g.nth,
             case when g.type = 'depends_on' then internal.is_resolved(g.dst_id) else null end as dst_resolved
-       from public.edges g
-      where g.src_id = $1 or g.dst_id = $1
+       from (select g.*, null::bigint as nth from public.edges g
+              where (g.src_id = $1 or g.dst_id = $1) and ${notAMessageOn('g', '$1', kind)}
+             union all
+             select g.*, row_number() over (partition by g.type order by g.created_at desc, g.id desc) as nth
+               from public.edges g
+              where (g.src_id = $1 or g.dst_id = $1) and not (${notAMessageOn('g', '$1', kind)})) g
+      where g.nth is null or g.nth <= ${MESSAGE_EDGES_SHOWN + 1}
       order by g.type, g.created_at desc, g.id desc`,
     [row.id],
   );
+  const cut = found.some((edge) => Number(edge.nth) > MESSAGE_EDGES_SHOWN);
+  const edgeRows = found.filter((edge) => edge.nth === null || Number(edge.nth) <= MESSAGE_EDGES_SHOWN);
+  const messagesOn = cut ? await countMessagesOn(q, row.id) : new Map<string, number>();
 
   const visible = edgeRows.filter((e) => !REACTION_EDGE_TYPES.has(e.type));
   if (visible.length === 0) {
@@ -163,6 +174,7 @@ async function loadConnections(
       direction,
       label: edgeLabel(type, direction),
       edges: views,
+      ...(direction === 'incoming' ? messageGroupExtras(type, messagesOn, cut) : {}),
     }));
   };
 
@@ -207,6 +219,7 @@ async function loadHierarchy(
       limit ${childLimit + 1}`,
     [row.id],
   );
+  const childRows = await readEntityRows(q, childIds.map((child) => child.id));
   const hasMore = childRows.length > childLimit;
   const pageRows = hasMore ? childRows.slice(0, childLimit) : childRows;
 
@@ -219,7 +232,6 @@ async function loadHierarchy(
   let cursor = row.parent_id;
   while (cursor) {
     const next = byId.get(cursor);
-  const childRows = await readEntityRows(q, childIds.map((child) => child.id));
     if (!next) break;
     ordered.unshift(next);
     cursor = next.parentId;

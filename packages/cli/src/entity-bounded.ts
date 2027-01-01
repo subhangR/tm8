@@ -55,9 +55,11 @@ function edgeCounts(groups: unknown): Record<string, number> {
   if (!Array.isArray(groups)) return out;
   for (const g of groups) {
     if (!isRecord(g) || typeof g['type'] !== 'string') continue;
-    const n = Array.isArray(g['edges']) ? g['edges'].length : 0;
+    // A group that is counted says how many there are, whatever it inlined.
+    const counted = isRecord(g['summary']) && typeof g['summary']['count'] === 'number' ? g['summary']['count'] : null;
+    const n = counted ?? (Array.isArray(g['edges']) ? g['edges'].length : 0);
     // A group with a cursor has more edges than it inlined; say so rather than undercount.
-    const more = typeof g['nextCursor'] === 'string' && g['nextCursor'].length > 0;
+    const more = counted === null && typeof g['nextCursor'] === 'string' && g['nextCursor'].length > 0;
     out[g['type']] = (out[g['type']] ?? 0) + n;
     if (more) out[`${g['type']}+`] = 1;
   }
