@@ -4,6 +4,7 @@ export { Eyebrow } from './Eyebrow';
 export { Chip } from './Chip';
 export { IconBtn } from './IconBtn';
 export { VectorIcon } from './VectorIcon';
+export { CodeText } from './CodeFence';
 export { BrandMark } from './BrandMark';
 export { AgentToolIcon, ClaudeLogo, CodexLogo, agentToolKind, type AgentToolKind, type AgentToolIconProps } from './AgentToolIcon';
 export { Kbd } from './Kbd';

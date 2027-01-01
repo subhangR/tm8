@@ -17,6 +17,7 @@
  * which is not a step and does not count.
  */
 import { explanationToolName } from './explanation-tools';
+import { commandLine } from './step-detail';
 import type { ProjectedTurnPart } from './turn-model';
 import {
   describeToolStep,
@@ -84,6 +85,8 @@ export function segmentTurn(projected: readonly ProjectedTurnPart[]): TurnSegmen
 export interface StepView {
   position: number;
   seq: number;
+  /** The call itself, read only when a reader opens the step. */
+  part: ToolStepPart;
   state: ToolStepState;
   words: ToolStepWords;
   /** A failed step's one-line reason (`Exit code 1`), else null. */
@@ -91,6 +94,13 @@ export interface StepView {
   /** A LATER call with the same operation and target succeeded (D13). */
   retried: boolean;
 }
+
+/** What tells one shell step from the next: the agent's own description, or
+ *  the command's first line when it gave none. Null for any other step. */
+export function commandLabel(view: StepView): string | null {
+  return SHELL.has(view.words.category) ? view.words.detail ?? commandLine(view.part.args) : null;
+}
+const SHELL: ReadonlySet<string> = new Set(['command', 'python', 'test', 'build', 'git']);
 
 /**
  * Every step of a turn, keyed by seq. `endSeq` is the turn's last terminal
@@ -117,6 +127,7 @@ export function buildStepViews(
     views.set(part.seq, {
       position: index + 1,
       seq: part.seq,
+      part,
       state,
       words: describeToolStep(part.name, part.args, part.result, options.labels),
       reason: state === 'error' ? toolStepError(part.result) : null,
@@ -172,9 +183,12 @@ export type StepLine =
       /** Steps folded into this line. */
       count: number;
       position: number;
-      members?: readonly StepView[];
+      /** Every step this line stands for, in order; one for a single step. */
+      members: readonly StepView[];
       text: string;
       detail: string | null;
+      /** The detail is a raw command, drawn as code. */
+      code: boolean;
     }
   | { kind: 'thought'; key: string; text: string };
 
@@ -192,11 +206,12 @@ export function buildStepLines(
       kind: 'step',
       key: `s${group[0]!.seq}`,
       position: group[0]!.position,
-      ...(group.length > 1 ? { members: group } : {}),
+      members: group,
       state: 'completed',
       count: group.length,
       text: groupDone(group.map((view) => view.words)),
-      detail: group.length === 1 ? last.words.detail : null,
+      detail: group.length === 1 ? last.words.detail ?? commandLabel(last) : groupPreview(group),
+      code: group.length === 1 && last.words.detail === null && commandLabel(last) !== null,
     });
     group = [];
   };
@@ -241,9 +256,43 @@ function singleLine(view: StepView): StepLine {
     state,
     count: 1,
     position: view.position,
+    members: [view],
     text,
-    detail: state === 'error' ? view.reason : words.detail,
+    detail: state === 'error' ? view.reason : words.detail ?? commandLabel(view),
+    code: state !== 'error' && words.detail === null && commandLabel(view) !== null,
   };
+}
+
+/** How many of a group's steps its line names before `+N`. */
+const PREVIEW_ITEMS = 2;
+
+/**
+ * `Ran 4 commands` says how many, not which. The first ones are named beside
+ * it, `Check the release, List sessions +2`, so a reader can tell two groups
+ * apart without opening either.
+ */
+function groupPreview(group: readonly StepView[]): string | null {
+  const names = [...new Set(group.flatMap((view) => stepName(view) ?? []))];
+  if (names.length === 0) return null;
+  const more = names.length - PREVIEW_ITEMS;
+  return `${names.slice(0, PREVIEW_ITEMS).join(', ')}${more > 0 ? ` +${more}` : ''}`;
+}
+
+/** The one thing a step acted on: a command, a file, a title, a search. */
+function stepName(view: StepView): string | null {
+  const command = commandLabel(view);
+  if (command) return command.length > 48 ? `${command.slice(0, 47)}…` : command;
+  if (view.words.detail) return view.words.detail;
+  const { done, category } = view.words;
+  if (category === 'file-read') return done === 'Read a file' ? null : done.replace(/^Read /, '');
+  return /“.+”/.exec(done)?.[0] ?? null;
+}
+
+/** A thought's first sentence, without its markdown marks. */
+export function thoughtPreview(text: string, max = 100): string {
+  const line = text.split('\n').map((l) => l.replace(/[*_`#>]+/g, '').trim()).find(Boolean) ?? '';
+  const sentence = /^.{12,}?[.!?](?=\s)/.exec(line)?.[0] ?? line;
+  return sentence.length > max ? `${sentence.slice(0, max - 1)}…` : sentence;
 }
 
 export interface RunSummary {
@@ -266,6 +315,9 @@ export function summarizeRun(
     /** Calls the receipt draws: counted as steps, never named in the groups
      *  (the receipt already says them). */
     drawn?: ReadonlySet<number> | undefined;
+    /** The turn draws its own `Read 3 tasks` line, so the groups leave those
+     *  reads out: one fact, said once. */
+    readsSaid?: boolean | undefined;
   } = {},
 ): RunSummary {
   const byCategory = new Map<string, ToolStepWords[]>();
@@ -284,6 +336,7 @@ export function summarizeRun(
     }
     if (view.state === 'running') { running = true; continue; }
     if (receipt.drawn?.has(view.seq)) continue;
+    if (receipt.readsSaid && view.words.entities?.length) continue;
     const bucket = byCategory.get(view.words.category);
     if (bucket) bucket.push(view.words);
     else byCategory.set(view.words.category, [view.words]);

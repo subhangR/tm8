@@ -278,7 +278,7 @@ describe('order and interleaving', () => {
   const interleaved = (): ChatTurnPart[] => [
     { seq: 0, kind: 'text', text: 'Looking at the build first.' },
     ...call(1, 'c1', 'Bash', { command: 'a' }, { result: 'ok' }),
-    { seq: 4, kind: 'thinking', text: 'The build is fine; check the tests.' },
+    { seq: 4, kind: 'thinking', text: 'The build is fine; check the tests. They ran long ago.' },
     ...call(5, 'c2', 'Read', { file_path: '/r/x.test.ts' }, { result: 'x' }),
     { seq: 8, kind: 'text', text: 'Now the tests.' },
     ...call(9, 'c3', 'Grep', { pattern: 'describe' }, { result: 'x' }),
@@ -310,9 +310,11 @@ describe('order and interleaving', () => {
     fireEvent.click(within(firstRun).getByTestId('chat-steps-head'));
     const thought = within(firstRun).getByTestId('chat-step-thought');
     expect(thought.textContent).toContain('Thought');
-    expect(thought.textContent).not.toContain('check the tests');
-    fireEvent.click(within(thought).getByRole('button'));
+    // Folded, it says its first sentence; the rest waits for the press.
     expect(thought.textContent).toContain('The build is fine; check the tests.');
+    expect(thought.textContent).not.toContain('They ran long ago');
+    fireEvent.click(within(thought).getByRole('button', { name: 'Thought' }));
+    expect(thought.textContent).toContain('They ran long ago');
     // No standalone "Thinking" disclosure for a thought that sits among steps.
     expect(view.container.querySelectorAll('details')).toHaveLength(0);
   });

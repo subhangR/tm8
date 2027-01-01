@@ -20,7 +20,9 @@
  * plain calls now draw ledger lines, and the chip row is gone. And, since the
  * step list (advisor D15), "a call that touched nothing leaves NO trace" is
  * reversed too: every call is a counted STEP in its run's quiet step block,
- * in human words (`turn-steps.ts`). The three bans above are what survive.
+ * in human words (`turn-steps.ts`). The three bans above are what survive,
+ * for everything a reader did not ask for: a press on ONE step now opens the
+ * command or input it sent and what came back (`step-detail.test.tsx`).
  *
  * `explain_*` remains exempt: its payload IS the content, so its card stays
  * (minus tool chrome). The doc / artifact create card is retired (D17).

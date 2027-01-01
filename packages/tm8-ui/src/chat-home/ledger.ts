@@ -42,6 +42,7 @@
 import type { EntityId } from '@tm8/contract';
 import { durableOutputToolName } from './explanation-tools';
 import { isEntityIdLike, walkPayload } from './payload-walk';
+import { sameData, sameFields, sameItems } from './stable';
 import { projectTurnParts, type ProjectedTurnPart } from './turn-model';
 import type { ChatTurn } from './types';
 import { bareToolName, isWriteCall, operationOf } from './write-classifier';
@@ -945,13 +946,32 @@ function sameTools(previous: ChatTurn, next: ChatTurn): boolean {
   });
 }
 
+/* Every turn of the thread is handed this ledger, so a new object redraws all
+   of them. Most calls (a file read, a command, a search) say nothing about the
+   graph: then the old ledger is the new one. When one part did change, the
+   others keep their identity for the folds that read only those. */
+function keepUnchanged(old: ChatLedger | undefined, next: ChatLedger): ChatLedger {
+  if (!old) return next;
+  const keep = <T,>(a: T, b: T): T => (sameData(a, b) ? a : b);
+  const turns = next.turns.map((turn, i) => (old.turns[i] ? keep(old.turns[i]!, turn) : turn));
+  const merged: ChatLedger = {
+    turns: sameItems(old.turns, turns) ? old.turns : turns,
+    creates: keep(old.creates, next.creates),
+    transitions: keep(old.transitions, next.transitions),
+    statusNow: keep(old.statusNow, next.statusNow),
+    parentOf: keep(old.parentOf, next.parentOf),
+    labels: keep(old.labels, next.labels),
+  };
+  return sameFields(old, merged) ? old : merged;
+}
+
 export function foldChatLedger(turns: readonly ChatTurn[]): ChatLedger {
   const first = turns[0];
   if (!first) return buildChatLedger(turns);
   const cached = byThread.get(first);
   if (cached?.turns === turns) return cached.ledger;
   const ledger = cached && turns.length === cached.turns.length &&
-    turns.every((turn, i) => sameTools(cached.turns[i]!, turn)) ? cached.ledger : buildChatLedger(turns);
+    turns.every((turn, i) => sameTools(cached.turns[i]!, turn)) ? cached.ledger : keepUnchanged(cached?.ledger, buildChatLedger(turns));
   byThread.set(first, { turns, ledger });
   return ledger;
 }

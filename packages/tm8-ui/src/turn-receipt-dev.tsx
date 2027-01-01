@@ -23,7 +23,10 @@ import type { ChatTurn, ChatTurnPart } from './chat-home/types';
  *   2. a busy turn: doc, artifact, drawing, memory, a status move, edits,
  *      links, and one failed write the agent retried;
  *   3. live states: every session verdict, a pending write and a refusal;
- *   4. a long turn the receipt caps.
+ *   4. a long turn the receipt caps;
+ *   5. the step list of a live turn: groups, thoughts, a failure, a running
+ *      command. Press a line to open it.
+ * `?theme=dark` for the dark ground, `?only=5` for one scenario.
  */
 
 const id = (n: number): string => `01a14a83-0610-72b9-b81b-${String(n).padStart(12, '0')}`;
@@ -169,6 +172,34 @@ const S4: ChatTurn[] = [
   ),
 ];
 
+/* ── 5. steps: a long live turn with commands, thoughts, a failure ───────── */
+const think = (body: string): ChatTurnPart[] => [{ kind: 'thinking', seq: (seq += 1), text: body }];
+const sh = (command: string, description: string | null, out: unknown, state: Outcome = 'completed') =>
+  call('Bash', { command, ...(description ? { description } : {}) }, out, state);
+const S5: ChatTurn[] = [
+  turn(
+    text("I'll orient first: the two context entities, the skills that govern this work, and what sessions already exist."),
+    readTasks([
+      { id: id(60), title: 'Ground rules for live sites', status: 'x', kind: 'skill' },
+      { id: id(61), title: 'Site opening', status: 'x', kind: 'doc' },
+      { id: id(62), title: 'Audit the login page', status: 'open' },
+      { id: id(63), title: 'Check the SMS budget', status: 'open' },
+    ]),
+    sh('git status --short', 'Check the working tree', 'M src/login.ts'),
+    sh('git log -3', 'Read the last commits', 'a1 b2 c3'),
+    text("The opening doc matters a lot: this is a live site. Let me read the ground rules in full before pointing anyone at it."),
+    readFile('src/auth/login.ts'), readFile('src/auth/sms.ts'), readFile('src/auth/rules.ts'),
+    think('The login rules cap codes at five per hour. I should confirm the limit in the running release before I plan the audit.'),
+    sh('curl -s https://example.com/health -H "Authorization: Bearer abcdef1234567890"', 'Check the live release', '{"ok":true,"release":"2027.1"}'),
+    sh('bun run check:budget -- --site example', null, 'codes sent today: 12\nlimit: 500'),
+    sh('ls sessions | head', 'List running sessions', 'audit-1\naudit-2'),
+    think('Two audits already run. I will not start a third.'),
+    sh('bun test src/auth', 'Run the login tests', 'src/auth/login.test.ts\n  ✗ refuses a sixth code\n\nExpected: 429\nReceived: 200\n\n1 fail, 14 pass', 'error'),
+    call('Grep', { pattern: 'CODE_LIMIT', path: 'src' }, 'src/auth/rules.ts:12:export const CODE_LIMIT = 5;'),
+    sh('bun run build', 'Build the site', undefined, 'running'),
+  ),
+];
+
 const SESSIONS: Record<string, [string, SessionLiveness, string?]> = {
   [FIX_WORKER]: ['running', 'live'],
   [SS.live]: ['running', 'live'],
@@ -216,13 +247,17 @@ const SCENARIOS: [string, ChatTurn[]][] = [
   ['2 · a busy turn', S2],
   ['3 · live states', S3],
   ['4 · a long turn', S4],
+  ['5 · steps, live', S5],
 ];
+
+const QUERY = new URLSearchParams(window.location.search);
+const ONLY = QUERY.get('only');
 
 function App() {
   return (
-    <div className="cv2-root" data-style="chatgpt" data-theme="light" style={{ padding: 24, background: 'var(--pn-paper)', minHeight: '100vh' }}>
+    <div className="cv2-root" data-style="chatgpt" data-theme={QUERY.get('theme') ?? 'light'} style={{ padding: 24, background: 'var(--pn-paper)', minHeight: '100vh' }}>
       <LedgerHostProvider {...HOST}>
-        {SCENARIOS.map(([label, turns]) => (
+        {SCENARIOS.filter(([label]) => !ONLY || label.startsWith(ONLY)).map(([label, turns]) => (
           <section key={label} data-scenario={label} style={{ display: 'flex', gap: 24, alignItems: 'flex-start', marginBottom: 32 }}>
             {[720, 390].map((width) => (
               <div key={width} style={{ width, flex: 'none', padding: 20, border: '1px solid var(--pn-line)', borderRadius: 12, background: 'var(--pn-card)' }}>

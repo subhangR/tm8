@@ -242,7 +242,7 @@ describe('the fixture thread — one row per entity per run, each write drawn ex
   it('writes leave the step list — the receipt row IS the step; the header still counts every step', () => {
     const view = render(<Transcript turns={[fixtureThread()[0]!]} />);
     const head = view.getByTestId('chat-steps-head');
-    expect(head.textContent).toMatch(/^4 steps · read 2 tasks/);
+    expect(head.textContent).toBe('4 steps');
     expect(head.textContent).not.toContain('Created');
     // The live turn's only run is open: its list holds the read, not the writes.
     const lines = view.getAllByTestId('chat-step-line').map((line) => line.textContent ?? '');
