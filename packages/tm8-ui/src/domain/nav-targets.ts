@@ -84,7 +84,7 @@ export const CHANNEL_KIND = 'channel';
  * bare `type === 'entity'` test rendered a message feed for a room that has
  * none, and "the feed would have looked empty rather than wrong."
  */
-const VOICE_KIND = 'voice_channel';
+export const VOICE_KIND = 'voice_channel';
 
 /**
  * `MenuViewRef` → the `NavView` tag that addresses it.

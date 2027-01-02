@@ -160,6 +160,7 @@ import { spaceSessionFor } from '../auth/space-sessions';
 import { kindBySlug, slugOfKind } from '../domain';
 import { AGENTS_TITLE, LazyAgentsScreen, workReads, type WorkDoors } from '../agents-board';
 import { SYMPHONY_TITLE, LazySymphonyScreen } from '../symphony';
+import { RoomPage, VoiceDock, useRooms, useVoiceHere } from '../voice';
 import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, talkReads, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
 import { AddServerDialog, LOCAL_SERVER, type AddServerInput, type UiServer } from '../servers';
 import { channelFeedPortFromGateData } from './channel-feed-port';
@@ -2006,6 +2007,8 @@ export function GateApp(props: GateAppProps = {}) {
   // authored glyph beside the registry's would drift the moment either moves.
   const voiceKind = getKind('voice_channel');
   const voiceEntities = data.rowsFor(voiceKind.kind)(undefined);
+  useVoiceHere(data.seam);
+  const voiceRooms = useRooms((data.spaceId ?? null) as SpaceId | null);
   const voiceGroup = useMemo<MenuDynamicGroup>(() => ({
     /* Revision 11: live rooms hang beneath the CHATS group's authored rows
        (Channels · Messages) instead of replacing a dedicated Voice group —
@@ -2014,7 +2017,7 @@ export function GateApp(props: GateAppProps = {}) {
        than a line promising rooms it does not have. */
     replaceConfiguredItems: false,
     items: voiceEntities.map((entity) => {
-      const state = entity.state as unknown as { participantCount?: number };
+      const live = voiceRooms?.get(entity.id)?.length;
       return {
         id: entity.id,
         kind: entity.kind,
@@ -2023,10 +2026,10 @@ export function GateApp(props: GateAppProps = {}) {
         icon: <KindIcon kind={entity.kind} />,
         // `live` renders the green ● n treatment. An EMPTY room gets no badge:
         // "● 0" would present nobody-is-here as a presence signal.
-        ...(state.participantCount ? { live: state.participantCount } : {}),
+        ...(live ? { live } : {}),
       };
     }),
-  }), [voiceEntities]);
+  }), [voiceEntities, voiceRooms]);
 
   // The settings screen's one seam adapter (settings-space/port.ts). Memoized
   // on the same (seam, space) pair the shell booted with; null until a space
@@ -2933,6 +2936,7 @@ export function GateApp(props: GateAppProps = {}) {
        back to a zoomed phone. */
     return withPendingForms(
       <div className="cv2-root" data-shell="mobile" data-theme={theme === 'dark' ? 'dark' : undefined}>
+        <VoiceDock />
         <MobileShell
           data={data}
           spaceId={data.spaceId}
@@ -3342,6 +3346,7 @@ export function GateApp(props: GateAppProps = {}) {
       className="cv2-root shell-scope"
       data-theme={theme === 'dark' ? 'dark' : undefined}
     >
+      <VoiceDock />
       <div className="shell-root">
         {desktopRedirect && !(data.authRequired || bootBlocking) ? (
           /* D31: a retired address is redirecting into Work this frame; the
@@ -3552,17 +3557,8 @@ export function GateApp(props: GateAppProps = {}) {
                a voice rail row would have opened a message feed against a room
                that has none, and the feed would have looked empty rather than
                wrong. Guarded here, above it, because the rail now emits voice
-               entity targets.
-
-               The room UI itself is being built separately; until it lands this
-               SAYS SO, in the same idiom as `unbuilt-view` below. An honest
-               placeholder is the correct state — silently borrowing another
-               kind's screen is the failure class this replaces. */
-            <div className="ev-root" data-testid="unbuilt-voice-view">
-              <p className="evt-empty" style={{ margin: 24 }}>
-                {'Voice room — not built yet. This channel exists, but its room UI does not exist in this build; nothing is hidden here.'}
-              </p>
-            </div>
+               entity targets. */
+            <RoomPage key={activeTarget.ref} seam={data.seam} spaceId={data.spaceId as SpaceId} id={activeTarget.ref as EntityId} name={voiceEntities.find((e) => e.id === activeTarget.ref)?.title ?? voiceKind.label} />
           ) : data.ready && activeTarget?.type === 'entity' ? (
             <ChannelView
               data={data}

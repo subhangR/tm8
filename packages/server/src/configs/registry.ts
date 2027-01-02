@@ -220,6 +220,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_PREVIEW_PORT', group: 'Previews & voice', summary: 'Preview server port.', default: 'derived from TM8_PORT', definedIn: CONFIG },
   { name: 'TM8_PREVIEW_PUBLIC_ORIGIN', group: 'Previews & voice', summary: 'Origin browsers load previews from.', default: null, definedIn: CONFIG },
   { name: 'TM8_LIVEKIT_URL', group: 'Previews & voice', summary: 'LiveKit server for voice.', default: null, definedIn: CONFIG },
+  { name: 'TM8_LIVEKIT_API_URL', group: 'Previews & voice', summary: 'Where this node asks LiveKit who is in a room, when that is another address than the one browsers use.', default: 'TM8_LIVEKIT_URL over http(s)', definedIn: CONFIG },
   { name: 'TM8_LIVEKIT_API_KEY', group: 'Previews & voice', summary: 'LiveKit API key.', default: null, definedIn: CONFIG, secret: true },
   { name: 'TM8_LIVEKIT_API_SECRET', group: 'Previews & voice', summary: 'LiveKit API secret.', default: null, definedIn: CONFIG, secret: true },
 

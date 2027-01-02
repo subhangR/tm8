@@ -14,12 +14,9 @@
  * this route MUST be dispatched before the shared JSON body reader — the same
  * placement, and for the same class of reason, as the raw file-upload PUT.
  *
- * WHAT IT PRODUCES. An EPHEMERAL `voice.participants.changed` event on the
- * presence channel. Never a durable event, never a ledger row: the roster is a
- * live fact about the SFU, and writing it to the durable stream would poison
- * subscribers' `seq` cursors (see events/subscriptions.ts on why the two
- * fan-outs are structurally separate) and leave stale "who is in the call"
- * rows behind after a crash.
+ * WHAT IT PRODUCES. A `voice.rooms` frame to everybody who has the Space open
+ * (`voice/roster.ts`). Never a durable event, never a ledger row: who is there
+ * is a live fact about the SFU, and a row of it would outlive a crash.
  *
  * FAILURE POSTURE. Every refusal answers 401/400 and publishes NOTHING. An
  * unverified webhook is not a lesser-trusted webhook; a roster is only worth
@@ -28,31 +25,16 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import type { EntityId, SpaceId } from '@tm8/contract';
-
 import type { LiveKitConfig } from './config.js';
 import { verifyWebhookRequest } from '../voice/livekit-token.js';
-import type { VoiceRosterStore } from '../voice/roster.js';
+import type { VoiceRoster } from '../voice/roster.js';
 
 export const VOICE_WEBHOOK_PATH = '/v2/voice/webhook';
 
 /** What the route needs in order to say who is in which room. */
 export interface VoiceWebhookOptions {
-  readonly livekit: LiveKitConfig;
-  readonly roster: VoiceRosterStore;
-  /**
-   * Resolve a room name (= voice_channel entity id) to its space, so the event
-   * can be fanned out to that space's subscribers. Returns undefined for a room
-   * this node does not recognise — a webhook for an unknown room is dropped,
-   * not guessed at.
-   */
-  readonly spaceOf: (voiceChannelId: EntityId) => Promise<SpaceId | undefined>;
-  /** Publish the ephemeral roster event. Errors here must not 500 the SFU. */
-  readonly publish: (
-    spaceId: SpaceId,
-    voiceChannelId: EntityId,
-    participants: readonly { memberId: EntityId; name: string; muted?: boolean }[],
-  ) => Promise<void>;
+  readonly livekit: Pick<LiveKitConfig, 'apiKey' | 'apiSecret'>;
+  readonly roster: Pick<VoiceRoster, 'joined' | 'left'>;
   readonly log?: (message: string) => void;
 }
 
@@ -66,7 +48,7 @@ export type VoiceWebhookRoute = (
 interface LiveKitWebhookEvent {
   event?: unknown;
   room?: { name?: unknown } | undefined;
-  participant?: { identity?: unknown; name?: unknown } | undefined;
+  participant?: { identity?: unknown; name?: unknown; sid?: unknown } | undefined;
 }
 
 function readRawBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
@@ -147,30 +129,19 @@ export function createVoiceWebhookRoute(options: VoiceWebhookOptions): VoiceWebh
       });
     }
 
-    const spaceId = await options.spaceOf(roomName);
-    if (spaceId === undefined) {
-      options.log?.(`[voice] webhook for unknown room ${roomName}, dropped`);
-      return reply(res, 200, context.requestId, { data: { ignored: 'unknown room' } });
-    }
-
+    const sid = typeof event.participant?.sid === 'string' ? event.participant.sid : '';
     const name = typeof event.participant?.name === 'string' && event.participant.name !== ''
       ? event.participant.name
       : identity;
 
-    const room = type === 'participant_joined'
-      ? options.roster.join(spaceId, roomName, { memberId: identity, name })
-      : options.roster.leave(spaceId, roomName, identity);
-
     try {
-      await options.publish(spaceId, roomName, room.participants);
+      if (type === 'participant_joined') await options.roster.joined(roomName, identity, name, sid);
+      else options.roster.left(roomName, identity, sid);
     } catch (cause) {
-      // The roster is already correct in memory; a fan-out failure must not
-      // make LiveKit retry and double-apply the join.
-      options.log?.(`[voice] roster published failed for ${roomName}: ${String(cause)}`);
+      // Answered 200 all the same: LiveKit would say it again and again, and the roster asks by itself soon.
+      options.log?.(`[voice] ${type} for ${roomName} was not taken in: ${String(cause)}`);
     }
 
-    return reply(res, 200, context.requestId, {
-      data: { room: roomName, participants: room.participants.length },
-    });
+    return reply(res, 200, context.requestId, { data: { room: roomName } });
   };
 }

@@ -185,7 +185,7 @@ import type {
   Workflow, WorkflowInput, WorkflowState, WorkflowStateInput, WorkflowTransition, WorkflowTransitionInput,
   TeammateProfileDefaultView, ToolDiscoveryPolicy, TrackingPrMergeInput, TrackingRefreshInput,
   ResultWarning, UndoToken, UpdateInteractionProfileDraftInput, UpdateMemberRoleInput, UpdateMenuInput,
-  UpdateSpaceInput, ValidateInteractionProfileInput, VoiceParticipant, VoiceTokenGrant, WithdrawHandoffInput,
+  UpdateSpaceInput, ValidateInteractionProfileInput, VoiceParticipant, VoiceRoomsFrame, VoiceTokenGrant, WithdrawHandoffInput,
   ExecutionTerminalStartInput,
   WorkInput, WorkSessionDriveMode, WorkSessionEndedKind, WorkSessionOutcome, WorkSessionOutcomeSource, ClaimEndReason, WorkSessionKind, WorkSessionShareMode, WorkSessionStatus, WorkSessionBootPhase, WorkSessionBootState, WorkSessionWorkdirMode, WorktreeStatus, WorkspaceControlAck, WorkspaceControlFrame,
   WorkspaceEvent,
@@ -1856,7 +1856,15 @@ export const PresenceSnapshotSchema: z.ZodType<PresenceSnapshot> = z.object({
 export const VoiceParticipantSchema: z.ZodType<VoiceParticipant> = z.object({
   memberId: EntityIdSchema,
   name: z.string(),
-  muted: z.boolean().optional(),
+}).strict();
+
+export const VoiceRoomsFrameSchema: z.ZodType<VoiceRoomsFrame> = z.object({
+  type: z.literal('voice.rooms'),
+  spaceId: SpaceIdSchema,
+  rooms: z.array(z.object({
+    voiceChannelId: EntityIdSchema,
+    participants: z.array(VoiceParticipantSchema),
+  }).strict()),
 }).strict();
 
 export const NotificationItemSchema: z.ZodType<NotificationItem> = z.lazy(() => z.object({
@@ -2124,13 +2132,6 @@ export const WorkspaceEventSchema: z.ZodType<WorkspaceEvent> = z.lazy(() => z.un
     type: z.literal('typing.changed'),
     anchorId: EntityIdSchema,
     typingActorIds: z.array(EntityIdSchema),
-  }).strict(),
-  z.object({
-    ...workspaceEventEnvelopeShape,
-    type: z.literal('voice.participants.changed'),
-    voiceChannelId: EntityIdSchema,
-    spaceId: SpaceIdSchema,
-    participants: z.array(VoiceParticipantSchema),
   }).strict(),
 ]));
 

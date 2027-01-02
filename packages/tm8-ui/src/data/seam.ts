@@ -139,6 +139,8 @@ import type {
   ActivityItem,
   ArtifactPreviewSession,
   ArtifactsPreviewStartInput,
+  VoiceRoomsFrame,
+  VoiceTokenGrant,
   AttentionRequestListQuery,
   AttentionRequestMutationResult,
   AttentionRequestPage,
@@ -658,6 +660,14 @@ export interface AttentionV2Ops {
   withdraw?(requestId: string, input: WithdrawAttentionRequestInput): Promise<AttentionRequestMutationResult>;
 }
 
+/** Voice rooms (LiveKit). The sound goes from the browser to the voice server and never through this seam. */
+export interface VoicePort {
+  /** A pass into one room, good for a minute. */
+  pass(roomId: EntityId): Promise<VoiceTokenGrant>;
+  /** Who is in the rooms of each Space that is subscribed. What is known already is told at once. */
+  onRooms(cb: (frame: VoiceRoomsFrame) => void): Unsubscribe;
+}
+
 export interface Seam {
   mcp?: (spaceId: string) => import("../mcp/port").McpPort;
   /**
@@ -695,6 +705,8 @@ export interface Seam {
   workspaceBridge?: WorkspaceBridgePort;
   /** Lane L3: this identity's per-craft workspaces and open-crafts row. Optional: fixtures have none. */
   craftWorkspaces?: CraftWorkspacesPort;
+  /** Voice rooms. Optional: fixtures have none. */
+  voice?: VoicePort;
   onConnection(cb: (s: ConnectionState) => void): Unsubscribe;
   getConnection(): ConnectionState;
   /**

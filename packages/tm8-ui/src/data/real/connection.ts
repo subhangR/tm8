@@ -55,6 +55,7 @@ import {
   type EntityId,
   type SpaceId,
   type WorkspaceBridgeCommandFrame,
+  type VoiceRoomsFrame,
 } from '@tm8/contract';
 import type { ConnectionState, TranscriptFeed, Unsubscribe } from '../seam';
 import type { ChatContextFrame, ChatTurnFrame } from '../../chat-home/types';
@@ -255,6 +256,8 @@ export interface ConnectionManager {
   onWorkspaceSync(cb: (frame: WorkspaceSyncFrame) => void): Unsubscribe;
   /** Lane L3: this page's identity's craft workspaces changed. */
   onCraftWorkspacePush(cb: (frame: CraftWorkspacePushFrame) => void): Unsubscribe;
+  /** Who is in the voice rooms. A Space's last frame is told to whoever asks later. */
+  onVoiceRooms(cb: (frame: VoiceRoomsFrame) => void): Unsubscribe;
   /** Bridges B1b-5: a QR or pairing code for this page's identity's own `bridges.connections.begin`. */
   onBridgeConnectionAuth(cb: (frame: BridgeConnectionAuthFrame) => void): Unsubscribe;
   /**
@@ -324,6 +327,8 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
   const workspaceCommandSubs = new Set<(frame: WorkspaceBridgeCommandFrame) => void>();
   const workspaceSyncSubs = new Set<(frame: WorkspaceSyncFrame) => void>();
   const craftWorkspaceSubs = new Set<(frame: CraftWorkspacePushFrame) => void>();
+  const voiceRoomsSubs = new Set<(frame: VoiceRoomsFrame) => void>();
+  const voiceRooms = new Map<SpaceId, VoiceRoomsFrame>();
   const bridgeAuthSubs = new Set<(frame: BridgeConnectionAuthFrame) => void>();
 
   let socket: SocketHandle | null = null;
@@ -623,6 +628,11 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
           // Not a sign of life for the idle check: these come at a steady beat, and it asks whether EVENTS still arrive.
           if (disposed) return;
           fanout(transcriptSubs, { sessionId, at: { conversation, end } });
+        },
+        onVoiceRooms: (frame) => {
+          if (disposed) return;
+          voiceRooms.set(frame.spaceId, frame);
+          fanout(voiceRoomsSubs, frame);
         },
         onRefused: handleRefused,
         onClose: handleClose,
@@ -933,6 +943,7 @@ export function createConnectionManager(deps: ConnectionDeps): ConnectionManager
     onSocketOpen(cb) { socketOpenSubs.add(cb); return () => { socketOpenSubs.delete(cb); }; },
     onWorkspaceSync(cb) { workspaceSyncSubs.add(cb); return () => { workspaceSyncSubs.delete(cb); }; },
     onCraftWorkspacePush(cb) { craftWorkspaceSubs.add(cb); return () => { craftWorkspaceSubs.delete(cb); }; },
+    onVoiceRooms(cb) { voiceRoomsSubs.add(cb); for (const frame of voiceRooms.values()) cb(frame); return () => { voiceRoomsSubs.delete(cb); }; },
     onBridgeConnectionAuth(cb) { bridgeAuthSubs.add(cb); return () => { bridgeAuthSubs.delete(cb); }; },
 
     reconnect() {

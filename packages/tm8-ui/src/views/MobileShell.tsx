@@ -44,7 +44,8 @@ import { CopyLinkControl } from '../share';
 import { Avatar, BootLoader, VectorIcon } from '../kit';
 import type { Theme } from '../theme/useTheme';
 import { isUnbuiltViewRef } from './view-ref-screens';
-import { CHANNEL_KIND, getKind, slugOfKind, type KindArt } from '../domain';
+import { CHANNEL_KIND, VOICE_KIND, getKind, slugOfKind, type KindArt } from '../domain';
+import { RoomPage } from '../voice';
 import { screenKeyOf, screenStackStore, useScreenStack } from '../stores/screenStackStore';
 import { VIEW_PRESENTATION, type MenuTarget } from '../shell';
 import { CatchBoundary } from '../panels/detail/CatchBoundary';
@@ -1377,6 +1378,11 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
      * same thing in two different sentences is how a product starts sounding
      * like two products.
      */
+    if (activeTarget.kind === VOICE_KIND) {
+      const room = activeTarget.ref as EntityId;
+      if (!data.detailOf(room)) props.data.pull?.(room);
+      return <RoomPage key={room} seam={data.seam} spaceId={data.spaceId as SpaceId} id={room} name={data.detailOf(room)?.title ?? getKind(VOICE_KIND).label} />;
+    }
     if (activeTarget.kind !== CHANNEL_KIND) {
       /* THE GENERIC ENTITY PAGE (CONTRACT §5 ruling 7) — a kind with no phone
          screen and no list (a voice room, a message) still opens as a page:

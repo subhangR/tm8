@@ -1955,7 +1955,23 @@ export interface ActivityItem { id: string; entityId?: EntityId | null; actor?: 
 export interface PresenceSnapshot { viewers: ActorSummary[]; typingActorIds: EntityId[]; updatedAt: string }
 
 /** tm8 voice channels (LiveKit): one roster row per connected participant. */
-export interface VoiceParticipant { memberId: EntityId; name: string; muted?: boolean }
+export interface VoiceParticipant { memberId: EntityId; name: string }
+
+/**
+ * Server to client: who is in the voice rooms of a Space NOW, as the voice
+ * server tells it. Always the whole Space, so a lost frame costs nothing and
+ * nobody stays on the list after a reconnect. Sent to everybody who subscribes
+ * to the Space, once on `subscribe` and again on each change. A node without
+ * voice never sends it, which is how a client knows that it has none.
+ *
+ * Not a WorkspaceEvent: it has no seq and is in no log.
+ */
+export interface VoiceRoomsFrame {
+  type: 'voice.rooms';
+  spaceId: SpaceId;
+  /** Only rooms with somebody in them. */
+  rooms: { voiceChannelId: EntityId; participants: VoiceParticipant[] }[];
+}
 
 // ---------------------------------------------------------------------------
 // Realtime event contract (§5)
@@ -2098,21 +2114,15 @@ export type WorkspaceEvent = WorkspaceEventEnvelope & (
  | { type: 'work_session.profile_pinned'|'work_session.profile_repinned';
      pin: InteractionProfilePinView; clientMutationId?: string }
  | { type: 'presence.changed'; entityId: EntityId; presence: PresenceSnapshot }
- | { type: 'typing.changed'; anchorId: EntityId; typingActorIds: EntityId[] }
- | { type: 'voice.participants.changed'; voiceChannelId: EntityId; spaceId: SpaceId;
-     participants: VoiceParticipant[] });
+ | { type: 'typing.changed'; anchorId: EntityId; typingActorIds: EntityId[] });
 
 /**
  * DEV-4: presence/typing are CLIENT-SYNTHESIZED, ephemeral events. They stay in
  * the WorkspaceEvent union but NEVER ride the durable `subscribe` stream — they
  * arrive only on the separate `subscribePresence` channel.
- *
- * tm8 voice channels: `voice.participants.changed` is SERVER-synthesized (from
- * LiveKit webhooks) but shares the same ephemeral contract — it is never
- * ledgered and must never ride the durable stream either (S12/voice plan §2).
  */
 export type PresenceWorkspaceEvent =
-  Extract<WorkspaceEvent, { type: 'presence.changed' | 'typing.changed' | 'voice.participants.changed' }>;
+  Extract<WorkspaceEvent, { type: 'presence.changed' | 'typing.changed' }>;
 
 /** The durable event stream (`subscribe`) emits exactly these. */
 export type DurableWorkspaceEvent = Exclude<WorkspaceEvent, PresenceWorkspaceEvent>;

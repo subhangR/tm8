@@ -1,0 +1,62 @@
+/** THE ROOM THE PERSON IS IN: who is there, who speaks, and what they can do. The same at the foot of the bar, over a page, and on the page of the room. */
+import { useEffect } from 'react';
+import { isMute } from './call';
+import { Face, VoiceIcon, type Art } from './parts';
+import { call, useCall, useRooms } from './voice';
+import { standing, WHY } from './words';
+
+const Press = ({ art, label, on, main, onPress, tag }: { art: Art; label: string; on?: boolean; main?: boolean; onPress(): void; tag: string }) => (
+  <button type="button" className="vc-press" data-main={main || undefined} aria-pressed={on} aria-label={label} title={label} onClick={onPress} data-testid={tag}><VoiceIcon art={art} size={18} /></button>
+);
+
+/** Mute with the first press. After a refused microphone that press asks for it again. */
+export function MicPress() {
+  const now = useCall();
+  const mute = isMute(now);
+  const refused = now.mic === 'denied' || now.mic === 'none';
+  return <Press art={mute ? 'micOff' : 'mic'} main={!mute} label={refused ? 'Ask for the microphone again' : mute ? 'Unmute' : 'Mute'} onPress={() => (refused ? call.askMic() : call.mute(!(now.muted || now.deaf)))} tag="voice-mic" />;
+}
+
+export function VoiceCard({ onOpen }: { onOpen?: (() => void) | undefined }) {
+  const now = useCall();
+  const { room, others, talking, me, hushed } = now;
+  const told = useRooms(room?.spaceId ?? null);
+  /* The name of this person is told by the server, as the others read it. */
+  const mine = told?.get(room?.id ?? ('' as never))?.find((one) => one.memberId === me)?.name;
+  if (!room) return now.problem ? <Trouble why={now.problem} /> : null;
+  const says = standing(now);
+  return (
+    <section className="vc-card" aria-label={`Voice room ${room.title}`} data-testid="voice-card" data-phase={now.phase}>
+      <header>
+        <span className="vc-live" data-on={now.phase === 'on' || undefined}><VoiceIcon art="room" /></span>
+        {onOpen ? <button type="button" className="vc-title" onClick={onOpen}>{room.title}</button> : <span className="vc-title">{room.title}</span>}
+      </header>
+      <ul>
+        {me ? <li><span className="vc-who"><Face id={me} name={mine ?? 'You'} talks={talking.has(me)} mute={isMute(now)} /><span>{mine ?? 'You'} <small>you</small></span></span></li> : null}
+        {[...others].map(([id, one]) => {
+          const silent = hushed.has(id);
+          return (
+            <li key={id} data-hushed={silent || undefined}>
+              <span className="vc-who"><Face id={id} name={one.name} talks={talking.has(id) && !silent} mute={one.muted} /><span>{one.name}{silent ? <small> silenced</small> : null}</span></span>
+              <button type="button" className="vc-hush" aria-pressed={silent} aria-label={silent ? `Hear ${one.name} again` : `Silence ${one.name} for me`} title={silent ? `Hear ${one.name} again` : `Silence ${one.name} for me`} onClick={() => call.hush(id, !silent)}><VoiceIcon art={silent ? 'earsOff' : 'ears'} /></button>
+            </li>
+          );
+        })}
+        {now.phase === 'on' && others.size === 0 ? <li className="vc-quiet">Nobody else is here yet.</li> : null}
+      </ul>
+      <p className="vc-says" role="status">{says}{now.tapToHear ? <button type="button" onClick={() => call.hear()}>Turn the sound on</button> : null}</p>
+      <footer>
+        <MicPress />
+        <Press art={now.deaf ? 'earsOff' : 'ears'} on={now.deaf} label={now.deaf ? 'Hear the others again' : 'Hear nobody'} onPress={() => call.deafen(!now.deaf)} tag="voice-deaf" />
+        <span className="vc-quiet">Not recorded</span>
+        <Press art="leave" label="Leave the room" onPress={() => call.leave()} tag="voice-leave" />
+      </footer>
+    </section>
+  );
+}
+
+const STAYS_MS = 12_000;
+function Trouble({ why }: { why: keyof typeof WHY }) {
+  useEffect(() => { const timer = setTimeout(() => call.leave(), STAYS_MS); return () => clearTimeout(timer); }, [why]);
+  return <section className="vc-card vc-card--told" role="alert" data-testid="voice-problem"><p>{WHY[why]}</p><Press art="close" label="Dismiss" onPress={() => call.leave()} tag="voice-dismiss" /></section>;
+}
