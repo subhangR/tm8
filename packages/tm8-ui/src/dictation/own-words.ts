@@ -2,6 +2,8 @@
  * THE PERSON'S OWN WORDS. Names are what speech gets wrong, so they are a list: the model is told to expect them, and what it
  * still hears wrong is put right afterwards. One line for each: the word, and after a colon what it is heard as.
  */
+import { wholeWords } from '@tm8/contract';
+
 const KEY = 'tm8.dictation.words';
 
 export const FIRST_WORDS = `Jev: Jeff
@@ -41,9 +43,7 @@ const plain = (text: string) => text.toLowerCase().replace(/[\s-]+/g, ' ');
 export function corrector(words: readonly OwnWord[]): (text: string) => string {
   const right = new Map<string, string>();
   for (const { word, heardAs } of words) for (const one of [word, ...heardAs]) if (!right.has(plain(one))) right.set(plain(one), word);
-  if (right.size === 0) return (text) => text;
-  const any = [...right.keys()].sort((a, b) => b.length - a.length)
-    .map((one) => one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[\\s-]+')).join('|');
-  const find = new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, 'giu');
+  const find = wholeWords([...right.keys()], 'giu');
+  if (!find) return (text) => text;
   return (text) => text.replace(find, (found) => right.get(plain(found)) ?? found);
 }

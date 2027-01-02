@@ -1,11 +1,13 @@
 /** WHAT COMES OF THE TALK: whether tm8 listens, what it answered, and the cards it proposes. Nothing is done before a press. */
 import { useEffect, useRef, useState } from 'react';
-import type { EntityId, SpaceId, VoiceCard as Card } from '@tm8/contract';
+import type { EntityId, SpaceId, VoiceCard as Card, VoiceLineState } from '@tm8/contract';
 import { useStore } from 'zustand';
 import { createdIdOf, newEntityInput } from '../authoring';
 import { LANGUAGES, type Language } from '../dictation/packs';
 import { dictation } from '../dictation/state';
 import { Avatar } from '../kit/Avatar';
+import { clockTime } from '../kit/time';
+import { SENT } from './Happening';
 import { fetchEars, speakIn, tellRoom, useRoomTalk } from './room-talk';
 import { seamHere, useCall } from './voice';
 
@@ -30,6 +32,19 @@ export function Listener() {
       {now.on && ears.is === 'fetching' ? <p className="vc-says" role="status">Fetching: {Math.round(ears.done * 100)}%</p> : null}
       {now.on && ears.is === 'problem' ? <p className="vc-says" role="alert">{ears.why}</p> : null}
     </div>
+  );
+}
+
+const NOT: Readonly<Record<Extract<VoiceLineState, { sent: false }>['because'], string>> = {
+  deciding: 'Deciding whether Claude needs it', soon: 'Goes to Claude after a short silence', busy: 'Waits: Claude still works on the last one', later: 'Not sent. It goes along with the next message',
+  talk: 'Not sent: small talk', nobody: 'Not sent: no session is connected', trouble: 'Not sent: the session could not be reached', long: 'Not sent: too much was said for one message',
+};
+/** Under each spoken line: whether Claude has it, since when and why, or why not. */
+export function LineState({ state }: { state: VoiceLineState }) {
+  return (
+    <p className="vc-state" data-sent={state.sent || undefined} data-because={state.sent ? undefined : state.because} data-testid="voice-line-state">
+      {state.sent ? <>Sent to Claude at {clockTime(state.at, { seconds: true })}, because {SENT[state.why]}</> : NOT[state.because]}
+    </p>
   );
 }
 
@@ -83,8 +98,10 @@ export function TalkInCard({ spaceId, onOpen }: { spaceId: SpaceId; onOpen?: (()
   const open = now.cards.filter((card) => card.state === 'open');
   const newest = open[open.length - 1];
   const more = open.length - 1 + now.others;
+  const heard = now.lines[now.lines.length - 1];
   return (
     <>
+      {heard ? <div className="vc-heard"><p>{heard.name}: {heard.text}</p><LineState state={heard.state} /></div> : null}
       {last ? <p className="vc-answer" data-testid="voice-answer">{last.text}</p> : null}
       {newest ? <Proposal key={newest.id} card={newest} spaceId={spaceId} /> : null}
       {problem ? <p className="vc-says" role="alert">{problem}</p> : null}

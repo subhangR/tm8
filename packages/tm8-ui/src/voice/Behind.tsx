@@ -64,7 +64,8 @@ export function Behind({ seam, spaceId, name }: { seam: Seam; spaceId: SpaceId; 
       {problem ? <p className="vc-says" role="alert">{problem}</p> : null}
       <h2>When it gets what was said</h2>
       <ul className="vc-when">
-        <li><label><input type="checkbox" checked disabled /> When somebody says tm8, at once</label></li>
+        <li><label><input type="checkbox" checked disabled /> When somebody says tm8, at once</label><WakeWords words={settings.wakeWords} onKeep={(wakeWords) => set({ wakeWords })} /></li>
+        <li><label><input type="checkbox" checked={settings.onWork} onChange={(event) => set({ onWork: event.target.checked })} /> When work, a question or a decision was said, after a short silence</label>{now.judges === false && settings.onWork ? <small> needs the decision model</small> : null}</li>
         <li><label><input type="checkbox" checked={settings.onSubject} onChange={(event) => set({ onSubject: event.target.checked })} /> When the subject changes</label>{now.judges === false && settings.onSubject ? <small> needs the decision model</small> : null}</li>
         <li><label><input type="checkbox" checked={settings.afterPauseSec !== null} onChange={(event) => set({ afterPauseSec: event.target.checked ? 20 : null })} /> After a pause</label>{settings.afterPauseSec !== null ? <Amount value={settings.afterPauseSec} of={[5, 10, 20, 30, 60, 120]} unit="seconds" onPick={(n) => set({ afterPauseSec: n })} /> : null}</li>
         <li><label><input type="checkbox" checked={settings.everyMin !== null} onChange={(event) => set({ everyMin: event.target.checked ? 5 : null })} /> Regularly</label>{settings.everyMin !== null ? <Amount value={settings.everyMin} of={[1, 2, 5, 10, 15, 30]} unit="minutes" onPick={(n) => set({ everyMin: n })} /> : null}</li>
@@ -80,6 +81,23 @@ export function Behind({ seam, spaceId, name }: { seam: Seam; spaceId: SpaceId; 
       <p className="vc-quiet">{now.judges === false ? 'The Space has no key for it. Add one in Settings, under the Space’s credentials.' : 'Each sentence goes to it as text, with a few before it and the names of open tasks and teammates. Never the sound.'}</p>
       <p><label><input type="checkbox" checked={aloud} onChange={(event) => setAloud(event.target.checked)} data-testid="voice-aloud" /> Read its answers aloud to me</label></p>
     </section>
+  );
+}
+
+/** Between commas. Kept when the field is left, or with Enter. */
+function WakeWords({ words, onKeep }: { words: readonly string[]; onKeep(words: string[]): void }) {
+  const kept = words.join(', ');
+  const [text, setText] = useState(kept);
+  useEffect(() => setText(kept), [kept]);
+  const keep = () => {
+    const next = [...new Set(text.split(',').map((one) => one.trim()).filter((one) => one.length > 1))].slice(0, 12);
+    setText(next.join(', '));
+    if (next.join(', ') !== kept) onKeep(next);
+  };
+  return (
+    <label className="vc-wake">or one of these
+      <input value={text} maxLength={300} placeholder="Jarvis, hey computer" title="More words that call it, for everybody in this room. Put commas between them." onChange={(event) => setText(event.target.value)} onBlur={keep} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) keep(); }} data-testid="voice-wake-words" />
+    </label>
   );
 }
 
