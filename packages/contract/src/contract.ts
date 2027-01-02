@@ -1973,6 +1973,70 @@ export interface VoiceRoomsFrame {
   rooms: { voiceChannelId: EntityId; participants: VoiceParticipant[] }[];
 }
 
+/** When the talk of a voice room is handed to its session. To be spoken to always does. */
+export interface VoiceTalkSettings {
+  /** The running session behind the room. Null: none, and then nothing leaves the room. */
+  sessionId: EntityId | null;
+  /** When the decision model says that they turned to something else. */
+  onSubject: boolean;
+  /** When nobody has spoken for so many seconds. */
+  afterPauseSec: number | null;
+  everyMin: number | null;
+  /** When the last one has left. */
+  atEnd: boolean;
+}
+
+/** Something tm8 proposes in a voice room. It is done by the page of the person who presses it. */
+export interface VoiceCard {
+  id: string;
+  kind: 'task' | 'add';
+  title: string;
+  text: string;
+  /** The sentence it came from. */
+  from: string | null;
+  by: 'jev' | 'claude';
+  forId: EntityId | null;
+  /** As it was said, also where nobody of that name was found. */
+  forName: string | null;
+  /** `add`: the task that exists. */
+  taskId: EntityId | null;
+  taskTitle: string | null;
+  state: 'open' | 'done' | 'no';
+  entityId: EntityId | null;
+  endedBy: string | null;
+}
+
+/**
+ * What was said in a voice room and what came of it, as ONE person in the room
+ * reads it: `GET /v2/voice/talk/<room>`, and the answer of every POST to it.
+ */
+export interface VoiceTalkState {
+  on: boolean;
+  onBy: string | null;
+  settings: VoiceTalkSettings;
+  /** Whether a decision model answers here. Null: nobody has spoken yet. */
+  judges: boolean | null;
+  session: { id: EntityId; title: string; status: string } | null;
+  /** It was spoken to and has not answered yet. */
+  waits: boolean;
+  lines: { id: string; memberId: EntityId; name: string; text: string; at: string; typed: boolean }[];
+  cards: VoiceCard[];
+  /** Open cards that are shown to somebody else. */
+  others: number;
+  said: { id: string; text: string; at: string }[];
+}
+
+export type VoiceTalkInput =
+  | { do: 'listen'; on: boolean }
+  /** `level`: how loud, 0 to 1. Of two microphones that heard one sentence, the louder one's line stays. */
+  | { do: 'say'; text: string; level: number; typed?: boolean }
+  | { do: 'catch' }
+  | { do: 'set'; settings: Partial<VoiceTalkSettings> }
+  | { do: 'card'; id: string; end: 'done' | 'no'; entityId?: EntityId | null };
+
+/** The topic under which the voice server tells the pages in a room that the talk has moved. */
+export const VOICE_TALK_TOPIC = 'tm8.talk';
+
 // ---------------------------------------------------------------------------
 // Realtime event contract (§5)
 //

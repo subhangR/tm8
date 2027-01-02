@@ -354,6 +354,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
     voice: {
       pass: (roomId) => ops.voicePass(roomId),
       onRooms: (cb) => connection.onVoiceRooms(cb),
+      talk: (roomId, input) => http.callPath(input ? 'POST' : 'GET', `/v2/voice/talk/${encodeURIComponent(roomId)}`, input ? { body: input } : {}),
     },
     workspaceBridge: {
       send: (frame) => connection.sendWorkspace(frame),

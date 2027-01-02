@@ -32,6 +32,8 @@ export interface VoiceRosterOptions {
   readonly factsOf: (voiceChannelId: EntityId, memberIds: readonly EntityId[]) => Promise<VoiceRoomFacts | null>;
   /** To everybody who has this Space open. */
   readonly publish: (frame: VoiceRoomsFrame) => void;
+  /** Somebody came into this room or went out of it. */
+  readonly onRoom?: (voiceChannelId: EntityId) => void;
   readonly log?: (message: string) => void;
 }
 
@@ -70,12 +72,17 @@ export class VoiceRoster {
     return { type: 'voice.rooms', spaceId, rooms };
   }
 
+  who(voiceChannelId: EntityId): VoiceParticipant[] {
+    return [...(this.rooms.get(voiceChannelId)?.people ?? [])].map(([memberId, { name }]) => ({ memberId, name }));
+  }
+
   async joined(voiceChannelId: EntityId, memberId: EntityId, name: string, sid: string): Promise<void> {
     this.told += 1;
     const room = await this.roomOf(voiceChannelId);
     if (!room) return;
     room.people.set(memberId, { name, sid });
     this.options.publish(this.frameFor(room.spaceId));
+    this.options.onRoom?.(voiceChannelId);
   }
 
   left(voiceChannelId: EntityId, memberId: EntityId, sid: string): void {
@@ -87,6 +94,7 @@ export class VoiceRoster {
     room.people.delete(memberId);
     if (room.people.size === 0) this.rooms.delete(voiceChannelId);
     this.options.publish(this.frameFor(room.spaceId));
+    this.options.onRoom?.(voiceChannelId);
   }
 
   /** Asks LiveKit, and sets right what differs. One round at a time. */
@@ -120,12 +128,14 @@ export class VoiceRoster {
     if (before !== this.told) return;
     const spaces = new Set([...this.rooms.values(), ...found.values()].map((room) => room.spaceId));
     const were = new Map([...spaces].map((id) => [id, JSON.stringify(this.frameFor(id))]));
+    const touched = new Set([...this.rooms.keys(), ...found.keys()]);
     this.rooms.clear();
     for (const [id, room] of found) this.rooms.set(id, room);
     for (const id of spaces) {
       const frame = this.frameFor(id);
       if (JSON.stringify(frame) !== were.get(id)) this.options.publish(frame);
     }
+    for (const id of touched) this.options.onRoom?.(id);
   }
 
   private async roomOf(voiceChannelId: EntityId): Promise<Room | null> {

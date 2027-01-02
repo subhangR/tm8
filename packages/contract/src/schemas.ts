@@ -185,7 +185,7 @@ import type {
   Workflow, WorkflowInput, WorkflowState, WorkflowStateInput, WorkflowTransition, WorkflowTransitionInput,
   TeammateProfileDefaultView, ToolDiscoveryPolicy, TrackingPrMergeInput, TrackingRefreshInput,
   ResultWarning, UndoToken, UpdateInteractionProfileDraftInput, UpdateMemberRoleInput, UpdateMenuInput,
-  UpdateSpaceInput, ValidateInteractionProfileInput, VoiceParticipant, VoiceRoomsFrame, VoiceTokenGrant, WithdrawHandoffInput,
+  UpdateSpaceInput, ValidateInteractionProfileInput, VoiceParticipant, VoiceRoomsFrame, VoiceTalkInput, VoiceTokenGrant, WithdrawHandoffInput,
   ExecutionTerminalStartInput,
   WorkInput, WorkSessionDriveMode, WorkSessionEndedKind, WorkSessionOutcome, WorkSessionOutcomeSource, ClaimEndReason, WorkSessionKind, WorkSessionShareMode, WorkSessionStatus, WorkSessionBootPhase, WorkSessionBootState, WorkSessionWorkdirMode, WorktreeStatus, WorkspaceControlAck, WorkspaceControlFrame,
   WorkspaceEvent,
@@ -1866,6 +1866,22 @@ export const VoiceRoomsFrameSchema: z.ZodType<VoiceRoomsFrame> = z.object({
     participants: z.array(VoiceParticipantSchema),
   }).strict()),
 }).strict();
+
+const VoiceTalkSettingsShape = {
+  sessionId: EntityIdSchema.nullable(),
+  onSubject: z.boolean(),
+  afterPauseSec: z.number().int().min(3).max(600).nullable(),
+  everyMin: z.number().int().min(1).max(60).nullable(),
+  atEnd: z.boolean(),
+};
+
+export const VoiceTalkInputSchema: z.ZodType<VoiceTalkInput> = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('listen'), on: z.boolean() }).strict(),
+  z.object({ do: z.literal('say'), text: z.string().max(4_000), level: z.number().min(0).max(1), typed: z.boolean().optional() }).strict(),
+  z.object({ do: z.literal('catch') }).strict(),
+  z.object({ do: z.literal('set'), settings: z.object(VoiceTalkSettingsShape).partial().strict() }).strict(),
+  z.object({ do: z.literal('card'), id: z.string(), end: z.enum(['done', 'no']), entityId: EntityIdSchema.nullable().optional() }).strict(),
+]);
 
 export const NotificationItemSchema: z.ZodType<NotificationItem> = z.lazy(() => z.object({
   id: z.string(),

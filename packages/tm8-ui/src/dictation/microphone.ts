@@ -34,14 +34,19 @@ export function toRate(sound: Float32Array, size = CHUNK): Float32Array {
 
 export async function openMicrophone(onSound: (sound: Float32Array) => void, onLost: () => void): Promise<Microphone> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const off = () => { for (const track of stream.getTracks()) { track.onended = null; track.stop(); } };
+  for (const track of stream.getTracks()) track.onended = onLost;
+  try {
+    const takes = await takeSound(stream, onSound);
+    return { close: () => { off(); takes.close(); } };
+  } catch (error) { off(); throw error; }
+}
+
+/** From a microphone that is open already. It is left open when this is closed. */
+export async function takeSound(stream: MediaStream, onSound: (sound: Float32Array) => void): Promise<Microphone> {
   let context: AudioContext | null = null;
   let closed = false;
-  const close = () => {
-    closed = true;
-    for (const track of stream.getTracks()) { track.onended = null; track.stop(); }
-    void context?.close().catch(() => undefined);
-  };
-  for (const track of stream.getTracks()) track.onended = onLost;
+  const close = () => { closed = true; void context?.close().catch(() => undefined); };
   const module = URL.createObjectURL(new Blob([TAKES], { type: 'text/javascript' }));
   const wire = async (rate?: number) => {
     context = new AudioContext(rate ? { sampleRate: rate } : {});

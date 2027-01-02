@@ -54,3 +54,40 @@
 .vc-there-list { display: flex; flex-direction: column; gap: 8px; }
 .vc-there-list li { display: flex; align-items: center; gap: 9px; }
 .vc .vc-join { align-self: flex-start; min-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--pn-ink); color: var(--pn-x-page-bg); font-weight: 600; }
+
+/* What comes of the talk. */
+.vc .vc-btn { flex: none; min-height: 30px; padding: 0 10px; border: 1px solid var(--pn-line-2); border-radius: 8px; white-space: nowrap; }
+.vc .vc-btn:not(:disabled):hover { background: var(--pn-hover); }
+.vc .vc-btn:disabled { cursor: default; opacity: .45; }
+.vc .vc-btn--main { background: var(--pn-ink); border-color: var(--pn-ink); color: var(--pn-x-page-bg); }
+.vc .vc-btn--main:not(:disabled):hover { background: color-mix(in srgb, var(--pn-ink) 86%, var(--pn-x-page-bg)); }
+.vc .vc-link { min-width: 0; text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; font-size: var(--pn-fs-label); }
+.vc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vc-listener { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 6px; border-top: 1px solid var(--pn-line); }
+.vc-listener > .vc-who > span:last-child { white-space: normal; }
+.vc-listener .vc-says { flex-basis: 100%; }
+.vc-answer { padding: 7px 10px; border-radius: 10px; background: color-mix(in srgb, var(--pn-ink) 7%, transparent); max-height: 110px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vc-proposal { display: flex; flex-direction: column; gap: 5px; padding: 9px 10px; border: 1px solid var(--pn-line-2); border-radius: 10px; background: var(--pn-x-page-bg); }
+.vc-proposal:not([data-state='open']) { border-style: dashed; }
+.vc-proposal[data-state='no'] .vc-proposal__title { text-decoration: line-through; }
+.vc-proposal textarea, .vc-write textarea { width: 100%; border: 0; outline: 0; padding: 0; background: none; resize: none; font: inherit; color: inherit; overflow: hidden; }
+.vc-proposal textarea { font-weight: 600; }
+.vc-proposal textarea:focus-visible { box-shadow: 0 1px 0 var(--pn-ink-2); }
+.vc-inside { display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-areas: 'talk card' 'talk behind'; grid-template-rows: auto 1fr; gap: 18px 24px; }
+.vc-page:has(.vc-inside) { padding-inline: max(20px, calc((100% - 900px) / 2)); }
+.vc-inside > .vc-card { grid-area: card; }
+.vc-talk { grid-area: talk; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.vc-behind { grid-area: behind; display: flex; flex-direction: column; gap: 8px; }
+.vc-behind h2 { margin: 4px 0 0; font-size: var(--pn-fs-sm); font-weight: 600; }
+.vc-behind select { max-width: 100%; height: 30px; padding: 0 6px; font: inherit; color: inherit; border: 1px solid var(--pn-line-2); border-radius: 7px; background: var(--pn-x-page-bg); }
+.vc-when li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 30px; }
+.vc-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; max-height: 52vh; overflow-y: auto; }
+.vc-lines p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.vc-lines li[data-bot] { padding: 8px 11px; border-radius: 10px; background: color-mix(in srgb, var(--pn-ink) 7%, transparent); }
+.vc-lines__who { font-weight: 600; }
+.vc-lines__end { height: 1px; }
+.vc-proposals { display: flex; flex-direction: column; gap: 10px; }
+.vc-write { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--pn-line-2); border-radius: 12px; background: var(--pn-surface, var(--pn-x-page-bg)); }
+.vc-write textarea { font-size: max(16px, var(--pn-fs-body, 16px)); }
+@media (max-width: 900px) { .vc-inside { display: flex; flex-direction: column; } .vc-inside > .vc-card { order: -1; } }
+[data-shell='mobile'] .vc .vc-btn { min-height: 40px; }

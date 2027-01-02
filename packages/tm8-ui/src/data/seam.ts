@@ -140,6 +140,8 @@ import type {
   ArtifactPreviewSession,
   ArtifactsPreviewStartInput,
   VoiceRoomsFrame,
+  VoiceTalkInput,
+  VoiceTalkState,
   VoiceTokenGrant,
   AttentionRequestListQuery,
   AttentionRequestMutationResult,
@@ -666,6 +668,8 @@ export interface VoicePort {
   pass(roomId: EntityId): Promise<VoiceTokenGrant>;
   /** Who is in the rooms of each Space that is subscribed. What is known already is told at once. */
   onRooms(cb: (frame: VoiceRoomsFrame) => void): Unsubscribe;
+  /** What was said in the room this person is in, and what came of it. With `input`: does that first. */
+  talk(roomId: EntityId, input?: VoiceTalkInput): Promise<VoiceTalkState>;
 }
 
 export interface Seam {

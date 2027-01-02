@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
+import type { RoomRef } from './call';
 import { Face } from './parts';
 import { useCall } from './voice';
 import { MicPress, VoiceCard } from './VoiceCard';
@@ -13,17 +14,17 @@ import './voice.css';
 const places = createStore<{ n: number }>(() => ({ n: 0 }));
 
 /** The card in a place of the page's own. */
-export function VoicePlace({ onOpen }: { onOpen?: ((roomId: string) => void) | undefined }) {
+export function VoicePlace({ onOpen }: { onOpen(room: RoomRef): void }) {
   const now = useCall();
   useEffect(() => { places.setState(({ n }) => ({ n: n + 1 })); return () => places.setState(({ n }) => ({ n: n - 1 })); }, []);
   const { room } = now;
-  return room || now.problem ? <div className="vc vc-place"><VoiceCard onOpen={onOpen && room ? () => onOpen(room.id) : undefined} /></div> : null;
+  return room || now.problem ? <div className="vc vc-place"><VoiceCard onOpen={room ? () => onOpen(room) : undefined} /></div> : null;
 }
 
 /** More would cover the page. Who speaks is always among them. */
 const FACES = 3;
 
-export function VoiceDock() {
+export function VoiceDock({ onOpen }: { onOpen(room: RoomRef): void }) {
   const now = useCall();
   const placed = useStore(places, ({ n }) => n > 0);
   const [open, setOpen] = useState(false);
@@ -44,7 +45,7 @@ export function VoiceDock() {
   const shown = new Set([...all].sort(([a], [b]) => Number(talking.has(b)) - Number(talking.has(a))).slice(0, FACES).map(([id]) => id));
   return (
     <div ref={box} className="vc vc-dock" data-open={open ? '' : undefined} data-testid="voice-dock">
-      {open ? <VoiceCard /> : null}
+      {open ? <VoiceCard onOpen={() => { setOpen(false); onOpen(room); }} /> : null}
       <div className="vc-pill" role="group" aria-label={`Voice room ${room.title}`}>
         <MicPress />
         <button type="button" className="vc-there" aria-expanded={open} aria-label={`${room.title}: ${all.length === 0 ? 'nobody else yet' : all.map(([, one]) => one.name).join(', ')}`} onClick={() => setOpen(!open)} data-testid="voice-there">

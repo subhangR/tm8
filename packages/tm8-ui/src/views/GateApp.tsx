@@ -2936,7 +2936,7 @@ export function GateApp(props: GateAppProps = {}) {
        back to a zoomed phone. */
     return withPendingForms(
       <div className="cv2-root" data-shell="mobile" data-theme={theme === 'dark' ? 'dark' : undefined}>
-        <VoiceDock />
+        <VoiceDock onOpen={(room) => navigateTo({ type: 'entity', ref: room.id, kind: voiceKind.kind })} />
         <MobileShell
           data={data}
           spaceId={data.spaceId}
@@ -3346,7 +3346,7 @@ export function GateApp(props: GateAppProps = {}) {
       className="cv2-root shell-scope"
       data-theme={theme === 'dark' ? 'dark' : undefined}
     >
-      <VoiceDock />
+      <VoiceDock onOpen={(room) => navigateTo({ type: 'entity', ref: room.id, kind: voiceKind.kind })} />
       <div className="shell-root">
         {desktopRedirect && !(data.authRequired || bootBlocking) ? (
           /* D31: a retired address is redirecting into Work this frame; the
