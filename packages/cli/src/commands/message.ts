@@ -711,6 +711,7 @@ function noticeClosedRecipients(cmd: CommandContext, batch: unknown): void {
   const rows = (batch as { delivery?: unknown } | null)?.delivery;
   if (!Array.isArray(rows)) return;
   for (const row of rows as Array<Record<string, unknown>>) {
+    if (row.reason === 'dialog_open' && typeof row.detail === 'string') cmd.out.warn(`notice: ${row.detail}`);
     if (row.reason !== 'recipient_session_closed') continue;
     const detail = typeof row.detail === 'string'
       ? row.detail

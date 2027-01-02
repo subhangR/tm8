@@ -39,6 +39,7 @@ import {
   SpawnError,
   SpawnService,
   PtyHostService,
+  knownAgentConfigDirs,
   PromptSettlementWaiter,
   type GeneralBrowserLaunchProvider,
   type SessionHostPort,
@@ -130,7 +131,7 @@ import { bootPhaseFacts } from './entity-read.js';
 import { createReadStream } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { isAbsolute, relative, resolve as resolvePath, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path';
 import type { Db, DbClaims, Querier } from '../db/types.js';
 import { PgDurableSeqSource } from '../events/seq.js';
 import { DbAgentCredentialHome } from '../credentials/agent-credential-injection.js';
@@ -2175,6 +2176,12 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
       finally { if(status === 'completed' || status === 'failed') await deps.onBrowserSessionEnd?.(sessionId); }
     },
     onPromptSettled: promptSettlement.resolve,
+    // For a session that a host kept while tm8 was away. Of any other its environment says it.
+    claudeConfigDirs: async (sessionId) => [
+      ...(process.env.CLAUDE_CONFIG_DIR ? [process.env.CLAUDE_CONFIG_DIR] : []),
+      ...(deps.dataDir ? [join(deps.dataDir, 'credentials', 'sessions', sessionId, 'anthropic')] : []),
+      ...await knownAgentConfigDirs({ agentTool: 'claude-code', ...(deps.dataDir ? { dataDir: deps.dataDir } : {}) }),
+    ],
     // Same lazy-closure reason as onSessionStatus above: the activity sink also
     // needs the SpawnService that holds the spawner's claims, and for the same
     // identity reason — an idle transition is written by the same RPC, through

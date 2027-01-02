@@ -471,6 +471,22 @@ describe('the Transcript surface', () => {
      * adapter. So this asserts the anchor, because posting to the wrong anchor
      * is the one mistake that would silently stop reaching the terminal.
      */
+    it('says that a message is kept while a dialog waits in the terminal, and not of one that went in', async () => {
+      const sent = (reason?: string) => ({ messageBatchId: 'b', messages: [], delivery: [{ targetMessageId: 'm', targetWorkSessionId: SESSION, status: 'accepted', ...(reason ? { reason } : {}) }] });
+      const postMessage = vi.fn().mockResolvedValueOnce(sent('dialog_open')).mockResolvedValue(sent());
+      const toTerminal = vi.fn();
+      render(<TranscriptSurface seam={seamWith(page(), postMessage)} sessionId={SESSION} liveness="live" onSwitchToTerminal={toTerminal} />);
+      const field = await screen.findByLabelText(/send input to this session/i);
+      fireEvent.change(field, { target: { value: 'wait' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect((await screen.findByTestId('transcript-composer-held')).textContent).toMatch(/your message is kept/i);
+      fireEvent.click(screen.getByRole('button', { name: 'Open the terminal' }));
+      expect(toTerminal).toHaveBeenCalled();
+      fireEvent.change(field, { target: { value: 'go on' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => { expect(screen.queryByTestId('transcript-composer-held')).toBeNull(); });
+    });
+
     it('posts the message anchored on the session, which delivers it to the PTY', async () => {
       const postMessage = vi.fn().mockResolvedValue({ messageBatchId: 'b1', messages: [] });
       const seam = seamWith(page(), postMessage);

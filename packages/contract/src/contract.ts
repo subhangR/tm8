@@ -4348,7 +4348,10 @@ export interface MessageDeliveryDisposition {
   targetMessageId: string;
   targetWorkSessionId: string;
   status: 'accepted' | 'skipped' | 'undelivered';
-  /** Stable slug on `skipped` / `undelivered`; never raw error text. */
+  /**
+   * Stable slug on `skipped` / `undelivered`; never raw error text. On `accepted` only `dialog_open`: the message is
+   * kept, and typed once the dialog in that session's terminal is answered (`detail` says it in words).
+   */
   reason?: string;
   /** Present on `accepted`, to follow the row to its settlement. */
   deliveryId?: string;
