@@ -23,11 +23,9 @@ import {
   MICROS,
   actorOf,
   assembleSummaries,
-  ENTITY_COLUMNS,
-  ENTITY_FROM,
+  readEntityRows,
   iso,
   loadActors,
-  type EntityRow,
 } from '../../entity-read.js';
 import { toCommandResult, type RpcCommandResult } from '../../handlers/entities.js';
 import { runsOnListedFrom } from './runs-on-visibility.js';
@@ -212,11 +210,7 @@ export async function queryEdges(
   if (pageRows.length === 0) return { items: [], nextCursor: null };
 
   const endpointIds = [...new Set(pageRows.flatMap((row) => [row.src_id, row.dst_id]))];
-  const endpointRows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM}
-      where e.id = any($1::uuid[]) and e.deleted_at is null`,
-    [endpointIds],
-  );
+  const endpointRows = await readEntityRows(q, endpointIds, { live: true });
   const summaries = new Map(
     (await assembleSummaries(q, endpointRows, viewerIdentityId)).map((summary) => [summary.id, summary]),
   );

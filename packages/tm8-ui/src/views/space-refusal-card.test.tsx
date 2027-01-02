@@ -16,7 +16,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { CollabError } from '@tm8/contract';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import type { Seam } from '../data/seam';
 import { GateApp } from './GateApp';
 import { BOOT_WARMUP_GRACE_MS } from './boot-warmup';

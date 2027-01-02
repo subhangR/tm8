@@ -108,6 +108,9 @@ export interface ShellSelection {
  * between touch and trackpad modes — and a fork that only watches resize would
  * hold the wrong shell until something else forced a re-render.
  */
+/** The same answer once, for what is done before anything is rendered. */
+export const readShellKind = (): ShellKind => readOverride() ?? shellFor(readEnv());
+
 export function useShellKind(): ShellSelection {
   const [env, setEnv] = useState<ViewportEnv>(readEnv);
   const [override, setOverrideState] = useState<ShellKind | null>(readOverride);

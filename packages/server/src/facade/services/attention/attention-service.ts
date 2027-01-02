@@ -30,7 +30,7 @@ import type { Querier } from '../../../db/types.js';
 import type { RequestContext } from '../../../http/types.js';
 import { claimsFor, commandEnvelope, limitOf, requireUuidParam } from '../../context.js';
 import type { FacadeDeps } from '../../deps.js';
-import { ENTITY_COLUMNS, ENTITY_FROM, MICROS, actorOf, iso, isoOrNull, loadActors, type EntityRow } from '../../entity-read.js';
+import { MICROS, actorOf, iso, isoOrNull, loadActors, readEntityRows, titleOf } from '../../entity-read.js';
 import { loadUniversalSummaries } from '../w2/entities-commands-tracking.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -155,10 +155,7 @@ async function attentionMutationResult(
   raw: AttentionMutationRpcResult,
   viewerIdentityId: string,
 ): Promise<AttentionRequestMutationResult> {
-  const entityRows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = $1 and e.deleted_at is null`,
-    [raw.entityId],
-  );
+  const entityRows = await readEntityRows(q, [raw.entityId], { live: true });
   const entity = (await loadUniversalSummaries(q, entityRows, viewerIdentityId))[0];
   if (!entity) throw new CollabError('not_found', `no such entity: ${raw.entityId}`);
   const requestRows = raw.attentionRequestId
@@ -248,7 +245,10 @@ export class AttentionService {
         ? await q.query<AttentionRequestRow>(
           `select ${ATTENTION_COLUMNS} from public.read_server_warnings($1, $2) ar where ar.points >= $3`, [this.nodeId, spaceId, minPoints ?? 0])
         : [];
-      const items = await attentionRequestsOf(q, [...ofServer, ...pageRows]);
+      const requests = await attentionRequestsOf(q, [...ofServer, ...pageRows]);
+      const roots = new Map((await readEntityRows(q, requests.map((one) => one.rootId ?? one.entityId), { live: true }))
+        .map((row) => [row.id as string, { kind: row.kind, title: titleOf(row) }]));
+      const items = requests.map((one) => ({ ...one, root: roots.get(one.rootId ?? one.entityId) ?? null }));
       const last = pageRows.at(-1);
       return {
         items,

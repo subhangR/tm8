@@ -65,7 +65,7 @@ function recordingQuerier(seen: string[], pageRows: number, countTotal = 999): Q
   return {
     query: async <R>(sql: string): Promise<R[]> => {
       seen.push(sql);
-      if (sql.includes(' as __sort')) {
+      if (sql.includes(' as __sort') || sql.includes('/* entities:rows */')) {
         return Array.from({ length: pageRows }, (_, i) => taskRow(i + 1)) as unknown as R[];
       }
       if (sql.includes('count(*)::int as total')) return [{ total: countTotal }] as unknown as R[];

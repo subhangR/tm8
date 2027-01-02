@@ -15,11 +15,14 @@
  */
 import '../styles/canvas-extra.css';
 import './terminal.css';
+import { part } from '../kit/part';
 
 export { AlwaysDark } from './AlwaysDark';
 export { TerminalChromeStrip, StatusPill } from './TerminalChromeStrip';
 export { TerminalHost, TERMINAL_PLACEHOLDER } from './TerminalHost';
-export { LiveTerminal, type LiveTerminalHandle, type LiveTerminalProps } from './LiveTerminal';
+/* xterm with its drawing and its pictures is half a megabyte, for whoever opens a terminal. */
+export const LiveTerminal = part('The terminal', () => import('./LiveTerminal').then((m) => m.LiveTerminal));
+export type { LiveTerminalHandle, LiveTerminalProps } from './LiveTerminal';
 export { decodeUserVar, type ScreenSignal } from './screenSignals';
 export { TerminalModifierBar, type TerminalModifierBarProps } from './TerminalModifierBar';
 export { useKeyboardInset } from './useKeyboardInset';

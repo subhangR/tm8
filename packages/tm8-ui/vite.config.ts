@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { pwaShell } from './vite-plugin-pwa-shell';
+import { packed } from './vite-plugin-packed';
 import { BUILD_TARGET } from './build-target';
 
 /**
@@ -16,6 +17,9 @@ import { BUILD_TARGET } from './build-target';
  * (src/data/); this is only transport plumbing.
  */
 const target = process.env.TM8_SERVER_ORIGIN ?? 'http://127.0.0.1:4610';
+
+/** What the first page needs whatever it is: React, the text of messages and docs, the shapes of the contract. */
+const LIBRARIES = /\/node_modules\/(react|react-dom|scheduler|zustand|use-sync-external-store|zod|react-markdown|remark-[a-z-]+|rehype-[a-z-]+|micromark[a-z-]*|mdast-util-[a-z-]+|hast-util-[a-z-]+|unist-util-[a-z-]+|unified|vfile|vfile-message|property-information|character-entities|decode-named-character-reference|style-to-js|style-to-object|inline-style-parser|html-url-attributes|comma-separated-tokens|space-separated-tokens|trim-lines|longest-streak|markdown-table|ccount|bail|trough|extend|is-plain-obj|devlop|escape-string-regexp|zwitch|estree-util-is-identifier-name)\/(?!.*\/node_modules\/)/;
 
 /**
  * THIS PACKAGE IS THE PRODUCT UI, served at `/`, and since 2026-09-15 it is the
@@ -70,6 +74,7 @@ export default defineConfig({
      * are runtime-cached: they are wanted less often and `font-display: swap`
      * means their absence costs a repaint, not a broken screen.
      */
+    packed(),
     pwaShell({
       optional: [
         '/manifest.webmanifest',
@@ -110,6 +115,12 @@ export default defineConfig({
    */
   build: {
     target: BUILD_TARGET,
+    rollupOptions: {
+      output: {
+        /* What hardly ever changes, apart from what does with every deploy: after one, a browser loads the smaller half again. */
+        manualChunks: (id) => (LIBRARIES.test(id) ? 'libraries' : undefined),
+      },
+    },
   },
   server: {
     port: 4612,

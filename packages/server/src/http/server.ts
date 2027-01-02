@@ -514,7 +514,7 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
       // Static assets never get a chance to shadow the API surface: an unknown
       // `/v2/...` path is an honest `not_found`, never an index.html with a 200.
       if (!isApiPath && method === 'GET') {
-        if (staticHandler && (await staticHandler.serve(pathname, res))) return;
+        if (staticHandler && (await staticHandler.serve(pathname, res, req.headers['accept-encoding']))) return;
       }
 
       if (method === 'PUT' && FILE_UPLOAD_SUPPORT_PATH.test(pathname) && opts.fileUploadRoute) {

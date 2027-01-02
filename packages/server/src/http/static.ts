@@ -74,8 +74,8 @@ function cacheControlFor(rootDir: string, file: string): string {
 }
 
 export interface StaticHandler {
-  /** Streams the asset and returns true, or returns false to fall through. */
-  serve(pathname: string, res: ServerResponse): Promise<boolean>;
+  /** Streams the asset and returns true, or returns false to fall through. `accepts`: the request's `accept-encoding`. */
+  serve(pathname: string, res: ServerResponse, accepts?: string | string[]): Promise<boolean>;
   readonly rootDir: string;
 }
 
@@ -106,7 +106,7 @@ export function createStaticHandler(uiDir: string): StaticHandler {
 
   return {
     rootDir,
-    async serve(pathname, res) {
+    async serve(pathname, res, accepts) {
       const file = await resolveFile(pathname);
       if (!file) {
         // The frame's error writer merges this into its own headers.
@@ -114,13 +114,17 @@ export function createStaticHandler(uiDir: string): StaticHandler {
         return false;
       }
 
+      // The build lays a packed copy beside each script and stylesheet (`vite-plugin-packed.ts`), a fifth smaller than
+      // what a proxy makes of it on the way, and no work for anybody. Whoever does not know how to open it gets the file.
+      const packed = /\bbr\b/.test(String(accepts ?? '')) && (await statFile(`${file}.br`)) ? `${file}.br` : null;
       res.writeHead(200, {
         ...BASE_SECURITY_HEADERS,
         'content-type': CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
         'cache-control': cacheControlFor(rootDir, file),
+        ...(packed ? { 'content-encoding': 'br', vary: 'accept-encoding' } : {}),
       });
       await new Promise<void>((resolveStream, rejectStream) => {
-        const stream = createReadStream(file);
+        const stream = createReadStream(packed ?? file);
         stream.on('error', rejectStream);
         stream.on('end', resolveStream);
         stream.pipe(res);

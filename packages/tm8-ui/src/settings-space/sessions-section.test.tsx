@@ -11,7 +11,7 @@ import type { AuthSessionListing } from '@tm8/contract';
 import { CollabError } from '@tm8/contract';
 import { signOutOfServer } from '../auth/session';
 import { readServerPass, writeServerPass } from '../auth/pass-store';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { settingsPortFromSeam } from './port';
 import { SessionsSection, sessionLabel, sessionTime } from './SessionsSection';
 import { SettingsShell } from './SettingsShell';

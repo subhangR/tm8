@@ -15,7 +15,7 @@
  * assertions below check the kind of what comes back, not that a call happened.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { kindBySlug } from '../domain/registry';
 import { governancePortFromSeam, PROFILE_SLUG, PROJECT_SLUG } from './port';
 

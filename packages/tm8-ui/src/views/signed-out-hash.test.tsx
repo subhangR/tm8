@@ -35,7 +35,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { CollabError } from '@tm8/contract';
 import { AuthGate } from '../auth';
 import { GateApp } from './GateApp';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import type { Seam } from '../data/seam';
 import { createMemoryTarget } from '../routes';
 import { resetNav } from '../stores/navStore';

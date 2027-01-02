@@ -51,6 +51,8 @@ export interface SymphonyScreenProps {
 }
 
 const NONE: readonly BoardSession[] = [];
+/** The town shows who is at work. Of last time nobody can say that, so it waits. */
+const NO_TASKS: ReadonlyMap<EntityId, SymphonyTask> = new Map();
 const BAR = { width: 300, min: 220, max: 520 };
 
 export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, onBringBack }: SymphonyScreenProps) {
@@ -59,13 +61,14 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   const { oneSurface } = useMobileSurface();
   const board = useWork(reads.board, null, reads.onMoved);
   const sessions = board.data?.sessions ?? NONE;
+  const { kept } = data;
   const attention = useAttentionOptional();
   const requests = useMemo(() => {
     const all = new Map<string, AttentionRequest>();
     for (const row of attention?.queue('all', 'all') ?? []) for (const r of row.requests) all.set(r.id, r);
     return [...all.values()];
   }, [attention]);
-  const here = useSpaceTasks(data.seam, spaceId, sessions, requests, data.nodeKey, { here: true, also: page === 'chats' || page === 'items' ? undefined : id });
+  const here = useSpaceTasks(data.seam, spaceId, board.data || board.failure ? sessions : null, !attention || attention.status !== 'loading' ? requests : null, data.nodeKey, { here: true, also: page === 'chats' || page === 'items' ? undefined : id, kept });
   const { tasks, tree, load } = here;
   const order = useMemo(() => sessionsInOrder(tree), [tree]);
   const memory = useBarMemory(data.nodeKey);
@@ -190,7 +193,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
         {page === 'teammates' ? (
           <div className="dk-page"><h1>Teammates</h1><Teammates data={data} busyWith={running} onOpen={(who) => onPeek(who, 'team_member')} onGive={(who) => { setMate(who); onGo('new'); }} /></div>
         ) : page === 'town' ? (
-          <Town key={spaceId} data={data} here={here} sessions={sessions} reads={reads} spaceName={data.spaces.find((space) => space.id === spaceId)?.name ?? 'This Space'}
+          <Town key={spaceId} data={data} here={here.asOf === null ? here : { ...here, tasks: NO_TASKS, ready: false }} sessions={sessions} reads={reads} spaceName={data.spaces.find((space) => space.id === spaceId)?.name ?? 'This Space'}
             onOpenTask={(one, space) => goIn(space, 'tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
         ) : page === 'items' && id ? (
           <Sheet key={id} opened={{ id, kind: known?.kind ?? 'entity' }} host={host} sessions={sessions} reads={reads} onBringBack={onBringBack} onOpen={(one, kind) => onPeek(one, kind)} onClose={() => onGo('tasks')} />
@@ -204,7 +207,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
             {asideOpen ? <Aside task={shown} open={inAside} room={room - MIDDLE} tree={tree} host={host} reads={reads} doors={doors} onOpen={(one) => setBeside(one ? { of: shown.id, id: one } : null)} onClose={() => memory.set('aside', false)}
               onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek} onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} clear={clear} busyOn={here.busyOn} /> : null}
             </div>
-          ) : <div className="dk-page"><p className="dk-note" role="status">{here.ready && looked ? 'This task is not in this Space, or it was deleted.' : 'Reading the task.'}</p></div>
+          ) : <div className="dk-page"><p className="dk-note" role="status">{here.ready && here.asOf === null && looked ? 'This task is not in this Space, or it was deleted.' : 'Reading the task.'}</p></div>
         ) : (
           <div className="dk-page dk-start">
             <h1>{shown ? 'New sub-task' : 'What do you want done?'}</h1>

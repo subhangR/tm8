@@ -92,6 +92,8 @@ export interface DispatchableRoute {
 }
 
 export interface MessageDeliveryPort {
+  /** The dialog that is open in a session's terminal. Absent: not known. */
+  openDialog?(sessionId: string): Promise<'permission' | 'question' | 'dialog' | null>;
   reserve(intent: {
     messageId: string;
     targetWorkSessionId: string;
@@ -152,7 +154,7 @@ export interface DeliveryDisposition {
   readonly targetMessageId: string;
   readonly targetWorkSessionId: string;
   readonly status: DeliveryDispositionStatus;
-  /** Present on `skipped` and `undelivered`; a stable slug, never raw error text. */
+  /** Present on `skipped` and `undelivered`; a stable slug, never raw error text. On `accepted` only `dialog_open`. */
   readonly reason?: string;
   /** Present on `accepted`, so a caller can follow the row to its settlement. */
   readonly deliveryId?: string;
@@ -170,6 +172,16 @@ const SELF_DELIVERY = 'self_delivery';
 const RESERVE_REFUSED = 'delivery_reserve_refused';
 /** SQL wrote a terminal refusal at reservation time and returned nothing to send. */
 const REFUSED_AT_RESERVATION = 'refused_at_reservation';
+
+/**
+ * A message is not typed while a dialog waits for a person in the terminal: Enter would answer it. The sender is told,
+ * because until somebody answers it, the agent knows nothing of the message.
+ */
+function heldBy(sessionId: string, dialog: 'permission' | 'question' | 'dialog' | null): { reason: string; detail: string } | undefined {
+  if (!dialog) return undefined;
+  const what = { permission: 'asks for a permission', question: 'asks a question', dialog: 'has a dialog open' }[dialog];
+  return { reason: 'dialog_open', detail: `session ${sessionId} ${what} in its terminal; the message is kept and is delivered once that is answered there` };
+}
 
 function logDispatchFailure(
   route: Pick<DispatchableRoute, 'targetMessageId' | 'targetWorkSessionId'>,
@@ -204,12 +216,13 @@ export async function dispatchSessionMessages(
   const record = (
     route: Pick<DispatchableRoute, 'targetMessageId' | 'targetWorkSessionId'>,
     status: DeliveryDispositionStatus,
-    extra?: { reason?: string; deliveryId?: string },
+    extra?: { reason?: string; deliveryId?: string; detail?: string },
   ): void => {
     dispositions.push({
       targetMessageId: route.targetMessageId,
       targetWorkSessionId: route.targetWorkSessionId,
       status,
+      ...(extra?.detail ? { detail: extra.detail } : {}),
       ...(extra?.reason ? { reason: extra.reason } : {}),
       ...(extra?.deliveryId ? { deliveryId: extra.deliveryId } : {}),
     });
@@ -326,6 +339,7 @@ export async function dispatchSessionMessages(
         record(route, 'undelivered', { reason: REFUSED_AT_RESERVATION });
         continue;
       }
+      const dialog = delivery.openDialog?.(route.targetWorkSessionId).catch(() => null) ?? null;
       void delivery.adapter
         .dispatch({
           ...reservation,
@@ -342,7 +356,7 @@ export async function dispatchSessionMessages(
       // `accepted`, not `delivered`: the reservation is durable and the write is
       // in flight. The terminal outcome settles on the row, and the row id is
       // handed back so a caller can follow it there.
-      record(route, 'accepted', { deliveryId: reservation.deliveryId });
+      record(route, 'accepted', { deliveryId: reservation.deliveryId, ...heldBy(route.targetWorkSessionId, await dialog) });
     } catch (error) {
       // `reserve()` itself failing is the one case caught synchronously here;
       // dispatch()'s own failures are caught on its own promise above.

@@ -22,11 +22,9 @@ import type { LoopsClient } from '../../loops/api';
 import type { LoopFormSources } from '../../loops/sources';
 import { LazyPullRequestPage, type MergeDoor, type WorkBoardPort } from '../../agents-board';
 import { pullRequestFactsOf } from '../../pull-requests';
-import { BridgePageBlock } from '../../bridges/BridgePage';
+import { LOADING, part } from '../../kit/part';
 import type { BridgesPort } from '../../bridges/api';
-import { BlueprintBlock } from './BlueprintBlock';
 import { DrawingBlock } from './DrawingBlock';
-import { StoryStaticHost } from '../../story/StoryHost';
 import { StoryMessagesSlot } from '../../story/messages-slot';
 import { QuestionnaireBlock } from '../../forms/QuestionnaireBlock';
 import { PeerRowsBlock } from './PeerRowsBlock';
@@ -35,9 +33,13 @@ import { MembershipBlock, type MembershipAuthoring } from './MembershipBlock';
 import { SettingsHomeLink } from '../SettingsHomeLink';
 import type { ManagedPort } from '../../managed/port';
 import { ManagedBlock } from './ManagedBlock';
-import { ConnectorEntityBlock } from '../../mcp/ConnectorEntityBlock';
 import type { EntityListPanelProps } from '../EntityListPanel';
 import './artifact-viewer.css';
+
+const BridgePageBlock = part('The bridge', () => import('../../bridges/BridgePage').then((m) => m.BridgePageBlock), LOADING);
+const BlueprintBlock = part('The map', () => import('./BlueprintBlock').then((m) => m.BlueprintBlock), LOADING);
+const ConnectorEntityBlock = part('The connector', () => import('../../mcp/ConnectorEntityBlock').then((m) => m.ConnectorEntityBlock), LOADING);
+const StoryStaticHost = part('The story', () => import('../../story/StoryHost').then((m) => m.StoryStaticHost), LOADING);
 
 /**
  * The artifact viewer's port (threaded from the host's seam assignment, like

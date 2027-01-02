@@ -26,7 +26,8 @@
  * (§15.2): `hub` entities get their channel feed, everything else with a
  * detail gets the session chat.
  */
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { THEIRS, part } from '../kit/part';
 import type { ComposerInteractionPolicy, EntityDetail, EntityId } from '@tm8/contract';
 import { getKind } from '../domain';
 import { LazyChannelChatSurface } from '../channel-screen/LazyChannelChatSurface';
@@ -48,10 +49,7 @@ import { KeptChatOutlet } from '../chat-home/keptChatSurface';
  * renderer; a panel that merely COULD hold a chat must not carry that in its
  * own chunk.
  */
-const LazyChatThreadSurface = lazy(async () => {
-  const module = await import('../chat-home/ChatHomeSurface');
-  return { default: module.ChatHomeSurface };
-});
+const LazyChatThreadSurface = part('The chat', () => import('../chat-home/ChatHomeSurface').then((m) => m.ChatHomeSurface), THEIRS);
 
 /** The surfaces this slot can compose. All four expected entrants have now
  *  landed, each with its own composer and one resolver arm. */

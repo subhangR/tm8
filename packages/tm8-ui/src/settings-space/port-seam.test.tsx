@@ -15,7 +15,7 @@
  *      is therefore usually editing the shipped default.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { SHIPPED_DEFAULT_MENU } from '../domain';
 import { memberKindRef, roleOf, settingsPortFromSeam } from './port';
 import { draftConfig, isDirty, startDraft } from './menu-edit';

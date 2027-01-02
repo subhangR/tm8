@@ -13,7 +13,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { IdentityProfileView } from '@tm8/contract';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import type { IdentityView } from '../data/seam';
 import { settingsPortFromSeam } from './port';
 import {

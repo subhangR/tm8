@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { EntityFeedPage, PostMessageInput } from '@tm8/contract';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { taskGuideLines } from '../fixtures';
 import { ChannelScreen } from './ChannelScreen';
 

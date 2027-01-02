@@ -7,7 +7,7 @@
  * skills, then the parent chain's), because the fixture serves none.
  */
 import type { EntityId, EntitySummary, LaunchDefaultItem, LaunchDefaultsResult } from '@tm8/contract';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 
 const TEAM: readonly { key: string; title: string; on?: string; identity: string; memories?: readonly string[]; skills?: readonly string[]; suggested?: readonly string[]; capabilities?: Record<string, unknown> }[] = [
   {

@@ -60,7 +60,8 @@ export function pwaShell(options: PwaShellOptions = {}): Plugin {
         // The entry chunk and the single stylesheet it pulls in: the exact set
         // the browser needs before it can paint anything at all. Every other
         // chunk in here is behind a dynamic import and is runtime-cached.
-        if (chunk.type === 'chunk' && chunk.isEntry) critical.add(`/${fileName}`);
+        // The entry cannot run without what it imports outright, so that is in it too.
+        if (chunk.type === 'chunk' && chunk.isEntry) for (const needed of [fileName, ...chunk.imports]) critical.add(`/${needed}`);
         if (chunk.type === 'asset' && fileName.endsWith('.css')) critical.add(`/${fileName}`);
       }
 

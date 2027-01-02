@@ -7,6 +7,7 @@ import {
 } from '@tm8/contract';
 import type { FacadeDeps } from '../facade/deps.js';
 import type { HandlerRegistry } from '../facade/registry.js';
+import type { McpAccountNotes } from './definitions.js';
 import { claimsFor } from '../facade/context.js';
 import type { RequestContext } from '../http/types.js';
 import { requireHumanSession } from '../facade/handlers/w2/credentials.js';
@@ -52,6 +53,8 @@ export interface McpRuntimeHandlerOptions {
   * MCP token then resolves nowhere at all.
   */
  onEndpoint?(route:McpEndpointRoute):void;
+ /** Handed over for the list of connectors, which has their accounts in it on request (`McpAccountNotes`). */
+ onLimitedAccess?(limited:NonNullable<McpAccountNotes['limitedAccess']>):void;
  /** The body cap the endpoint reads under; defaults to the frame's 1 MiB. */
  maxBodyBytes?:number;
 }
@@ -88,6 +91,7 @@ export function registerMcpRuntimeHandlers(registry:HandlerRegistry,deps:FacadeD
    catch{return row;}
   });
  };
+ options.onLimitedAccess?.(limitedAccess);
  const definition=async(claims:DbClaims,id:string)=>{const view=await options.definition(claims,id);return {id:view.id,spaceId:view.spaceId,version:view.securityRevision ?? view.version,...view.definition};};
  const google=new GoogleFirstPartyHost(options.google??{client:()=>undefined});
  const hosts=new Map<string,FirstPartyOAuthHost>(GOOGLE_FIRST_PARTY.map(service=>[service.catalogId,google]));

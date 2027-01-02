@@ -7,7 +7,7 @@ import { registerLabelHandlers } from '../labels/handlers.js';
 import { registerLoopRunHandlers } from '../loops/run-handlers.js';
 import type { ToolRuntime } from '../tools/runtime.js';
 import { registerMcpRuntimeHandlers, type McpRuntimeHandlerOptions } from '../mcp/handlers.js';
-import { registerMcpDefinitionHandlers } from '../mcp/definitions.js';
+import { registerMcpDefinitionHandlers, type McpAccountNotes } from '../mcp/definitions.js';
 import { registerMcpAuditHandlers } from '../mcp/audit.js';
 import { registerMcpTokenHandlers } from '../mcp/tokens.js';
 import { registerMcpRegistryHandlers, type McpRegistryClient } from '../mcp/registry.js';
@@ -302,7 +302,8 @@ export function registerFacadeHandlers(
    * `entities.get` and `entities.children` disagree about the same row.
    */
   registerW2EntitiesCommandsTrackingHandlers(registry, facade, deps.loops);
-  registerMcpDefinitionHandlers(registry, facade);
+  const mcpAccounts: McpAccountNotes = {};
+  registerMcpDefinitionHandlers(registry, facade, mcpAccounts);
   registerMcpAuditHandlers(registry, facade);
   // §5.5: `mcp.tokens.*` is mounted unconditionally, like the audit read. It
   // needs no MCP runtime — it mints and revokes rows — and a node whose
@@ -321,7 +322,7 @@ export function registerFacadeHandlers(
   // Loops PR2: runNow and runs.*, sharing the scheduler's executor port. Mounted here, beside
   // registerLoopHandlers, so the W1 source inventory (tools/conformance) counts its registrations.
   registerLoopRunHandlers(registry, facade, deps.loops);
-  if (deps.mcp) registerMcpRuntimeHandlers(registry, facade, deps.mcp);
+  if (deps.mcp) registerMcpRuntimeHandlers(registry, facade, { ...deps.mcp, onLimitedAccess: (limited) => { mcpAccounts.limitedAccess = limited; } });
   // Attention v2: the one attention module owns every attentionRequests.* op.
   registerAttentionHandlers(registry, facade, deps.telemetry?.nodeId);
   registerW2IdentitySpacesHandlers(registry, facade);

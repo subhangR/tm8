@@ -5,14 +5,14 @@ import {
   ConflictBanner,
   DocSource,
   RefusalHost,
-  RichBody,
   SaveActions,
   SaveWord,
   useDocSave,
   type DocAttach,
-  roundTrips,
   type SaveCodec,
 } from '../../doc-edit';
+import { RichBody } from '../../doc-edit/rich/RichBody';
+import { roundTrips } from '../../doc-edit/rich/markdown';
 import type { MarkdownFileHref } from '../../kit';
 import type { TriggerOption } from '../../rich-input';
 import { DisabledIconControl } from '../honesty/DisabledWithReason';

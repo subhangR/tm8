@@ -4,12 +4,14 @@ import { ToolCreateControl } from '../tools/ToolCreateControl';
 import type { CommandResult, EntityId, SpaceId } from '@tm8/contract';
 import type { KindConfig } from '../domain';
 import type { Seam } from '../data/seam';
-import { LoopCreateButton } from '../loops/LoopForm';
+import { part } from '../kit/part';
 import { creatableKind, placeholderTitleFor, type AuthoringCommands } from './commands';
 import { HeaderCreateControl } from './HeaderCreateControl';
 import { FileUploadCreateControl } from './FileUploadCreateControl';
 import { NewTaskControl } from './NewTaskControl';
 import type { NewTaskHandle } from './useNewTask';
+
+const LoopCreateButton = part('This form', () => import('../loops/LoopForm').then((m) => m.LoopCreateButton));
 
 /**
  * The registry-selected create flow.

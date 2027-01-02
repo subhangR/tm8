@@ -5,7 +5,7 @@
  * lesson `files/port-seam.test.tsx` records).
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { EXPLORER_REASONS, LIBRARY_ROOT_ID, filesExplorerPortFromSeam } from './port';
 
 async function portAndSpace() {

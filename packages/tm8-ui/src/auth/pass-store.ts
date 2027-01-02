@@ -35,6 +35,7 @@
  * the registry sees the real origin (the viewer signs in again; nothing
  * breaks, nothing leaks).
  */
+import { forgetKept } from '../data/kept';
 import { LOCAL_SERVER_ID, readActiveServerId } from '../servers/server-key';
 
 /** The account half of a stored pass — what the server said at issuance. */
@@ -198,6 +199,8 @@ export function noteSpaceSessionsEnforced(serverId: string): void {
   const key = passKeyFor(serverId);
   if (all[key] === true) return;
   writeRecord(SPACE_SESSIONS_ENFORCED_KEY, { ...all, [key]: true });
+  // Nothing of a server like this stays on the device (`data/kept.ts`).
+  forgetKept(serverId);
 }
 
 /** The server advertised a mode below `enforce`: drop a marker left from before. */

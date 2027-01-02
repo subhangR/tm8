@@ -529,7 +529,9 @@ export type McpSessionProvenance = z.infer<typeof McpSessionProvenanceSchema>;
 
 export const McpProxyRequestInputSchema = z.object({ sessionId: Id, serverId: Id, message: z.record(z.unknown()) }).strict();
 
-export const McpServerListResultSchema = z.object({ items: z.array(McpServerViewSchema), nextCursor: z.string().nullable(), allowed: z.object({ register: z.boolean(), attach: z.boolean() }).strict() }).strict();
+/** `accounts`, when asked for with `accounts=1`: what `mcp.credentials.list` says of each connector on the page, by its id, in this one read. */
+export const McpServerListResultSchema = z.object({ items: z.array(McpServerViewSchema), nextCursor: z.string().nullable(), allowed: z.object({ register: z.boolean(), attach: z.boolean() }).strict(),
+  accounts: z.record(z.array(McpCredentialViewSchema)).optional() }).strict();
 export type McpServerListResult = z.infer<typeof McpServerListResultSchema>;
 export const McpCredentialRotateInputSchema = z.object({ ...Command, credentialId: Id, secret: z.string().min(1).max(65536) }).strict();
 

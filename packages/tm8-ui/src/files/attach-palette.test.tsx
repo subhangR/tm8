@@ -17,7 +17,7 @@ import { AttachPalette } from './AttachPalette';
 import { AttachmentStrip } from './AttachmentStrip';
 import { paletteLinks, stripLinks } from './palette';
 import { attachmentsPortFromSeam, PALETTE_SEARCH_LIMIT } from './port';
-import { createFixtureSeam, FIXTURE_SPACE_ID } from '../data';
+import { createFixtureSeam, FIXTURE_SPACE_ID } from '../data/fixtures/seam-fixture';
 import { getKind, type AttachPaletteRow } from '../domain';
 import { fixtureDetails, taskUuidTitle } from '../fixtures';
 

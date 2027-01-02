@@ -946,6 +946,8 @@ export interface AttentionRequest {
   seenByMe?: boolean;
   /** The roll-up root it counts against: itself, or the task of a work session / form. */
   rootId?: EntityId;
+  /** The name of that root, as the list read it, so that a reader needs no read for each. Null: it cannot be read. Only in the list. */
+  root?: { kind: string; title: string } | null;
   level?: AttentionLevel;
   actionType?: AttentionActionType;
   /** The member it is assigned to; null when unassigned (counts only in "all"). */
@@ -1274,6 +1276,10 @@ export interface Connections {
  * `summary` replaces `edges` for a group that is counted, not listed: a
  * credential's incoming `runs_on` (the sessions that ran on it) is listed only
  * by `operation`, which applies its own gate.
+ *
+ * With `operation: 'entities.connections'` the group is the messages on an
+ * entity, of which `edges` has the newest: `count` is how many there are, each
+ * message in one group only, and `nextCursor` reads on from there.
  */
 export interface EdgeGroupSummary { count: number; operation: string }
 export interface EdgeGroup { type: string; direction: 'outgoing'|'incoming'; label: string; edges: EdgeView[]; nextCursor?: Cursor; summary?: EdgeGroupSummary }
@@ -4342,7 +4348,10 @@ export interface MessageDeliveryDisposition {
   targetMessageId: string;
   targetWorkSessionId: string;
   status: 'accepted' | 'skipped' | 'undelivered';
-  /** Stable slug on `skipped` / `undelivered`; never raw error text. */
+  /**
+   * Stable slug on `skipped` / `undelivered`; never raw error text. On `accepted` only `dialog_open`: the message is
+   * kept, and typed once the dialog in that session's terminal is answered (`detail` says it in words).
+   */
   reason?: string;
   /** Present on `accepted`, to follow the row to its settlement. */
   deliveryId?: string;

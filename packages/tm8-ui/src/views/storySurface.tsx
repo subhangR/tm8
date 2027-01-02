@@ -12,10 +12,12 @@
 import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
-import { StoryLiveHost } from '../story/StoryHost';
+import { LOADING, part } from '../kit/part';
 import type { StoryRunner } from '../story/props';
 import type { StoryFilterRoute } from '../story/StoryPage';
 import { navStore, useNavStore } from '../stores/navStore';
+
+const StoryLiveHost = part('The story', () => import('../story/StoryHost').then((m) => m.StoryLiveHost), LOADING);
 
 export interface StorySurfaceOptions {
   /** The entity whose details the host has open beside the story — its aux id. */

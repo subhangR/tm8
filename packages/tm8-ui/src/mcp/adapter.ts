@@ -261,15 +261,17 @@ export function createMcpPort(http: HttpClient, seam: Pick<Seam, 'query' | 'conn
     return edges;
   }
   /** Every connector the Space has, paged. Shared by the catalog read and the import diff. */
-  async function allServers(targetId?: string, teamMemberId?: string) {
+  async function allServers(targetId?: string, teamMemberId?: string, withAccounts = false) {
     const items: McpServerView[] = [];
+    const accounts = new Map<string, McpCredentialView[]>();
     let cursor: string | undefined;
     let allowed = { register: false, attach: false };
     do {
-      const page = await http.call<McpServerListResult>('mcp.servers.list', { params: { spaceId }, query: { targetId: targetId ?? teamMemberId, limit: 100, cursor } });
+      const page = await http.call<McpServerListResult>('mcp.servers.list', { params: { spaceId }, query: { targetId: targetId ?? teamMemberId, limit: 100, cursor, ...(withAccounts ? { accounts: 1 } : {}) } });
+      for (const [id, rows] of Object.entries(page.accounts ?? {})) accounts.set(id, rows);
       items.push(...page.items); allowed = page.allowed; cursor = page.nextCursor ?? undefined;
     } while (cursor);
-    return Object.assign(items, { allowed });
+    return Object.assign(items, { allowed, accounts });
   }
   const command = () => ({ clientMutationId: `mcp-${crypto.randomUUID()}` });
   /** Per scope: the list's last answer to "may this viewer attach here" — decides whether the optional reads go out with it. */
@@ -293,7 +295,7 @@ export function createMcpPort(http: HttpClient, seam: Pick<Seam, 'query' | 'conn
         http.call<McpResolveResult>('mcp.resolve', { params: { spaceId }, body: { spaceId, ...(targetId ? { targetIds: [targetId] } : {}), ...(teamMemberId ? { teamMemberId } : {}) } }),
         targetId ? attachments(targetId) : Promise.resolve([]),
       ] as const);
-      const listing = allServers(targetId, teamMemberId);
+      const listing = allServers(targetId, teamMemberId, true);
       const early = known ? optional() : null;
       const items = await listing;
       const attach = items.allowed.attach;
@@ -304,7 +306,8 @@ export function createMcpPort(http: HttpClient, seam: Pick<Seam, 'query' | 'conn
       const resolved = resolving?.status === 'fulfilled' ? resolving.value.selections : [];
       const attached = attaching?.status === 'fulfilled' ? attaching.value : [];
       const servers = await Promise.all(items.map(async server => {
-        const accounts = server.definition.auth.type === 'none' ? [] : await http.call<McpCredentialView[]>('mcp.credentials.list', { params: { serverId: server.id } });
+        // The list brings them along. A node from before that is asked for each.
+        const accounts = server.definition.auth.type === 'none' ? [] : items.accounts.get(server.id) ?? await http.call<McpCredentialView[]>('mcp.credentials.list', { params: { serverId: server.id } });
         return viewOf(server, accounts);
       }));
       return { servers, attachedServerIds: attached.map(e => e.serverId), defaults: resolved.map(s => ({ serverId: s.server.id, ...(s.credentialId ? { credentialId: s.credentialId } : {}) })), canRegister: items.allowed.register, canAttach: attach };

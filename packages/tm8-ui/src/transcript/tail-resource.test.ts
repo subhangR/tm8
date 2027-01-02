@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntityId, SessionTranscriptPage } from '@tm8/contract';
 import type { TranscriptFeed, TranscriptOpts } from '../data/seam';
-import { loadOlderTail, subscribeTail, type TailSnapshot } from './tail-resource';
+import { EMPTY_TAIL, loadOlderTail, subscribeTail, type TailSnapshot } from './tail-resource';
 
 const SESSION = '01900000-0000-7000-8000-0000000000a1' as EntityId;
 interface Rec { at: number; end: number; said: string | null }
@@ -252,14 +252,35 @@ describe('with a server that tells', () => {
     expect(shown()).toEqual(['a', 'b', 'c', 'x', 'y']);
     first.close();
 
-    watch(s.seam);
+    /* A page that never saw it: what it holds begins with the conversation of now. */
+    const other = { ...s.seam };
+    watch(other);
     await tick(0);
     expect(shown()).toEqual(['x', 'y']);
     expect(snap.hasOlder).toBe(true);
-    loadOlderTail(s.seam, SESSION);
+    loadOlderTail(other, SESSION);
     await tick(0);
     expect(shown()).toEqual(['a', 'b', 'c', 'x', 'y']);
     expect(snap.hasOlder).toBe(false);
+  });
+
+  it('shows at once what was there to whoever comes back, and then what came in the meantime', async () => {
+    const s = newServer();
+    s.say('a', 'b');
+    watch(s.seam).close();
+    const first = watch(s.seam);
+    await tick(0);
+    first.close();
+    const asked = s.watching.length;
+    s.say('c');
+    await tick(60_000);
+    expect(s.watching).toHaveLength(asked);
+
+    snap = EMPTY_TAIL;
+    watch(s.seam);
+    expect(shown()).toEqual(['a', 'b']);
+    await tick(0);
+    expect(shown()).toEqual(['a', 'b', 'c']);
   });
 
   it('stops being told when the last one looks away, and when the session has ended', async () => {
