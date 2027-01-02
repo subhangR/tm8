@@ -1,4 +1,4 @@
-/** THE VOICE ROOMS OF A SPACE, over its list: who is in each, and one press to go in. Only where the server has voice, and there are some. */
+/** THE VOICE ROOMS OF A SPACE, over its list, where it has more than one: who is in each, and one press to go in. A single one is behind Talk, on the line of the Space. */
 import type { EntityId, SpaceId } from '@tm8/contract';
 import { call, Face, useCall, useRooms, VoiceIcon } from '../voice';
 import type { BarProps } from './Bar';
@@ -17,7 +17,7 @@ function RoomList({ data, spaceId, onPeek, there }: Parameters<typeof Rooms>[0] 
   const all = useKindTree(data.seam, spaceId, 'voice_channel', true, data.kept);
   const now = useCall();
   const { voice } = data.seam;
-  if (!voice || all.roots.length === 0) return null;
+  if (!voice || all.roots.length < 2) return null;
   const rooms = [...all.roots].sort((a, b) => a.title.localeCompare(b.title));
   return (
     <ul className="dk-rooms" aria-label="Voice rooms" data-testid="symphony-rooms">
