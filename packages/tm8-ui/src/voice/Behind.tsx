@@ -4,7 +4,8 @@ import type { EntityId, EntitySummary, SpaceId, VoiceTalkSettings } from '@tm8/c
 import type { Seam } from '../data/seam';
 import { setAloud, tellRoom, useRoomTalk } from './room-talk';
 
-const LIVE = new Set(['spawning', 'running', 'idle']);
+/** `hidden`: it runs, and is not this person's to open. */
+const LIVE = new Set(['spawning', 'running', 'idle', 'hidden']);
 /** One that answers many, and does little itself. */
 const LIKES = ['Coordinator', 'Dispatcher'];
 const MODEL = 'claude-sonnet-5-6';

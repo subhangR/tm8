@@ -153,6 +153,10 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
     const next = follow(store.getState(), place);
     if (next) store.setState(next);
   }, [store, place, spaceId]);
+  /* A voice room has no sheet that reads it. Its tab wants its name. */
+  const { pull } = data;
+  const inRoom = page === 'items' && id !== undefined && call.room?.id === id;
+  useEffect(() => { if (inRoom && id) pull?.(id); }, [inRoom, id, pull]);
   const known = id ? (shown ? { title: shown.title, kind: 'task' } : data.detailOf(id) ?? null) : null;
   useEffect(() => {
     if (!known) return;

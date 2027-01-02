@@ -88,6 +88,7 @@
 .vc-lines__end { height: 1px; }
 .vc-proposals { display: flex; flex-direction: column; gap: 10px; }
 .vc-write { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--pn-line-2); border-radius: 12px; background: var(--pn-surface, var(--pn-x-page-bg)); }
+.vc-write > .dt-host { flex: 1; min-width: 0; }
 .vc-write textarea { font-size: max(16px, var(--pn-fs-body, 16px)); }
 @media (max-width: 900px) { .vc-inside { display: flex; flex-direction: column; } .vc-inside > .vc-card { order: -1; } }
 [data-shell='mobile'] .vc .vc-btn { min-height: 40px; }

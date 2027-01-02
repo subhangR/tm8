@@ -63,10 +63,10 @@ function Talk({ spaceId }: { spaceId: SpaceId }) {
       {now.cards.length > 0 ? <div className="vc-proposals">{[...now.cards].reverse().map((card) => <Proposal key={card.id} card={card} spaceId={spaceId} />)}</div> : null}
       {now.others > 0 ? <p className="vc-quiet">{now.others === 1 ? 'One more card is shown to somebody else.' : `${now.others} more cards are shown to others.`}</p> : null}
       {problem ? <p className="vc-says" role="alert">{problem}</p> : null}
-      <form className="vc-write dt-host" onSubmit={send}>
-        <textarea rows={1} value={words} maxLength={1000} disabled={!now.session} placeholder={now.session ? 'Write to tm8' : 'Connect a session to write to tm8'} aria-label="Write to tm8" onChange={(event) => setWords(event.target.value)}
+      <form className="vc-write" onSubmit={send}>
+        <div className="dt-host dt-line"><textarea rows={1} value={words} maxLength={1000} disabled={!now.session} placeholder={now.session ? 'Write to tm8' : 'Connect a session to write to tm8'} aria-label="Write to tm8" onChange={(event) => setWords(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event); }} />
-        {now.session ? <Mic /> : null}
+        {now.session ? <Mic /> : null}</div>
         <button type="submit" className="vc-btn vc-btn--main" disabled={!now.session || !words.trim()}>Send</button>
       </form>
     </section>

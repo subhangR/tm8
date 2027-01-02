@@ -125,7 +125,7 @@ export function Bar(props: BarProps) {
         {before === 'end' ? <div className="dk-drop" /> : null}
       </div>
       {picking ? <PickBar picking={picking} clear={props.clear} onPick={setPicking} /> : null}
-      {props.phone ? null : <VoicePlace onOpen={(room) => onGo(room.spaceId, 'items', room.id)} />}
+      {props.phone ? null : <VoicePlace shown={page === 'items' ? id : undefined} onOpen={(room) => onGo(room.spaceId, 'items', room.id)} />}
     </nav>
   );
 }

@@ -13,11 +13,12 @@ import './voice.css';
 
 const places = createStore<{ n: number }>(() => ({ n: 0 }));
 
-/** The card in a place of the page's own. */
-export function VoicePlace({ onOpen }: { onOpen(room: RoomRef): void }) {
+/** The card in a place of the page's own. `shown`: what has the page; the room itself has the card there. */
+export function VoicePlace({ shown, onOpen }: { shown?: string | undefined; onOpen(room: RoomRef): void }) {
   const now = useCall();
   useEffect(() => { places.setState(({ n }) => ({ n: n + 1 })); return () => places.setState(({ n }) => ({ n: n - 1 })); }, []);
   const { room } = now;
+  if (room && room.id === shown) return null;
   return room || now.problem ? <div className="vc vc-place"><VoiceCard onOpen={room ? () => onOpen(room) : undefined} /></div> : null;
 }
 

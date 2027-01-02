@@ -51,6 +51,7 @@ export function Proposal({ card, spaceId }: { card: Card; spaceId: SpaceId }) {
     <article className="vc-proposal" data-state={card.state} data-testid="voice-proposal">
       <p className="vc-quiet">{card.kind === 'add' ? <>Add to “{card.taskTitle}”</> : 'New task'}{card.forName ? `, for ${card.forName}` : ''}</p>
       {open ? <textarea ref={box} rows={1} value={title} maxLength={240} aria-label={card.kind === 'add' ? 'What to add' : 'Title of the task'} onChange={(event) => setTitle(event.target.value)} /> : <p className="vc-proposal__title">{card.title}</p>}
+      {card.text ? <p>{card.text}</p> : null}
       {card.from && card.from.replace(/^[^:]*: /, '') !== title ? <p className="vc-quiet">{card.from}</p> : null}
       {problem ? <p className="vc-says" role="alert">{problem}</p> : null}
       {open ? (

@@ -62,7 +62,7 @@ async function listen(): Promise<void> {
     });
     return listen();
   }
-  await ears.start(track, dictation.getState().language);
+  await ears.start(track, dictation.getState().language, [...state!.others.values()].map((one) => one.name));
 }
 export const fetchEars = () => ears?.fetch();
 

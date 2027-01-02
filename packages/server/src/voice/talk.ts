@@ -47,12 +47,13 @@ export interface TalkPorts {
   nudge(roomId: EntityId): void;
   /** Null: no key for a decision model, so nothing is asked after a sentence. */
   judgeFor(by: Speaker, spaceId: SpaceId): Promise<Judge | null>;
-  known(spaceId: SpaceId): Promise<Known>;
-  session(spaceId: SpaceId, sessionId: EntityId): Promise<{ title: string; status: string } | null>;
+  known(by: Speaker, spaceId: SpaceId): Promise<Known>;
+  /** As that person may see it. */
+  session(by: Speaker, spaceId: SpaceId, sessionId: EntityId): Promise<{ title: string; status: string } | null>;
   /** As that person. Answers the id of the message. */
   post(by: Speaker, sessionId: EntityId, body: string): Promise<string>;
   /** What the session answered to those messages, oldest first. */
-  replies(toMessageIds: readonly string[]): Promise<readonly Reply[]>;
+  replies(by: Speaker, toMessageIds: readonly string[]): Promise<readonly Reply[]>;
   load(roomId: EntityId): Promise<VoiceTalkSettings | null>;
   save(roomId: EntityId, settings: VoiceTalkSettings): Promise<void>;
   log?(message: string): void;
@@ -132,7 +133,7 @@ export class VoiceTalk {
 
   async set(at: { id: EntityId; title: string; spaceId: SpaceId }, by: Speaker, change: Partial<VoiceTalkSettings>): Promise<VoiceTalkState> {
     const room = await this.open(at, by);
-    if (change.sessionId && !(await this.ports.session(room.spaceId, change.sessionId))) throw new CollabError('not_found', 'no such session in this Space');
+    if (change.sessionId && !(await this.ports.session(by, room.spaceId, change.sessionId))) throw new CollabError('not_found', 'no such session in this Space');
     const settings = { ...room.settings, ...change };
     if (settings.sessionId !== room.settings.sessionId) Object.assign(room, { told: false, sentIds: [], waitingSince: null });
     room.settings = settings;
@@ -222,7 +223,8 @@ export class VoiceTalk {
 
   private async view(room: Room, by: Speaker): Promise<VoiceTalkState> {
     const { sessionId } = room.settings;
-    const session = sessionId ? await this.ports.session(room.spaceId, sessionId) : null;
+    /* Somebody else may have connected one that this person may not open. It answers them all the same. */
+    const session = sessionId ? await this.ports.session(by, room.spaceId, sessionId) ?? { title: 'A session you cannot open', status: 'hidden' } : null;
     const open = room.cards.filter((card) => card.state === 'open');
     const mine = (card: Room['cards'][number]) => card.seenBy === null || card.seenBy === by.memberId;
     return {
@@ -254,7 +256,7 @@ export class VoiceTalk {
     const judge = await this.ports.judgeFor(by, room.spaceId);
     room.judged = judge !== null;
     if (!judge) { room.worth = true; return; }
-    const known = await this.ports.known(room.spaceId);
+    const known = await this.ports.known(by, room.spaceId);
     const at = room.lines.indexOf(line);
     const found = await judge({ line: { name: line.name, text: line.text }, before: room.lines.slice(Math.max(0, at - 8), at).map(({ name, text }) => ({ name, text })), known });
     if (!found) { room.worth = true; return; }
@@ -299,7 +301,7 @@ export class VoiceTalk {
         room.worth = false;
         room.news = room.news.slice(news.length);
         room.waitingSince = why === 'called' ? now : room.waitingSince;
-        this.hear(room);
+        this.hear(room, by);
       } catch (cause) {
         this.ports.log?.(`[voice] the talk did not reach session ${sessionId}: ${cause instanceof Error ? cause.message : String(cause)}`);
         room.said = [...room.said, { id: randomUUID(), text: 'The session could not be reached. Choose another one.', at: new Date(now).toISOString() }].slice(-30);
@@ -309,11 +311,12 @@ export class VoiceTalk {
   }
 
   /** Looks for answers as long as the room stands. */
-  private hear(room: Room): void {
-    room.timers.replies ??= setInterval(() => {
+  private hear(room: Room, by: Speaker): void {
+    clearInterval(room.timers.replies);
+    room.timers.replies = setInterval(() => {
       if (room.asking) return;
       room.asking = true;
-      void this.ports.replies(room.sentIds).then((all) => {
+      void this.ports.replies(by, room.sentIds).then((all) => {
         const fresh = all.filter((one) => !room.seen.has(one.id));
         if (fresh.length === 0) return;
         for (const one of fresh) {

@@ -40,6 +40,7 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
   /** While the page itself speaks, its words are not the person's. */
   let deaf = false;
   let right = (text: string) => text;
+  let expected: readonly string[] = [];
 
   const give = (n: number, language: Language) => {
     const text = right(wordsToText(sure.slice(0, n), language));
@@ -49,7 +50,7 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
     if (/[\p{L}\p{N}]/u.test(text)) d.onSentence(text, level);
   };
   const heard = (message: FromSpeech) => {
-    if (message.type === 'progress') return d.onPhase({ is: 'fetching', done: message.done / message.total });
+    if (message.type === 'progress') return d.onPhase(message.done < message.total ? { is: 'fetching', done: message.done / message.total } : { is: 'hearing' });
     if (message.type === 'failed') { stop(); worker?.terminate(); worker = null; return d.onPhase({ is: 'problem', why: message.why === 'network' ? 'The files for writing down could not be fetched.' : message.why === 'checksum' ? 'What arrived is not the file that was checked.' : `This browser cannot write down what you say (${message.detail}).` }); }
     if (message.type !== 'words' || message.run !== run || !wants) return;
     const { language } = wants;
@@ -75,7 +76,7 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
     right = corrector(words);
     const at = ++run;
     sure = []; open = [];
-    tell({ type: 'start', run: at, language, hints: hints(words) });
+    tell({ type: 'start', run: at, language, hints: [hints(words), ...expected].filter(Boolean).join(', ') });
     try {
       const got = await takeSound(new MediaStream([track]), (sound) => {
         if (deaf) return;
@@ -100,7 +101,9 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
   }
 
   return {
-    async start(track: MediaStreamTrack, language: Language): Promise<void> {
+    /** `names`: of the people in the room, which speech gets wrong most. */
+    async start(track: MediaStreamTrack, language: Language, names: readonly string[] = []): Promise<void> {
+      expected = names;
       if (wants?.track === track && wants.language === language) return;
       stop();
       wants = { track, language };

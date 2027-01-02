@@ -878,11 +878,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   };
 
   /** Voice rooms, where there is a voice server. What it tells goes only to those who have the Space open. */
-  const voice = config.livekit && db && owner
+  const voice = config.livekit && db
     ? createVoice({
         livekit: config.livekit,
         db,
-        nodeClaims: async () => { const nodeOwner = await owner(); return { identityId: nodeOwner.identityId, nodeAdmin: nodeOwner.isNodeAdmin }; },
         claimsOf: wsClaimsFor,
         registry,
         judgeKey: async (claims, spaceId) => (await jevKeyFor?.(claims, { spaceId })) ?? null,

@@ -17,8 +17,6 @@ import { VoiceTalk, type Speaker } from './talk.js';
 export interface VoiceDeps {
   readonly livekit: LiveKitConfig;
   readonly db: Db;
-  /** For what nobody asks for: a webhook has no person behind it. */
-  readonly nodeClaims: () => Promise<DbClaims>;
   readonly claimsOf: (identity: RequestIdentity) => Promise<DbClaims>;
   readonly registry: HandlerRegistry;
   /** The key for the decision model, as Ask Jev takes it. */
@@ -32,22 +30,16 @@ export interface Voice { readonly roster: VoiceRoster; readonly talk: VoiceTalk;
 
 export function createVoice(d: VoiceDeps): Voice {
   const livekit = createLiveKitRooms(d.livekit);
-  const node = async <R extends object>(sql: string, params: readonly unknown[]): Promise<R[]> => d.db.query<R>(await d.nodeClaims(), sql, params);
+  /** For what nobody asks for: a webhook has no person behind it (516). */
+  const worker: DbClaims = { backgroundJob: 'voice.rooms' };
+  const as = async <R extends object>(by: Speaker, sql: string, params: readonly unknown[]): Promise<R[]> => d.db.query<R>(await d.claimsOf(by.identity), sql, params);
   const judges = new Map<string, Judge>();
 
   const roster: VoiceRoster = new VoiceRoster({
     livekit,
     factsOf: async (voiceChannelId, memberIds) => {
-      const [room] = await node<{ space_id: string; members: string[] }>(
-        `select v.space_id, array(
-             select m.entity_id::text from public.members m
-              where m.space_id = v.space_id and m.status = 'active' and m.entity_id::text = any($2::text[])
-           ) as members
-           from public.voice_channels v join public.entities e on e.id = v.entity_id and e.deleted_at is null
-          where v.entity_id::text = $1`,
-        [voiceChannelId, memberIds],
-      );
-      return room ? { spaceId: room.space_id, members: new Set(room.members) } : null;
+      const room = await d.db.rpc<{ spaceId: SpaceId; members: string[] } | null>(worker, 'internal.voice_room_facts', [voiceChannelId, memberIds]);
+      return room ? { spaceId: room.spaceId, members: new Set(room.members) } : null;
     },
     publish: d.publish,
     onRoom: (id) => talk.changed(id),
@@ -65,12 +57,12 @@ export function createVoice(d: VoiceDeps): Voice {
       judges.set(key, judge);
       return judge;
     },
-    known: async (spaceId) => {
+    known: async (by, spaceId) => {
       const [tasks, people] = await Promise.all([
-        node<{ id: EntityId; title: string }>(
+        as<{ id: EntityId; title: string }>(by,
           `select e.id, t.title from public.tasks t join public.entities e on e.id = t.entity_id
             where e.space_id = $1 and e.deleted_at is null and e.status_category in ('to_do', 'in_progress') order by e.activity_at desc limit 60`, [spaceId]),
-        node<{ id: EntityId; name: string; agent: boolean }>(
+        as<{ id: EntityId; name: string; agent: boolean }>(by,
           `select m.entity_id as id, coalesce(m.display_name, u.display_name) as name, false as agent
              from public.members m left join public.user_profiles u on u.identity_id = m.identity_id where m.space_id = $1 and m.status = 'active'
            union all
@@ -78,17 +70,15 @@ export function createVoice(d: VoiceDeps): Voice {
       ]);
       return { tasks, people: people.filter((one) => one.name) };
     },
-    session: async (spaceId, sessionId) => (await node<{ title: string; status: string }>(
+    session: async (by, spaceId, sessionId) => (await as<{ title: string; status: string }>(by,
       `select w.title, w.status from public.work_sessions w join public.entities e on e.id = w.entity_id where w.entity_id = $1 and e.space_id = $2 and e.deleted_at is null`, [sessionId, spaceId]))[0] ?? null,
     post: (by, sessionId, body) => post(d.registry, by, sessionId, body),
-    replies: async (ids) => (ids.length === 0 ? [] : (await node<{ id: string; text: string; at: Date | string }>(
+    replies: async (by, ids) => (ids.length === 0 ? [] : (await as<{ id: string; text: string; at: Date | string }>(by,
       `select m.entity_id as id, m.body as text, m.created_at as at from public.messages m
         join public.entities a on a.id = m.author_id and a.kind = 'team_member'
        where m.root_message_id = any($1::uuid[]) and m.redacted_at is null order by m.created_at`, [ids])).map((one) => ({ ...one, at: new Date(one.at).toISOString() }))),
-    load: async (roomId) => (await node<{ settings: VoiceTalkSettings }>('select settings from public.voice_talk_settings where voice_channel_id = $1', [roomId]))[0]?.settings ?? null,
-    save: async (roomId, settings) => {
-      await node('insert into public.voice_talk_settings (voice_channel_id, settings) values ($1, $2::jsonb) on conflict (voice_channel_id) do update set settings = excluded.settings, updated_at = now()', [roomId, JSON.stringify(settings)]);
-    },
+    load: (roomId) => d.db.rpc<VoiceTalkSettings | null>(worker, 'internal.voice_talk_settings_read', [roomId]),
+    save: (roomId, settings) => d.db.rpc<void>(worker, 'internal.voice_talk_settings_write', [roomId, JSON.stringify(settings)]),
     log: d.log,
   });
 
@@ -98,7 +88,6 @@ export function createVoice(d: VoiceDeps): Voice {
     talkRoute: createVoiceTalkRoute({
       talk,
       whoIsAt: async (identity, roomId) => d.db.tx(await d.claimsOf(identity), async (q) => {
-        // Without this the deployment's own role would pass every policy (facade/services/voice.ts).
         await q.query('set local role tm8_app');
         const [row] = await q.query<VoiceChannelRow>(VOICE_ROOM_SQL, [roomId]);
         return row?.member_id ? { spaceId: row.space_id as SpaceId, title: row.name, memberId: row.member_id, name: row.display_name ?? 'Someone' } : null;

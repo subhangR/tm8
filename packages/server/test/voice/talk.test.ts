@@ -21,7 +21,7 @@ function setUp(options: { judge?: (text: string) => Judgement | null; settings?:
     nudge: vi.fn(),
     judgeFor: async () => (options.judge ? async ({ line }) => options.judge!(line.text) : null),
     known: async () => known,
-    session: async (_, id) => (id === 'gone' ? null : { title: 'Main', status: 'running' }),
+    session: async (_, __, id) => (id === 'gone' ? null : { title: 'Main', status: 'running' }),
     post: async (by, _, body) => { posts.push({ by: by.name, body }); return `m${posts.length}`; },
     replies: async () => replies,
     load: async () => ({ sessionId: 's' as EntityId, onSubject: true, afterPauseSec: null, everyMin: null, atEnd: true, ...options.settings }),
