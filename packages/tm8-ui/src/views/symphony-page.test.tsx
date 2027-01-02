@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** TM8 SYMPHONY OVER THE APP: one bar and one panel, one press from words to a session, a task with what matters of it, and the way into the whole app. Driven through the real GateApp and router. */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 // The shell loads these when they are opened. They are here already, so no test waits for them.
 import '../symphony/SymphonyScreen';
 import { NOW, board, session, workPort } from '../agents-board/work-board.testkit';
@@ -95,28 +96,20 @@ describe('TM8 Symphony', () => {
     await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/tasks/${taskIds![0]}`));
   });
 
-  it('the plus takes a title in place, Enter makes the sub-task and opens its launch, and its session reports to the one above', async () => {
-    mount('/symphony');
-    const above = (await rows())[0]!.dataset['task']!;
-    cleanup(); resetNav(); resetPhoneHistory();
-    const { target, seam } = mount('/symphony', { work: session(1, { id: sessionLive.id as never, title: 'Draw the map', task: { id: above, title: 'Above', status: 'working' } }) });
-    await rows();
-    await waitFor(() => expect(rowOf(above)).toBeTruthy());
-    const create = vi.spyOn(seam.commands, 'createEntity');
-    const spawn = vi.spyOn(seam.commands, 'spawn');
-    fireEvent.click(within(rowOf(above)).getAllByTestId('symphony-add')[0]!);
-    const field = within(await screen.findByTestId('symphony-name')).getByRole('textbox');
-    expect(document.activeElement).toBe(field);
-    fireEvent.change(field, { target: { value: 'Only the rivers' } });
-    fireEvent.submit(field.closest('form')!);
-    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ kind: 'task', title: 'Only the rivers', parentId: above })));
-    await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^${AT}/symphony/launch/`)));
-    // Nothing runs before the person says so in the dialog.
-    expect(spawn).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('button', { name: /^Launch/ }, { timeout: 5_000 }));
-    await waitFor(() => expect(spawn).toHaveBeenCalledOnce(), { timeout: 5_000 });
-    expect(spawn.mock.calls[0]![0]).toMatchObject({ parentSessionId: sessionLive.id, mode: 'coordinated-worker' });
-    await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^${AT}/symphony/tasks/`)));
+  it('the left has one row for a task, whatever is in it: how many, and a sub-task that is open marks the row of its task and leads back up', async () => {
+    const { target, seam } = mount('/symphony');
+    const id = (await rows())[0]!.dataset['task']!;
+    const make = async (title: string, under: string) => createdIdOf(await seam.commands.createEntity(newEntityInput(SPACE as never, 'task', title, under as never)))!;
+    const part = await make('A part of it', id);
+    await make('Another part', id);
+    await waitFor(() => expect(rowOf(id).querySelector('.dk-count')?.textContent).toMatch(/^[1-9]/));
+    expect(rowOf(part)).toBeNull();
+    act(() => target.setHash(`${AT}/symphony/tasks/${part}`));
+    const up = await screen.findByTestId('symphony-above', {}, { timeout: 8_000 });
+    expect(rowOf(part)).toBeNull();
+    expect(rowOf(id).querySelector('[data-current]')).not.toBeNull();
+    fireEvent.click(up);
+    await waitFor(() => expect(target.getHash()).toBe(`${AT}/symphony/tasks/${id}`));
   });
 
   it('a box for a new task is always there on top of a Space: Enter makes it and opens its launch, Escape empties it', async () => {
@@ -164,6 +157,28 @@ describe('TM8 Symphony', () => {
     expect(within(view).queryByTestId('symphony-reply')).toBeNull();
     fireEvent.click(within(view).getByTestId('symphony-timeline'));
     expect(await within(view).findByTestId('symphony-reply')).toBeTruthy();
+  });
+
+  it('a task that could not be read is read again by itself when the network is back', async () => {
+    const { seam } = mount('/symphony');
+    const row = (await rows())[0]!;
+    const real = seam.messages.bind(seam);
+    let down = true;
+    seam.messages = async (...asked) => { if (down) throw new Error('too busy'); return real(...asked); };
+    press(row);
+    const view = await screen.findByTestId('symphony-task');
+    expect(await within(view).findByText(/could not read this task|could not be read again/)).toBeTruthy();
+    down = false;
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(within(view).queryByText(/could not read this task|could not be read again/)).toBeNull());
+  });
+
+  it('that a page is an older one is a line over it: the places that show a page put it above, in no column of its own', () => {
+    const css = readFileSync('src/symphony/symphony.css', 'utf8');
+    for (const place of ['.dk-hosted', '.dk-sheet__page', '.dk-talk__chat']) {
+      expect(css.split('\n').find((line) => line.startsWith(`${place} {`)), place).toContain('flex-direction: column');
+    }
+    expect(css).toContain(':is(.dk-hosted, .dk-sheet__page, .dk-talk__chat) > .page-age { flex: none; }');
   });
 
   it('has tabs: a task pressed with ⌘ opens beside the one that is there, and closing it leads back', async () => {
@@ -339,19 +354,22 @@ describe('TM8 Symphony', () => {
     } finally { wide.mockRestore(); vi.unstubAllGlobals(); }
   });
 
-  it('the plus of a task leads into the box of the third panel, and what is named there is set up over the task, which stays', async () => {
+  it('the third panel has a box for a new sub-task, which is set up over the task, and its session reports to the one above', async () => {
     const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1_400);
     vi.stubGlobal('ResizeObserver', class { constructor(private readonly hear: () => void) {} observe() { this.hear(); } unobserve() {} disconnect() {} });
     try {
-      const { target, seam } = mount('/symphony');
+      mount('/symphony');
+      const id = (await rows())[0]!.dataset['task']!;
+      cleanup(); resetNav(); resetPhoneHistory();
+      const { target, seam } = mount('/symphony', { work: session(1, { id: sessionLive.id as never, title: 'Draw the map', task: { id, title: 'Above', status: 'working' } }) });
       await rows();
-      const id = createdIdOf(await seam.commands.createEntity(newEntityInput(SPACE as never, 'task', 'Has no parts yet', null)))!;
       await waitFor(() => expect(rowOf(id)).not.toBeNull());
       press(rowOf(id));
-      const plus = await screen.findByTestId('symphony-subtask-new', {}, { timeout: 8_000 });
+      fireEvent.click(await screen.findByTestId('symphony-aside-close', {}, { timeout: 8_000 }));
+      await waitFor(() => expect(screen.queryByTestId('symphony-aside')).toBeNull());
       const at = target.getHash();
-      expect(screen.queryByTestId('symphony-aside')).toBeNull();
-      fireEvent.click(plus);
+      // The plus of the task opens the panel, with the cursor in the box.
+      fireEvent.click(screen.getByTestId('symphony-subtask-new'));
       const field = within(await screen.findByTestId('symphony-aside')).getByRole('textbox', { name: 'New sub-task' });
       await waitFor(() => expect(document.activeElement).toBe(field));
       const create = vi.spyOn(seam.commands, 'createEntity');
@@ -361,8 +379,11 @@ describe('TM8 Symphony', () => {
       const launch = await screen.findByRole('button', { name: /^Launch/ }, { timeout: 5_000 });
       expect(target.getHash()).toBe(at);
       const spawn = vi.spyOn(seam.commands, 'spawn');
+      // Nothing runs before the person says so in the dialog.
+      expect(spawn).not.toHaveBeenCalled();
       fireEvent.click(launch);
       await waitFor(() => expect(spawn).toHaveBeenCalledOnce(), { timeout: 5_000 });
+      expect(spawn.mock.calls[0]![0]).toMatchObject({ parentSessionId: sessionLive.id, mode: 'coordinated-worker' });
       await waitFor(() => expect(screen.queryByRole('button', { name: /^Launch/ })).toBeNull());
       expect(target.getHash()).toBe(at);
       expect(await within(screen.getByTestId('symphony-aside')).findByText('The first part')).toBeTruthy();

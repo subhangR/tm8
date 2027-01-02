@@ -19,7 +19,7 @@ const FAILED: Readonly<Record<string, string>> = {
 };
 const FILTERS = { all: 'Everything', model: 'Decision model', claude: 'Claude', cards: 'Cards' } as const;
 type Filter = keyof typeof FILTERS;
-const IN: Readonly<Record<Filter, readonly VoiceEvent['what'][] | null>> = { all: null, model: ['decided'], claude: ['sent', 'held', 'answered', 'trouble'], cards: ['card', 'pressed'] };
+const IN: Readonly<Record<Filter, readonly VoiceEvent['what'][] | null>> = { all: null, model: ['decided'], claude: ['sent', 'held', 'woke', 'answered', 'trouble'], cards: ['card', 'pressed'] };
 
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 const seconds = (ms: number) => `${(ms / 1_000).toFixed(ms < 10_000 ? 1 : 0)} s`;
@@ -55,9 +55,9 @@ export function Happening({ spaceId }: { spaceId: SpaceId }) {
 /** One line on top: what it does this moment, and the sums. */
 function Now({ now }: { now: VoiceTalkState }) {
   const { asked, failed, usd, wrong } = now.spent;
-  const doing = now.waitsSince ? <>Claude is on it, <Since at={now.waitsSince} /></> : now.deciding > 0 ? 'Deciding' : now.on ? 'Listening' : 'Not listening';
+  const doing = now.waking ? 'Claude is waking up' : now.waitsSince ? <>Claude is on it, <Since at={now.waitsSince} /></> : now.deciding > 0 ? 'Deciding' : now.on ? 'Listening' : 'Not listening';
   return (
-    <div className="vc-now" data-busy={now.waitsSince !== null || now.deciding > 0 || undefined}>
+    <div className="vc-now" data-busy={now.waking || now.waitsSince !== null || now.deciding > 0 || undefined}>
       <strong role="status">{doing}</strong>
       <span>{now.unsent === 1 ? '1 sentence' : `${now.unsent} sentences`} not sent to Claude yet</span>
       <span>{asked === 1 ? '1 question' : `${asked} questions`} to the decision model, {money(usd)}{failed > 0 ? `, ${failed} without an answer` : ''}{wrong > 0 ? `, ${wrong} marked as wrong` : ''}</span>
@@ -82,6 +82,7 @@ function Line({ one, now, spaceId }: { one: VoiceEvent; now: VoiceTalkState; spa
       </>
     );
     case 'held': return <p><b>Not sent to Claude</b> {HELD[one.because]}</p>;
+    case 'woke': return <p><b>Claude</b> {one.anew ? 'its session could not be continued, so a new one was started' : 'its session had ended and was continued'}<small> in {seconds(one.ms)}</small></p>;
     case 'answered': return <p><b>Claude</b> {one.text}{one.ms !== null ? <small> after {seconds(one.ms)}</small> : null}</p>;
     case 'card': return <p><b>Card</b> {one.title} <small>from {one.by === 'claude' ? 'Claude' : MODEL[one.by]}</small></p>;
     case 'pressed': return <p><b>{one.name}</b> pressed {one.end === 'done' ? 'Create' : 'No'}: {one.title}</p>;

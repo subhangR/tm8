@@ -49,11 +49,11 @@ export function Behind({ seam, spaceId, name }: { seam: Seam; spaceId: SpaceId; 
   return (
     <section className="vc-behind" aria-label="Who answers, and when" data-testid="voice-behind">
       <h2>Who answers</h2>
-      {session && !over ? (
-        <p className="vc-row"><span>{session.title || 'A session'} <small>{session.status}</small></span><button type="button" className="vc-btn" onClick={() => set({ sessionId: null })}>Disconnect</button></p>
+      {session ? (
+        <p className="vc-row"><span>{session.title || 'A session'} <small>{over ? 'has ended. The next message continues it' : session.status}</small></span><button type="button" className="vc-btn" onClick={() => set({ sessionId: null })}>Disconnect</button></p>
       ) : (
         <>
-          <p className="vc-quiet">{over ? 'Its session has ended. ' : ''}A running Claude session answers when somebody says tm8. Without one, nothing that is said goes further than this room.</p>
+          <p className="vc-quiet">A running Claude session answers when somebody says tm8. Without one, nothing that is said goes further than this room.</p>
           <p className="vc-row">
             <select aria-label="Teammate" value={mate} onChange={(event) => setMate(event.target.value)}>{mates.map((one) => <option key={one.id} value={one.id}>{one.title}</option>)}</select>
             <button type="button" className="vc-btn vc-btn--main" disabled={busy || !mate} onClick={() => void start()} data-testid="voice-start-session">{busy ? 'Starting' : 'Start a session'}</button>

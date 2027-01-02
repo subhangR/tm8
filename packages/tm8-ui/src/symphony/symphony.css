@@ -97,8 +97,10 @@
 .dk-waits button:hover { background: var(--pn-hover); }
 .dk-waits .dk-row__title { flex: 1; }
 .dk-waits .dk-quiet { white-space: nowrap; }
-.dk-hosted { flex: 1; min-height: 0; min-width: 0; display: flex; }
+.dk-hosted { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .dk-hosted > * { flex: 1; min-width: 0; min-height: 0; }
+/* That a page is an older one is a line over it, and not a half of it. */
+:is(.dk-hosted, .dk-sheet__page, .dk-talk__chat) > .page-age { flex: none; }
 
 .dk-box { border: 1px solid var(--pn-line-2); border-radius: 12px; padding: 12px; background: var(--pn-surface, var(--pn-x-page-bg)); }
 .dk-box:focus-within { border-color: var(--pn-ink-2); }
@@ -209,7 +211,7 @@
 .dk-menu__named .pn-overflow__meta { padding: 6px 10px; color: var(--dk-mute); font: inherit; }
 
 .dk-sheet__body { position: relative; flex: 1; min-height: 0; display: flex; }
-.dk-sheet__page { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.dk-sheet__page { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .dk-sheet__page > * { flex: 1; min-width: 0; min-height: 0; }
 .dk .dk-sheet__page > .pn-panel { border: 0; border-radius: 0; background: none; box-shadow: none; }
 /* The sheet has a Close of its own, which is there also when what it shows could not be read. */
@@ -256,7 +258,7 @@
 .dk-talk__scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 14px var(--dk-gutter); display: flex; flex-direction: column; gap: 14px; }
 .dk-talk__scroll > * { flex: none; }
 .dk-talk__scroll > :first-child { margin-top: auto; }
-.dk-talk__chat { flex: 1; min-height: 0; display: flex; }
+.dk-talk__chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dk-talk__chat > * { flex: 1; min-width: 0; min-height: 0; }
 
 /* Not enough room beside the text: the contents open over it. With the chat there this comes sooner. */
@@ -346,6 +348,10 @@
 /* In the bar: a title that is being typed, and small boxes. */
 .dk-name { box-sizing: border-box; padding: 3px 4px 3px 0; }
 .dk .dk-name input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--pn-ink-2); border-radius: 8px; background: var(--pn-x-page-bg); font-size: max(var(--pn-fs-sm), 13px); }
+/* From a sub-task back up to the task it is a part of. */
+.dk .dk-up { flex: 0 1 auto; min-width: 0; max-width: 180px; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 4px; border-radius: 6px; font-size: var(--pn-fs-sm); color: var(--dk-mute); }
+.dk .dk-up:hover { color: var(--pn-ink); background: var(--pn-hover); }
+.dk-up > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* One that is always there is quiet until somebody types. */
 .dk .dk-name[data-stays] input { border-color: var(--pn-line-2); background: transparent; }
 .dk .dk-name[data-stays] input:hover { border-color: var(--dk-mute); }

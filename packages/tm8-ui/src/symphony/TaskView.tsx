@@ -22,6 +22,7 @@ import { useNow } from '../kit/time';
 import { useLastWords } from '../transcript/last-words';
 import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
+import { useReadAgain } from '../views/useReadAgain';
 import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask, type Tree } from './symphony-model';
 import { TaskPage } from './TaskPage';
 import { readOutputs } from './outputs';
@@ -92,6 +93,7 @@ function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: Enti
     return () => { closed = true; stop(); trigger.dispose(); };
   }, [read, seam, taskId, sessionId, kept, key]);
   const again = () => run.current();
+  useReadAgain(state.failed, again);
   return !state.ready && last ? { page: last.data, ready: true, asOf: last.at, failed: state.failed, again } : { ...state, asOf: null, again };
 }
 
@@ -120,11 +122,14 @@ export interface TaskViewProps {
   onGone(): void;
   /** It stands in the panel beside another task: a way back, and one to have it whole. */
   within?: { onBack(): void; onFull(): void } | undefined;
-  /** The panel beside it with its sub-tasks: how many there are, and whether it is there. */
-  aside?: { count: number; open: boolean; onTurn(): void } | undefined;
+  /** The task it is a part of. */
+  above?: SymphonyTask | undefined;
+  /** The panel beside it with its sub-tasks, and whether it is there. Without one they stand on its own page. */
+  aside?: { open: boolean; onTurn(): void } | undefined;
 }
 
-export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onStart, onBringBack, onChanged, clear, busyOn, onGone, within, aside }: TaskViewProps) {
+export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onStart, onBringBack, onChanged, clear, busyOn, onGone, within, above, aside }: TaskViewProps) {
+  const kids = tree.kids.get(task.id)?.length ?? 0;
   const { data } = host;
   const { session } = task;
   const { oneSurface } = useMobileSurface();
@@ -181,6 +186,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
           <IconButton art="back" label="Previous session (←)" off={place.of < 2} onPress={() => onStep(-1)} tag="symphony-previous" />
           <IconButton art="next" label="Next session (→)" off={place.of < 2} onPress={() => onStep(1)} tag="symphony-next" />
         </>}
+        {above && !within ? <button type="button" className="dk-up" title={`Part of ${above.title}`} onClick={() => onOpenTask(above.id)} data-testid="symphony-above"><span>{above.title}</span>/</button> : null}
         <RobotOf session={session} size={22} />
         <h2 title={task.title}>{task.title}</h2>
         <span className="dk-word" data-group={task.was ? undefined : task.group}>{task.word}</span>
@@ -193,7 +199,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
           <button type="button" aria-pressed={look === 'details'} title="The task" aria-label="The task" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
         </div>
         {within ? <IconButton art="open" label="Open it whole" onPress={within.onFull} tag="symphony-aside-full" /> : <>
-        {aside ? <button type="button" className="dk-btn dk-subs" aria-pressed={aside.open} title={aside.open ? 'Hide the sub-tasks' : 'Show the sub-tasks beside it'} onClick={aside.onTurn} data-testid="symphony-aside-turn"><Icon art="aside" />{aside.count}</button> : null}
+        {aside || kids > 0 ? <button type="button" className="dk-btn dk-subs" aria-pressed={aside ? aside.open : undefined} title={!aside ? 'Its sub-tasks' : aside.open ? 'Hide the sub-tasks' : 'Show the sub-tasks beside it'} aria-label={`Sub-tasks: ${kids}`} onClick={aside ? aside.onTurn : () => setLook('details')} data-testid="symphony-aside-turn"><Icon art="aside" />{kids > 0 ? kids : null}</button> : null}
         <IconButton art="plus" label="Add a sub-task" onPress={onSubTask} tag="symphony-subtask-new" />
         <IconButton art="archive" label="Archive" off={clear.busy || task.was === true} onPress={() => void clear.archive([task]).then(() => { if (asideOf(data.nodeKey).getState().gone.has(task.id)) onGone(); })} tag="symphony-archive" />
         {task.group !== 'done' ? <button type="button" className="dk-btn" disabled={clear.busy || task.was} onClick={() => void clear.done([task], { busyOn })} data-testid="symphony-done">Mark done</button>

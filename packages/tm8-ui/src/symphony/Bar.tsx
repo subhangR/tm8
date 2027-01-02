@@ -1,7 +1,7 @@
 /**
  * THE ONE BAR: every Space, in the order the person gives them, and under each one line of icons: its teammates, tasks,
- * sessions, docs and the rest. The one that is pressed fills the list below, as a tree. The plus of a Space makes any of
- * them, the plus of a row makes one inside it. The arrow beside a Space opens the whole app.
+ * sessions, docs and the rest. The one that is pressed fills the list below. Tasks are one row each, and what is
+ * in one stands beside it. The plus of a Space makes any of them. The arrow beside a Space opens the whole app.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { EntityId, EntityKind, SpaceId } from '@tm8/contract';
@@ -22,8 +22,7 @@ import { KindLine, KindList, MakeMenu, type Make } from './Kinds';
 import { NameNew } from './NameNew';
 import { Rooms } from './Rooms';
 import { TalkButton } from './TalkButton';
-import { readOutputs, useOutputs } from './outputs';
-import { Icon, IconButton, Outputs } from './parts';
+import { Icon, IconButton } from './parts';
 import { useReorder } from './reorder';
 import { RobotOf } from './Robot';
 import { useTasksElsewhere, type SpaceTasks } from './space-tasks';
@@ -200,7 +199,7 @@ function Trees({ group, roots, aside = false, ...props }: RowsProps & { group: G
   if (roots.length === 0) return null;
   return (
     <>
-      {shown.length > 0 ? <ul data-group={group}>{shown.map((task) => <Row key={task.id} task={task} depth={0} stands={group} aside={aside} {...props} />)}</ul> : null}
+      {shown.length > 0 ? <ul data-group={group}>{shown.map((task) => <Row key={task.id} task={task} stands={group} aside={aside} {...props} />)}</ul> : null}
       {roots.length > shown.length ? <button type="button" className="dk-more" onClick={() => setLimit(limit + 25)}>{roots.length - shown.length} {aside ? 'for later' : MORE[group]}</button> : null}
     </>
   );
@@ -212,49 +211,33 @@ function holds(root: SymphonyTask, { id, all }: Pick<RowsProps, 'id' | 'all'>): 
   return false;
 }
 
-/** Something in it runs or asks, or is on the screen: such a tree is open until the person closes it. */
-function lively(task: SymphonyTask, { all, id }: Pick<RowsProps, 'all' | 'id'>, depth = 0): boolean {
-  return depth < 30 && (all.tree.kids.get(task.id) ?? []).some((kid) => kid.id === id || kid.group === 'needs' || kid.group === 'working' || lively(kid, { all, id }, depth + 1));
-}
-
-/** `stands`: where its tree stands in the list, for one at the top. */
-function Row({ task, depth, stands, aside = false, ...props }: RowsProps & { task: SymphonyTask; depth: number; stands?: Group; aside?: boolean }) {
-  const { all, memory, page, id, spaceId, naming, onName, onGo, onTab, clear, picking, onPick } = props;
-  const one: Clearable = { id: task.id, title: task.title, session: task.session, group: stands ?? task.group };
+/** One row for one task, whatever is in it: its sub-tasks stand beside it, on the right. `stands`: where its tree stands in the list. */
+function Row({ task, stands, aside = false, ...props }: RowsProps & { task: SymphonyTask; stands: Group; aside?: boolean }) {
+  const { all, page, id, spaceId, onGo, onTab, clear, picking, onPick } = props;
+  const one: Clearable = { id: task.id, title: task.title, session: task.session, group: stands };
   const how: How = { after: all.load, busyOn: all.busyOn };
   const finished = task.group === 'done';
   const choosing = picking?.spaceId === spaceId && !finished ? picking : null;
   const picked = choosing?.picked.has(task.id) ?? false;
   const turn = () => { if (!choosing) return; const next = new Map(choosing.picked); if (picked) next.delete(task.id); else next.set(task.id, one); onPick({ ...choosing, picked: next }); };
-  const kids = all.tree.kids.get(task.id) ?? [];
-  const current = id === task.id && (page === 'tasks' || page === 'launch');
-  const open = memory.isOpen(task.id) ?? (current || lively(task, props));
-  const named = naming?.under === task.id;
+  const kids = all.tree.kids.get(task.id)?.length || task.share?.kids || 0;
+  const here = (page === 'tasks' || page === 'launch') && holds(task, props);
   const live = !task.was && task.session && !isOver(task.session) ? task.session : null;
   /* Nothing is settled on what may have changed since. */
   const wait = clear.busy || task.was === true;
-  const opens = kids.length > 0 || task.made > 0 || task.session !== null;
-  const { more } = all;
-  /* What is remembered as open came without its sub-tasks. */
-  useEffect(() => { if (open) void more(task.id).catch(() => undefined); }, [open, more, task.id]);
   return (
     <li data-testid="symphony-row" data-task={task.id}>
-      <div className="dk-row" data-current={current || undefined} style={{ paddingInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step))` }}>
-        <button type="button" className="dk-turn" data-open={open || undefined} aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} what is in ${task.title}`} hidden={!opens} onClick={() => memory.set(task.id, !open)}><Icon art="turn" size={12} /></button>
+      <div className="dk-row" data-current={here || undefined} style={{ paddingInlineStart: 4 }}>
         {choosing ? <button type="button" className="dk-check" role="checkbox" aria-checked={picked} aria-label={`Choose ${task.title}`} onClick={turn}>{picked ? <Icon art="done" size={12} /> : null}</button>
           : <button type="button" className="dk-check dk-check--mark" disabled={wait} aria-label={finished ? `Open ${task.title} again` : `Mark ${task.title} done`} title={finished ? 'Open again' : 'Mark done'} onClick={() => void (finished ? clear.back(one, how) : clear.done([one], how))} data-testid="symphony-row-done"><Mark task={task} /><Icon art={finished ? 'undo' : 'done'} size={13} /></button>}
-        <button type="button" className="dk-row__main" aria-current={current ? 'page' : undefined} title={`${task.title}: ${task.word}`} {...resting(() => readAhead(props.data, spaceId, task))} {...apart(choosing ? turn : () => onGo(spaceId, 'tasks', task.id), choosing ? turn : () => onTab({ spaceId, page: 'tasks', id: task.id }, task.title, 'task'))}>
-          <span className="dk-row__title">{task.title}</span><span className="dk-sr">{task.word}</span>{live ? <RobotOf session={live} size={20} /> : null}
+        <button type="button" className="dk-row__main" aria-current={here ? 'page' : undefined} title={`${task.title}: ${task.word}${kids > 0 ? `, ${kids} sub-task${kids === 1 ? '' : 's'}` : ''}`} {...resting(() => readAhead(props.data, spaceId, task))} {...apart(choosing ? turn : () => onGo(spaceId, 'tasks', task.id), choosing ? turn : () => onTab({ spaceId, page: 'tasks', id: task.id }, task.title, 'task'))}>
+          <span className="dk-row__title">{task.title}</span><span className="dk-sr">{task.word}</span>{kids > 0 ? <span className="dk-count" data-waits={stands === 'needs' && task.group !== 'needs' ? '' : undefined}>{kids}</span> : null}{live ? <RobotOf session={live} size={20} /> : null}
         </button>
         {choosing ? null : <>
-          {aside ? <IconButton art="undo" label={`Bring ${task.title} back to the list`} onPress={() => void clear.back(one)} tag="symphony-row-back" /> : depth === 0 && !finished ? <IconButton art="time" label={`Put ${task.title} off for later`} off={wait} onPress={() => clear.later([one])} tag="symphony-row-later" /> : null}
+          {aside ? <IconButton art="undo" label={`Bring ${task.title} back to the list`} onPress={() => void clear.back(one)} tag="symphony-row-back" /> : !finished ? <IconButton art="time" label={`Put ${task.title} off for later`} off={wait} onPress={() => clear.later([one])} tag="symphony-row-later" /> : null}
           <IconButton art="archive" label={`Archive ${task.title}`} off={wait} onPress={() => void clear.archive([one], how)} tag="symphony-row-archive" />
         </>}
-        <IconButton art="plus" label={`Add a sub-task to ${task.title}`} onPress={() => onName(named ? null : { spaceId, under: task.id, kind: 'task' })} tag="symphony-add" />
       </div>
-      {named ? <NameHere {...props} under={task.id} depth={depth + 1} kind="task" /> : null}
-      {open && opens ? <MadeOn task={task} depth={depth} {...props} /> : null}
-      {open && kids.length > 0 ? <ul>{kids.map((kid) => <Row key={kid.id} task={kid} depth={depth + 1} {...props} />)}</ul> : null}
     </li>
   );
 }
@@ -272,14 +255,4 @@ function Mark({ task }: { task: SymphonyTask }): ReactNode {
         : <circle cx="8" cy="8" r="5.6" strokeDasharray="2.2 2.6" />}
     </svg>
   );
-}
-
-/** What was made on a task, with a look inside. */
-function MadeOn({ task, depth, data, spaceId, id, onTab, onPeek }: RowsProps & { task: SymphonyTask; depth: number }) {
-  const { seam } = data;
-  const sessionId = (task.session?.id ?? null) as EntityId | null;
-  const read = useCallback(() => readOutputs(seam, spaceId, task.id, sessionId), [seam, spaceId, task.id, sessionId]);
-  const all = useOutputs(seam, read, [task.id, sessionId].filter(Boolean).join(' '), spaceId, data.kept);
-  if (!all || all.length === 0) return null;
-  return <div style={{ marginInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step) + 24px)` }}><Outputs small all={all} data={data} current={id} onOpen={(e, inTab) => (inTab ? onTab({ spaceId, page: 'items', id: e.id }, e.title, e.kind) : onPeek(e.id, e.kind, spaceId))} /></div>;
 }

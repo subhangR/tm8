@@ -1,6 +1,6 @@
 /** VOICE, PUT TOGETHER: the voice server, the live list, and the talk, with what each needs of the database. */
 import { randomUUID } from 'node:crypto';
-import { getOperation, type EntityId, type MessageBatchResult, type PostMessageInput, type SpaceId, VOICE_TALK_TOPIC, type VoiceDecider, type VoiceRoomsFrame, type VoiceTalkSettings } from '@tm8/contract';
+import { getOperation, type EntityId, type ExecutionResumeInput, type ExecutionSpawnInput, type ExecutionSpawnResult, type OperationName, type MessageBatchResult, type PostMessageInput, type SpaceId, VOICE_TALK_TOPIC, type VoiceDecider, type VoiceRoomsFrame, type VoiceTalkSettings } from '@tm8/contract';
 
 import type { Db, DbClaims } from '../db/types.js';
 import type { HandlerRegistry } from '../facade/registry.js';
@@ -76,6 +76,28 @@ export function createVoice(d: VoiceDeps): Voice {
     },
     session: async (by, spaceId, sessionId) => (await as<{ title: string; status: string }>(by,
       `select w.title, w.status from public.work_sessions w join public.entities e on e.id = w.entity_id where w.entity_id = $1 and e.space_id = $2 and e.deleted_at is null`, [sessionId, spaceId]))[0] ?? null,
+    wake: async (by, spaceId, sessionId, title) => {
+      const clientMutationId = `voice-${randomUUID()}`;
+      try {
+        await command(d.registry, by, 'execution.resume', { clientMutationId } satisfies ExecutionResumeInput, { id: sessionId });
+        return { sessionId, anew: false };
+      } catch (cause) { d.log(`[voice] session ${sessionId} could not be continued: ${cause instanceof Error ? cause.message : String(cause)}`); }
+      const [was] = await as<{ teammate: EntityId; task: EntityId | null; model: string | null; tool: string | null }>(by,
+        `select who.src_id as teammate, w.model, w.agent_tool as tool,
+                (select on_it.dst_id from public.edges on_it join public.tasks t on t.entity_id = on_it.dst_id where on_it.src_id = w.entity_id and on_it.type = 'working_on' limit 1) as task
+           from public.work_sessions w
+           join public.edges who on who.dst_id = w.entity_id and who.type = 'participates_in'
+           join public.team_members m on m.entity_id = who.src_id where w.entity_id = $1 limit 1`, [sessionId]);
+      if (!was) throw new Error('its teammate is not known');
+      const made = await command<ExecutionSpawnResult>(d.registry, by, 'execution.spawn', {
+        clientMutationId: `${clientMutationId}-new`, spaceId, teamMemberId: was.teammate, title, reasoningEffort: 'low',
+        ...(was.task ? { taskIds: [was.task] } : { newTask: { title } }), ...(was.model ? { model: was.model } : {}), ...(was.tool ? { agentTool: was.tool } : {}),
+        promptExtra: `You are the session behind the ${title.toLowerCase()}. People talk there, and what they say reaches you as messages, each with how to answer. Do nothing before the first one. This task stays open for as long as the room is used, so do not complete it.`,
+      } satisfies ExecutionSpawnInput);
+      const id = made.patches.find((one) => one.kind === 'work_session')?.id;
+      if (!id) throw new Error('a new session started without an id');
+      return { sessionId: id, anew: true };
+    },
     post: (by, sessionId, body) => post(d.registry, by, sessionId, body),
     replies: async (by, ids) => (ids.length === 0 ? [] : (await as<{ id: string; text: string; at: Date | string }>(by,
       `select m.entity_id as id, m.body as text, m.created_at as at from public.messages m
@@ -100,14 +122,16 @@ export function createVoice(d: VoiceDeps): Voice {
   };
 }
 
-/** Through the one door every message goes in by, as the person who spoke: what they may not do, this may not. */
-async function post(registry: HandlerRegistry, by: Speaker, sessionId: EntityId, body: string): Promise<string> {
-  const requestId = `voice-${randomUUID()}`;
-  const input: PostMessageInput = { clientMutationId: requestId, anchorIds: [sessionId], body };
-  const op = getOperation('messages.post');
-  const result = await registry.get('messages.post')!({
-    op, opName: 'messages.post', params: {}, query: new URLSearchParams(), body: input, requestId, identity: by.identity, headers: {}, method: 'POST', path: op.path,
+/** Through the one door of each command, as the person who spoke: what they may not do, this may not. */
+async function command<R>(registry: HandlerRegistry, by: Speaker, opName: OperationName, body: unknown, params: Record<string, string> = {}): Promise<R> {
+  const op = getOperation(opName);
+  const result = await registry.get(opName)!({
+    op, opName, params, query: new URLSearchParams(), body, requestId: `voice-${randomUUID()}`, identity: by.identity, headers: {}, method: 'POST', path: op.path,
   });
-  const batch = ('kind' in (result as object) ? (result as { data: unknown }).data : result) as MessageBatchResult;
+  return ('kind' in (result as object) ? (result as { data: unknown }).data : result) as R;
+}
+
+async function post(registry: HandlerRegistry, by: Speaker, sessionId: EntityId, body: string): Promise<string> {
+  const batch = await command<MessageBatchResult>(registry, by, 'messages.post', { clientMutationId: `voice-${randomUUID()}`, anchorIds: [sessionId], body } satisfies PostMessageInput);
   return batch.messages[0]!.id;
 }
