@@ -28,7 +28,7 @@ function RoomList({ data, spaceId, onPeek, there }: Parameters<typeof Rooms>[0] 
         return (
           <li key={room.id} className="dk-row" data-current={mine || undefined} data-testid="symphony-room" data-room={room.id}>
             <button type="button" className="dk-row__main" aria-current={mine || undefined} title={names || 'Nobody is in it'} aria-label={`${mine ? 'You are in' : 'Join'} ${room.title}: ${names || 'nobody is in it'}`}
-              onClick={() => call.join({ id: room.id as EntityId, title: room.title, spaceId }, () => voice.pass(room.id as EntityId))}>
+              onClick={() => call.join({ id: room.id as EntityId, title: room.title, spaceId, spaceName: data.spaces.find((one) => one.id === spaceId)?.name }, () => voice.pass(room.id as EntityId))}>
               <VoiceIcon art="room" size={15} /><span className="dk-row__title">{room.title}</span>
               {people.length > 0 ? <span className="dk-rooms__faces">{people.slice(0, FACES).map((one) => <Face key={one.memberId} id={one.memberId} name={one.name} size={20} talks={mine && now.talking.has(one.memberId)} mute={mine && (now.others.get(one.memberId)?.muted ?? false)} />)}{people.length > FACES ? <span className="dk-count">+{people.length - FACES}</span> : null}</span> : null}
             </button>
