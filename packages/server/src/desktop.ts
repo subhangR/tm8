@@ -65,6 +65,11 @@ export function report(msg: Omit<DesktopMessage, 'type'>): void {
   process.send?.({ type: 'tm8:desktop', ...msg } satisfies DesktopMessage);
 }
 
+/** Hand the shell the query of a sign-in that came back to the person's browser. Never logged: it holds a code. */
+export function returnOAuthToShell(search: string): void {
+  process.send?.({ type: 'tm8:oauth-return', search });
+}
+
 /**
  * Boot Postgres and publish the two DSNs the rest of `bootstrap()` reads out of
  * the environment.

@@ -263,42 +263,50 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
 }
 
 .mcp-toggles__using {
+  color: var(--pn-ink);
+  font-size: 14px;
   font-weight: 600;
 }
 
 .mcp-toggles__note,
 .mcp-toggles__why {
-  margin: 4px 0;
+  margin: 2px 0;
   color: var(--pn-ink-2);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .mcp-toggles__filter {
-  display: grid;
-  gap: 4px;
-  margin: 8px 0;
+  display: block;
+  margin: 10px 0 4px;
 }
 
-.mcp-toggles__filter-label {
-  font-size: 12px;
-  color: var(--pn-ink-2);
+.mcp-toggles__filter-label,
+.mcp-toggles__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .mcp-toggles__filter input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 7px 10px;
+  height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm, 4px);
+  border-radius: 10px;
   background: var(--pn-paper, transparent);
   color: inherit;
   font: inherit;
+  font-size: 13px;
 }
 
 .mcp-toggles__rows {
@@ -307,119 +315,160 @@
   list-style: none;
 }
 
-/*
- * A GRID, NOT A FLEX ROW, above 560px — and the difference is legible rather
- * than cosmetic. Drawn with `flex` the name grew, so every row's status began
- * at a different x: "Needs reconnect", "Not connected" and "Awaiting approval"
- * each landed wherever its connector's title ended, and the one thing a person
- * scans this list for — which rows are not ready — could not be scanned down a
- * column. Fixed columns put every status under every other status.
- *
- * Below 560px it falls back to wrapping flex, because four columns in a 272px
- * ＋ menu is four columns of two characters each.
- */
+.mcp-toggles__group {
+  margin: 10px 0 2px;
+  color: var(--pn-ink-3, var(--pn-ink-2));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* One shape at every width: the mark, the name over one quiet line, and the one thing to press at the right edge. */
 .mcp-toggles__row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--pn-line);
+  column-gap: 12px;
+  padding: 8px 0;
 }
 
-@container (min-width: 560px) {
-  .mcp-toggles[data-layout='list'] .mcp-toggles__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 72px minmax(170px, 260px) 62px minmax(0, 150px);
-    align-items: baseline;
-    column-gap: 12px;
-  }
-
-  /* The account picker spans the full row UNDER it, so a long account label
-     never squeezes the status column — but it is capped, because a select
-     stretched to 1100px reading "Choose for me" is not a wider control, it is
-     a mistake that looks like one. */
-  .mcp-toggles[data-layout='list'] .mcp-toggles__account {
-    grid-column: 1 / -1;
-    max-width: 320px;
-  }
+.mcp-toggles__row > .mcp-logo {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--pn-line);
+  border-radius: 8px;
+  background: var(--pn-surface-2, color-mix(in srgb, var(--pn-ink) 5%, transparent));
+  color: var(--pn-ink-2);
+  font-size: 14px;
+  font-weight: 600;
 }
+
+.mcp-toggles__row > .mcp-logo[data-brand='official'] { background: var(--pn-provider-tile); }
+.mcp-toggles__row > .mcp-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 .mcp-toggles[data-layout='grid'] .mcp-toggles__rows {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 0 16px;
+  gap: 0 24px;
 }
 
+.mcp-toggles[data-layout='grid'] .mcp-toggles__group { grid-column: 1 / -1; }
+
 .mcp-toggles__name {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 120px;
+  display: grid;
+  min-width: 0;
+}
+
+.mcp-toggles__name strong {
+  overflow: hidden;
+  color: var(--pn-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mcp-toggles__name small,
-.mcp-toggles__status small {
+.mcp-toggles__status {
   display: block;
   color: var(--pn-ink-2);
   font-size: 12px;
+  line-height: 1.4;
 }
 
-.mcp-toggles__access,
-.mcp-toggles__status {
-  color: var(--pn-ink-2);
-  font-size: 12px;
+.mcp-toggles__name > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The action is the last column and is drawn left-aligned in it, so Connect,
-   Reconnect and Approve stack under one another instead of ending flush. */
-.mcp-toggles__row > a,
-.mcp-toggles__why {
-  font-size: 12px;
-}
-
-.mcp-toggles__status[data-status='ready'] {
-  color: var(--pn-ok, var(--pn-ink-2));
-}
-
-/* INK, NOT AMBER, AND DELIBERATELY SO (S32). `--pn-warn` does not exist, so
-   this already painted as ink-2 — but writing the real caution token here
-   would be wrong rather than a fix: THIS SHEET IS SHARED WITH THE COMPOSER.
-   `ConnectorToggleList` renders these rows in the chat composer's connectors
-   sheet as well as in the launch dialogs and the debug view, and the composer
-   carries no yellow (Subhang, 2026-10-18; composer-no-warning-tone.test.tsx
-   reads `mcp.css` for exactly this). The ⚠ glyph and the status words carry
-   the state. The amber ramp lives in `connectors.css`, which only the settings
-   surfaces import. */
-.mcp-toggles__status[data-status='needs_reconnect'],
-.mcp-toggles__status[data-status='credential_expired'],
-.mcp-toggles__status[data-status='credential_revoked'],
-.mcp-toggles__status[data-status='credential_definition_changed'],
-.mcp-toggles__status[data-status='server_unavailable'] {
-  color: var(--pn-ink-2);
-}
-
+/* INK, NOT AMBER (S32): the composer draws these rows too and carries no yellow
+   (composer-no-warning-tone.test.tsx reads this file for it). The words say it. */
 .mcp-toggles__status[data-status='stdio_not_trusted'],
 .mcp-toggles__status[data-status='access_denied'] {
   color: var(--pn-block);
 }
 
-.mcp-toggles__switch {
+.mcp-toggles__row > a {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  min-height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 999px;
+  background: var(--pn-card);
+  color: var(--pn-ink);
   font-size: 12px;
   font-weight: 600;
+  text-decoration: none;
 }
 
+.mcp-toggles__row > a:hover { background: var(--pn-hover); }
+.mcp-toggles__switch ~ a,
+.mcp-toggles__switch ~ .mcp-toggles__why { grid-column: 2 / -1; justify-self: start; margin-top: 6px; }
+
+.mcp-toggles__switch {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.mcp-toggles__onoff,
 .mcp-toggles__readonly {
+  min-width: 20px;
+  color: var(--pn-ink-2);
   font-size: 12px;
-  font-weight: 600;
+  text-align: right;
+}
+
+.mcp-toggles__row[data-on] .mcp-toggles__onoff { color: var(--pn-ink); font-weight: 600; }
+
+.mcp-toggles__switch input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--pn-ink-4);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.mcp-toggles__switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.mcp-toggles__switch input:checked { background: var(--pn-run); }
+.mcp-toggles__switch input:checked::after { transform: translateX(16px); }
+.mcp-toggles__switch input:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.mcp-toggles__switch input:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mcp-toggles__switch input,
+  .mcp-toggles__switch input::after { transition: none; }
 }
 
 .mcp-toggles__account {
   display: grid;
-  flex-basis: 100%;
+  grid-column: 2 / -1;
+  margin-top: 6px;
   gap: 2px;
   max-width: 320px;
   font-size: 12px;
@@ -470,18 +519,9 @@
 }
 
 @media (max-width: 600px) {
-  .mcp-toggles__row {
-    align-items: stretch;
-  }
-
-  .mcp-toggles__name {
-    flex-basis: 100%;
-  }
-
-  .mcp-toggles__switch input {
-    min-width: 44px;
-    min-height: 28px;
-  }
+  .mcp-toggles__row { min-height: 48px; }
+  .mcp-toggles__switch { min-height: 44px; }
+  .mcp-toggles__row > a { min-height: 40px; }
 }
 
 .mcp-toggles__acts {

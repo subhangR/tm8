@@ -30,6 +30,8 @@ const FILLER = new Set(['mcp', 'server', 'connector']);
 export function displayName(server: Pick<McpServer, 'title'>): string {
   const raw = server.title.trim();
   if (!raw || /[A-Z\s]/.test(raw)) return raw;
+  // A name that is a web address (`monday.com`) is already how the app writes itself.
+  if (/^[a-z0-9-]+\.(com|io|ai|app|dev|so)$/.test(raw)) return raw;
   let words = raw.split(/[-_./]+/).filter(Boolean);
   while (words.length > 1 && FILLER.has(words[words.length - 1]!)) words = words.slice(0, -1);
   while (words.length > 1 && FILLER.has(words[0]!)) words = words.slice(1);

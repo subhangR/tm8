@@ -36,6 +36,10 @@ export const COMPOSER_ICON_ART = {
     'M13 10.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3',
   ],
   plus: ['M8 3v10', 'M3 8h10'],
+  file: ['M13 7.4l-5.2 5.2a3 3 0 0 1-4.3-4.3l5.4-5.4a2 2 0 0 1 2.9 2.9l-5.3 5.3a1 1 0 0 1-1.5-1.5L9.7 5'],
+  image: ['M2.5 3.5h11v9h-11z', 'M2.5 11l3.2-3.2 2.6 2.6 1.7-1.7 3.5 3.3', 'M10.5 5.9h.01'],
+  skill: ['M8 2l1.5 4.5L14 8l-4.5 1.5L8 14l-1.5-4.5L2 8l4.5-1.5z'],
+  chevronLeft: ['M9.5 4.5L6 8l3.5 3.5'],
   /** Connectors — a plug: two pins, a body, and the lead that carries it. */
   plug: ['M6 2v3', 'M10 2v3', 'M4.25 5.25h7.5v2.5a3.75 3.75 0 0 1-7.5 0z', 'M8 11.5V14'],
   chevronDown: ['M4.5 6.5L8 10l3.5-3.5'],

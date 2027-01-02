@@ -2778,32 +2778,69 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 
 /* -- ＋ menu --------------------------------------------------------------- */
 .tch-addmenu { display: grid; gap: 2px; }
-.tch-addmenu__head { margin: 2px 6px 4px; color: var(--pn-ink-4); font: 600 var(--pn-fs-tick) var(--pn-ui); letter-spacing: 0.06em; text-transform: uppercase; }
-.tch-addmenu__head--sticky { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--pn-line); }
 .tch-addmenu__row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
-  padding: 5px 6px;
+  min-height: 48px;
+  padding: 6px 10px 6px 8px;
   border: 0;
-  border-radius: var(--pn-r-xs);
+  border-radius: 10px;
   background: transparent;
   color: var(--pn-ink-2);
-  font: var(--pn-fs-fine) var(--pn-ui);
+  font: var(--pn-fs-sm) var(--pn-ui);
   text-align: left;
   cursor: pointer;
 }
-.tch-addmenu__row:hover:not([aria-disabled='true']) { background: var(--pn-hover); }
+.tch-addmenu__row[data-more] { min-height: 36px; justify-content: center; font-weight: 600; }
+.tch-addmenu__row:hover:not([aria-disabled='true']),
+.tch-addmenu__back:hover { background: var(--pn-hover); }
 .tch-addmenu__row[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
-.tch-addmenu__row { flex-wrap: wrap; }
-.tch-addmenu__why { flex-basis: 100%; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
-.tch-addmenu__skills { display: grid; gap: 2px; }
-.tch-addmenu__skill { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--pn-r-xs); cursor: pointer; }
+.tch-addmenu__row:focus-visible,
+.tch-addmenu__back:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
+.tch-addmenu__icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--pn-hover); color: var(--pn-ink); }
+.tch-addmenu__text { display: grid; flex: 1; min-width: 0; }
+.tch-addmenu__text b { color: var(--pn-ink); font-weight: 600; }
+.tch-addmenu__text small { color: var(--pn-ink-2); font-size: var(--pn-fs-label); line-height: 1.35; }
+.tch-addmenu__back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: 600 var(--pn-fs-body) var(--pn-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.tch-addmenu__skills { display: grid; gap: 1px; }
+/* The list scrolls under its title, and the page stays a menu rather than a column as tall as the window. */
+.tch-addmenu > .tch-addmenu__skills,
+.tch-addmenu > .tch-connectors { max-height: min(380px, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.tch-addmenu__search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  margin: 2px 0 6px;
+  padding: 0 12px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: 10px;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: var(--pn-fs-sm) var(--pn-ui);
+}
+.tch-addmenu__skill { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 2px 8px; border-radius: 8px; color: var(--pn-ink); font-size: var(--pn-fs-sm); cursor: pointer; }
 .tch-addmenu__skill:hover { background: var(--pn-hover); }
-.tch-addmenu__skillname { flex: 1; }
-.tch-addmenu__kind { color: var(--pn-ink-4); font: var(--pn-fs-tick) var(--pn-mono); }
-.tch-addmenu__foot { margin: 6px 6px 2px; color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
+.tch-addmenu__skill input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--pn-run); }
+.tch-addmenu__skillname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* -- the thread rail ------------------------------------------------------ */
 .tch-rail {
@@ -3170,20 +3207,6 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 }
 .tch-composer--compact .ri-card__foot {
   flex-wrap: nowrap;
-}
-/* The Coordinator's team, folded into ＋. */
-.tch-addmenu__extra > summary {
-  cursor: pointer;
-}
-/* The connectors picker (or its load failure), drawn in ＋ by the compact composer. */
-.tch-addmenu__connectors {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--pn-line);
-  font-size: var(--pn-fs-label);
-}
-.tch-addmenu__connectors .mcp-error {
-  margin: 0 0 4px;
 }
 
 /* --- THE PHONE'S ＋ SHEET (chat v2 mockup 01a14cba, t-clean-composer) ------
