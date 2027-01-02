@@ -24,7 +24,7 @@ export function TalkButton({ data, spaceId, spaceName }: Pick<BarProps, 'data'> 
     setProblem(null);
     try {
       const room = await roomOfSpace(seam, spaceId, (id) => there?.get(id as never)?.length ?? 0);
-      call.join(room, () => voice.pass(room.id));
+      call.join({ ...room, spaceName }, () => voice.pass(room.id));
     } catch (error) { setProblem(String((error as { message?: string } | null)?.message ?? error)); } finally { setBusy(false); }
   };
   const label = mine ? `Leave the talk in ${spaceName}` : `Talk in ${spaceName}${names ? ` with ${names}` : ''}`;

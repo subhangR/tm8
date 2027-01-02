@@ -6,8 +6,9 @@
 .vc small, .vc-quiet { font-size: var(--pn-fs-label); color: var(--vc-mute); }
 .vc-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--pn-line-2); border-radius: 12px; background: var(--pn-surface, var(--pn-x-page-bg)); }
 .vc-card header { display: flex; align-items: center; gap: 8px; min-height: 24px; }
-.vc .vc-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.vc .vc-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .vc button.vc-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.vc-where { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vc-live { display: grid; color: var(--vc-mute); }
 .vc-live[data-on] { color: var(--vc-run); }
 .vc-card ul { max-height: 200px; overflow-y: auto; margin-inline: -3px; padding-inline: 3px; }

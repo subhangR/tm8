@@ -30,9 +30,10 @@ export function VoiceCard({ onOpen }: { onOpen?: (() => void) | undefined }) {
       <header>
         <span className="vc-live" data-on={now.phase === 'on' || undefined}><VoiceIcon art="room" /></span>
         {onOpen ? <button type="button" className="vc-title" onClick={onOpen}>{room.title}</button> : <span className="vc-title">{room.title}</span>}
+        {room.spaceName ? <small className="vc-where">in {room.spaceName}</small> : null}
       </header>
       <ul>
-        {me ? <li><span className="vc-who"><Face id={me} name={mine ?? 'You'} talks={talking.has(me)} mute={isMute(now)} /><span>{mine ?? 'You'} <small>you</small></span></span></li> : null}
+        {me ? <li><span className="vc-who"><Face id={me} name={mine ?? 'You'} talks={talking.has(me)} mute={isMute(now)} /><span>{mine ? <>{mine} <small>you</small></> : 'You'}</span></span></li> : null}
         {[...others].map(([id, one]) => {
           const silent = hushed.has(id);
           return (
