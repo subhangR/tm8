@@ -346,6 +346,10 @@
 /* In the bar: a title that is being typed, and small boxes. */
 .dk-name { box-sizing: border-box; padding: 3px 4px 3px 0; }
 .dk .dk-name input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--pn-ink-2); border-radius: 8px; background: var(--pn-x-page-bg); font-size: max(var(--pn-fs-sm), 13px); }
+/* From a sub-task back up to the task it is a part of. */
+.dk .dk-up { flex: 0 1 auto; min-width: 0; max-width: 180px; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 4px; border-radius: 6px; font-size: var(--pn-fs-sm); color: var(--dk-mute); }
+.dk .dk-up:hover { color: var(--pn-ink); background: var(--pn-hover); }
+.dk-up > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* One that is always there is quiet until somebody types. */
 .dk .dk-name[data-stays] input { border-color: var(--pn-line-2); background: transparent; }
 .dk .dk-name[data-stays] input:hover { border-color: var(--dk-mute); }
