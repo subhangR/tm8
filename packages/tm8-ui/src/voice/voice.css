@@ -67,6 +67,9 @@
 .vc-listener { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 6px; border-top: 1px solid var(--pn-line); }
 .vc-listener > .vc-who > span:last-child { white-space: normal; }
 .vc-listener .vc-says { flex-basis: 100%; }
+.vc-hears { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--pn-fs-label); color: var(--vc-mute); }
+.vc-hears select { min-height: 30px; padding: 0 6px; font: inherit; color: var(--pn-ink); border: 1px solid var(--pn-line-2); border-radius: 8px; background: var(--pn-x-page-bg); cursor: pointer; }
+.vc-hears select:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 .vc-answer { padding: 7px 10px; border-radius: 10px; background: color-mix(in srgb, var(--pn-ink) 7%, transparent); max-height: 110px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .vc-proposal { display: flex; flex-direction: column; gap: 5px; padding: 9px 10px; border: 1px solid var(--pn-line-2); border-radius: 10px; background: var(--pn-x-page-bg); }
 .vc-proposal:not([data-state='open']) { border-style: dashed; }
@@ -93,3 +96,4 @@
 .vc-write textarea { font-size: max(16px, var(--pn-fs-body, 16px)); }
 @media (max-width: 900px) { .vc-inside { display: flex; flex-direction: column; } .vc-inside > .vc-card { order: -1; } }
 [data-shell='mobile'] .vc .vc-btn { min-height: 40px; }
+[data-shell='mobile'] .vc-hears select { min-height: 44px; font-size: 16px; }

@@ -37,6 +37,8 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let loud = 0;
   let count = 0;
+  /** The language whose files are on their way. */
+  let fetching: Language | null = null;
   /** While the page itself speaks, its words are not the person's. */
   let deaf = false;
   let right = (text: string) => text;
@@ -51,7 +53,8 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
   };
   const heard = (message: FromSpeech) => {
     if (message.type === 'progress') return d.onPhase(message.done < message.total ? { is: 'fetching', done: message.done / message.total } : { is: 'hearing' });
-    if (message.type === 'failed') { stop(); worker?.terminate(); worker = null; return d.onPhase({ is: 'problem', why: message.why === 'network' ? 'The files for writing down could not be fetched.' : message.why === 'checksum' ? 'What arrived is not the file that was checked.' : `This browser cannot write down what you say (${message.detail}).` }); }
+    if (message.type === 'failed') { stop(); quit(); return d.onPhase({ is: 'problem', why: message.why === 'network' ? 'The files for writing down could not be fetched.' : message.why === 'checksum' ? 'What arrived is not the file that was checked.' : `This browser cannot write down what you say (${message.detail}).` }); }
+    fetching = null;
     if (message.type !== 'words' || message.run !== run || !wants) return;
     const { language } = wants;
     sure.push(...message.sure);
@@ -61,6 +64,7 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
     clearTimeout(quiet);
     if (sure.length > 0) quiet = setTimeout(() => { if (open.length === 0 || sure.length > 0) give(sure.length, language); }, wordsToText(sure, language).length > LONG ? 0 : QUIET_MS);
   };
+  function quit(): void { worker?.terminate(); worker = null; fetching = null; }
   const tell = (message: ToSpeech) => {
     if (!worker) {
       worker = new Worker(new URL('../dictation/speech/speech.worker.ts', import.meta.url), { type: 'module', name: 'tm8-room' });
@@ -106,18 +110,20 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
       expected = names;
       if (wants?.track === track && wants.language === language) return;
       stop();
+      /* Another language was chosen while the files of the last one came. They would be waited for. */
+      if (fetching && fetching !== language) quit();
       wants = { track, language };
       const mine = ++turn;
       const needs = await missing(language);
       if (mine !== turn) return;
-      if (needs.length > 0) return d.onPhase({ is: 'first', size: megabytes(needs) });
+      if (needs.length > 0 && fetching !== language) return d.onPhase({ is: 'first', size: megabytes(needs) });
       await begin(track, language);
     },
     /** The person said yes to the files. */
-    fetch(): void { if (wants) { d.onPhase({ is: 'fetching', done: 0 }); void begin(wants.track, wants.language); } },
+    fetch(): void { if (wants) { fetching = wants.language; d.onPhase({ is: 'fetching', done: 0 }); void begin(wants.track, wants.language); } },
     stop(): void { stop(); d.onPhase({ is: 'off' }); },
     hush(on: boolean): void { deaf = on; },
     /** The model takes about 150 MB. */
-    end(): void { stop(); worker?.terminate(); worker = null; d.onPhase({ is: 'off' }); },
+    end(): void { stop(); quit(); d.onPhase({ is: 'off' }); },
   };
 }

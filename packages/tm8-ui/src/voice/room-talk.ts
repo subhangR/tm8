@@ -3,7 +3,8 @@ import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import { VOICE_TALK_TOPIC, type VoiceTalkInput, type VoiceTalkState } from '@tm8/contract';
 import type { Seam } from '../data/seam';
-import { dictation } from '../dictation/state';
+import type { Language } from '../dictation/packs';
+import { dictation, keepLanguage } from '../dictation/state';
 import { isMute, type CallActions } from './call';
 import type { createEars, EarsPhase } from './ears';
 
@@ -65,6 +66,13 @@ async function listen(): Promise<void> {
   await ears.start(track, dictation.getState().language, [...state!.others.values()].map((one) => one.name));
 }
 export const fetchEars = () => ears?.fetch();
+
+/** The language this person speaks. It is the one of dictation too; a field that is listening goes over with it. */
+export function speakIn(language: Language): void {
+  if (['first', 'fetching', 'ready', 'opening', 'hearing'].includes(dictation.getState().phase)) return void import('../dictation/listen').then(({ speak }) => speak(language));
+  keepLanguage(language);
+  dictation.setState({ language });
+}
 
 function say(now: VoiceTalkState): void {
   const first = spoken === null;
