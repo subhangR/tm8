@@ -17,7 +17,7 @@ export function Listener() {
   if (!now || call.phase !== 'on') return null;
   return (
     <div className="vc-listener" data-on={now.on || undefined} data-testid="voice-listener">
-      <span className="vc-who"><Avatar actorId="tm8" provenance="agent" label="tm8" size={22} /><span>tm8 <small>{!now.on ? 'does not listen' : now.waits ? 'is on it' : 'writes down what is said'}</small></span></span>
+      <span className="vc-who"><Avatar actorId="tm8" provenance="agent" label="tm8" size={22} /><span>tm8 <small>{!now.on ? 'does not listen' : now.waking ? 'is waking up' : now.waits ? 'is on it' : 'writes down what is said'}</small></span></span>
       <button type="button" className="vc-btn" aria-pressed={now.on} title={now.on ? 'Stop writing down what is said, for everybody' : 'What is said is written down on each device. The text goes to tm8, and everybody here sees it.'} onClick={() => void tellRoom({ do: 'listen', on: !now.on })} data-testid="voice-listen">{now.on ? 'Stop' : 'Let it listen'}</button>
       {now.on ? (
         <label className="vc-hears">It hears you in

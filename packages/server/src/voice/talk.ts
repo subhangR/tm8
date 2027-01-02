@@ -27,6 +27,8 @@ const ECHO_MS = 6_000;
 /** After this long without an answer the session gets the next message all the same. */
 const ANSWER_MS = 90_000;
 const REPLIES_MS = 700;
+/** The states in which a session can be continued. */
+const ENDED = new Set(['exited', 'failed']);
 /** The last one may only have lost the connection. */
 export const EMPTY_MS = 20_000;
 const MAX_TEXT = 1_000;
@@ -53,6 +55,8 @@ export interface TalkPorts {
   known(by: Speaker, spaceId: SpaceId): Promise<Known>;
   /** As that person may see it. */
   session(by: Speaker, spaceId: SpaceId, sessionId: EntityId): Promise<{ title: string; status: string } | null>;
+  /** The session has ended: continued, or where that fails another one of the same teammate. As that person, with their rights. */
+  wake(by: Speaker, spaceId: SpaceId, sessionId: EntityId, title: string): Promise<{ sessionId: EntityId; anew: boolean }>;
   /** As that person. Answers the id of the message. */
   post(by: Speaker, sessionId: EntityId, body: string): Promise<string>;
   /** What the session answered to those messages, oldest first. */
@@ -88,6 +92,7 @@ interface Room {
   news: News[];
   events: Kept[];
   deciding: number;
+  waking: boolean;
   sentAt: number | null;
   spent: VoiceTalkState['spent'];
   last: Speaker | null;
@@ -240,7 +245,7 @@ export class VoiceTalk {
     const settings = { ...TALK_DEFAULTS, ...(await this.ports.load(at.id)) };
     const room: Room = this.rooms.get(at.id) ?? {
       ...at, settings, onBy: null, lines: [], cards: [], said: [], sentIds: [], seen: new Set(), sentUpTo: 0, waitingSince: null, worth: false, judged: null,
-      news: [], events: [], deciding: 0, sentAt: null, spent: { asked: 0, failed: 0, usd: 0, wrong: 0 }, last: null, told: false, posting: Promise.resolve(), timers: {}, asking: false,
+      news: [], events: [], deciding: 0, waking: false, sentAt: null, spent: { asked: 0, failed: 0, usd: 0, wrong: 0 }, last: null, told: false, posting: Promise.resolve(), timers: {}, asking: false,
     };
     this.rooms.set(at.id, room);
     return room;
@@ -265,6 +270,7 @@ export class VoiceTalk {
         return { ...one, body: hides.reduce((body, news) => (news.seenBy && news.seenBy !== by.memberId ? body.replace(news.text, '(About a card that is shown to somebody else.)') : body), one.body) };
       }),
       deciding: room.deciding,
+      waking: room.waking,
       waitsSince: room.waitingSince === null ? null : new Date(room.waitingSince).toISOString(),
       unsent: room.lines.filter((line) => line.at > room.sentUpTo).length,
       spent: { ...room.spent },
@@ -336,19 +342,23 @@ export class VoiceTalk {
 
   private flush(room: Room, why: Why, by: Speaker, order: string | null = null, back = 0): void {
     room.posting = room.posting.then(async () => {
-      const { sessionId } = room.settings;
+      let { sessionId } = room.settings;
       if (!sessionId) { if (why === 'called') this.hold(room, why, 'nobody'); return; }
       const now = this.now();
-      const lines = room.lines.filter((line) => line.at > room.sentUpTo || (back > 0 && now - line.at < back));
+      const open = () => room.lines.filter((line) => line.at > room.sentUpTo || (back > 0 && now - line.at < back));
+      let lines = open();
       if (why !== 'called') {
         if (lines.length === 0) return;
         if (!room.worth) return this.hold(room, why, 'talk');
         /* It still thinks about the last one. What was said meanwhile goes with the next. */
         if (why !== 'end' && room.waitingSince !== null && now - room.waitingSince < ANSWER_MS) return this.hold(room, why, 'busy');
       }
-      const upTo = room.lines.at(-1)?.at ?? room.sentUpTo;
-      const news = room.news;
       try {
+        /* Nobody hears an answer when all have left, so nothing is started for that. */
+        if (why !== 'end') sessionId = await this.awake(room, by, sessionId);
+        lines = open();
+        const upTo = room.lines.at(-1)?.at ?? room.sentUpTo;
+        const news = room.news;
         const body = messageFor(room, why, lines, news.map((one) => one.text), order, by);
         const id = await this.ports.post(by, sessionId, body);
         this.tell(room, { what: 'sent', why, lines: lines.length, body: body.length > KEEP_BODY ? `${body.slice(0, KEEP_BODY)} …` : body }, { hides: news });
@@ -367,6 +377,27 @@ export class VoiceTalk {
       }
       this.ports.nudge(room.id);
     });
+  }
+
+  /** The session that gets the message. One that has ended is continued first. */
+  private async awake(room: Room, by: Speaker, sessionId: EntityId): Promise<EntityId> {
+    const session = await this.ports.session(by, room.spaceId, sessionId);
+    if (!session || !ENDED.has(session.status)) return sessionId;
+    const since = this.now();
+    room.waking = true;
+    this.ports.nudge(room.id);
+    try {
+      const woke = await this.ports.wake(by, room.spaceId, sessionId, `Voice room ${room.title}`);
+      this.tell(room, { what: 'woke', anew: woke.anew, ms: Math.max(0, this.now() - since) });
+      /* Somebody chose another one meanwhile, or none. That holds from the next message on. */
+      if (!woke.anew || room.settings.sessionId !== sessionId) return woke.sessionId;
+      /* It knows nothing: it gets the rules of the room, and what was said in the last minutes. */
+      Object.assign(room, { told: false, sentUpTo: 0, waitingSince: null });
+      room.settings = { ...room.settings, sessionId: woke.sessionId };
+      room.said = [...room.said, { id: randomUUID(), text: 'The last session could not be continued. A new one answers now, and knows the last minutes of this talk.', at: new Date(this.now()).toISOString() }].slice(-30);
+      await this.ports.save(room.id, room.settings);
+      return woke.sessionId;
+    } finally { room.waking = false; }
   }
 
   private hold(room: Room, why: Why, because: 'talk' | 'busy' | 'nobody'): void {

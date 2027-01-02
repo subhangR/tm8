@@ -2004,6 +2004,8 @@ export type VoiceEvent = { id: string; at: string } & (
     }
   | { what: 'sent'; why: VoiceHandover; lines: number; body: string }
   | { what: 'held'; why: VoiceHandover; because: 'talk' | 'busy' | 'nobody' }
+  /** Its session had ended. `anew`: that one could not be continued, so another was started. */
+  | { what: 'woke'; anew: boolean; ms: number }
   | { what: 'answered'; text: string; ms: number | null }
   | { what: 'card'; by: VoiceDecider | 'claude'; title: string }
   | { what: 'pressed'; name: string; title: string; end: 'done' | 'no' }
@@ -2054,6 +2056,8 @@ export interface VoiceTalkState {
   deciding: number;
   /** Since when it has been spoken to without an answer. */
   waitsSince: string | null;
+  /** Its session had ended, and is being continued. */
+  waking: boolean;
   /** So many sentences the session has not been sent. */
   unsent: number;
   /** Since the room was entered: how often the decision model was asked, how often it did not answer, what that cost, and how many answers people marked as wrong. */

@@ -73,7 +73,7 @@ function Talk({ spaceId }: { spaceId: SpaceId }) {
         {all.map((line) => <li key={line.key} data-bot={line.bot || undefined}><span className="vc-lines__who">{line.name} <small>{clockTime(line.at)}</small></span><p>{line.text}</p></li>)}
         <li ref={end} className="vc-lines__end" aria-hidden="true" />
       </ol>
-      {now.waits ? <p className="vc-quiet" role="status">tm8 is on it.</p> : null}
+      {now.waking ? <p className="vc-quiet" role="status">Claude is waking up.</p> : now.waits ? <p className="vc-quiet" role="status">tm8 is on it.</p> : null}
       {now.cards.length > 0 ? <div className="vc-proposals">{[...now.cards].reverse().map((card) => <Proposal key={card.id} card={card} spaceId={spaceId} />)}</div> : null}
       {now.others > 0 ? <p className="vc-quiet">{now.others === 1 ? 'One more card is shown to somebody else.' : `${now.others} more cards are shown to others.`}</p> : null}
       {problem ? <p className="vc-says" role="alert">{problem}</p> : null}

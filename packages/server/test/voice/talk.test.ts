@@ -11,9 +11,10 @@ const bo = person('Bo');
 const TASK: Judgement = { kind: 'task', sure: 0.9, forId: null, taskId: null, called: false, closed: false };
 const TALK: Judgement = { ...TASK, kind: 'talk' };
 
-function setUp(options: { judge?: (text: string) => Judgement | null; settings?: Partial<VoiceTalkSettings> } = {}) {
+function setUp(options: { judge?: (text: string) => Judgement | null; settings?: Partial<VoiceTalkSettings>; ended?: 'continues' | 'anew' | 'fails' } = {}) {
   const here = new Set([ada, bo]);
-  const posts: { by: string; body: string }[] = [];
+  const posts: { by: string; body: string; to: string }[] = [];
+  let ended = options.ended !== undefined;
   const replies: Reply[] = [];
   const known = { tasks: [{ id: 't1' as EntityId, title: 'Login page' }], people: [{ id: 'bo' as EntityId, name: 'Bo', agent: false }, { id: 'w' as EntityId, name: 'Worker', agent: true }] };
   const ports: TalkPorts = {
@@ -21,8 +22,13 @@ function setUp(options: { judge?: (text: string) => Judgement | null; settings?:
     nudge: vi.fn(),
     judgeFor: async () => (options.judge ? { of: 'jev', judge: async ({ line }) => options.judge!(line.text) } : null),
     known: async () => known,
-    session: async (_, __, id) => (id === 'gone' ? null : { title: 'Main', status: 'running' }),
-    post: async (by, _, body) => { posts.push({ by: by.name, body }); return `m${posts.length}`; },
+    session: async (_, __, id) => (id === 'gone' ? null : { title: 'Main', status: ended ? 'exited' : 'running' }),
+    wake: vi.fn(async (_, __, id) => {
+      if (options.ended === 'fails') throw new Error('no');
+      ended = false;
+      return options.ended === 'anew' ? { sessionId: 's2' as EntityId, anew: true } : { sessionId: id, anew: false };
+    }),
+    post: async (by, to, body) => { posts.push({ by: by.name, body, to }); return `m${posts.length}`; },
     replies: async () => replies,
     load: async () => ({ sessionId: 's' as EntityId, onSubject: true, afterPauseSec: null, everyMin: null, atEnd: true, decides: null, ...options.settings }),
     save: vi.fn(async () => undefined),
@@ -244,5 +250,48 @@ describe('what happened behind the talk', () => {
     await talk.mark(room, bo, id, true);
     expect((await talk.mark(room, ada, id, true)).spent.wrong).toBe(1);
     expect((await talk.mark(room, ada, id, false)).spent.wrong).toBe(0);
+  });
+});
+
+describe('a session that has ended', () => {
+  it('is continued before it gets the message, once', async () => {
+    const { talk, say, posts, ports, settle } = setUp({ ended: 'continues' });
+    await talk.listen(room, ada, true);
+    await say(ada, 'tm8, are you there?');
+    await say(bo, 'tm8, and what is open?');
+    await settle();
+    expect(ports.wake).toHaveBeenCalledTimes(1);
+    expect(posts.map((one) => one.to)).toEqual(['s', 's']);
+    expect((await talk.state(room, ada)).events.find((one) => one.what === 'woke')).toMatchObject({ anew: false });
+  });
+
+  it('is replaced where that fails: the new one is kept, and gets the rules and the last minutes', async () => {
+    const { talk, say, posts, ports, settle } = setUp({ ended: 'anew' });
+    await talk.listen(room, ada, true);
+    await say(ada, 'The login page is broken.');
+    await say(ada, 'tm8, make that a task.');
+    await settle();
+    expect(posts).toMatchObject([{ to: 's2' }]);
+    expect(posts[0]!.body).toContain('How this room works');
+    expect(posts[0]!.body).toContain('The login page is broken.');
+    expect(ports.save).toHaveBeenCalledWith('room', expect.objectContaining({ sessionId: 's2' }));
+    expect((await talk.state(room, bo)).said[0]!.text).toContain('A new one answers now');
+  });
+
+  it('is not started when everybody has left, and the room is told where nothing helps', async () => {
+    const left = setUp({ ended: 'continues' });
+    await left.talk.listen(room, ada, true);
+    await left.say(ada, 'The login page is broken.');
+    await left.settle();
+    left.here.clear();
+    left.talk.changed(room.id);
+    await vi.advanceTimersByTimeAsync(EMPTY_MS + 1);
+    expect(left.ports.wake).not.toHaveBeenCalled();
+    const stuck = setUp({ ended: 'fails' });
+    await stuck.talk.listen(room, ada, true);
+    await stuck.say(ada, 'tm8, are you there?');
+    await stuck.settle();
+    expect(stuck.posts).toEqual([]);
+    expect(await stuck.talk.state(room, ada)).toMatchObject({ waking: false, said: [{ text: expect.stringContaining('could not be reached') }] });
   });
 });
