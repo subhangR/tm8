@@ -14,6 +14,7 @@ import { createMemoryTarget } from '../routes';
 import { createdIdOf, newEntityInput } from '../authoring';
 import { resetNav } from '../stores/navStore';
 import { forgetAside } from '../symphony/later';
+import { forgetShownSpaces } from '../symphony/shown-spaces';
 import { forgetTabs } from '../symphony/tabs';
 import { resetPhoneHistory } from '../stores/phoneHistory';
 import { screenStackStore } from '../stores/screenStackStore';
@@ -24,15 +25,17 @@ const AT = `#/s/${SPACE}`;
 beforeEach(() => {
   // The answers are of one moment, and what is a day old is not called ready.
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
-  window.localStorage.clear(); forgetTabs(); forgetAside(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll();
+  window.localStorage.clear(); forgetTabs(); forgetAside(); forgetShownSpaces(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 /** A session that the fixture Space has, so what it leads to opens. */
 const WORK = session(1, { id: sessionLive.id as never, title: 'Draw the map' });
 
-function mount(path: string, { served = true, work = WORK, opens }: { served?: boolean; work?: typeof WORK; opens?: () => Promise<never> } = {}) {
+function mount(path: string, { served = true, work = WORK, opens, others = [] }: { served?: boolean; work?: typeof WORK; opens?: () => Promise<never>; /** More Spaces of this person, by name. */ others?: readonly string[] } = {}) {
   const seam = createFixtureSeam();
+  const mine = seam.spaces.bind(seam);
+  if (others.length > 0) seam.spaces = async () => { const [first] = await mine(); return [first!, ...others.map((name) => ({ ...first!, id: `space-${name}` as never, name }))]; };
   if (opens) seam.openSpace = opens;
   seam.telemetry = telemetryPort();
   if (served) {
@@ -131,6 +134,36 @@ describe('TM8 Symphony', () => {
     fireEvent.submit(field.closest('form')!);
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ kind: 'task', title: 'Draw the coast' })));
     await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^${AT}/symphony/launch/`)));
+  });
+
+  it('shows the Spaces that were chosen, on the left and in Town, and the next visit has the same', async () => {
+    const names = () => screen.getAllByTestId('symphony-space').map((one) => one.dataset['space']);
+    const first = mount('/symphony', { others: ['north', 'south', 'west'] });
+    await rows();
+    await waitFor(() => expect(names()).toEqual([SPACE, 'space-north', 'space-south', 'space-west']));
+    expect(screen.queryByTestId('symphony-more-spaces')).toBeNull();
+    fireEvent.click(screen.getByTestId('symphony-choose'));
+    const choice = screen.getByTestId('symphony-choose-spaces');
+    fireEvent.click(within(choice).getByRole('button', { name: 'None' }));
+    fireEvent.click(within(choice).getByRole('checkbox', { name: 'south' }));
+    fireEvent.click(screen.getByTestId('symphony-choose'));
+    // The one that is open stays, whatever is chosen.
+    expect(names()).toEqual([SPACE, 'space-south']);
+    expect(screen.getByTestId('symphony-more-spaces').textContent).toBe('2 more Spaces');
+    const asked = vi.spyOn(first.seam, 'query');
+    fireEvent.click(screen.getByTestId('symphony-town-open'));
+    await screen.findByTestId('symphony-town');
+    const of = () => new Set(asked.mock.calls.map(([query]) => query.spaceId as string));
+    await waitFor(() => expect(of().has('space-south')).toBe(true));
+    expect(of().has('space-north')).toBe(false);
+    cleanup(); forgetShownSpaces(); resetNav(); resetPhoneHistory();
+    mount('/symphony', { others: ['north', 'south', 'west'] });
+    await rows();
+    await waitFor(() => expect(names()).toEqual([SPACE, 'space-south']));
+    fireEvent.click(screen.getByTestId('symphony-more-spaces'));
+    fireEvent.click(within(screen.getByTestId('symphony-choose-spaces')).getByRole('button', { name: 'All' }));
+    fireEvent.click(screen.getByTestId('symphony-choose'));
+    expect(names()).toHaveLength(4);
   });
 
   it('is where the logo of the space view leads', async () => {

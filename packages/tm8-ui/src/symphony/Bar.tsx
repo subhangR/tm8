@@ -18,6 +18,7 @@ import { apart, resting } from './apart';
 import { inOrder, moved, useBarLook } from './bar-look';
 import type { useBarMemory } from './bar-memory';
 import type { Clear, Clearable, How } from './clear';
+import { ChooseSpaces } from './ChooseSpaces';
 import { KindLine, KindList, MakeMenu, type Make } from './Kinds';
 import { NameNew } from './NameNew';
 import { Rooms } from './Rooms';
@@ -25,6 +26,7 @@ import { TalkButton } from './TalkButton';
 import { Icon, IconButton } from './parts';
 import { useReorder } from './reorder';
 import { RobotOf } from './Robot';
+import { useShownSpaces } from './shown-spaces';
 import { useTasksElsewhere, type SpaceTasks } from './space-tasks';
 import type { Place } from './tabs';
 import { readAhead } from './TaskView';
@@ -63,10 +65,13 @@ export function Bar(props: BarProps) {
   const [making, setMaking] = useState<SpaceId | null>(null);
   const look = useBarLook(data.nodeKey);
   const voice = useRooms(now) !== null;
-  const spaces = useMemo(() => inOrder(data.spaces, look.order), [data.spaces, look.order]);
+  const every = useMemo(() => inOrder(data.spaces, look.order), [data.spaces, look.order]);
+  const { shown: spaces, chosen, choose } = useShownSpaces({ nodeKey: data.nodeKey, spaces: every, spaceId: now });
+  const [choosing, setChoosing] = useState(false);
+  const unseen = every.length - spaces.length;
   const box = useRef<HTMLDivElement>(null);
   const { setOrder } = look;
-  const put = useCallback((space: string, to: number) => setOrder(moved(spaces.map((one) => one.id), space, to)), [spaces, setOrder]);
+  const put = useCallback((space: string, to: number) => setOrder([...moved(spaces.map((one) => one.id), space, to), ...every.filter((one) => !spaces.includes(one)).map((one) => one.id)]), [spaces, every, setOrder]);
   const { dragged, grab } = useReorder(box, put);
   const others = spaces.filter((one) => one.id !== dragged?.id);
   const before = dragged ? others[dragged.at]?.id ?? 'end' : null;
@@ -93,7 +98,8 @@ export function Bar(props: BarProps) {
       <button type="button" className="dk-bar__do" aria-current={page === 'teammates' ? 'page' : undefined} onClick={() => onGo(now, 'teammates')} data-testid="symphony-mates"><Icon art="people" />Teammates</button>
       <button type="button" className="dk-bar__do" aria-current={page === 'town' ? 'page' : undefined} onClick={() => onGo(now, 'town')} data-testid="symphony-town-open"><Icon art="town" />Town</button>
       <div className="dk-bar__spaces" ref={box} data-dragging={dragged ? '' : undefined}>
-        {spaces.map((space, n) => {
+        {every.length > 1 ? <div className="dk-spaces__head"><h2>Spaces</h2><span className="dk-quiet">{unseen > 0 ? `${spaces.length} of ${every.length}` : null}</span><span className="dk-gap" /><button type="button" className="dk-link" aria-expanded={choosing} title="Choose which Spaces are shown" onClick={() => setChoosing(!choosing)} data-testid="symphony-choose">{choosing ? 'Done' : 'Choose'}</button></div> : null}
+        {choosing ? <ChooseSpaces all={every} chosen={chosen} here={now} onChoose={choose} /> : spaces.map((space, n) => {
           const current = space.id === now;
           const open = memory.isOpen(space.id) ?? current;
           const tree = here.tree.roots;
@@ -123,6 +129,7 @@ export function Bar(props: BarProps) {
           );
         })}
         {before === 'end' ? <div className="dk-drop" /> : null}
+        {unseen > 0 && !choosing ? <button type="button" className="dk-more dk-spaces__more" onClick={() => setChoosing(true)} data-testid="symphony-more-spaces">{unseen} more {unseen === 1 ? 'Space' : 'Spaces'}</button> : null}
       </div>
       {picking ? <PickBar picking={picking} clear={props.clear} onPick={setPicking} /> : null}
       {props.phone ? null : <VoicePlace shown={page === 'items' ? id : undefined} onOpen={(room) => onGo(room.spaceId, 'items', room.id)} />}
