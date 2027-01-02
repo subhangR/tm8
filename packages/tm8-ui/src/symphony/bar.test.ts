@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { EntitySummary } from '@tm8/contract';
 import { inOrder, moved } from './bar-look';
 import { kindTree } from './kind-tree';
+import { shownOf, turned } from './shown-spaces';
 
 const ids = (all: readonly { id: string }[]) => all.map((one) => one.id).join('');
 const of = (names: string) => [...names].map((id) => ({ id }));
@@ -17,6 +18,19 @@ describe('the order of the Spaces', () => {
     expect(moved(['a', 'b', 'c'], 'c', 0).join('')).toBe('cab');
     expect(moved(['a', 'b', 'c'], 'a', 1).join('')).toBe('bac');
     expect(moved(['a', 'b', 'c'], 'a', 9).join('')).toBe('bca');
+  });
+});
+
+describe('the Spaces that are shown', () => {
+  it('are all of them without a choice, else the chosen ones and the one the person is in', () => {
+    expect(ids(shownOf(of('abcd'), null, 'a'))).toBe('abcd');
+    expect(ids(shownOf(of('abcd'), ['d', 'gone'], 'b'))).toBe('bd');
+    expect(ids(shownOf(of('abcd'), [], 'b'))).toBe('b');
+  });
+  it('change by one, and all of them is no choice, so that a new one is there too', () => {
+    expect(turned(of('abc'), null, 'b')).toEqual(['a', 'c']);
+    expect(turned(of('abc'), [], 'b')).toEqual(['b']);
+    expect(turned(of('abc'), ['a', 'c'], 'b')).toBeNull();
   });
 });
 

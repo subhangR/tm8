@@ -55,7 +55,7 @@ function useTask({ data }: HostedColumnBundle, id: EntityId) {
 
 export function TaskPage({ task, tree, host, made, now, clear, busyOn, onOpenTask, onPeek, onStart, onChanged }: {
   task: SymphonyTask; tree: Tree; host: HostedColumnBundle; made: readonly EntitySummary[]; now: number; clear: Clear; busyOn(id: string): boolean;
-  onOpenTask(id: EntityId): void; onPeek(id: EntityId, kind?: string): void; onStart(id: EntityId, under: EntityId): void; onChanged(): void;
+  onOpenTask(id: EntityId): void; onPeek(id: EntityId, kind?: string): void; onStart(id: EntityId, under: EntityId | null): void; onChanged(): void;
 }) {
   const { data, viewerMemberId } = host;
   const { detail, failed, load, change } = useTask(host, task.id);

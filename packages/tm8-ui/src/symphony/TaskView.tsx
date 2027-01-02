@@ -112,8 +112,8 @@ export interface TaskViewProps {
   onPeek(id: EntityId, kind?: string): void;
   /** To add a sub-task. */
   onSubTask(): void;
-  /** One was just made under that task, and can be started. */
-  onStart(id: EntityId, under: EntityId): void;
+  /** Opens the launch of it. Its session reports to the one of `under`, the task above. */
+  onStart(id: EntityId, under: EntityId | null): void;
   onBringBack(sessionId: string): Promise<unknown>;
   onChanged(): void;
   clear: Clear;
@@ -161,6 +161,8 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
 
   const over = session ? isOver(session) : false;
   const live = session && !over && !task.was;
+  /* Nobody works on it, and there is something left to do. */
+  const run = live || task.was || task.group === 'done' ? null : () => onStart(task.id, task.parentId);
   /* What the session says goes on while the task itself stands still, so it is read by itself. */
   const { words, known } = useLastWords(data.seam, session?.id as EntityId ?? null, live === true);
 
@@ -198,6 +200,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
           {session ? <button type="button" aria-pressed={look === 'session'} title="Session" aria-label="Session" onClick={() => setLook('session')} data-testid="symphony-session"><Icon art="terminal" /></button> : null}
           <button type="button" aria-pressed={look === 'details'} title="The task" aria-label="The task" onClick={() => setLook('details')} data-testid="symphony-details"><Icon art="details" /></button>
         </div>
+        {run ? <button type="button" className="dk-btn dk-btn--main dk-run" title="Start a session on this task" aria-label="Run" onClick={run} data-testid="symphony-run"><Icon art="run" size={14} /><span>Run</span></button> : null}
         {within ? <IconButton art="open" label="Open it whole" onPress={within.onFull} tag="symphony-aside-full" /> : <>
         {aside || kids > 0 ? <button type="button" className="dk-btn dk-subs" aria-pressed={aside ? aside.open : undefined} title={!aside ? 'Its sub-tasks' : aside.open ? 'Hide the sub-tasks' : 'Show the sub-tasks beside it'} aria-label={`Sub-tasks: ${kids}`} onClick={aside ? aside.onTurn : () => setLook('details')} data-testid="symphony-aside-turn"><Icon art="aside" />{kids > 0 ? kids : null}</button> : null}
         <IconButton art="plus" label="Add a sub-task" onPress={onSubTask} tag="symphony-subtask-new" />
@@ -237,7 +240,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
       </div>
 
       {look !== 'timeline' ? null : <Reply key={task.id} draft={task.id} placeholder={live ? `Write to ${session.teammate?.title ?? 'the session'}` : 'Write on this task'}
-        note={live || task.was ? null : <>No session is running on this, so your words are only kept here.{session && session.outcome !== 'completed' ? <> <button type="button" className="dk-link" onClick={() => void act(() => onBringBack(session.id))}>Bring the session back</button></> : null}</>}
+        note={live || task.was ? null : <>No session is running on this, so your words are only kept here.{run && !session ? <> <button type="button" className="dk-link" onClick={run}>Run it</button></> : null}{session && session.outcome !== 'completed' ? <> <button type="button" className="dk-link" onClick={() => void act(() => onBringBack(session.id))}>Bring the session back</button></> : null}</>}
         onSend={async (body) => { await data.postMessage({ clientMutationId: crypto.randomUUID(), anchorIds: [task.id], body }); atEnd.current = true; again(); }} />}
     </section>
   );

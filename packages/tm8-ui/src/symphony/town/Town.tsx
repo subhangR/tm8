@@ -17,6 +17,7 @@ import type { GateData } from '../../views/useGateData';
 import { readOutputs, useOutputs } from '../outputs';
 import { Icon, IconButton, Outputs } from '../parts';
 import { RobotOf } from '../Robot';
+import { useShownSpaces } from '../shown-spaces';
 import type { SpaceTasks } from '../space-tasks';
 import { FarSpace, useLaunchers, type IsleOf } from './FarSpace';
 import type { Mate } from './land';
@@ -89,9 +90,11 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
   const [active, setActive] = useState<ReadonlyMap<string, boolean>>(new Map());
   const onActive = useCallback((id: SpaceId, is: boolean) => setActive((was) => (was.get(id) === is ? was : new Map(was).set(id, is))), []);
   const [quiet, setQuiet] = useState(keptQuiet);
-  const still = data.spaces.filter(({ id }) => id !== spaceId && active.get(id) === false).length;
+  /* Who chose the Spaces wants to see those, also where nothing goes on. */
+  const { shown: spaces, chosen: some } = useShownSpaces(data);
+  const still = some ? 0 : spaces.filter(({ id }) => id !== spaceId && active.get(id) === false).length;
   const turnQuiet = () => { setQuiet(!quiet); scene.current?.home(); try { browserStorage()?.setItem(QUIET_KEY, quiet ? '0' : '1'); } catch { /* Private mode: it lasts as long as the page. */ } };
-  const isles = useMemo<IsleOf[]>(() => [...(ready ? [{ spaceId, name: spaceName, town, mates, extras, here }] : []), ...data.spaces.flatMap(({ id }) => (id !== spaceId && away.has(id) ? [away.get(id)!] : []))], [ready, spaceId, spaceName, town, mates, extras, here, data.spaces, away]);
+  const isles = useMemo<IsleOf[]>(() => [...(ready ? [{ spaceId, name: spaceName, town, mates, extras, here }] : []), ...spaces.flatMap(({ id }) => (id !== spaceId && away.has(id) ? [away.get(id)!] : []))], [ready, spaceId, spaceName, town, mates, extras, here, spaces, away]);
   const several = isles.length > 1;
   const [beside, setBeside] = useState<Beside>(null);
   /* On a narrow screen the list would lie over the map, so it waits for its button there. */
@@ -208,7 +211,7 @@ export function Town({ data, here, sessions, reads, spaceName, onOpenTask, onPee
           <Look key={spot.id + (agent?.id ?? '')} data={data} isle={on} named={several} spot={spot} agent={agent} reads={reads} now={now} onPick={show} onOpenTask={onOpenTask} onPeek={onPeek} />
         </Beside>
       ) : null}
-      {data.spaces.map(({ id, name }) => (id === spaceId ? null : <FarSpace key={id} data={data} me={member.get(id) ?? null} spaceId={id} name={name} now={now} quiet={quiet} onIsle={onIsle} onActive={onActive} />))}
+      {spaces.map(({ id, name }) => (id === spaceId ? null : <FarSpace key={id} data={data} me={member.get(id) ?? null} spaceId={id} name={name} now={now} quiet={quiet || some !== null} onIsle={onIsle} onActive={onActive} />))}
     </div>
   );
 }

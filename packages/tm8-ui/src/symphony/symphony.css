@@ -45,6 +45,16 @@
 .dk-rooms .dk-row__main > svg { flex: none; }
 .dk-rooms__faces { flex: none; display: flex; align-items: center; gap: 5px; margin-inline-start: auto; padding-inline-end: 4px; }
 .dk-bar__note { padding: 4px 8px 4px 28px; color: var(--dk-mute); }
+.dk-spaces__head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 10px 8px 0; }
+.dk-spaces__head h2 { font-size: inherit; font-weight: 500; color: var(--dk-mute); }
+.dk .dk-spaces__more { margin-top: 10px; padding-inline-start: 8px; }
+.dk-choose { padding-top: 4px; }
+.dk-choose > p { display: flex; align-items: center; gap: 12px; padding: 4px 8px 8px; color: var(--dk-mute); }
+.dk .dk-choose__one { display: flex; align-items: center; width: 100%; min-height: 34px; gap: 4px; padding: 0 8px; border-radius: 8px; text-align: start; }
+.dk .dk-choose__one:hover { background: var(--pn-hover); }
+.dk-choose__one small { margin-inline-start: auto; color: var(--dk-mute); }
+.dk .dk-choose__one .dk-check { width: 16px; height: 16px; margin: 0 7px 0 0; border: 1.5px solid var(--dk-mute); border-radius: 5px; }
+.dk .dk-choose__one .dk-check[data-on] { border-color: var(--pn-ink); background: var(--pn-ink); color: var(--pn-x-page-bg); }
 .dk-space { display: flex; align-items: center; border-radius: 8px; }
 .dk-space:hover { background: var(--pn-hover); }
 .dk .dk-space__name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; min-height: 32px; font-weight: 600; }
@@ -283,7 +293,7 @@
   .dk-bar { border: 0; }
   .dk-panel { display: none; }
   .dk-side:has(+ .dk-panel) { flex: 1; }
-  .dk .dk-row, .dk .dk-row__main, .dk .dk-space__name, .dk .dk-bar__do, .dk .dk-btn, .dk .dk-icon, .dk select { min-height: 44px; }
+  .dk .dk-row, .dk .dk-row__main, .dk .dk-choose__one, .dk .dk-spaces__head .dk-link, .dk .dk-space__name, .dk .dk-bar__do, .dk .dk-btn, .dk .dk-icon, .dk select { min-height: 44px; }
   .dk .dk-icon { width: 44px; }
   .dk select { max-width: 30cqi; }
   .dk-page { padding: 20px 16px 60px; }
@@ -473,7 +483,9 @@
 .dk-kid .dk-word { grid-column: 3; }
 .dk-kid__now { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pn-fs-label); }
 .dk-aside__list .dk-outputs[data-small] { padding: 2px 0 10px 32px; }
-.dk .dk-subs { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; }
+.dk .dk-subs, .dk .dk-run { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; }
+.dk .dk-run { padding-inline-end: 12px; }
+@container dk (max-width: 760px) { .dk-run > span { display: none; } .dk .dk-run { padding-inline: 10px; } }
 .dk .dk-subs[aria-pressed='true'] { background: color-mix(in srgb, var(--pn-ink) 9%, transparent); }
 /* Beside that panel the row of the task has less room. Its title stays, and what the panel or the page says too goes first. */
 .dk-split > .dk-task { container: task / inline-size; }
