@@ -1,6 +1,7 @@
 /** WHAT HAPPENS BEHIND THE TALK, live: what the decision model is asked and answers, what code makes of it, what the session gets and says. */
 import { useEffect, useRef, useState } from 'react';
 import type { SpaceId, VoiceDecider, VoiceEvent, VoiceHandover, VoiceTalkState } from '@tm8/contract';
+import { clockTime } from '../kit/time';
 import { tellRoom, useRoomTalk } from './room-talk';
 
 type Of<What extends VoiceEvent['what']> = Extract<VoiceEvent, { what: What }>;
@@ -20,8 +21,6 @@ const FILTERS = { all: 'Everything', model: 'Decision model', claude: 'Claude', 
 type Filter = keyof typeof FILTERS;
 const IN: Readonly<Record<Filter, readonly VoiceEvent['what'][] | null>> = { all: null, model: ['decided'], claude: ['sent', 'held', 'answered', 'trouble'], cards: ['card', 'pressed'] };
 
-/** Steps follow each other within a second or two, so the minute is not enough here. */
-const toTheSecond = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 const seconds = (ms: number) => `${(ms / 1_000).toFixed(ms < 10_000 ? 1 : 0)} s`;
 /** A question costs a small part of a cent. */
@@ -47,7 +46,7 @@ export function Happening({ spaceId }: { spaceId: SpaceId }) {
       {problem ? <p className="vc-says" role="alert">{problem}</p> : null}
       {shown.length === 0 ? <p className="vc-quiet">{now.on ? 'Nothing yet. Say something.' : 'Let tm8 listen, and each step stands here, until the room is empty.'}</p> : null}
       <ol className="vc-events" ref={list} onScroll={({ currentTarget: at }) => { follows.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40; }}>
-        {shown.map((one) => <li key={one.id} data-what={one.what} data-testid={`voice-event-${one.what}`}><time dateTime={one.at}>{toTheSecond.format(new Date(one.at))}</time><div><Line one={one} now={now} spaceId={spaceId} /></div></li>)}
+        {shown.map((one) => <li key={one.id} data-what={one.what} data-testid={`voice-event-${one.what}`}><time dateTime={one.at}>{/* Steps follow each other within a second or two. */ clockTime(one.at, { seconds: true })}</time><div><Line one={one} now={now} spaceId={spaceId} /></div></li>)}
       </ol>
     </section>
   );
