@@ -162,7 +162,13 @@ NGINX
   else
     reload_nginx "rm -f $SNIPPET"
   fi
-  local code; code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --resolve tm8.sh:443:127.0.0.1 'https://tm8.sh/voice-server/rtc/validate?access_token=x')
+  # nginx takes a moment after a reload: until then the old workers answer with the page of tm8.
+  local code=
+  for _ in $(seq 1 15); do
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --resolve tm8.sh:443:127.0.0.1 'https://tm8.sh/voice-server/rtc/validate?access_token=x' || true)
+    [ "$code" != 401 ] || break
+    sleep 1
+  done
   [ "$code" = 401 ] || stop "https://tm8.sh/voice-server/rtc answered $code and not 401 (a refused pass), so browsers would not get in"
 
   ufw allow 7882/udp comment 'tm8 voice: sound' >/dev/null
@@ -203,7 +209,7 @@ do_status() {
   echo "through:  $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 'https://tm8.sh/voice-server/rtc/validate?access_token=x') (401 is right: a wrong pass is refused)"
   echo "tm8.env:  $(grep -c '^TM8_LIVEKIT_' "$ENVFILE" || true) of 4 settings"
   echo "webhook:  $(curl -s -o /dev/null -w '%{http_code}' --max-time 3 -X POST "$TM8/v2/voice/webhook" -d '{}') (401: tm8 has voice. 404: it has not, or was not started since 'on')"
-  echo "ufw:      $(ufw status | grep -cE '^(7881/tcp|7882/udp) ') of 2 rules"
+  echo "ufw:      $(ufw status | grep -E '^(7881/tcp|7882/udp) ' | wc -l) of 2 rules"
 }
 
 case "${1:-}" in
