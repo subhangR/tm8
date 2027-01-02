@@ -69,6 +69,8 @@
 .vc-listener .vc-says { flex-basis: 100%; }
 .vc-hears { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--pn-fs-label); color: var(--vc-mute); }
 .vc-hears select { min-height: 30px; padding: 0 6px; font: inherit; color: var(--pn-ink); border: 1px solid var(--pn-line-2); border-radius: 8px; background: var(--pn-x-page-bg); cursor: pointer; }
+.vc-hears select { min-width: 0; max-width: 70%; }
+.vc .vc-unheard { padding: 6px 12px; font-size: var(--pn-fs-label); font-weight: 600; color: var(--pn-ink); border: 1px solid var(--pn-line-2); border-radius: 999px; background: var(--pn-x-page-bg); cursor: pointer; }
 .vc-hears select:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 .vc-answer { padding: 7px 10px; border-radius: 10px; background: color-mix(in srgb, var(--pn-ink) 7%, transparent); max-height: 110px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .vc-proposal { display: flex; flex-direction: column; gap: 5px; padding: 9px 10px; border: 1px solid var(--pn-line-2); border-radius: 10px; background: var(--pn-x-page-bg); }

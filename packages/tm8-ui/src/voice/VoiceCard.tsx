@@ -1,5 +1,6 @@
 /** THE ROOM THE PERSON IS IN: who is there, who speaks, and what they can do. The same at the foot of the bar, over a page, and on the page of the room. */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import type { Microphone } from './engine';
 import { isMute } from './call';
 import { Face, VoiceIcon, type Art } from './parts';
 import { useRoomTalk } from './room-talk';
@@ -17,6 +18,29 @@ export function MicPress() {
   const mute = isMute(now);
   const refused = now.mic === 'denied' || now.mic === 'none';
   return <Press art={mute ? 'micOff' : 'mic'} main={!mute} label={refused ? 'Ask for the microphone again' : mute ? 'Unmute' : 'Mute'} onPress={() => (refused ? call.askMic() : call.mute(!(now.muted || now.deaf)))} tag="voice-mic" />;
+}
+
+/** Which microphone. Only where there is a choice. */
+function MicChoice() {
+  const { mic, silent, muted, phase } = useCall();
+  const [list, setList] = useState<{ all: readonly Microphone[]; now: string | null }>({ all: [], now: null });
+  useEffect(() => {
+    let gone = false;
+    const look = () => void call.mics().then((next) => { if (!gone) setList(next); });
+    look();
+    const devices = navigator.mediaDevices as MediaDevices | undefined;
+    devices?.addEventListener?.('devicechange', look);
+    return () => { gone = true; devices?.removeEventListener?.('devicechange', look); };
+  }, [mic, silent, muted, phase]);
+  if (phase !== 'on' || list.all.length < 2) return null;
+  return (
+    <label className="vc-hears">Microphone
+      <select value={list.now ?? ''} onChange={(event) => { const id = event.target.value; setList({ ...list, now: id }); void call.takeMic(id).then(() => call.mics()).then(setList); }} data-testid="voice-mic-choice">
+        {list.all.some((one) => one.id === list.now) ? null : <option value="" disabled>Choose</option>}
+        {list.all.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+      </select>
+    </label>
+  );
 }
 
 /** `whole`: on the page of the room, where the talk has a place of its own. */
@@ -52,6 +76,7 @@ export function VoiceCard({ onOpen, whole = false }: { onOpen?: (() => void) | u
       <Listener />
       {whole ? null : <TalkInCard spaceId={room.spaceId} onOpen={onOpen} />}
       <p className="vc-says" role="status">{says}{now.tapToHear ? <button type="button" onClick={() => call.hear()}>Turn the sound on</button> : null}</p>
+      <MicChoice />
       <footer>
         <MicPress />
         <Press art={now.deaf ? 'earsOff' : 'ears'} on={now.deaf} label={now.deaf ? 'Hear the others again' : 'Hear nobody'} onPress={() => call.deafen(!now.deaf)} tag="voice-deaf" />

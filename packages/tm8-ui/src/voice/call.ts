@@ -8,7 +8,7 @@
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { EntityId, SpaceId, VoiceTokenGrant } from '@tm8/contract';
-import type { Engine, Heard, Line, Other } from './engine';
+import type { Engine, Heard, Line, Microphone, Other, Way } from './engine';
 
 /** `spaceName`: where it was joined from a list that knows it. */
 export interface RoomRef { id: EntityId; title: string; spaceId: SpaceId; spaceName?: string | undefined }
@@ -21,6 +21,10 @@ export interface Call {
   me: string | null;
   /** `asking`: the browser asks now. `denied`: it may not. `none`: there is none, or something else has it. */
   mic: 'on' | 'asking' | 'denied' | 'none';
+  /** It is open, and no sound has come out of it. */
+  silent: boolean;
+  /** How their sound gets to the voice server. */
+  way: Way;
   /** Their own choice. It stays from room to room. */
   muted: boolean;
   /** Hears nobody, and then nobody hears them. */
@@ -36,7 +40,7 @@ export interface Call {
   problem: 'failed' | 'unset' | 'gone' | 'blocked' | 'out' | 'elsewhere' | null;
 }
 
-const OUT = { phase: 'off', room: null, me: null, mic: 'on', others: new Map<string, Other>(), talking: new Set<string>(), tapToHear: false } as const satisfies Partial<Call>;
+const OUT = { phase: 'off', room: null, me: null, mic: 'on', silent: false, way: 'good', others: new Map<string, Other>(), talking: new Set<string>(), tapToHear: false } as const satisfies Partial<Call>;
 /** How long until a lost connection is tried again. After the last one it is given up. */
 export const AGAIN_MS = [500, 2_000, 5_000, 10_000] as const;
 
@@ -54,6 +58,8 @@ export interface CallActions {
   /** After a no: asks the browser once more. */
   askMic(): void;
   hear(): void;
+  mics(): Promise<{ all: readonly Microphone[]; now: string | null }>;
+  takeMic(id: string): Promise<void>;
   lend(on: boolean): void;
   /** Their own microphone, while it is open. */
   sound(): MediaStreamTrack | null;
@@ -70,7 +76,8 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
   let turn = 0;
   let tries = 0;
   let again: ReturnType<typeof setTimeout> | undefined;
-  let asking = false;
+  /** The line whose browser question is open. A question that nobody answers must not hold up the next line. */
+  let asking: Line | null = null;
   const hearers = new Set<(topic: string) => void>();
 
   const drop = () => { turn += 1; clearTimeout(again); line?.leave(); line = null; };
@@ -81,14 +88,14 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
   const tune = () => {
     const mine = line;
     const at = turn;
-    if (!mine || asking) return;
+    if (!mine || asking === mine) return;
     const open = wanted();
     if (open && (now().mic === 'denied' || now().mic === 'none')) return;
-    asking = true;
+    asking = mine;
     if (open) set({ mic: 'asking' });
     void mine.mic(open).then((mic) => {
-      asking = false;
-      if (at !== turn) return tune();
+      if (asking === mine) asking = null;
+      if (at !== turn) return;
       if (open) set({ mic });
       if (wanted() !== open) tune();
     });
@@ -113,6 +120,8 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
       back: () => { if (mine()) set({ phase: 'on' }); },
       ended: (why) => { if (mine()) { if (why === 'lost') lost(room, pass); else end(why); } },
       tapToHear: (tapToHear) => { if (mine()) set({ tapToHear }); },
+      silent: (silent) => { if (mine()) set({ silent }); },
+      way: (way) => { if (mine() && way !== now().way) set({ way }); },
       told: (topic) => { if (mine()) for (const hear of hearers) hear(topic); },
     };
     try {
@@ -167,6 +176,17 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
       tune();
     },
     hear() { line?.hear(); },
+    mics: async () => (await line?.mics()) ?? { all: [], now: null },
+    async takeMic(id) {
+      const mine = line;
+      if (!mine) return;
+      const mic = await mine.take(id);
+      if (mine !== line) return;
+      /* While the room does not hear them, the chosen one waits for its turn. */
+      if (mic === 'on' && now().mic !== 'on') set({ mic: 'on' });
+      else set({ mic });
+      tune();
+    },
     sound: () => line?.sound() ?? null,
     onTold(hear) { hearers.add(hear); return () => { hearers.delete(hear); }; },
     lend(lent) { if (lent !== now().lent) { set({ lent }); tune(); } },
