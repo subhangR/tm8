@@ -10,7 +10,8 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { EntityId, SpaceId, VoiceTokenGrant } from '@tm8/contract';
 import type { Engine, Heard, Line, Other } from './engine';
 
-export interface RoomRef { id: EntityId; title: string; spaceId: SpaceId }
+/** `spaceName`: where it was joined from a list that knows it. */
+export interface RoomRef { id: EntityId; title: string; spaceId: SpaceId; spaceName?: string | undefined }
 
 export interface Call {
   /** `again`: the connection broke and is tried again. The person is still in the room as far as they are concerned. */

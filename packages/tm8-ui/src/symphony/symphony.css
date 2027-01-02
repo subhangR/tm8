@@ -34,6 +34,12 @@
 .dk .dk-bar__do:hover, .dk .dk-bar__do[aria-current] { background: var(--pn-hover); }
 .dk-bar__spaces { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; margin: 12px -8px 0; padding: 0 8px 24px; border-top: 1px solid var(--pn-line); }
 .dk-bar__spaces > section { padding-top: 10px; }
+.dk .dk-talkin { flex: none; display: flex; align-items: center; gap: 5px; height: 26px; margin-inline: 2px 4px; padding: 0 8px; border: 1px solid var(--pn-line-2); border-radius: 13px; font-size: var(--pn-fs-label); font-weight: 500; color: var(--pn-ink-2); background: var(--dk-bar-bg); }
+.dk .dk-talkin:not(:disabled):hover { border-color: var(--pn-ink-2); color: var(--pn-ink); }
+.dk .dk-talkin:has(.vc-face) { padding-inline-start: 4px; }
+.dk .dk-talkin[data-in] { border-color: var(--pn-run); color: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink)); }
+.dk .dk-talkin[data-bad] { border-color: var(--pn-block); }
+.dk[data-phone] .dk-talkin { height: 36px; border-radius: 18px; padding-inline: 12px; }
 .dk-rooms { padding-block: 2px 4px; }
 .dk-rooms .dk-row__main { padding-inline-start: 24px; }
 .dk-rooms .dk-row__main > svg { flex: none; }
@@ -65,7 +71,7 @@
 /* In the head of a Space, before its buttons, and under the head of a task, over the text. */
 .dk-asof { position: absolute; z-index: 1; pointer-events: none; color: var(--dk-mute); font-size: var(--pn-fs-label); white-space: nowrap; }
 .dk-bar__spaces > section { position: relative; }
-.dk-bar__spaces .dk-asof { inset-block-start: 10px; inset-inline-end: 72px; line-height: 32px; padding-inline: 8px; background: var(--dk-bar-bg); }
+.dk-bar__spaces .dk-asof { inset-block-start: 10px; inset-inline-end: 140px; line-height: 32px; padding-inline: 8px; background: var(--dk-bar-bg); }
 .dk-space:hover ~ .dk-asof { visibility: hidden; }
 .dk-task { position: relative; }
 .dk-task > .dk-asof { inset-block-start: 56px; inset-inline-end: 24px; padding: 2px 8px; border-radius: 6px; background: var(--pn-x-page-bg); }

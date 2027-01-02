@@ -22,6 +22,7 @@ import type { useBarMemory } from './bar-memory';
 import type { Clear, Clearable, How } from './clear';
 import { KindLine, KindList, MakeMenu, type Make } from './Kinds';
 import { Rooms } from './Rooms';
+import { TalkButton } from './TalkButton';
 import { readOutputs, useOutputs } from './outputs';
 import { Icon, IconButton, Outputs } from './parts';
 import { useReorder } from './reorder';
@@ -110,6 +111,7 @@ export function Bar(props: BarProps) {
                 {spaces.length > 1 ? <button type="button" className="dk-icon dk-grip" aria-label={`Move ${space.name}: drag it, or press the up and down arrows`} title="Drag to move" onPointerDown={(event) => grab(event, space.id, true)} onKeyDown={(event) => byKey(event, space.id, n, true)} data-testid="symphony-move-space"><Icon art="grip" /></button> : null}
                 <IconButton art="plus" label={`New in ${space.name}`} onPress={() => { memory.set(space.id, true); setNaming(null); setMaking(making === space.id ? null : space.id); }} tag="symphony-add-top" />
                 <IconButton art="open" label={`Open ${space.name} in full`} onPress={() => onOpenSpace(space.id)} tag="symphony-open-space" />
+                {voice ? <TalkButton data={data} spaceId={space.id} spaceName={space.name} /> : null}
               </div>
               {making === space.id ? <MakeMenu spaceName={space.name} voice={current && voice} onPick={(one) => make(space.id, one)} onClose={closeMenu} /> : null}
               {open && current ? <Rooms data={data} spaceId={space.id} onPeek={props.onPeek} /> : null}
