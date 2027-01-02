@@ -26,15 +26,16 @@ const { fork } = require('node:child_process');
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 const { inheritedEnv } = require('./server-env.cjs');
+const { windowChromeCss } = require('./window-chrome.cjs');
+const { keepPort, lastPort } = require('./port.cjs');
+const { finishUrl, isSignInWindow, mayOpenOutside, stateOf } = require('./sign-in.cjs');
 
 const PG_VERSION = '18.6.0';
 const PG_MAJOR = '18';
 
 const IS_MAC = process.platform === 'darwin';
-/** Height of the shell-painted strip that replaces the native title bar. */
-const TITLE_BAR_HEIGHT = 28;
-/** Centres the 12px traffic lights vertically in that strip. */
-const TRAFFIC_LIGHTS = { x: 12, y: 8 };
+/** On the line of the logo at the top of the sidebar, which `windowChromeCss` moves out of their way. */
+const TRAFFIC_LIGHTS = { x: 14, y: 23 };
 
 /** Grace period for the child's own shutdown chain before SIGKILL (plan §B.5). */
 const SHUTDOWN_GRACE_MS = 5_000;
@@ -50,6 +51,10 @@ let win = null;
 let child = null;
 let quitting = false;
 let loadedApp = false;
+/** The app's own address, once the server is up. */
+let appUrl = null;
+/** The sign-in that waits for the person's browser: its hidden window and the `state` it was sent with. */
+let signIn = null;
 
 /**
  * Where the tm8 tree lives, unpackaged and packaged alike.
@@ -95,8 +100,8 @@ function createWindow() {
     backgroundColor: '#101014',
     // No native title bar: it only repeated the word "tm8" above the app. On
     // macOS 'hidden' keeps the traffic lights (close / minimise / zoom) and
-    // floats them over the top-left of the page; installTitleBarChrome() gives
-    // them a drag strip to sit in. Other platforms keep their native frame.
+    // floats them over the top-left of the page; installWindowChrome() makes
+    // room for them. Other platforms keep their native frame.
     ...(IS_MAC ? { titleBarStyle: 'hidden', trafficLightPosition: TRAFFIC_LIGHTS } : {}),
     show: true,
     webPreferences: {
@@ -108,54 +113,82 @@ function createWindow() {
     },
   });
 
-  win.webContents.on('did-finish-load', () => installTitleBarChrome());
+  win.webContents.on('did-finish-load', () => installWindowChrome());
+  win.on('enter-full-screen', () => markFullScreen());
+  win.on('leave-full-screen', () => markFullScreen());
   win.loadFile(path.join(__dirname, 'status.html')).catch(() => undefined);
 
   // External links leave the app rather than replacing the tm8 window.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+  win.webContents.setWindowOpenHandler((request) => {
+    if (isSignInWindow(request)) {
+      return { action: 'allow', overrideBrowserWindowOptions: { show: false, webPreferences: { backgroundThrottling: false } } };
+    }
+    openOutside(request.url);
     return { action: 'deny' };
   });
+  win.webContents.on('did-create-window', (child) => holdSignIn(child));
 
   win.on('closed', () => {
     win = null;
   });
 }
 
+function openOutside(url) {
+  if (!mayOpenOutside(url)) return;
+  shell.openExternal(url).catch((err) => console.error(`tm8: could not open the browser: ${err.message}`));
+}
+
+/** See `sign-in.cjs`. The hidden window itself only ever shows tm8's own pages. */
+function holdSignIn(child) {
+  const waiting = { child, state: null };
+  signIn = waiting;
+  child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  child.webContents.on('will-navigate', (event) => {
+    if (appUrl !== null && new URL(event.url).origin === new URL(appUrl).origin) return;
+    event.preventDefault();
+    waiting.state = stateOf(event.url);
+    openOutside(event.url);
+  });
+  child.on('closed', () => {
+    if (signIn === waiting) signIn = null;
+  });
+}
+
+function finishSignIn(search) {
+  if (signIn === null || signIn.child.isDestroyed() || appUrl === null) return;
+  const url = finishUrl(appUrl, search, signIn.state);
+  if (url === null) return;
+  signIn.state = null;
+  // From inside the page, so that it keeps the window that waits for it.
+  signIn.child.webContents.executeJavaScript(`location.replace(${JSON.stringify(url)}); undefined`, true).catch(() => undefined);
+  if (win === null) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  app.focus({ steal: true });
+}
+
 /**
- * The drag strip that replaces the native title bar, painted by the SHELL.
+ * What the page needs because it has no native title bar, added by the SHELL.
  *
- * With the title bar hidden, nothing on the page is draggable and the traffic
- * lights sit on top of whatever the app draws in its top-left corner. The
- * renderer has no desktop-only branch (AM-7/T-D24), so the fix belongs here:
- * after every load (status page, app, reload) push the whole page down by one
- * strip and fill that strip with a fixed, draggable element. `#root` is sized
- * `height: 100%` against body, so a border-box body padding shrinks the app
- * rather than overflowing it. Idempotent: a reload re-runs it on a fresh DOM.
+ * The renderer has no desktop-only branch (AM-7/T-D24), so after every load
+ * (status page, app, reload) the shell adds the style of `window-chrome.cjs`.
+ * The page keeps the whole window: nothing is pushed down, and in full screen,
+ * where macOS hides the traffic lights, nothing is moved at all.
  */
-function installTitleBarChrome() {
+function installWindowChrome() {
   if (!IS_MAC || win === null || win.isDestroyed()) return;
-  const h = `${TITLE_BAR_HEIGHT}px`;
+  win.webContents.insertCSS(windowChromeCss()).catch(() => undefined);
+  markFullScreen();
+}
+
+function markFullScreen() {
+  if (!IS_MAC || win === null || win.isDestroyed()) return;
   win.webContents
-    .insertCSS(
-      `html body { box-sizing: border-box; padding-top: ${h}; }\n` +
-        `#tm8-desktop-titlebar { position: fixed; top: 0; left: 0; right: 0; height: ${h};` +
-        ` z-index: 2147483647; -webkit-app-region: drag; -webkit-user-select: none;` +
-        ` background: var(--pn-surface, #FBFAF6); border-bottom: 1px solid rgba(0, 0, 0, 0.06); }`,
-    )
-    .catch(() => undefined);
-  win.webContents
-    .executeJavaScript(
-      `(() => { if (document.getElementById('tm8-desktop-titlebar')) return;` +
-        ` const bar = document.createElement('div'); bar.id = 'tm8-desktop-titlebar';` +
-        ` bar.setAttribute('aria-hidden', 'true'); document.body.appendChild(bar); })()`,
-      true,
-    )
+    .executeJavaScript(`document.documentElement.toggleAttribute('data-tm8-window', ${!win.isFullScreen()}); undefined`, true)
     .catch(() => undefined);
 }
 
-
-function startServer() {
+async function startServer() {
   const layout = resolveLayout();
 
   if (!existsSync(layout.serverEntry)) {
@@ -174,6 +207,9 @@ function startServer() {
     );
     return;
   }
+
+  const port = await lastPort(layout.dataDir);
+  if (quitting) return;
 
   child = fork(layout.serverEntry, [], {
     // A pure Node runtime. Electron's own binary IS the node here — this is
@@ -196,8 +232,8 @@ function startServer() {
       // Socket only. The port number then names `.s.PGSQL.<port>` inside our
       // own 0700 data dir and cannot collide with the developer's cluster.
       TM8_PG_LISTEN_ADDRESSES: '',
-      // Ephemeral HTTP port; the child tells us which one it got.
-      TM8_PORT: '0',
+      // The port of last time while it is free, else any; the child tells us which one it got.
+      TM8_PORT: String(port),
       // The Electron main process has no TTY, so colour codes would be noise.
       NO_COLOR: '1',
     },
@@ -210,9 +246,12 @@ function startServer() {
   // It ends after it has said why it could not start, and that reason has to stay on the screen.
   let failed = false;
   child.on('message', (msg) => {
+    if (msg !== null && typeof msg === 'object' && msg.type === 'tm8:oauth-return') return finishSignIn(msg.search);
     if (msg === null || typeof msg !== 'object' || msg.type !== 'tm8:desktop') return;
     if (msg.phase === 'ready' && typeof msg.url === 'string') {
       loadedApp = true;
+      appUrl = msg.url;
+      keepPort(layout.dataDir, msg.url);
       win?.loadURL(msg.url).catch((err) => fatal('tm8 started but the window could not load it', String(err)));
       return;
     }
@@ -296,7 +335,7 @@ if (!app.requestSingleInstanceLock()) {
       if (existsSync(icon)) app.dock?.setIcon(icon);
     }
     createWindow();
-    startServer();
+    void startServer();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });

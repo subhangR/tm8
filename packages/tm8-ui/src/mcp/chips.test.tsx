@@ -136,9 +136,11 @@ describe('the compact launch row', () => {
     const list = screen.getByTestId('mcp-picker-toggles');
     expect(within(list).getAllByTestId('mcp-picker-toggles-row')).toHaveLength(4);
     expect(within(list).getByText('Awaiting approval')).toBeTruthy();
-    expect((within(list).getByTestId('mcp-picker-toggles-switch-linear') as HTMLInputElement).disabled).toBe(true);
+    // No switch that cannot move: the row says what it waits for.
+    expect(within(list).queryByTestId('mcp-picker-toggles-switch-linear')).toBeNull();
+    expect(within(list).getByText(/An admin has to approve it|^Approve$/)).toBeTruthy();
     expect(within(list).getByTestId('mcp-picker-toggles-none').textContent).toBe('Turn all off');
-    expect(within(list).getByRole('link', { name: 'Manage connectors' })).toBeTruthy();
+    expect(within(list).getByRole('link', { name: 'Manage plugins' })).toBeTruthy();
   });
 
   it('holds the launch only for a pick with no account the server will open', async () => {
