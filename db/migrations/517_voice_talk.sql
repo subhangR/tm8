@@ -32,3 +32,5 @@ revoke all on function internal.voice_talk_settings_write(uuid, jsonb) from publ
 grant execute on function internal.voice_talk_settings_write(uuid, jsonb) to tm8_app;
 
 reset role;
+
+analyze public.voice_talk_settings;

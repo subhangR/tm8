@@ -276,9 +276,16 @@ describe('the backgroundJob claim', () => {
      *     job uses: which records to read next, and what was found in one. A
      *     person who opens an old session asks for it under their own claims.
      *
+     *   - `voice/compose.ts` (516, 517): the constant `voice.rooms` claim of the
+     *     in-process voice worker, naming nobody. LiveKit's webhook and a timer
+     *     ask who may be in a room. A person in a room does reach the two doors
+     *     of 517, which hold one thing, the room's own choice of when its talk
+     *     goes to its session, and only after the server has found that person
+     *     in the room under their own claims. Everything else is read as them.
+     *
      * (db/types.ts declares it as an optional field, which this pattern does
      * not match.)
      */
-    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts', 'talk/recorder.ts']);
+    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts', 'talk/recorder.ts', 'voice/compose.ts']);
   });
 });
