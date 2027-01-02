@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** TM8 SYMPHONY OVER THE APP: one bar and one panel, one press from words to a session, a task with what matters of it, and the way into the whole app. Driven through the real GateApp and router. */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 // The shell loads these when they are opened. They are here already, so no test waits for them.
@@ -156,6 +157,28 @@ describe('TM8 Symphony', () => {
     expect(within(view).queryByTestId('symphony-reply')).toBeNull();
     fireEvent.click(within(view).getByTestId('symphony-timeline'));
     expect(await within(view).findByTestId('symphony-reply')).toBeTruthy();
+  });
+
+  it('a task that could not be read is read again by itself when the network is back', async () => {
+    const { seam } = mount('/symphony');
+    const row = (await rows())[0]!;
+    const real = seam.messages.bind(seam);
+    let down = true;
+    seam.messages = async (...asked) => { if (down) throw new Error('too busy'); return real(...asked); };
+    press(row);
+    const view = await screen.findByTestId('symphony-task');
+    expect(await within(view).findByText(/could not read this task|could not be read again/)).toBeTruthy();
+    down = false;
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(within(view).queryByText(/could not read this task|could not be read again/)).toBeNull());
+  });
+
+  it('that a page is an older one is a line over it: the places that show a page put it above, in no column of its own', () => {
+    const css = readFileSync('src/symphony/symphony.css', 'utf8');
+    for (const place of ['.dk-hosted', '.dk-sheet__page', '.dk-talk__chat']) {
+      expect(css.split('\n').find((line) => line.startsWith(`${place} {`)), place).toContain('flex-direction: column');
+    }
+    expect(css).toContain(':is(.dk-hosted, .dk-sheet__page, .dk-talk__chat) > .page-age { flex: none; }');
   });
 
   it('has tabs: a task pressed with ⌘ opens beside the one that is there, and closing it leads back', async () => {

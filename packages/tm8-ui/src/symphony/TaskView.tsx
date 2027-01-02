@@ -22,6 +22,7 @@ import { useNow } from '../kit/time';
 import { useLastWords } from '../transcript/last-words';
 import { createCoalescedTrigger } from '../views/event-refresh';
 import { HostedEntityColumn, type HostedColumnBundle } from '../views/hostedEntityColumn';
+import { useReadAgain } from '../views/useReadAgain';
 import { asksOf, momentsOf, OUTPUT_KINDS, type SymphonyTask, type Tree } from './symphony-model';
 import { TaskPage } from './TaskPage';
 import { readOutputs } from './outputs';
@@ -92,6 +93,7 @@ function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: Enti
     return () => { closed = true; stop(); trigger.dispose(); };
   }, [read, seam, taskId, sessionId, kept, key]);
   const again = () => run.current();
+  useReadAgain(state.failed, again);
   return !state.ready && last ? { page: last.data, ready: true, asOf: last.at, failed: state.failed, again } : { ...state, asOf: null, again };
 }
 
