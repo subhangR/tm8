@@ -21,6 +21,8 @@ export interface LiveKitRooms {
   /** The names of the open rooms. One may be empty: it was just left. */
   rooms(): Promise<string[]>;
   who(room: string): Promise<LiveKitParticipant[]>;
+  /** To everybody who is in the room now, and to nobody else. */
+  tell(room: string, topic: string, text: string): Promise<void>;
   /** Puts them out, and takes back the passes they were given for this room so far. */
   out(room: string, identity: string): Promise<void>;
 }
@@ -61,6 +63,9 @@ export function createLiveKitRooms(
       return list(participants)
         .map((one) => ({ identity: text(one['identity']), name: text(one['name']), sid: text(one['sid']) }))
         .filter((one) => one.identity !== '');
+    },
+    async tell(room, topic, text) {
+      await ask('SendData', { room, topic, kind: 'RELIABLE', data: Buffer.from(text).toString('base64') }, { roomAdmin: true, room });
     },
     async out(room, identity) {
       // The second from now: a pass made in this same second is taken back too.

@@ -115,9 +115,16 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   }, []);
   const [beside, setBeside] = useState<{ of: EntityId; id: EntityId } | null>(null);
   const kids = shown ? tree.kids.get(shown.id)?.length ?? 0 : 0;
-  const asideFits = !oneSurface && kids > 0 && room >= MIDDLE + 320;
+  /* A new sub-task is named in that panel, so it is there for the first one too. */
+  const [adding, setAdding] = useState<{ of: EntityId; n: number } | null>(null);
+  /* One that was just made there: its start is set up over the task it belongs to, which stays. */
+  const [starting, setStarting] = useState<{ id: EntityId; under: EntityId } | null>(null);
+  const asideCan = !oneSurface && room >= MIDDLE + 320;
+  const asideFits = asideCan && (kids > 0 || adding?.of === shown?.id);
   const asideOpen = asideFits && memory.isOpen('aside') !== false;
   const inAside = asideOpen && beside && beside.of === shown?.id ? tasks.get(beside.id) ?? null : null;
+  const addTo = (of: EntityId) => { memory.set('aside', true); setBeside(null); setAdding((was) => ({ of, n: (was?.n ?? 0) + 1 })); };
+  const setUp = useCallback((one: EntityId, under: EntityId) => { void load(); setStarting({ id: one, under }); }, [load]);
   const at = shown ? order.findIndex((t) => t.id === shown.id) : -1;
   const step = useCallback((by: 1 | -1) => {
     if (order.length === 0) return;
@@ -211,9 +218,9 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
           shown ? (
             <div className="dk-split">
             <TaskView key={shown.id} task={shown} aside={asideFits ? { count: kids, open: asideOpen, onTurn: () => memory.set('aside', !asideOpen) } : undefined} tree={tree} host={host} reads={reads} doors={doors} place={{ at: at + 1, of: order.length }} onStep={step} onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek}
-              onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} clear={clear} busyOn={here.busyOn} onGone={() => onGo('tasks')} />
-            {asideOpen ? <Aside task={shown} open={inAside} room={room - MIDDLE} tree={tree} host={host} reads={reads} doors={doors} onOpen={(one) => setBeside(one ? { of: shown.id, id: one } : null)} onClose={() => memory.set('aside', false)}
-              onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek} onSubTask={() => onGo('new', shown.id)} onBringBack={onBringBack} onChanged={changed} clear={clear} busyOn={here.busyOn} /> : null}
+              onSubTask={() => (asideCan ? addTo(shown.id) : onGo('new', shown.id))} onStart={setUp} onBringBack={onBringBack} onChanged={changed} clear={clear} busyOn={here.busyOn} onGone={() => onGo('tasks')} />
+            {asideOpen ? <Aside task={shown} open={inAside} room={room - MIDDLE} tree={tree} host={host} reads={reads} doors={doors} onOpen={(one) => setBeside(one ? { of: shown.id, id: one } : null)} onClose={() => { setAdding(null); if (kids > 0) memory.set('aside', false); }}
+              onOpenTask={(one) => onGo('tasks', one)} onPeek={onPeek} adding={adding?.of === shown.id ? adding.n : 0} onAdd={() => addTo(shown.id)} onStart={setUp} onBringBack={onBringBack} onChanged={changed} clear={clear} busyOn={here.busyOn} /> : null}
             </div>
           ) : <div className="dk-page"><p className="dk-note" role="status">{here.ready && here.asOf === null && looked ? 'This task is not in this Space, or it was deleted.' : 'Reading the task.'}</p></div>
         ) : (
@@ -228,8 +235,12 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
       </main>
       </div>
       {page === 'launch' && shown ? (
-        <LaunchDialog key={shown.id} data={data} lastProject={lastProject} taskId={shown.id} reportsTo={above && !isOver(above) ? above.id as EntityId : null}
+        <LaunchDialog key={shown.id} data={data} lastProject={lastProject} taskId={shown.id} reportsTo={leads(above)}
           onLaunched={() => { changed(); onGo('tasks', shown.id, { replace: true }); }} onDismiss={() => onGo('tasks', shown.id, { replace: true })} />
+      ) : null}
+      {starting && page !== 'launch' ? (
+        <LaunchDialog key={starting.id} data={data} lastProject={lastProject} taskId={starting.id} reportsTo={leads(tasks.get(starting.under)?.session)}
+          onLaunched={() => { setStarting(null); changed(); }} onDismiss={() => setStarting(null)} />
       ) : null}
       <Told {...clear} />
       {peek ? (
@@ -239,6 +250,9 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
     </div>
   );
 }
+
+/** Who a new session reports to: that of the task above, while it runs. */
+const leads = (session: BoardSession | null | undefined): EntityId | null => (session && !isOver(session) ? session.id as EntityId : null);
 
 /** What was cleared out, and the way back. */
 /** What a task keeps for itself beside that panel. */

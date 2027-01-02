@@ -12,7 +12,7 @@ function setUp() {
   const lines: { heard: Heard; mic: ReturnType<typeof vi.fn>; leave: ReturnType<typeof vi.fn>; deaf: ReturnType<typeof vi.fn>; hush: ReturnType<typeof vi.fn> }[] = [];
   let answer: 'on' | 'denied' | 'none' = 'on';
   const connect = vi.fn(async (_: VoiceTokenGrant, heard: Heard) => {
-    const line = { heard, mic: vi.fn(async (open: boolean) => (open ? answer : 'on')), leave: vi.fn(), deaf: vi.fn(), hush: vi.fn(), hear: vi.fn() };
+    const line = { heard, mic: vi.fn(async (open: boolean) => (open ? answer : 'on')), leave: vi.fn(), deaf: vi.fn(), hush: vi.fn(), hear: vi.fn(), sound: () => null };
     lines.push(line);
     return line;
   });

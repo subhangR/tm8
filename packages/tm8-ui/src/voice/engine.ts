@@ -17,6 +17,8 @@ export interface Heard {
   ended(why: Ended): void;
   /** The browser plays no sound before the person presses something. */
   tapToHear(needed: boolean): void;
+  /** The server told everybody in the room something, under this name. */
+  told(topic: string): void;
 }
 
 /** One connection to one room. */
@@ -25,6 +27,8 @@ export interface Line {
   mic(open: boolean): Promise<'on' | 'denied' | 'none'>;
   hush(id: string, off: boolean): void;
   deaf(off: boolean): void;
+  /** This person's own microphone while it is open, for what writes down what they say. */
+  sound(): MediaStreamTrack | null;
   /** To be called in a press. */
   hear(): void;
   leave(): void;

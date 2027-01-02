@@ -2,6 +2,8 @@
 import { useEffect } from 'react';
 import { isMute } from './call';
 import { Face, VoiceIcon, type Art } from './parts';
+import { useRoomTalk } from './room-talk';
+import { Listener, TalkInCard } from './TalkParts';
 import { call, useCall, useRooms } from './voice';
 import { standing, WHY } from './words';
 
@@ -17,9 +19,11 @@ export function MicPress() {
   return <Press art={mute ? 'micOff' : 'mic'} main={!mute} label={refused ? 'Ask for the microphone again' : mute ? 'Unmute' : 'Mute'} onPress={() => (refused ? call.askMic() : call.mute(!(now.muted || now.deaf)))} tag="voice-mic" />;
 }
 
-export function VoiceCard({ onOpen }: { onOpen?: (() => void) | undefined }) {
+/** `whole`: on the page of the room, where the talk has a place of its own. */
+export function VoiceCard({ onOpen, whole = false }: { onOpen?: (() => void) | undefined; whole?: boolean }) {
   const now = useCall();
   const { room, others, talking, me, hushed } = now;
+  const written = useRoomTalk().now?.on === true;
   const told = useRooms(room?.spaceId ?? null);
   /* The name of this person is told by the server, as the others read it. */
   const mine = told?.get(room?.id ?? ('' as never))?.find((one) => one.memberId === me)?.name;
@@ -45,11 +49,13 @@ export function VoiceCard({ onOpen }: { onOpen?: (() => void) | undefined }) {
         })}
         {now.phase === 'on' && others.size === 0 ? <li className="vc-quiet">Nobody else is here yet.</li> : null}
       </ul>
+      <Listener />
+      {whole ? null : <TalkInCard spaceId={room.spaceId} onOpen={onOpen} />}
       <p className="vc-says" role="status">{says}{now.tapToHear ? <button type="button" onClick={() => call.hear()}>Turn the sound on</button> : null}</p>
       <footer>
         <MicPress />
         <Press art={now.deaf ? 'earsOff' : 'ears'} on={now.deaf} label={now.deaf ? 'Hear the others again' : 'Hear nobody'} onPress={() => call.deafen(!now.deaf)} tag="voice-deaf" />
-        <span className="vc-quiet">Not recorded</span>
+        <span className="vc-quiet">{written ? 'No sound is kept' : 'Not recorded'}</span>
         <Press art="leave" label="Leave the room" onPress={() => call.leave()} tag="voice-leave" />
       </footer>
     </section>

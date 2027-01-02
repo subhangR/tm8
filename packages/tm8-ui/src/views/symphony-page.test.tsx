@@ -119,17 +119,25 @@ describe('TM8 Symphony', () => {
     await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^${AT}/symphony/tasks/`)));
   });
 
-  it('Escape puts the title away, and makes nothing', async () => {
-    const { seam } = mount('/symphony');
+  it('a box for a new task is always there on top of a Space: Enter makes it and opens its launch, Escape empties it', async () => {
+    const { target, seam } = mount('/symphony');
     await rows();
     const create = vi.spyOn(seam.commands, 'createEntity');
+    const field = within(document.querySelector<HTMLElement>(`[data-space="${SPACE}"]`)!).getByRole('textbox', { name: 'New task' }) as HTMLInputElement;
+    expect(document.activeElement).not.toBe(field);
+    // The plus of the Space leads into it, and there is no second one.
     fireEvent.click(document.querySelector(`[data-space="${SPACE}"] [data-testid="symphony-add-top"]`)!);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Task' }));
-    const field = within(await screen.findByTestId('symphony-name')).getByRole('textbox');
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByTestId('symphony-name')).toBeNull();
     fireEvent.change(field, { target: { value: 'Never mind' } });
     fireEvent.keyDown(field, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByTestId('symphony-name')).toBeNull());
+    expect(field.value).toBe('');
     expect(create).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: 'Draw the coast' } });
+    fireEvent.submit(field.closest('form')!);
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ kind: 'task', title: 'Draw the coast' })));
+    await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^${AT}/symphony/launch/`)));
   });
 
   it('is where the logo of the space view leads', async () => {
@@ -328,6 +336,36 @@ describe('TM8 Symphony', () => {
       await waitFor(() => expect(screen.queryByTestId('symphony-aside')).toBeNull());
       fireEvent.click(screen.getByTestId('symphony-aside-turn'));
       expect(await screen.findByTestId('symphony-aside')).toBeTruthy();
+    } finally { wide.mockRestore(); vi.unstubAllGlobals(); }
+  });
+
+  it('the plus of a task leads into the box of the third panel, and what is named there is set up over the task, which stays', async () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1_400);
+    vi.stubGlobal('ResizeObserver', class { constructor(private readonly hear: () => void) {} observe() { this.hear(); } unobserve() {} disconnect() {} });
+    try {
+      const { target, seam } = mount('/symphony');
+      await rows();
+      const id = createdIdOf(await seam.commands.createEntity(newEntityInput(SPACE as never, 'task', 'Has no parts yet', null)))!;
+      await waitFor(() => expect(rowOf(id)).not.toBeNull());
+      press(rowOf(id));
+      const plus = await screen.findByTestId('symphony-subtask-new', {}, { timeout: 8_000 });
+      const at = target.getHash();
+      expect(screen.queryByTestId('symphony-aside')).toBeNull();
+      fireEvent.click(plus);
+      const field = within(await screen.findByTestId('symphony-aside')).getByRole('textbox', { name: 'New sub-task' });
+      await waitFor(() => expect(document.activeElement).toBe(field));
+      const create = vi.spyOn(seam.commands, 'createEntity');
+      fireEvent.change(field, { target: { value: 'The first part' } });
+      fireEvent.submit(field.closest('form')!);
+      await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ kind: 'task', title: 'The first part', parentId: id })));
+      const launch = await screen.findByRole('button', { name: /^Launch/ }, { timeout: 5_000 });
+      expect(target.getHash()).toBe(at);
+      const spawn = vi.spyOn(seam.commands, 'spawn');
+      fireEvent.click(launch);
+      await waitFor(() => expect(spawn).toHaveBeenCalledOnce(), { timeout: 5_000 });
+      await waitFor(() => expect(screen.queryByRole('button', { name: /^Launch/ })).toBeNull());
+      expect(target.getHash()).toBe(at);
+      expect(await within(screen.getByTestId('symphony-aside')).findByText('The first part')).toBeTruthy();
     } finally { wide.mockRestore(); vi.unstubAllGlobals(); }
   });
 

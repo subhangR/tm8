@@ -48,7 +48,8 @@ export interface JevAdvisorResolverDeps {
   logger?: { warn?: (message: string, fields?: Record<string, unknown>) => void };
 }
 
-export function createJevAdvisorResolver(deps: JevAdvisorResolverDeps): JevAdvisorResolver {
+/** The same key, in order, for whoever asks Jev something else with it: a voice room does. */
+export function createJevKeyResolver(deps: Omit<JevAdvisorResolverDeps, 'advisorForKey'>): (claims: DbClaims, request?: { spaceId: string }) => Promise<string | null> {
   const nodeKey = deps.nodeKey?.trim() || null;
   return async (claims, request) => {
     if (deps.readSpaceKey && request?.spaceId) {
@@ -62,7 +63,7 @@ export function createJevAdvisorResolver(deps: JevAdvisorResolverDeps): JevAdvis
           reason: error instanceof Error ? error.message : 'unknown',
         });
       }
-      if (spaceKey) return deps.advisorForKey(spaceKey);
+      if (spaceKey) return spaceKey;
     }
     if (isHumanAuthKind(claims.authKind)) {
       let memberKey: string | null = null;
@@ -75,8 +76,16 @@ export function createJevAdvisorResolver(deps: JevAdvisorResolverDeps): JevAdvis
           reason: error instanceof Error ? error.message : 'unknown',
         });
       }
-      if (memberKey) return deps.advisorForKey(memberKey);
+      if (memberKey) return memberKey;
     }
-    return nodeKey ? deps.advisorForKey(nodeKey) : null;
+    return nodeKey;
+  };
+}
+
+export function createJevAdvisorResolver(deps: JevAdvisorResolverDeps): JevAdvisorResolver {
+  const keyFor = createJevKeyResolver(deps);
+  return async (claims, request) => {
+    const key = await keyFor(claims, request);
+    return key ? deps.advisorForKey(key) : null;
   };
 }

@@ -108,7 +108,10 @@ export interface TaskViewProps {
   onOpenTask(id: EntityId): void;
   /** Shows something of it in a dialog, over the task. */
   onPeek(id: EntityId, kind?: string): void;
+  /** To add a sub-task. */
   onSubTask(): void;
+  /** One was just made under that task, and can be started. */
+  onStart(id: EntityId, under: EntityId): void;
   onBringBack(sessionId: string): Promise<unknown>;
   onChanged(): void;
   clear: Clear;
@@ -121,7 +124,7 @@ export interface TaskViewProps {
   aside?: { count: number; open: boolean; onTurn(): void } | undefined;
 }
 
-export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onBringBack, onChanged, clear, busyOn, onGone, within, aside }: TaskViewProps) {
+export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpenTask, onPeek, onSubTask, onStart, onBringBack, onChanged, clear, busyOn, onGone, within, aside }: TaskViewProps) {
   const { data } = host;
   const { session } = task;
   const { oneSurface } = useMobileSurface();
@@ -200,7 +203,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
       <AsOf at={asOf} failed={failed} onAgain={again} note="dk-note dk-task__told" />
       {problem ? <p className="dk-told dk-task__told" role="alert">{problem}</p> : null}
 
-      {look === 'details' ? <TaskPage task={task} tree={tree} host={host} made={page.made} now={now} clear={clear} busyOn={busyOn} onOpenTask={onOpenTask} onPeek={onPeek} onSubTask={onSubTask} onChanged={onChanged} /> : null}
+      {look === 'details' ? <TaskPage task={task} tree={tree} host={host} made={page.made} now={now} clear={clear} busyOn={busyOn} onOpenTask={onOpenTask} onPeek={onPeek} onStart={onStart} onChanged={onChanged} /> : null}
       {look === 'session' && session ? (
         <div className="dk-hosted" data-testid="symphony-look" data-look={look}>
           <HostedEntityColumn {...host} key={look} entityId={session.id as EntityId} omitConnectors embeddedChrome={slotted ? chrome : within ? bare : null} onOpenEntity={(id) => onPeek(id)} onClose={() => setLook('timeline')} />

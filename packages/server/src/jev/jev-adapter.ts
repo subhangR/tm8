@@ -48,6 +48,9 @@ export function jevAdvisorForKey(apiKey: string): JevAdvisorPort {
   return advisor;
 }
 
+/** To ask questions of one's own with that key: a voice room does (`voice/judge.ts`). */
+export const jevClientForKey = (apiKey: string): JevClient => createJevClient({ apiKey });
+
 /** Test seam only. */
 export function resetJevAdvisorCache(): void {
   cache.clear();

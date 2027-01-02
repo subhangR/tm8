@@ -69,6 +69,7 @@ import type { VaultRelay } from '../vault/relay.js';
 import type { SavedLoginsRoute } from '../saved-logins/route.js';
 import { CLIPBOARD_UPLOAD_PATH, type ClipboardUploadRoute } from './clipboard-upload.js';
 import type { RemoteSpaceLinkRoute } from '../facade/handlers/w2/space-link-remote-route.js';
+import type { VoiceTalkRoute } from './voice-talk.js';
 import { VOICE_WEBHOOK_PATH, type VoiceWebhookRoute } from './voice-webhook.js';
 import { OAUTH_RETURN_SHELL_PAGE, oauthReturnForShell, oauthReturnRedirect } from './oauth-return.js';
 import { BRIDGE_RUNTIME_PATH_PREFIX, type BridgeRuntimeRoute } from '../bridges/runtime/routes.js';
@@ -141,6 +142,8 @@ export interface FacadeServerOptions {
    * password never enters the catalog's body or audit path. Dispatched before `readJsonBody`.
    */
   readonly savedLoginsRoute?: SavedLoginsRoute;
+  /** What is said in a voice room, for the pages of those who are in it. Spoken words, so they pass no catalog body and no audit. */
+  readonly voiceTalkRoute?: VoiceTalkRoute;
   /**
    * §7.1 / G14: the remote MCP endpoint, `POST /mcp`. Not a catalog operation —
    * it speaks JSON-RPC, not the DEV-6 envelope — and it resolves its own bearer,
@@ -572,6 +575,13 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
         const identity = await resolveIdentity(req.headers, { remoteAddress: req.socket.remoteAddress, disableAutoOwner: true });
         assertSpaceGate(config.spaceSessions, identity, undefined);
         await opts.savedLoginsRoute.handleHttp(req, res, { requestId, identity, pathname });
+        return;
+      }
+
+      if (opts.voiceTalkRoute?.matches(pathname)) {
+        const identity = await resolveIdentity(req.headers, { remoteAddress: req.socket.remoteAddress, disableAutoOwner: config.disableAutoOwner === true });
+        assertSpaceGate(config.spaceSessions, identity, undefined);
+        await opts.voiceTalkRoute.handleHttp(req, res, { requestId, identity, pathname });
         return;
       }
 

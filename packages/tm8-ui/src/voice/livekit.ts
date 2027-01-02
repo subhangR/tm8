@@ -33,6 +33,7 @@ export const livekit: Engine = {
       .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => { for (const element of track.detach()) element.remove(); })
       .on(RoomEvent.ActiveSpeakersChanged, (who) => heard.talking(new Set(who.map((one) => one.identity))))
       .on(RoomEvent.AudioPlaybackStatusChanged, () => heard.tapToHear(!room.canPlaybackAudio))
+      .on(RoomEvent.DataReceived, (_, from, __, topic) => { if (!from && topic) heard.told(topic); })
       /* Often only the line beside the sound broke, and it is back in a moment. */
       .on(RoomEvent.SignalReconnecting, () => { clearTimeout(soon); soon = setTimeout(() => heard.dropped(), 3_000); })
       .on(RoomEvent.Reconnecting, () => { clearTimeout(soon); heard.dropped(); })
@@ -67,6 +68,7 @@ export const livekit: Engine = {
       },
       hush(id, off) { if (off) hushed.add(id); else hushed.delete(id); tuneAll(); },
       deaf(off) { deaf = off; tuneAll(); },
+      sound: () => { const track = micOf(room.localParticipant); return track && !track.isMuted ? track.track?.mediaStreamTrack ?? null : null; },
       hear() { void room.startAudio().catch(() => undefined); },
       leave() { left = true; clearTimeout(soon); void room.disconnect(); },
     };

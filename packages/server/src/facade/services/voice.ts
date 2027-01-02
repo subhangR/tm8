@@ -33,7 +33,7 @@ import { claimsFor, commandEnvelope } from '../context.js';
 import type { FacadeDeps } from '../deps.js';
 import { mintAccessToken } from '../../voice/livekit-token.js';
 
-interface VoiceChannelRow {
+export interface VoiceChannelRow {
   readonly entity_id: string;
   readonly space_id: string;
   readonly name: string;
@@ -47,7 +47,7 @@ interface VoiceChannelRow {
  * that channel's space. Two round trips could interleave with a membership
  * change and mint a token for someone who had just been removed.
  */
-const RESOLVE_SQL = `
+export const VOICE_ROOM_SQL = `
   select v.entity_id,
          v.space_id,
          v.name,
@@ -92,7 +92,7 @@ export class VoiceService {
     const row = await this.deps.db.tx(claimsFor(owner, ctx, envelope), async (q) => {
       // See the header: without this the superuser bypasses every policy below.
       await q.query('set local role tm8_app');
-      const rows = await q.query<VoiceChannelRow>(RESOLVE_SQL, [voiceChannelId]);
+      const rows = await q.query<VoiceChannelRow>(VOICE_ROOM_SQL, [voiceChannelId]);
       return Array.isArray(rows) ? rows[0] : undefined;
     });
 

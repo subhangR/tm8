@@ -60,8 +60,8 @@ import { commandEnvelope } from './facade/context.js';
 import { createW2ExecutionDelivery, verifyDeliveryPrincipal, type W2ExecutionDeliveryWiring } from './facade/services/w2/execution.js';
 import { HandlerRegistry, registerFacadeHandlers } from './facade/index.js';
 import type { McpRegistryClient } from './mcp/registry.js';
-import { jevAdvisorForKey } from './jev/jev-adapter.js';
-import { createJevAdvisorResolver } from './jev/advisor.js';
+import { jevAdvisorForKey, jevClientForKey } from './jev/jev-adapter.js';
+import { createJevAdvisorResolver, createJevKeyResolver } from './jev/advisor.js';
 import type { SpaceCredentialProbe } from './credentials/space-credential-probe.js';
 import { DbServiceKeyStore } from './credentials/service-key-store.js';
 import { SpaceLoginHomes } from './credentials/space-credential-home.js';
@@ -128,10 +128,9 @@ import { productionAttestation } from './vault/agent-isolation.js';
 import { vaultPasteGuardFromEnv, vaultRelayConfigFromEnv } from './vault/config.js';
 import { createPasteGuard } from './vault/paste-guard.js';
 import { createVaultRelay } from './vault/relay.js';
-import { createVoiceWebhookRoute } from './http/voice-webhook.js';
 import { ConnectionAuthRelay, lazyRuntimeLink } from './bridges/connection-auth.js';
-import { createLiveKitRooms } from './voice/livekit-rooms.js';
-import { VoiceRoster } from './voice/roster.js';
+import { createVoice } from './voice/compose.js';
+import { geminiDecides } from './voice/gemini.js';
 import {
   createCredentialStreamSweepJob,
   createPtyAttachAuthorizer,
@@ -535,19 +534,6 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       })
     : undefined;
 
-  // Who is in which voice room (voice/roster.ts). Told by LiveKit, never by a browser. No person asks for it, so the
-  // database answers the voice worker (516), and what it tells goes only to those who have the Space open.
-  const voiceRoster = config.livekit && db
-    ? new VoiceRoster({
-        livekit: createLiveKitRooms(config.livekit),
-        factsOf: async (voiceChannelId, memberIds) => {
-          const room = await db.rpc<{ spaceId: string; members: string[] } | null>({ backgroundJob: 'voice.rooms' }, 'internal.voice_room_facts', [voiceChannelId, memberIds]);
-          return room ? { spaceId: room.spaceId, members: new Set(room.members) } : null;
-        },
-        publish: (frame) => { fanOutDurable(subscriptions, frame.spaceId, JSON.stringify(frame)); },
-        log: (message) => console.warn(message),
-      })
-    : undefined;
 
   /**
    * W2 B2's live delivery, and THE ONE PLACE A SECOND DATABASE IDENTITY IS
@@ -691,6 +677,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         groups: bridgeGroupPort(db, () => bridgeHubRef),
       })
     : undefined;
+  let jevKeyFor: ReturnType<typeof createJevKeyResolver> | undefined;
+  let spaceKeyFor: ((claims: DbClaims, spaceId: string, provider: 'typesafe' | 'gemini') => Promise<string | null>) | undefined;
   if (db) {
     if (config.remoteSpaceLinks === true) {
       console.warn(`remote space links: ON (TM8_REMOTE_SPACE_LINKS)${
@@ -699,6 +687,16 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     const mcpBindings = new McpSessionBindings(db);
     const serviceKeys = new DbServiceKeyStore({ db, dataDir });
     const spaceServiceKeys = new DbSpaceCredentialStore({ db, dataDir });
+    const readSpaceKey: NonNullable<typeof spaceKeyFor> = async (claims, spaceId, provider) =>
+      (await spaceServiceKeys.readServiceKey(claims, spaceId, provider))?.secret ?? null;
+    spaceKeyFor = readSpaceKey;
+    const jevKeys: Parameters<typeof createJevKeyResolver>[0] = {
+      readSpaceKey: (claims, spaceId) => readSpaceKey(claims, spaceId, 'typesafe'),
+      readMemberKey: (claims) => serviceKeys.resolve(claims, 'typesafe'),
+      nodeKey: process.env.TYPESAFE_API_KEY,
+      logger: { warn: (message, fields) => console.warn(`[jev] ${message}`, fields ?? {}) },
+    };
+    jevKeyFor = createJevKeyResolver(jevKeys);
     tools = execution ? new ToolRuntime({ db, pty: execution.pty, spawnService: execution.spawnService, dataDir,
       baseUrl: config.publicOrigin ?? `http://${config.host}:${config.port}`, nodeId }) : undefined;
     /**
@@ -820,14 +818,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       // Settings → agent credentials, else this node's TYPESAFE_API_KEY, else
       // none — and every group answers `no_key` (design 01a0cb80 §8). The key
       // is used here, server-side, and nowhere on the spawn path.
-      resolveJevAdvisor: createJevAdvisorResolver({
-        readSpaceKey: async (claims, spaceId) =>
-          (await spaceServiceKeys.readServiceKey(claims, spaceId, 'typesafe'))?.secret ?? null,
-        readMemberKey: (claims) => serviceKeys.resolve(claims, 'typesafe'),
-        nodeKey: process.env.TYPESAFE_API_KEY,
-        advisorForKey: jevAdvisorForKey,
-        logger: { warn: (message, fields) => console.warn(`[jev] ${message}`, fields ?? {}) },
-      }),
+      resolveJevAdvisor: createJevAdvisorResolver({ ...jevKeys, advisorForKey: jevAdvisorForKey }),
       resolveAuthoredFromWorkSessionId: async (ctx) => {
         const claimed = commandEnvelope(ctx).workSessionId ?? null;
         const pinned = ctx.identity.kind === 'bearer'
@@ -889,6 +880,20 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       ...(identity.kind === 'bearer' && identity.sessionId ? { authSessionId: identity.sessionId } : {}),
     };
   };
+
+  /** Voice rooms, where there is a voice server. What it tells goes only to those who have the Space open. */
+  const voice = config.livekit && db
+    ? createVoice({
+        livekit: config.livekit,
+        db,
+        claimsOf: wsClaimsFor,
+        registry,
+        judgeKey: async (claims, spaceId, of) => (of === 'gemini' ? await spaceKeyFor?.(claims, spaceId, 'gemini') : await jevKeyFor?.(claims, { spaceId })) ?? null,
+        decidesWith: { jev: jevClientForKey, gemini: geminiDecides },
+        publish: (frame) => { fanOutDurable(subscriptions, frame.spaceId, JSON.stringify(frame)); },
+        log: (message) => console.warn(message),
+      })
+    : undefined;
 
   // A quarter of the pool is held back from catalog reads so a UI re-read
   // wave cannot starve spawn/complete of a connection (read-admission.ts).
@@ -966,7 +971,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           ...(workspaceService ? { service: workspaceService } : {}),
         },
         ...(transcriptFeed ? { transcripts: transcriptFeed } : {}),
-        ...(voiceRoster ? { voice: voiceRoster } : {}),
+        ...(voice ? { voice: voice.roster } : {}),
         ...(pump ? { cursors: pump } : {}),
         ...(highWaterMark ? { highWaterMark } : {}),
         onError: (message) => console.warn(`ws control frame: ${message}`),
@@ -1219,11 +1224,6 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     if (attestation !== null) console.info(`[tm8] vault production attestation: ${attestation}`);
   }
 
-  /** LiveKit tells of each coming and going. It is proven to be LiveKit by its signature. */
-  const voiceWebhook = config.livekit && voiceRoster
-    ? createVoiceWebhookRoute({ livekit: config.livekit, roster: voiceRoster, log: (message) => console.warn(message) })
-    : undefined;
-
   // Declared before the server so /health can late-bind to it; assigned only
   // when background jobs are enabled below.
   let scheduler: Scheduler | undefined;
@@ -1261,7 +1261,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     ...(identityResolver ? { identityResolver } : {}),
     ...(rawUpload ? { fileUploadRoute: rawUpload } : {}),
     ...(clipboardUpload ? { clipboardUploadRoute: clipboardUpload } : {}),
-    ...(voiceWebhook ? { voiceWebhookRoute: voiceWebhook } : {}),
+    ...(voice ? { voiceWebhookRoute: voice.webhook, voiceTalkRoute: voice.talkRoute } : {}),
     ...(bridgeRuntimeRoute ? { bridgeRuntimeRoute } : {}),
     ...(simpleBrowser ? {simpleBrowserRoute:simpleBrowser.route} : {}),
     ...(savedLogins ? { savedLoginsRoute: createSavedLoginsRoute({ store: savedLogins, agentsCanUse: simpleBrowser !== undefined }) } : {}),
@@ -1790,7 +1790,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     }
     if (telemetry) scheduler.registerAll(telemetry.jobs);
     scheduler.start();
-    voiceRoster?.start();
+    voice?.roster.start();
     console.log('  tracking: observer draining the refresh queue every 60s');
     console.log('  tracking: commit recorder walking active worktrees every 60s');
     console.log('  tracking: forge watcher closing CI/conflict/review loops every 90s');

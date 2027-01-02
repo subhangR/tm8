@@ -55,6 +55,10 @@ export interface CallActions {
   askMic(): void;
   hear(): void;
   lend(on: boolean): void;
+  /** Their own microphone, while it is open. */
+  sound(): MediaStreamTrack | null;
+  /** Calls back when the server told this room something. */
+  onTold(hear: (topic: string) => void): () => void;
 }
 
 export function createCall(engine: () => Promise<Engine>): CallActions {
@@ -67,6 +71,7 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
   let tries = 0;
   let again: ReturnType<typeof setTimeout> | undefined;
   let asking = false;
+  const hearers = new Set<(topic: string) => void>();
 
   const drop = () => { turn += 1; clearTimeout(again); line?.leave(); line = null; };
   const end = (problem: Call['problem']) => { drop(); set({ ...OUT, problem }); };
@@ -108,6 +113,7 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
       back: () => { if (mine()) set({ phase: 'on' }); },
       ended: (why) => { if (mine()) { if (why === 'lost') lost(room, pass); else end(why); } },
       tapToHear: (tapToHear) => { if (mine()) set({ tapToHear }); },
+      told: (topic) => { if (mine()) for (const hear of hearers) hear(topic); },
     };
     try {
       const [grant, carries] = await Promise.all([pass(), engine()]);
@@ -161,6 +167,8 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
       tune();
     },
     hear() { line?.hear(); },
+    sound: () => line?.sound() ?? null,
+    onTold(hear) { hearers.add(hear); return () => { hearers.delete(hear); }; },
     lend(lent) { if (lent !== now().lent) { set({ lent }); tune(); } },
   };
 }

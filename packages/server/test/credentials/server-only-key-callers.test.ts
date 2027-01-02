@@ -5,8 +5,10 @@
  *
  *   · exactly one source file names the RPC: the space credential store;
  *   · exactly one source file calls the store's `readServiceKey`: main.ts,
- *     wiring it into the Ask Jev resolver — no facade handler, catalog
+ *     once, into the one reader of a Space's key — no facade handler, catalog
  *     service, CLI or MCP tool;
+ *   · two things take from it: Ask Jev, and the decision model of a voice
+ *     room (Jev's key or Gemini's), each under the claims of the person who asks or speaks;
  *   · no catalog operation binds it or reads a service key from a space.
  *
  * NEGATIVE CONTROL: the same scan finds the spawn reader's RPC literal where
@@ -47,14 +49,20 @@ describe('read_space_service_key has one caller path: the server’s Ask Jev res
     expect(await filesNaming(/['"]read_space_service_key['"]/)).toEqual(['server/src/credentials/space-credential-store.ts']);
   });
 
-  it('only main.ts calls readServiceKey, and it feeds the Jev resolver', async () => {
+  it('only main.ts calls readServiceKey, once, and only Ask Jev and the voice rooms take the key', async () => {
     const callers = (await filesNaming(/\.readServiceKey\(/));
     expect(callers).toEqual(['server/src/main.ts']);
     const main = await readFile(join(ROOT, 'server/src/main.ts'), 'utf8');
-    const call = main.indexOf('.readServiceKey(');
-    const resolver = main.lastIndexOf('createJevAdvisorResolver(', call);
-    expect(resolver).toBeGreaterThan(-1);
-    expect(main.slice(resolver, call)).toMatch(/readSpaceKey:/);
+    expect(main.match(/\.readServiceKey\(/g)).toHaveLength(1);
+    const keys = main.slice(main.indexOf('const readSpaceKey'), main.indexOf('jevKeyFor = createJevKeyResolver(jevKeys)'));
+    expect(keys).toMatch(/const readSpaceKey[^;]*\.readServiceKey\(/);
+    expect(main.match(/\breadSpaceKey\(/g)).toHaveLength(1);
+    expect(main.match(/spaceKeyFor\?\.\(/g)).toHaveLength(1);
+    // Every other mention of the keys, and of the resolver over them.
+    expect(main.match(/\.\.\.jevKeys\b|\(jevKeys\)/g)).toEqual(['(jevKeys)', '...jevKeys']);
+    expect(main).toMatch(/createJevAdvisorResolver\(\{ \.\.\.jevKeys,/);
+    expect(main.match(/jevKeyFor\?\.\(/g)).toHaveLength(1);
+    expect(main).toMatch(/judgeKey: async \(claims, spaceId, of\) => \(of === 'gemini' \? await spaceKeyFor\?\.\(claims, spaceId, 'gemini'\) : await jevKeyFor\?\.\(claims/);
   });
 
   it('no catalog operation binds it', () => {

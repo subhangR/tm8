@@ -346,6 +346,12 @@
 /* In the bar: a title that is being typed, and small boxes. */
 .dk-name { box-sizing: border-box; padding: 3px 4px 3px 0; }
 .dk .dk-name input { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--pn-ink-2); border-radius: 8px; background: var(--pn-x-page-bg); font-size: max(var(--pn-fs-sm), 13px); }
+/* One that is always there is quiet until somebody types. */
+.dk .dk-name[data-stays] input { border-color: var(--pn-line-2); background: transparent; }
+.dk .dk-name[data-stays] input:hover { border-color: var(--dk-mute); }
+.dk .dk-name[data-stays] input:focus { border-color: var(--pn-ink-2); background: var(--pn-x-page-bg); }
+.dk-aside__list > .dk-name { padding: 6px 0; }
+.dk-part > .dk-name { padding: 4px 0 8px; }
 .dk-outputs[data-small] { padding: 4px 4px 10px 0; }
 .dk-outputs[data-small] .dk-look { height: 66px; margin-bottom: 3px; border-radius: 7px; }
 .dk-outputs[data-small] .dk-output__name { font-size: var(--pn-fs-label); font-weight: 400; -webkit-line-clamp: 1; }
