@@ -1984,7 +1984,31 @@ export interface VoiceTalkSettings {
   everyMin: number | null;
   /** When the last one has left. */
   atEnd: boolean;
+  /** Which decision model is asked about each sentence. Null: the one the Space has a key for, Jev first. */
+  decides: VoiceDecider | null;
 }
+
+export type VoiceDecider = 'jev' | 'gemini';
+/** Why the talk was handed to the session. */
+export type VoiceHandover = 'called' | 'subject' | 'pause' | 'time' | 'end';
+
+/** One thing that happened behind the talk of a voice room: what was asked of a model, what it answered, what followed. */
+export type VoiceEvent = { id: string; at: string } & (
+  | { what: 'heard'; name: string; text: string; typed: boolean }
+  /** `answer` null: it did not answer, and `why` says why. The numbers are how sure it is, 0 to 1. */
+  | {
+      what: 'decided'; by: VoiceDecider; text: string; ms: number; usd: number; why: string | null; wrong: boolean;
+      answer: { kind: 'task' | 'decision' | 'question' | 'talk'; sure: number; forName: string | null; taskTitle: string | null; called: number; closed: number } | null;
+      /** What code did with it. `unsure`: not sure enough for a card. `twice`: there is such a card. `kept`: it goes with the next handover. */
+      then: ('card' | 'unsure' | 'twice' | 'called' | 'subject' | 'kept' | 'nothing')[];
+    }
+  | { what: 'sent'; why: VoiceHandover; lines: number; body: string }
+  | { what: 'held'; why: VoiceHandover; because: 'talk' | 'busy' | 'nobody' }
+  | { what: 'answered'; text: string; ms: number | null }
+  | { what: 'card'; by: VoiceDecider | 'claude'; title: string }
+  | { what: 'pressed'; name: string; title: string; end: 'done' | 'no' }
+  | { what: 'trouble'; text: string }
+);
 
 /** Something tm8 proposes in a voice room. It is done by the page of the person who presses it. */
 export interface VoiceCard {
@@ -1994,7 +2018,7 @@ export interface VoiceCard {
   text: string;
   /** The sentence it came from. */
   from: string | null;
-  by: 'jev' | 'claude';
+  by: VoiceDecider | 'claude';
   forId: EntityId | null;
   /** As it was said, also where nobody of that name was found. */
   forName: string | null;
@@ -2024,6 +2048,16 @@ export interface VoiceTalkState {
   /** Open cards that are shown to somebody else. */
   others: number;
   said: { id: string; text: string; at: string }[];
+  /** What happened, oldest first. Only the newest are kept. */
+  events: VoiceEvent[];
+  /** So many questions are with the decision model now. */
+  deciding: number;
+  /** Since when it has been spoken to without an answer. */
+  waitsSince: string | null;
+  /** So many sentences the session has not been sent. */
+  unsent: number;
+  /** Since the room was entered: how often the decision model was asked, how often it did not answer, what that cost, and how many answers people marked as wrong. */
+  spent: { asked: number; failed: number; usd: number; wrong: number };
 }
 
 export type VoiceTalkInput =
@@ -2032,7 +2066,9 @@ export type VoiceTalkInput =
   | { do: 'say'; text: string; level: number; typed?: boolean }
   | { do: 'catch' }
   | { do: 'set'; settings: Partial<VoiceTalkSettings> }
-  | { do: 'card'; id: string; end: 'done' | 'no'; entityId?: EntityId | null };
+  | { do: 'card'; id: string; end: 'done' | 'no'; entityId?: EntityId | null }
+  /** An answer of the decision model, by the id of its event. */
+  | { do: 'wrong'; id: string; wrong: boolean };
 
 /** The topic under which the voice server tells the pages in a room that the talk has moved. */
 export const VOICE_TALK_TOPIC = 'tm8.talk';
@@ -3534,10 +3570,10 @@ export type SpaceCredentialProviderName = 'anthropic' | 'openai' | 'github';
 /**
  * SERVER-ONLY providers (server_only_space_credentials, spec 01a0e248 decision 10): stored as a space
  * credential, spent by the server on a member's behalf (`typesafe` is ✦ Ask
- * Jev's key), and never handed to a session — the spawn reader refuses them
+ * Jev's key, `gemini` decides in voice rooms), and never handed to a session — the spawn reader refuses them
  * in SQL and in TS, and `session_space_credentials` cannot hold one.
  */
-export type ServerOnlyCredentialProviderName = 'typesafe' | 'mcp' | 'tool' | 'whatsapp';
+export type ServerOnlyCredentialProviderName = 'typesafe' | 'gemini' | 'mcp' | 'tool' | 'whatsapp';
 
 /** Every provider a space credential row can carry: launchable or server-only. */
 export type SpaceCredentialStoredProviderName = SpaceCredentialProviderName | ServerOnlyCredentialProviderName;

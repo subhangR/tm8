@@ -24,16 +24,17 @@ export const SPACE_CREDENTIAL_PROVIDERS: readonly SpaceCredentialProviderName[] 
 
 /**
  * Every provider this page stores and lists (server_only_space_credentials): the launchable ones plus
- * the SERVER-ONLY `typesafe`, the Ask Jev key. A server-only key is pasted,
+ * the SERVER-ONLY ones: `typesafe`, the Ask Jev key, and `gemini`, a decision
+ * model of the voice rooms. A server-only key is pasted,
  * rekeyed and deleted here like any other, but no launch ever carries it, so
  * it has no policy row and no launch picker offers it.
  */
-export const SPACE_STORED_PROVIDERS: readonly SpaceCredentialStoredProviderName[] = [...SPACE_CREDENTIAL_PROVIDERS, 'typesafe'];
+export const SPACE_STORED_PROVIDERS: readonly SpaceCredentialStoredProviderName[] = [...SPACE_CREDENTIAL_PROVIDERS, 'typesafe', 'gemini'];
 
-export function isServerOnlyProvider(provider: SpaceCredentialStoredProviderName): provider is 'typesafe' | 'mcp' | 'tool' | 'whatsapp' {
+export function isServerOnlyProvider(provider: SpaceCredentialStoredProviderName): provider is 'typesafe' | 'gemini' | 'mcp' | 'tool' | 'whatsapp' {
   // 400 (B1b-5): a bridge connection's space credential (`whatsapp`, shape
   // `connection`) is server-only too — no session ever receives it.
-  return provider === 'typesafe' || provider === 'mcp' || provider === 'tool' || provider === 'whatsapp';
+  return provider === 'typesafe' || provider === 'gemini' || provider === 'mcp' || provider === 'tool' || provider === 'whatsapp';
 }
 
 export const SPACE_PROVIDER_NAME: Record<SpaceCredentialStoredProviderName, string> = {
@@ -41,6 +42,7 @@ export const SPACE_PROVIDER_NAME: Record<SpaceCredentialStoredProviderName, stri
   openai: 'Codex (OpenAI)',
   github: 'GitHub',
   typesafe: 'TypeSafe (Ask Jev)',
+  gemini: 'Gemini (decisions in voice rooms)',
   mcp: 'MCP connector',
   tool: 'Tool',
   whatsapp: 'WhatsApp number (bridges)',
@@ -52,6 +54,7 @@ export const SPACE_SECRET_NOUN: Record<SpaceCredentialStoredProviderName, string
   openai: 'API key',
   github: 'token',
   typesafe: 'API key',
+  gemini: 'API key',
   mcp: 'API key',
   tool: 'secret',
   whatsapp: 'linked number',
@@ -72,7 +75,7 @@ export function pasteShapeOf(provider: SpaceCredentialStoredProviderName): 'api_
 export function groupByProvider(
   rows: readonly SpaceCredentialView[],
 ): Record<SpaceCredentialStoredProviderName, SpaceCredentialView[]> {
-  const groups: Record<SpaceCredentialStoredProviderName, SpaceCredentialView[]> = { anthropic: [], openai: [], github: [], typesafe: [], mcp: [], tool: [], whatsapp: [] };
+  const groups: Record<SpaceCredentialStoredProviderName, SpaceCredentialView[]> = { anthropic: [], openai: [], github: [], typesafe: [], gemini: [], mcp: [], tool: [], whatsapp: [] };
   for (const row of rows) {
     if (row.status === 'revoked') continue;
     groups[row.provider]?.push(row);
@@ -204,7 +207,7 @@ export function noDefaultNotice(
   if (usable.length === 0) return null;
   if (usable.some((r) => r.isDefault)) return null;
   if (isServerOnlyProvider(provider)) {
-    return `${SPACE_PROVIDER_NAME[provider]} has no space default. Ask Jev uses a member’s own default here; everyone else gets no space key until a default is set.`;
+    return `${SPACE_PROVIDER_NAME[provider]} has no space default. ${provider === 'gemini' ? 'A voice room' : 'Ask Jev'} uses a member’s own default here; everyone else gets no space key until a default is set.`;
   }
   return `${SPACE_PROVIDER_NAME[provider]} has no space default. A launch on the space credential must name one until a default is set.`;
 }

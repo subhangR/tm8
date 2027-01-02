@@ -12,10 +12,10 @@
  * NOTHING IS DONE HERE. A card is done by the page of the person who presses it, with that person's rights.
  */
 import { randomUUID } from 'node:crypto';
-import { CollabError, type EntityId, type SpaceId, type VoiceCard, type VoiceTalkSettings, type VoiceTalkState } from '@tm8/contract';
+import { CollabError, type EntityId, type SpaceId, type VoiceCard, type VoiceDecider, type VoiceEvent, type VoiceHandover, type VoiceTalkSettings, type VoiceTalkState } from '@tm8/contract';
 
 import type { RequestIdentity } from '../http/types.js';
-import type { Judge, Known } from './judge.js';
+import type { Asked, Judge, Known } from './judge.js';
 
 /** So much of the talk is kept, and shown. */
 const KEEP_MS = 15 * 60_000;
@@ -32,10 +32,13 @@ export const EMPTY_MS = 20_000;
 const MAX_TEXT = 1_000;
 /** A message in tm8 holds 10,000. */
 const MAX_BODY = 9_000;
+/** Of what happened, so much is kept to look at; and so much of a message that was sent. */
+const KEEP_EVENTS = 120;
+const KEEP_BODY = 3_000;
 /** Below this the decision model is not sure enough to make a card. */
 const SURE = 0.7;
 
-export const TALK_DEFAULTS: VoiceTalkSettings = { sessionId: null, onSubject: true, afterPauseSec: null, everyMin: null, atEnd: true };
+export const TALK_DEFAULTS: VoiceTalkSettings = { sessionId: null, onSubject: true, afterPauseSec: null, everyMin: null, atEnd: true, decides: null };
 
 export interface Speaker { readonly memberId: EntityId; readonly name: string; readonly identity: RequestIdentity }
 export interface Reply { readonly id: string; readonly text: string; readonly at: string }
@@ -46,7 +49,7 @@ export interface TalkPorts {
   /** Tells every page in the room that there is something new to read. */
   nudge(roomId: EntityId): void;
   /** Null: no key for a decision model, so nothing is asked after a sentence. */
-  judgeFor(by: Speaker, spaceId: SpaceId): Promise<Judge | null>;
+  judgeFor(by: Speaker, spaceId: SpaceId, wanted: VoiceDecider | null): Promise<{ of: VoiceDecider; judge: Judge } | null>;
   known(by: Speaker, spaceId: SpaceId): Promise<Known>;
   /** As that person may see it. */
   session(by: Speaker, spaceId: SpaceId, sessionId: EntityId): Promise<{ title: string; status: string } | null>;
@@ -60,7 +63,11 @@ export interface TalkPorts {
 }
 
 interface Line { id: string; memberId: EntityId; name: string; text: string; at: number; level: number; typed: boolean }
-type Why = 'called' | 'subject' | 'pause' | 'time' | 'end';
+type Why = VoiceHandover;
+type Happened = VoiceEvent extends infer One ? (One extends VoiceEvent ? Omit<One, 'id' | 'at'> : never) : never;
+/** `seenBy`: of a card that is shown to one person. `hides`: words in it that are about such cards. */
+type Kept = VoiceEvent & { seenBy?: EntityId | null; hides?: readonly News[] };
+interface News { readonly text: string; readonly seenBy: EntityId | null }
 
 interface Room {
   readonly id: EntityId; readonly title: string; readonly spaceId: SpaceId;
@@ -78,7 +85,11 @@ interface Room {
   worth: boolean;
   judged: boolean | null;
   /** What happened to cards since the last message. */
-  news: string[];
+  news: News[];
+  events: Kept[];
+  deciding: number;
+  sentAt: number | null;
+  spent: VoiceTalkState['spent'];
   last: Speaker | null;
   told: boolean;
   posting: Promise<void>;
@@ -159,6 +170,7 @@ export class VoiceTalk {
     const line: Line = { id: randomUUID(), memberId: by.memberId, name: by.name, text, at: now, level: said.level, typed: said.typed };
     room.lines = [...room.lines, line].filter((one) => now - one.at < KEEP_MS).slice(-KEEP_LINES);
     room.last = by;
+    this.tell(room, { what: 'heard', name: by.name, text, typed: said.typed });
     this.ports.nudge(room.id);
     if (said.typed || calls(text)) this.flush(room, 'called', by);
     else void this.judge(room, line, by).catch((cause) => this.ports.log?.(`[voice] a sentence was not judged: ${String(cause)}`));
@@ -181,8 +193,21 @@ export class VoiceTalk {
     card.state = end;
     card.entityId = entityId;
     card.endedBy = by.name;
-    room.news.push(end === 'done' ? `${by.name} pressed Create on "${card.title}"${entityId ? `: it is task ${entityId}` : ''}.` : `${by.name} pressed No on "${card.title}".`);
+    room.news.push({ seenBy: card.seenBy, text: end === 'done' ? `${by.name} pressed Create on "${card.title}"${entityId ? `: it is task ${entityId}` : ''}.` : `${by.name} pressed No on "${card.title}".` });
+    this.tell(room, { what: 'pressed', name: by.name, title: card.title, end }, { seenBy: card.seenBy });
     this.ports.nudge(room.id);
+    return this.view(room, by);
+  }
+
+  /** Somebody says that the decision model was wrong there, or takes it back. */
+  async mark(at: { id: EntityId; title: string; spaceId: SpaceId }, by: Speaker, eventId: string, wrong: boolean): Promise<VoiceTalkState> {
+    const room = await this.open(at, by);
+    const event = room.events.find((one) => one.id === eventId);
+    if (event?.what === 'decided' && event.wrong !== wrong) {
+      event.wrong = wrong;
+      room.spent.wrong += wrong ? 1 : -1;
+      this.ports.nudge(room.id);
+    }
     return this.view(room, by);
   }
 
@@ -215,7 +240,7 @@ export class VoiceTalk {
     const settings = { ...TALK_DEFAULTS, ...(await this.ports.load(at.id)) };
     const room: Room = this.rooms.get(at.id) ?? {
       ...at, settings, onBy: null, lines: [], cards: [], said: [], sentIds: [], seen: new Set(), sentUpTo: 0, waitingSince: null, worth: false, judged: null,
-      news: [], last: null, told: false, posting: Promise.resolve(), timers: {}, asking: false,
+      news: [], events: [], deciding: 0, sentAt: null, spent: { asked: 0, failed: 0, usd: 0, wrong: 0 }, last: null, told: false, posting: Promise.resolve(), timers: {}, asking: false,
     };
     this.rooms.set(at.id, room);
     return room;
@@ -235,7 +260,19 @@ export class VoiceTalk {
       cards: room.cards.filter(mine).map(({ seenBy: _, ...card }) => card),
       others: open.filter((card) => !mine(card)).length,
       said: room.said,
+      events: room.events.filter((one) => !one.seenBy || one.seenBy === by.memberId).map(({ seenBy: _, hides, ...one }) => {
+        if (one.what !== 'sent' || !hides) return one;
+        return { ...one, body: hides.reduce((body, news) => (news.seenBy && news.seenBy !== by.memberId ? body.replace(news.text, '(About a card that is shown to somebody else.)') : body), one.body) };
+      }),
+      deciding: room.deciding,
+      waitsSince: room.waitingSince === null ? null : new Date(room.waitingSince).toISOString(),
+      unsent: room.lines.filter((line) => line.at > room.sentUpTo).length,
+      spent: { ...room.spent },
     };
+  }
+
+  private tell(room: Room, happened: Happened, more: Pick<Kept, 'seenBy' | 'hides'> = {}): void {
+    room.events = [...room.events, { ...happened, ...more, id: randomUUID(), at: new Date(this.now()).toISOString() } as Kept].slice(-KEEP_EVENTS);
   }
 
   private beat(room: Room): void {
@@ -253,19 +290,35 @@ export class VoiceTalk {
   private rest(room: Room): void { clearInterval(room.timers.time); clearTimeout(room.timers.pause); clearInterval(room.timers.replies); delete room.timers.replies; }
 
   private async judge(room: Room, line: Line, by: Speaker): Promise<void> {
-    const judge = await this.ports.judgeFor(by, room.spaceId);
-    room.judged = judge !== null;
-    if (!judge) { room.worth = true; return; }
+    const model = await this.ports.judgeFor(by, room.spaceId, room.settings.decides);
+    room.judged = model !== null;
+    if (!model) { room.worth = true; return; }
     const known = await this.ports.known(by, room.spaceId);
     const at = room.lines.indexOf(line);
-    const found = await judge({ line: { name: line.name, text: line.text }, before: room.lines.slice(Math.max(0, at - 8), at).map(({ name, text }) => ({ name, text })), known });
+    let asked: Asked = { ms: 0, usd: 0, why: 'no_answer', called: 0, closed: 0 };
+    room.deciding += 1;
+    this.ports.nudge(room.id);
+    const found = await model.judge({ line: { name: line.name, text: line.text }, before: room.lines.slice(Math.max(0, at - 8), at).map(({ name, text }) => ({ name, text })), known }, (one) => { asked = one; })
+      .finally(() => { room.deciding -= 1; });
+    room.spent = { ...room.spent, asked: room.spent.asked + 1, failed: room.spent.failed + (found ? 0 : 1), usd: room.spent.usd + asked.usd };
+    const who = found?.forId ? known.people.find((one) => one.id === found.forId) ?? null : null;
+    const task = found?.taskId ? known.tasks.find((one) => one.id === found.taskId) ?? null : null;
+    const twice = room.cards.some((card) => sameWords(card.title, line.text) >= 0.6);
+    const then: (VoiceEvent & { what: 'decided' })['then'] = [];
+    if (found?.kind === 'task') then.push(found.sure < SURE ? 'unsure' : twice ? 'twice' : 'card');
+    if (found?.called) then.push('called');
+    else if (found?.closed && room.settings.onSubject) then.push('subject');
+    else if (found?.kind !== 'talk') then.push('kept');
+    this.tell(room, {
+      what: 'decided', by: model.of, text: `${line.name}: ${line.text}`, ms: asked.ms, usd: asked.usd, why: asked.why, wrong: false, then: then.length > 0 ? then : ['nothing'],
+      answer: found && { kind: found.kind, sure: found.sure, forName: who?.name ?? null, taskTitle: task?.title ?? null, called: asked.called, closed: asked.closed },
+    });
+    this.ports.nudge(room.id);
     if (!found) { room.worth = true; return; }
     if (found.kind !== 'talk') room.worth = true;
-    if (found.kind === 'task' && found.sure >= SURE && !room.cards.some((card) => sameWords(card.title, line.text) >= 0.6)) {
-      const who = found.forId ? known.people.find((one) => one.id === found.forId) ?? null : null;
-      const task = found.taskId ? known.tasks.find((one) => one.id === found.taskId) ?? null : null;
+    if (then.includes('card')) {
       this.card(room, {
-        kind: task ? 'add' : 'task', title: line.text, text: '', from: `${line.name}: ${line.text}`, by: 'jev',
+        kind: task ? 'add' : 'task', title: line.text, text: '', from: `${line.name}: ${line.text}`, by: model.of,
         forId: who?.id ?? null, forName: who?.name ?? null, taskId: task?.id ?? null, taskTitle: task?.title ?? null,
         /* The one it concerns: who is to do it, if they are here, and else who said it. */
         seenBy: who && this.ports.present(room.id).some((one) => one.memberId === who.id) ? who.id : line.memberId,
@@ -276,6 +329,7 @@ export class VoiceTalk {
   }
 
   private card(room: Room, card: Omit<Room['cards'][number], 'id' | 'state' | 'entityId' | 'endedBy'>): void {
+    this.tell(room, { what: 'card', by: card.by, title: card.title }, { seenBy: card.seenBy });
     room.cards = [...room.cards, { ...card, id: randomUUID(), state: 'open' as const, entityId: null, endedBy: null }].slice(-40);
     this.ports.nudge(room.id);
   }
@@ -283,18 +337,22 @@ export class VoiceTalk {
   private flush(room: Room, why: Why, by: Speaker, order: string | null = null, back = 0): void {
     room.posting = room.posting.then(async () => {
       const { sessionId } = room.settings;
-      if (!sessionId) return;
+      if (!sessionId) { if (why === 'called') this.hold(room, why, 'nobody'); return; }
       const now = this.now();
       const lines = room.lines.filter((line) => line.at > room.sentUpTo || (back > 0 && now - line.at < back));
       if (why !== 'called') {
-        if (lines.length === 0 || !room.worth) return;
+        if (lines.length === 0) return;
+        if (!room.worth) return this.hold(room, why, 'talk');
         /* It still thinks about the last one. What was said meanwhile goes with the next. */
-        if (why !== 'end' && room.waitingSince !== null && now - room.waitingSince < ANSWER_MS) return;
+        if (why !== 'end' && room.waitingSince !== null && now - room.waitingSince < ANSWER_MS) return this.hold(room, why, 'busy');
       }
       const upTo = room.lines.at(-1)?.at ?? room.sentUpTo;
       const news = room.news;
       try {
-        const id = await this.ports.post(by, sessionId, messageFor(room, why, lines, news, order, by));
+        const body = messageFor(room, why, lines, news.map((one) => one.text), order, by);
+        const id = await this.ports.post(by, sessionId, body);
+        this.tell(room, { what: 'sent', why, lines: lines.length, body: body.length > KEEP_BODY ? `${body.slice(0, KEEP_BODY)} …` : body }, { hides: news });
+        room.sentAt = now;
         room.sentIds = [...room.sentIds, id].slice(-50);
         room.sentUpTo = upTo;
         room.told = true;
@@ -304,10 +362,16 @@ export class VoiceTalk {
         this.hear(room, by);
       } catch (cause) {
         this.ports.log?.(`[voice] the talk did not reach session ${sessionId}: ${cause instanceof Error ? cause.message : String(cause)}`);
+        this.tell(room, { what: 'trouble', text: 'The session could not be reached.' });
         room.said = [...room.said, { id: randomUUID(), text: 'The session could not be reached. Choose another one.', at: new Date(now).toISOString() }].slice(-30);
       }
       this.ports.nudge(room.id);
     });
+  }
+
+  private hold(room: Room, why: Why, because: 'talk' | 'busy' | 'nobody'): void {
+    this.tell(room, { what: 'held', why, because });
+    this.ports.nudge(room.id);
   }
 
   /** Looks for answers as long as the room stands. */
@@ -322,6 +386,7 @@ export class VoiceTalk {
         for (const one of fresh) {
           room.seen.add(one.id);
           const { said, tasks } = readReply(one.text);
+          this.tell(room, { what: 'answered', text: said || one.text, ms: room.sentAt === null ? null : Math.max(0, this.now() - room.sentAt) });
           if (said) room.said = [...room.said, { ...one, text: said }].slice(-30);
           for (const task of tasks) this.card(room, { kind: 'task', title: task.title, text: task.text, from: null, by: 'claude', forId: null, forName: task.forName, taskId: null, taskTitle: null, seenBy: null });
         }

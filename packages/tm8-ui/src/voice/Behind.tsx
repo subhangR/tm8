@@ -1,7 +1,8 @@
 /** WHO ANSWERS IN THE ROOM: the running session behind it, and when the talk is handed to it. It holds for everybody in the room. */
 import { useEffect, useState } from 'react';
-import type { EntityId, EntitySummary, SpaceId, VoiceTalkSettings } from '@tm8/contract';
+import type { EntityId, EntitySummary, SpaceId, VoiceDecider, VoiceTalkSettings } from '@tm8/contract';
 import type { Seam } from '../data/seam';
+import { MODEL as DECIDES } from './Happening';
 import { setAloud, tellRoom, useRoomTalk } from './room-talk';
 
 /** `hidden`: it runs, and is not this person's to open. */
@@ -64,11 +65,19 @@ export function Behind({ seam, spaceId, name }: { seam: Seam; spaceId: SpaceId; 
       <h2>When it gets what was said</h2>
       <ul className="vc-when">
         <li><label><input type="checkbox" checked disabled /> When somebody says tm8, at once</label></li>
-        <li><label><input type="checkbox" checked={settings.onSubject} onChange={(event) => set({ onSubject: event.target.checked })} /> When the subject changes</label>{now.judges === false && settings.onSubject ? <small> needs the decision model: add a TypeSafe key in Settings, under the Space’s credentials</small> : null}</li>
+        <li><label><input type="checkbox" checked={settings.onSubject} onChange={(event) => set({ onSubject: event.target.checked })} /> When the subject changes</label>{now.judges === false && settings.onSubject ? <small> needs the decision model</small> : null}</li>
         <li><label><input type="checkbox" checked={settings.afterPauseSec !== null} onChange={(event) => set({ afterPauseSec: event.target.checked ? 20 : null })} /> After a pause</label>{settings.afterPauseSec !== null ? <Amount value={settings.afterPauseSec} of={[5, 10, 20, 30, 60, 120]} unit="seconds" onPick={(n) => set({ afterPauseSec: n })} /> : null}</li>
         <li><label><input type="checkbox" checked={settings.everyMin !== null} onChange={(event) => set({ everyMin: event.target.checked ? 5 : null })} /> Regularly</label>{settings.everyMin !== null ? <Amount value={settings.everyMin} of={[1, 2, 5, 10, 15, 30]} unit="minutes" onPick={(n) => set({ everyMin: n })} /> : null}</li>
         <li><label><input type="checkbox" checked={settings.atEnd} onChange={(event) => set({ atEnd: event.target.checked })} /> When everybody has left</label></li>
       </ul>
+      <h2>What sorts each sentence</h2>
+      <p className="vc-row">
+        <select aria-label="Decision model" value={settings.decides ?? ''} onChange={(event) => set({ decides: (event.target.value || null) as VoiceDecider | null })} data-testid="voice-decides">
+          <option value="">Whichever has a key</option>
+          {(Object.keys(DECIDES) as VoiceDecider[]).map((one) => <option key={one} value={one}>{DECIDES[one]}</option>)}
+        </select>
+      </p>
+      <p className="vc-quiet">{now.judges === false ? 'The Space has no key for it. Add one in Settings, under the Space’s credentials.' : 'Each sentence goes to it as text, with a few before it and the names of open tasks and teammates. Never the sound.'}</p>
       <p><label><input type="checkbox" checked={aloud} onChange={(event) => setAloud(event.target.checked)} data-testid="voice-aloud" /> Read its answers aloud to me</label></p>
     </section>
   );

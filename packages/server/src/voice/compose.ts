@@ -1,6 +1,6 @@
 /** VOICE, PUT TOGETHER: the voice server, the live list, and the talk, with what each needs of the database. */
 import { randomUUID } from 'node:crypto';
-import { getOperation, type EntityId, type MessageBatchResult, type PostMessageInput, type SpaceId, VOICE_TALK_TOPIC, type VoiceRoomsFrame, type VoiceTalkSettings } from '@tm8/contract';
+import { getOperation, type EntityId, type MessageBatchResult, type PostMessageInput, type SpaceId, VOICE_TALK_TOPIC, type VoiceDecider, type VoiceRoomsFrame, type VoiceTalkSettings } from '@tm8/contract';
 
 import type { Db, DbClaims } from '../db/types.js';
 import type { HandlerRegistry } from '../facade/registry.js';
@@ -9,7 +9,7 @@ import type { LiveKitConfig } from '../http/config.js';
 import type { RequestIdentity } from '../http/types.js';
 import { createVoiceTalkRoute, type VoiceTalkRoute } from '../http/voice-talk.js';
 import { createVoiceWebhookRoute, type VoiceWebhookRoute } from '../http/voice-webhook.js';
-import { jevJudge, type Decides, type Judge } from './judge.js';
+import { judgeWith, type Decides, type Judge } from './judge.js';
 import { createLiveKitRooms } from './livekit-rooms.js';
 import { VoiceRoster } from './roster.js';
 import { VoiceTalk, type Speaker } from './talk.js';
@@ -19,9 +19,9 @@ export interface VoiceDeps {
   readonly db: Db;
   readonly claimsOf: (identity: RequestIdentity) => Promise<DbClaims>;
   readonly registry: HandlerRegistry;
-  /** The key for the decision model, as Ask Jev takes it. */
-  readonly judgeKey: (claims: DbClaims, spaceId: SpaceId) => Promise<string | null>;
-  readonly decidesWith: (key: string) => Decides;
+  /** The key for a decision model: Jev's as Ask Jev takes it, Gemini's from the Space. */
+  readonly judgeKey: (claims: DbClaims, spaceId: SpaceId, of: VoiceDecider) => Promise<string | null>;
+  readonly decidesWith: Readonly<Record<VoiceDecider, (key: string) => Decides>>;
   readonly publish: (frame: VoiceRoomsFrame) => void;
   readonly log: (message: string) => void;
 }
@@ -49,13 +49,17 @@ export function createVoice(d: VoiceDeps): Voice {
   const talk = new VoiceTalk({
     present: (roomId) => roster.who(roomId),
     nudge: (roomId) => { void livekit.tell(roomId, VOICE_TALK_TOPIC, '').catch(() => undefined); },
-    judgeFor: async (by, spaceId) => {
-      const key = await d.judgeKey(await d.claimsOf(by.identity), spaceId);
-      if (!key) return null;
-      const judge = judges.get(key) ?? jevJudge(d.decidesWith(key));
-      if (judges.size > 32) judges.clear();
-      judges.set(key, judge);
-      return judge;
+    judgeFor: async (by, spaceId, wanted) => {
+      const claims = await d.claimsOf(by.identity);
+      for (const of of wanted ? [wanted] : (['jev', 'gemini'] as const)) {
+        const key = await d.judgeKey(claims, spaceId, of);
+        if (!key) continue;
+        const judge = judges.get(`${of} ${key}`) ?? judgeWith(d.decidesWith[of](key));
+        if (judges.size > 32) judges.clear();
+        judges.set(`${of} ${key}`, judge);
+        return { of, judge };
+      }
+      return null;
     },
     known: async (by, spaceId) => {
       const [tasks, people] = await Promise.all([

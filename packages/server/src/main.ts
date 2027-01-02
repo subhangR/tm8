@@ -130,6 +130,7 @@ import { createPasteGuard } from './vault/paste-guard.js';
 import { createVaultRelay } from './vault/relay.js';
 import { ConnectionAuthRelay, lazyRuntimeLink } from './bridges/connection-auth.js';
 import { createVoice } from './voice/compose.js';
+import { geminiDecides } from './voice/gemini.js';
 import {
   createCredentialStreamSweepJob,
   createPtyAttachAuthorizer,
@@ -677,6 +678,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       })
     : undefined;
   let jevKeyFor: ReturnType<typeof createJevKeyResolver> | undefined;
+  let spaceKeyFor: ((claims: DbClaims, spaceId: string, provider: 'typesafe' | 'gemini') => Promise<string | null>) | undefined;
   if (db) {
     if (config.remoteSpaceLinks === true) {
       console.warn(`remote space links: ON (TM8_REMOTE_SPACE_LINKS)${
@@ -685,9 +687,11 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     const mcpBindings = new McpSessionBindings(db);
     const serviceKeys = new DbServiceKeyStore({ db, dataDir });
     const spaceServiceKeys = new DbSpaceCredentialStore({ db, dataDir });
+    const readSpaceKey: NonNullable<typeof spaceKeyFor> = async (claims, spaceId, provider) =>
+      (await spaceServiceKeys.readServiceKey(claims, spaceId, provider))?.secret ?? null;
+    spaceKeyFor = readSpaceKey;
     const jevKeys: Parameters<typeof createJevKeyResolver>[0] = {
-      readSpaceKey: async (claims, spaceId) =>
-        (await spaceServiceKeys.readServiceKey(claims, spaceId, 'typesafe'))?.secret ?? null,
+      readSpaceKey: (claims, spaceId) => readSpaceKey(claims, spaceId, 'typesafe'),
       readMemberKey: (claims) => serviceKeys.resolve(claims, 'typesafe'),
       nodeKey: process.env.TYPESAFE_API_KEY,
       logger: { warn: (message, fields) => console.warn(`[jev] ${message}`, fields ?? {}) },
@@ -884,8 +888,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         db,
         claimsOf: wsClaimsFor,
         registry,
-        judgeKey: async (claims, spaceId) => (await jevKeyFor?.(claims, { spaceId })) ?? null,
-        decidesWith: jevClientForKey,
+        judgeKey: async (claims, spaceId, of) => (of === 'gemini' ? await spaceKeyFor?.(claims, spaceId, 'gemini') : await jevKeyFor?.(claims, { spaceId })) ?? null,
+        decidesWith: { jev: jevClientForKey, gemini: geminiDecides },
         publish: (frame) => { fanOutDurable(subscriptions, frame.spaceId, JSON.stringify(frame)); },
         log: (message) => console.warn(message),
       })

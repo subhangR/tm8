@@ -1,5 +1,5 @@
 /**
- * WHAT ONE SENTENCE WAS, asked of a decision model (Jev) in one request: it answers fixed questions with how sure it is,
+ * WHAT ONE SENTENCE WAS, asked of a decision model (Jev, or Gemini Decision 2) in one request: it answers fixed questions with how sure it is,
  * and writes nothing. Code decides what follows (`talk.ts`).
  */
 import type { EntityId } from '@tm8/contract';
@@ -25,14 +25,17 @@ export interface Judgement {
   /** What was talked about before is over. */
   readonly closed: boolean;
 }
+/** How the asking went, also when nothing came of it. */
+export interface Asked { readonly ms: number; readonly usd: number; readonly why: string | null; readonly called: number; readonly closed: number }
 /** Null: it did not answer. */
-export type Judge = (heard: Heard) => Promise<Judgement | null>;
+export type Judge = (heard: Heard, tell?: (asked: Asked) => void) => Promise<Judgement | null>;
 
-/** The decision model, as `jev/jev-adapter.ts` gives it for a key. */
+interface Call { readonly latencyMs: number; readonly costUsd: number }
+/** A decision model for one key: `jev/jev-adapter.ts` gives Jev, `gemini.ts` Google's. */
 export interface Decides {
   ask(state: unknown, questions: Record<string,
     | { type: 'noul'; instructions: string; criteria: { true: string; false: string } }
-    | { type: 'choice'; instructions: string; criteria: Record<string, string> }>): Promise<{ ok: true; response: { answers: object } } | { ok: false }>;
+    | { type: 'choice'; instructions: string; criteria: Record<string, string> }>): Promise<{ ok: true; response: { answers: object }; call?: Call } | { ok: false; reason?: string; call?: Call }>;
 }
 
 const KINDS = ['task', 'decision', 'question', 'talk'] as const;
@@ -42,8 +45,8 @@ const NEW = 'new';
 const NAMED = 0.75;
 const YES = 0.8;
 
-export function jevJudge(client: Decides): Judge {
-  return async ({ line, before, known }) => {
+export function judgeWith(client: Decides): Judge {
+  return async ({ line, before, known }, tell) => {
     /* Short keys: an id is nothing to a model. */
     const people = known.people.slice(0, 60);
     const tasks = known.tasks.slice(0, 60);
@@ -71,8 +74,10 @@ export function jevJudge(client: Decides): Judge {
         closed: { type: 'noul', instructions: 'Does `sentence` end what was talked about in `said_before`, or turn to another subject?', criteria: { true: 'The subject before it is finished, or another one begins.', false: 'They are still on the same subject, or nothing was said before.' } },
       },
     );
-    if (!answer.ok) return null;
+    const asked = { ms: answer.call?.latencyMs ?? 0, usd: answer.call?.costUsd ?? 0 };
+    if (!answer.ok) { tell?.({ ...asked, why: answer.reason ?? 'no_answer', called: 0, closed: 0 }); return null; }
     const { kind, who, which, called, closed } = answer.response.answers as Record<string, { choice?: string; confidence?: number; noul?: number }>;
+    tell?.({ ...asked, why: null, called: called?.noul ?? 0, closed: closed?.noul ?? 0 });
     const picked = <T,>(from: { choice?: string; confidence?: number } | undefined, all: readonly T[]): T | null =>
       ((from?.confidence ?? 0) >= NAMED && /^[pt]\d+$/.test(from?.choice ?? '') ? all[Number(from!.choice!.slice(1))] ?? null : null);
     return {

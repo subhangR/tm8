@@ -1873,6 +1873,7 @@ const VoiceTalkSettingsShape = {
   afterPauseSec: z.number().int().min(3).max(600).nullable(),
   everyMin: z.number().int().min(1).max(60).nullable(),
   atEnd: z.boolean(),
+  decides: z.enum(['jev', 'gemini']).nullable(),
 };
 
 export const VoiceTalkInputSchema: z.ZodType<VoiceTalkInput> = z.discriminatedUnion('do', [
@@ -1881,6 +1882,7 @@ export const VoiceTalkInputSchema: z.ZodType<VoiceTalkInput> = z.discriminatedUn
   z.object({ do: z.literal('catch') }).strict(),
   z.object({ do: z.literal('set'), settings: z.object(VoiceTalkSettingsShape).partial().strict() }).strict(),
   z.object({ do: z.literal('card'), id: z.string(), end: z.enum(['done', 'no']), entityId: EntityIdSchema.nullable().optional() }).strict(),
+  z.object({ do: z.literal('wrong'), id: z.string(), wrong: z.boolean() }).strict(),
 ]);
 
 export const NotificationItemSchema: z.ZodType<NotificationItem> = z.lazy(() => z.object({
@@ -2755,10 +2757,10 @@ export const CredentialsServiceKeyDeleteResultSchema: z.ZodType<CredentialsServi
 export const SpaceCredentialProviderNameSchema: z.ZodType<SpaceCredentialProviderName> =
   z.enum(['anthropic', 'openai', 'github']);
 /** server_only_space_credentials: stored as a space credential, spent server-side, never bound by a session. */
-export const SERVER_ONLY_CREDENTIAL_PROVIDERS: readonly ServerOnlyCredentialProviderName[] = Object.freeze(['typesafe', 'mcp', 'tool', 'whatsapp']);
-export const ServerOnlyCredentialProviderNameSchema: z.ZodType<ServerOnlyCredentialProviderName> = z.enum(['typesafe', 'mcp', 'tool', 'whatsapp']);
+export const SERVER_ONLY_CREDENTIAL_PROVIDERS: readonly ServerOnlyCredentialProviderName[] = Object.freeze(['typesafe', 'gemini', 'mcp', 'tool', 'whatsapp']);
+export const ServerOnlyCredentialProviderNameSchema: z.ZodType<ServerOnlyCredentialProviderName> = z.enum(['typesafe', 'gemini', 'mcp', 'tool', 'whatsapp']);
 export const SpaceCredentialStoredProviderNameSchema: z.ZodType<SpaceCredentialStoredProviderName> =
-  z.enum(['anthropic', 'openai', 'github', 'typesafe', 'mcp', 'tool', 'whatsapp']);
+  z.enum(['anthropic', 'openai', 'github', 'typesafe', 'gemini', 'mcp', 'tool', 'whatsapp']);
 /** True for a provider that must never reach a session (gate 8). */
 export function isServerOnlyCredentialProvider(provider: string): provider is ServerOnlyCredentialProviderName {
   return (SERVER_ONLY_CREDENTIAL_PROVIDERS as readonly string[]).includes(provider);
@@ -2819,7 +2821,7 @@ export const CredentialsSpaceCreateInputSchema: z.ZodType<CredentialsSpaceCreate
   // 206's provider/shape CHECK, stated here so the refusal names the rule
   // instead of arriving as a constraint violation after the vendor probe.
   (input) => (input.provider === 'github') === (input.shape === 'token'),
-  { message: 'github takes a token; anthropic, openai and typesafe take an api_key', path: ['shape'] },
+  { message: 'github takes a token; anthropic, openai, typesafe and gemini take an api_key', path: ['shape'] },
 ).refine(
   // E1, stated before the probe: an owner's visibility or space-owned, not both.
   (input) => !(input.spaceOwned === true && input.visibility !== undefined),

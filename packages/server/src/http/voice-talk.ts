@@ -47,6 +47,7 @@ export function createVoiceTalkRoute(d: { talk: VoiceTalk; whoIsAt: WhoIsAt }): 
         case 'say': return answer(await d.talk.say(room, by, { text: input.text, level: input.level, typed: input.typed === true }));
         case 'catch': return answer(await d.talk.catchThat(room, by));
         case 'set': return answer(await d.talk.set(room, by, input.settings));
+        case 'wrong': return answer(await d.talk.mark(room, by, input.id, input.wrong));
         case 'card': return answer(await d.talk.endCard(room, by, input.id, input.end, input.entityId ?? null));
       }
     },

@@ -579,8 +579,19 @@ function ProviderGroup({
         // No policy row: a server-only key never reaches a launch, so there is
         // no launch rung for a policy to allow or refuse.
         <p className="set-spc__muted" data-testid={`space-cred-server-only-${provider}`}>
-          Ask Jev&apos;s key. It stays on the server: no session ever receives it. Ask Jev uses your
-          own default here first, then the space&apos;s default.
+          {provider === 'gemini' ? (
+            <>
+              The key for Gemini Decision 2. It stays on the server: no session ever receives it. While tm8 listens in a
+              voice room that uses it, Google gets each sentence as text with a few before it, and the names of open tasks,
+              members and teammates. Use a key from a Google project with billing: on the free tier Google may use what is
+              sent to improve its products, and people may read it.
+            </>
+          ) : (
+            <>
+              Ask Jev&apos;s key, and the decision model of the voice rooms. It stays on the server: no session ever receives
+              it. It uses your own default here first, then the space&apos;s default.
+            </>
+          )}
         </p>
       ) : (
         <PolicyRow provider={provider} policy={policy} viewer={viewer} port={port} onPolicy={onPolicy} />

@@ -80,7 +80,7 @@
 .vc-inside { display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-areas: 'talk card' 'talk behind'; grid-template-rows: auto 1fr; gap: 18px 24px; }
 .vc-page:has(.vc-inside) { padding-inline: max(20px, calc((100% - 900px) / 2)); }
 .vc-inside > .vc-card { grid-area: card; }
-.vc-talk { grid-area: talk; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.vc-talk { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .vc-behind { grid-area: behind; display: flex; flex-direction: column; gap: 8px; }
 .vc-behind h2 { margin: 4px 0 0; font-size: var(--pn-fs-sm); font-weight: 600; }
 .vc-behind select { max-width: 100%; height: 30px; padding: 0 6px; font: inherit; color: inherit; border: 1px solid var(--pn-line-2); border-radius: 7px; background: var(--pn-x-page-bg); }
@@ -97,3 +97,23 @@
 @media (max-width: 900px) { .vc-inside { display: flex; flex-direction: column; } .vc-inside > .vc-card { order: -1; } }
 [data-shell='mobile'] .vc .vc-btn { min-height: 40px; }
 [data-shell='mobile'] .vc-hears select { min-height: 44px; font-size: 16px; }
+
+/* What happens behind the talk. */
+.vc-left { grid-area: talk; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.vc .vc-pick { border-color: transparent; color: var(--vc-mute); }
+.vc .vc-pick[aria-pressed='true'], .vc .vc-pick[aria-selected='true'] { border-color: var(--pn-line-2); background: color-mix(in srgb, var(--pn-ink) 7%, transparent); color: var(--pn-ink); font-weight: 600; }
+.vc-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 9px 11px; border: 1px solid var(--pn-line-2); border-radius: 10px; font-size: var(--pn-fs-label); color: var(--vc-mute); }
+.vc-now strong { flex-basis: 100%; font-size: var(--pn-fs-sm); font-weight: 600; color: var(--pn-ink); }
+.vc-now[data-busy] strong { color: var(--vc-run); }
+.vc-events { margin: 0; padding: 0; list-style: none; max-height: 60vh; overflow-y: auto; }
+.vc-events li { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 8px; padding: 7px 0; border-top: 1px solid var(--pn-line); }
+.vc-events li:first-child { border-top: 0; }
+.vc-events time { font-size: var(--pn-fs-label); line-height: 1.6; color: var(--vc-mute); font-variant-numeric: tabular-nums; }
+.vc-events p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.vc-events b { font-weight: 600; }
+.vc-events li[data-what='heard'], .vc-events li[data-what='held'] { color: var(--vc-mute); }
+.vc-events summary { width: fit-content; min-height: 24px; font-size: var(--pn-fs-label); color: var(--vc-mute); cursor: pointer; }
+.vc-events pre { margin: 4px 0; padding: 8px 10px; max-height: 260px; overflow-y: auto; border-radius: 8px; background: color-mix(in srgb, var(--pn-ink) 5%, transparent); font: inherit; font-size: var(--pn-fs-label); white-space: pre-wrap; overflow-wrap: anywhere; }
+.vc-events dl { margin: 2px 0 6px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; font-size: var(--pn-fs-label); }
+.vc-events dt { color: var(--vc-mute); }
+.vc-events dd { margin: 0; overflow-wrap: anywhere; }

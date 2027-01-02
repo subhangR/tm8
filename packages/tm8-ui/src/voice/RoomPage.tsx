@@ -5,6 +5,7 @@ import type { Seam } from '../data/seam';
 import { Mic } from '../dictation';
 import { clockTime } from '../kit/time';
 import { Behind } from './Behind';
+import { Happening } from './Happening';
 import { Face, VoiceIcon } from './parts';
 import { tellRoom, useRoomTalk } from './room-talk';
 import { Proposal } from './TalkParts';
@@ -22,13 +23,27 @@ export function RoomPage({ seam, spaceId, id, name }: { seam: Seam; spaceId: Spa
   return (
     <div className="vc vc-page" data-testid="voice-page">
       <h1><VoiceIcon art="room" size={22} />{name}</h1>
-      {inside ? <div className="vc-inside"><VoiceCard whole /><Talk spaceId={spaceId} /><Behind seam={seam} spaceId={spaceId} name={name} /></div> : rooms && voice ? (
+      {inside ? <div className="vc-inside"><VoiceCard whole /><Left spaceId={spaceId} /><Behind seam={seam} spaceId={spaceId} name={name} /></div> : rooms && voice ? (
         <>
           {there.length > 0 ? <ul className="vc-there-list">{there.map((one) => <li key={one.memberId}><Face id={one.memberId} name={one.name} />{one.name}</li>)}</ul> : <p className="vc-quiet">Nobody is in this room.</p>}
           <button type="button" className="vc-join" onClick={() => call.join({ id, title: name, spaceId }, () => voice.pass(id))} data-testid="voice-join">Join and talk</button>
           <p className="vc-quiet">{now.room ? `You are in ${now.room.title}. Joining leaves it. ` : ''}Your browser asks for the microphone. No sound is recorded.</p>
         </>
       ) : <p className="vc-quiet">{WHY.unset}</p>}
+    </div>
+  );
+}
+
+/** The talk, or what happens behind it. */
+function Left({ spaceId }: { spaceId: SpaceId }) {
+  const [tab, setTab] = useState<'talk' | 'happening'>('talk');
+  return (
+    <div className="vc-left">
+      <div className="vc-row" role="tablist" aria-label="Show">
+        <button type="button" role="tab" className="vc-btn vc-pick" aria-selected={tab === 'talk'} onClick={() => setTab('talk')}>The talk</button>
+        <button type="button" role="tab" className="vc-btn vc-pick" aria-selected={tab === 'happening'} onClick={() => setTab('happening')} data-testid="voice-tab-happening">What is happening</button>
+      </div>
+      {tab === 'talk' ? <Talk spaceId={spaceId} /> : <Happening spaceId={spaceId} />}
     </div>
   );
 }

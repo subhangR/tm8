@@ -19,12 +19,12 @@ function setUp(options: { judge?: (text: string) => Judgement | null; settings?:
   const ports: TalkPorts = {
     present: () => [...here].map(({ memberId, name }) => ({ memberId, name })),
     nudge: vi.fn(),
-    judgeFor: async () => (options.judge ? async ({ line }) => options.judge!(line.text) : null),
+    judgeFor: async () => (options.judge ? { of: 'jev', judge: async ({ line }) => options.judge!(line.text) } : null),
     known: async () => known,
     session: async (_, __, id) => (id === 'gone' ? null : { title: 'Main', status: 'running' }),
     post: async (by, _, body) => { posts.push({ by: by.name, body }); return `m${posts.length}`; },
     replies: async () => replies,
-    load: async () => ({ sessionId: 's' as EntityId, onSubject: true, afterPauseSec: null, everyMin: null, atEnd: true, ...options.settings }),
+    load: async () => ({ sessionId: 's' as EntityId, onSubject: true, afterPauseSec: null, everyMin: null, atEnd: true, decides: null, ...options.settings }),
     save: vi.fn(async () => undefined),
   };
   const talk = new VoiceTalk(ports, () => Date.now());
@@ -193,5 +193,56 @@ describe('its small parts', () => {
     expect(body.length).toBeLessThanOrEqual(9_000);
     expect(body).toContain('Ada: 399 ');
     expect(body).toContain('Answer Ada.');
+  });
+});
+
+describe('what happened behind the talk', () => {
+  it('tells each step: heard, decided and what follows, sent, answered, and what was not sent', async () => {
+    const { talk, say, replies, settle } = setUp({ judge: (text) => (text.includes('fix') ? TASK : text.includes('coffee') ? { ...TALK, closed: true } : { ...TASK, sure: 0.5 }) });
+    await talk.listen(room, ada, true);
+    await say(ada, 'Was the coffee good today?');
+    await settle();
+    await say(ada, 'Somebody should fix the login page.');
+    await say(ada, 'Maybe also the other thing over there.');
+    await settle();
+    await say(ada, 'tm8, what do you think?');
+    await settle();
+    replies.push({ id: 'r1', text: 'I am on it.', at: new Date().toISOString() });
+    await vi.advanceTimersByTimeAsync(800);
+    const { events, spent, unsent, deciding } = await talk.state(room, ada);
+    expect(events.map((one) => one.what)).toEqual(['heard', 'decided', 'held', 'heard', 'heard', 'decided', 'card', 'decided', 'heard', 'sent', 'answered']);
+    expect(events.filter((one) => one.what === 'decided').map((one) => one.then)).toEqual([['subject'], ['card', 'kept'], ['unsure', 'kept']]);
+    expect(events.find((one) => one.what === 'held')).toMatchObject({ because: 'talk' });
+    expect(events.find((one) => one.what === 'sent')).toMatchObject({ why: 'called', body: expect.stringContaining('fix the login page') });
+    expect(spent).toMatchObject({ asked: 3, failed: 0 });
+    expect([unsent, deciding]).toEqual([0, 0]);
+  });
+
+  it('shows a card of one person, and what came of it, to nobody else', async () => {
+    const { talk, say, settle } = setUp({ judge: () => TASK });
+    await talk.listen(room, ada, true);
+    await say(ada, 'Somebody should fix the login page.');
+    await settle();
+    const [card] = (await talk.state(room, ada)).cards;
+    await talk.endCard(room, ada, card!.id, 'no', null);
+    await say(ada, 'tm8, hello');
+    await settle();
+    const sent = async (by: Speaker) => (await talk.state(room, by)).events.find((one) => one.what === 'sent') as { body: string };
+    expect((await talk.state(room, bo)).events.map((one) => one.what)).toEqual(['heard', 'decided', 'heard', 'sent']);
+    expect((await sent(ada)).body).toContain('Ada pressed No');
+    expect((await sent(bo)).body).not.toContain('Ada pressed No');
+  });
+
+  it('counts an answer that somebody marks as wrong, once, and takes it back', async () => {
+    const { talk, say, settle } = setUp({ judge: () => null });
+    await talk.listen(room, ada, true);
+    await say(ada, 'Somebody should fix the login page.');
+    await settle();
+    const { events, spent } = await talk.state(room, bo);
+    expect(spent).toMatchObject({ asked: 1, failed: 1 });
+    const id = events.find((one) => one.what === 'decided')!.id;
+    await talk.mark(room, bo, id, true);
+    expect((await talk.mark(room, ada, id, true)).spent.wrong).toBe(1);
+    expect((await talk.mark(room, ada, id, false)).spent.wrong).toBe(0);
   });
 });
