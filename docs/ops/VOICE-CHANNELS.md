@@ -1,25 +1,23 @@
-# Voice channels — from a fresh checkout to two tabs talking
+# Voice rooms: how they work, and how to run them on your own machine
 
-Discord-style voice channels, on a self-hosted [LiveKit](https://livekit.io) SFU.
-Design and rationale: `docs/features/voice/VOICE-CHANNELS-PLAN.md`.
+People talk in a room of a Space, over a [LiveKit](https://livekit.io) server of our own. On tm8.sh it is set up by
+`deploy/utho/voice/voice.sh`. The page's part is `packages/tm8-ui/src/voice`, the server's `packages/server/src/voice`.
 
-**The one-sentence architecture:** the browser talks WebRTC directly to LiveKit;
-tm8-server only signs a token saying who may join which room, and only relays the
-participant roster. **No audio byte ever reaches tm8-server or Postgres.**
+**The sound** goes from the browser to LiveKit and never through tm8. tm8 signs a pass for one room (one minute, one
+microphone, people only) and tells the pages who is in which room (`voice.rooms`, sent when a Space is opened and on each
+change). It learns that from LiveKit's webhooks, and asks LiveKit itself at the start and every 30 seconds, which also puts
+out who has left the Space.
 
-```
-tm8-ui (:4612) ──REST /v2──► tm8-server (:4610) ──signs──► LiveKit JWT
-     │                            ▲
-     │                            └── POST /v2/voice/webhook ── LiveKit
-     └──── WebRTC (ws :7880 + UDP 50000-50100) ────────────► livekit-server
-```
-
----
+**The talk**, when somebody in the room switches it on: each page writes down its own microphone on the device (the model of
+`src/dictation`) and sends whole sentences to `POST /v2/voice/talk/<room>`. They are kept in memory, for those in the room,
+until it is empty. Where the Space has a TypeSafe key, a decision model is asked about each sentence (`voice/judge.ts`), and a
+card can come of it. What is said to tm8 goes to the running session behind the room, as a message of the person who spoke
+(`voice/talk.ts`); its replies come back as words and cards. Nothing is done before a person presses it.
 
 ## 1. Install the SFU
 
 ```sh
-brew install livekit livekit-cli     # livekit-server 1.13.4, lk 2.18.2 (verified 2026-07-31)
+brew install livekit livekit-cli     # tried with 1.13.4 and 1.14.1
 livekit-server --version
 ```
 
@@ -77,10 +75,8 @@ faithfully deliver roster events to a server that does not have your code.
 ## 4. Start the UI
 
 ```sh
-cd packages/tm8_ui_2.0 && bun run dev          # :4612
+cd packages/tm8-ui && TM8_SERVER_ORIGIN=http://127.0.0.1:<port> npx vite --port <port> --strictPort --host 127.0.0.1
 ```
-
-`packages/ui` (:4611) is the legacy oracle. Voice lives only in `packages/tm8_ui_2.0`.
 
 ## 5. Create a voice channel
 
@@ -166,7 +162,7 @@ real callback would be silently rejected.
   absence means the callback never arrived at all, which is a URL problem, not a
   signature one.
 - **Joining fails with no visible reason.** Almost always the token. It is
-  minted with a 10-minute TTL and spent at connect time; if your clock is far
+  minted with a one-minute TTL and spent at connect time; if your clock is far
   off, `nbf`/`exp` will bite (the token back-dates `nbf` by 60s to absorb normal
   skew, not minutes).
 - **Works on localhost, fails between machines.** Set `use_external_ip: true` in

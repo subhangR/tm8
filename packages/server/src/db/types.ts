@@ -128,6 +128,7 @@ export const BACKGROUND_JOB_CLAIMS = [
   // 398 (Bridges B1b-2): the in-process bridges worker — the runtime hub's
   // allowlist push and outbox dispatch, the notice API and the watchdog.
   'bridges.runtime',
+  // 516: who may be in a voice room, asked when LiveKit tells who came. 517: and when the talk of a room goes to its session.
   'voice.rooms',
   // 467: the recorder of the Observe dashboard. It opens the telemetry doors,
   // which write numbers about the server, and nothing else.

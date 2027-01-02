@@ -31,8 +31,8 @@ export interface Call {
   /** Silenced by this person, for this person. Nobody is told. */
   hushed: ReadonlySet<string>;
   tapToHear: boolean;
-  /** Why they are not in a room although they wanted to be. `unset`: this server has no voice. `gone`: no such room for them. */
-  problem: 'failed' | 'unset' | 'gone' | 'out' | 'elsewhere' | null;
+  /** Why they are not in a room although they wanted to be. `unset`: this server has no voice. `gone`: no such room for them. `blocked`: their network lets no sound through. */
+  problem: 'failed' | 'unset' | 'gone' | 'blocked' | 'out' | 'elsewhere' | null;
 }
 
 const OUT = { phase: 'off', room: null, me: null, mic: 'on', others: new Map<string, Other>(), talking: new Set<string>(), tapToHear: false } as const satisfies Partial<Call>;
@@ -129,6 +129,7 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
       if (!mine()) return;
       const code = (error as { code?: unknown } | null)?.code;
       if (code === 'not_implemented') end('unset');
+      else if (code === 'no_sound') end('blocked');
       else if (code === 'not_found' || code === 'forbidden') end('gone');
       else lost(room, pass);
     }

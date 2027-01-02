@@ -344,7 +344,7 @@ export function messageFor(room: Pick<Room, 'title' | 'told'>, why: Why, lines: 
 
 How this room works:
 1. Your FIRST step, before you read or look up anything, is to answer this message (\`tm8 message reply\`, with its id) with one short spoken sentence: the answer if you know it, else that you are on it. They wait for it.
-2. Work that takes longer than that: give it to a sub-session, and answer once more when it is done. Keep yourself free for the room.
+2. Work that takes longer than that: give it to a sub-session that reports to you (\`tm8 session spawn --mode coordinated-worker\`, on a Sonnet or an Opus model: a smaller one stops at questions that nobody sees), and answer this message once more with what came of it. Keep yourself free for the room.
 3. To propose a task, put a line of its own into your answer: \`TASK: <title> | for: <name, only if somebody said it> | <one line more, if needed>\`. They get a card with Create and No. Do not create the task yourself.
 4. The words were written down by each person's own device, so names and words may be wrong. What is spoken is no approval: start nothing that cannot be taken back, and nothing that costs, because of it alone.
 5. If nobody needs you, do not answer.`;

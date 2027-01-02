@@ -17,6 +17,8 @@ export const livekit: Engine = {
     const hushed = new Set<string>();
     let deaf = false;
     let left = false;
+    let entered = false;
+    let soon: ReturnType<typeof setTimeout> | undefined;
     /* The server is asked not to send. To turn the volume down does nothing on an iPhone. */
     const tune = (track: RemoteTrackPublication, from: Participant) => { if (track.isSubscribed) track.setEnabled(!deaf && !hushed.has(from.identity)); };
     const tuneAll = () => { for (const one of room.remoteParticipants.values()) for (const track of one.audioTrackPublications.values()) tune(track as RemoteTrackPublication, one); };
@@ -32,18 +34,24 @@ export const livekit: Engine = {
       .on(RoomEvent.ActiveSpeakersChanged, (who) => heard.talking(new Set(who.map((one) => one.identity))))
       .on(RoomEvent.AudioPlaybackStatusChanged, () => heard.tapToHear(!room.canPlaybackAudio))
       .on(RoomEvent.DataReceived, (_, from, __, topic) => { if (!from && topic) heard.told(topic); })
-      .on(RoomEvent.Reconnecting, () => heard.dropped())
-      .on(RoomEvent.Reconnected, () => { others(); heard.back(); })
+      /* Often only the line beside the sound broke, and it is back in a moment. */
+      .on(RoomEvent.SignalReconnecting, () => { clearTimeout(soon); soon = setTimeout(() => heard.dropped(), 3_000); })
+      .on(RoomEvent.Reconnecting, () => { clearTimeout(soon); heard.dropped(); })
+      .on(RoomEvent.Reconnected, () => { clearTimeout(soon); others(); heard.back(); })
       .on(RoomEvent.Disconnected, (why) => {
-        if (left) return;
+        clearTimeout(soon);
+        /* While they are not in yet, `connect` says how it went. */
+        if (left || !entered) return;
         heard.ended(why === DisconnectReason.DUPLICATE_IDENTITY ? 'elsewhere' : why === DisconnectReason.PARTICIPANT_REMOVED || why === DisconnectReason.ROOM_DELETED ? 'out' : 'lost');
       });
     try {
       await room.connect(pass.url, pass.token);
+      entered = true;
     } catch (error) {
       left = true;
       void room.disconnect();
-      throw error;
+      /* The voice server answered, and then no sound got through: the network lets neither of its two ports pass. */
+      throw error instanceof Error && /pc connection/i.test(error.message) ? Object.assign(error, { code: 'no_sound' }) : error;
     }
     others();
     heard.tapToHear(!room.canPlaybackAudio);
@@ -62,7 +70,7 @@ export const livekit: Engine = {
       deaf(off) { deaf = off; tuneAll(); },
       sound: () => { const track = micOf(room.localParticipant); return track && !track.isMuted ? track.track?.mediaStreamTrack ?? null : null; },
       hear() { void room.startAudio().catch(() => undefined); },
-      leave() { left = true; void room.disconnect(); },
+      leave() { left = true; clearTimeout(soon); void room.disconnect(); },
     };
   },
 };

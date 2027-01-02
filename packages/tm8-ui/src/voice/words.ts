@@ -3,6 +3,7 @@ import type { Call } from './call';
 
 export const WHY: Readonly<Record<NonNullable<Call['problem']>, string>> = {
   failed: 'The voice server did not answer. Try again in a moment.',
+  blocked: 'This network lets no sound through. Try another one, such as the one of your phone.',
   unset: 'Voice is not switched on on this server.',
   gone: 'This room is not there any more, or you are not in its Space.',
   out: 'You were taken out of the room, or it was deleted.',
