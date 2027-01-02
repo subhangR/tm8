@@ -1,21 +1,32 @@
 /** WHAT COMES OF THE TALK: whether tm8 listens, what it answered, and the cards it proposes. Nothing is done before a press. */
 import { useEffect, useRef, useState } from 'react';
 import type { EntityId, SpaceId, VoiceCard as Card } from '@tm8/contract';
+import { useStore } from 'zustand';
 import { createdIdOf, newEntityInput } from '../authoring';
+import { LANGUAGES, type Language } from '../dictation/packs';
+import { dictation } from '../dictation/state';
 import { Avatar } from '../kit/Avatar';
-import { fetchEars, tellRoom, useRoomTalk } from './room-talk';
+import { fetchEars, speakIn, tellRoom, useRoomTalk } from './room-talk';
 import { seamHere, useCall } from './voice';
 
 /** tm8 among the people of the room, as soon as somebody let it in. */
 export function Listener() {
   const { now, ears } = useRoomTalk();
   const call = useCall();
+  const language = useStore(dictation, (one) => one.language);
   if (!now || call.phase !== 'on') return null;
   return (
     <div className="vc-listener" data-on={now.on || undefined} data-testid="voice-listener">
       <span className="vc-who"><Avatar actorId="tm8" provenance="agent" label="tm8" size={22} /><span>tm8 <small>{!now.on ? 'does not listen' : now.waits ? 'is on it' : 'writes down what is said'}</small></span></span>
       <button type="button" className="vc-btn" aria-pressed={now.on} title={now.on ? 'Stop writing down what is said, for everybody' : 'What is said is written down on each device. The text goes to tm8, and everybody here sees it.'} onClick={() => void tellRoom({ do: 'listen', on: !now.on })} data-testid="voice-listen">{now.on ? 'Stop' : 'Let it listen'}</button>
-      {now.on && ears.is === 'first' ? <p className="vc-says">To write down what you say, tm8 needs {ears.size} MB once. <button type="button" onClick={fetchEars} data-testid="voice-fetch">Fetch them</button></p> : null}
+      {now.on ? (
+        <label className="vc-hears">It hears you in
+          <select value={language} title="The language you speak, for you alone. Dictation uses it too." onChange={(event) => speakIn(event.target.value as Language)} data-testid="voice-language">
+            {Object.entries(LANGUAGES).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {now.on && ears.is === 'first' ? <p className="vc-says">To write down {LANGUAGES[language].name}, tm8 needs {ears.size} MB once. <button type="button" onClick={fetchEars} data-testid="voice-fetch">Fetch them</button></p> : null}
       {now.on && ears.is === 'fetching' ? <p className="vc-says" role="status">Fetching: {Math.round(ears.done * 100)}%</p> : null}
       {now.on && ears.is === 'problem' ? <p className="vc-says" role="alert">{ears.why}</p> : null}
     </div>
