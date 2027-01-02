@@ -18,6 +18,7 @@ export const livekit: Engine = {
     let deaf = false;
     let left = false;
     let entered = false;
+    let soon: ReturnType<typeof setTimeout> | undefined;
     /* The server is asked not to send. To turn the volume down does nothing on an iPhone. */
     const tune = (track: RemoteTrackPublication, from: Participant) => { if (track.isSubscribed) track.setEnabled(!deaf && !hushed.has(from.identity)); };
     const tuneAll = () => { for (const one of room.remoteParticipants.values()) for (const track of one.audioTrackPublications.values()) tune(track as RemoteTrackPublication, one); };
@@ -32,9 +33,12 @@ export const livekit: Engine = {
       .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => { for (const element of track.detach()) element.remove(); })
       .on(RoomEvent.ActiveSpeakersChanged, (who) => heard.talking(new Set(who.map((one) => one.identity))))
       .on(RoomEvent.AudioPlaybackStatusChanged, () => heard.tapToHear(!room.canPlaybackAudio))
-      .on(RoomEvent.Reconnecting, () => heard.dropped())
-      .on(RoomEvent.Reconnected, () => { others(); heard.back(); })
+      /* Often only the line beside the sound broke, and it is back in a moment. */
+      .on(RoomEvent.SignalReconnecting, () => { clearTimeout(soon); soon = setTimeout(() => heard.dropped(), 3_000); })
+      .on(RoomEvent.Reconnecting, () => { clearTimeout(soon); heard.dropped(); })
+      .on(RoomEvent.Reconnected, () => { clearTimeout(soon); others(); heard.back(); })
       .on(RoomEvent.Disconnected, (why) => {
+        clearTimeout(soon);
         /* While they are not in yet, `connect` says how it went. */
         if (left || !entered) return;
         heard.ended(why === DisconnectReason.DUPLICATE_IDENTITY ? 'elsewhere' : why === DisconnectReason.PARTICIPANT_REMOVED || why === DisconnectReason.ROOM_DELETED ? 'out' : 'lost');
@@ -64,7 +68,7 @@ export const livekit: Engine = {
       hush(id, off) { if (off) hushed.add(id); else hushed.delete(id); tuneAll(); },
       deaf(off) { deaf = off; tuneAll(); },
       hear() { void room.startAudio().catch(() => undefined); },
-      leave() { left = true; void room.disconnect(); },
+      leave() { left = true; clearTimeout(soon); void room.disconnect(); },
     };
   },
 };
