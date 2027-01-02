@@ -45,7 +45,7 @@ import {
   type WorkspaceControlFrame,
 } from '@tm8/contract';
 import type { BridgeConnectionAuthFrame, CraftWorkspaceFrame, CraftWorkspacesFrame } from '@tm8/contract';
-import { BridgeConnectionAuthFrameSchema, TranscriptGrewFrameSchema, type EntityId, type TranscriptGrewFrame } from '@tm8/contract';
+import { BridgeConnectionAuthFrameSchema, TranscriptGrewFrameSchema, VoiceRoomsFrameSchema, type EntityId, type TranscriptGrewFrame, type VoiceRoomsFrame } from '@tm8/contract';
 import {
   isChatContextFrame,
   isChatTurnFrame,
@@ -128,6 +128,8 @@ export interface SocketHandlers {
   onBridgeConnectionAuth?(frame: BridgeConnectionAuthFrame): void;
   /** A session this socket watches has said something. The position, never the words. */
   onTranscriptGrew?(frame: TranscriptGrewFrame): void;
+  /** Who is in the voice rooms of a Space now. */
+  onVoiceRooms?(frame: VoiceRoomsFrame): void;
   /** Socket closed or errored. Fires at most once per socket. */
   onClose(): void;
   /**
@@ -190,6 +192,7 @@ export type ParsedFrame =
   | { kind: 'craft-workspace'; frame: CraftWorkspacePushFrame }
   | { kind: 'bridge-connection-auth'; frame: BridgeConnectionAuthFrame }
   | { kind: 'transcript-grew'; frame: TranscriptGrewFrame }
+  | { kind: 'voice-rooms'; frame: VoiceRoomsFrame }
   | { kind: 'presence' }
   | { kind: 'chat-step' }
   | { kind: 'malformed'; reason: string };
@@ -256,6 +259,11 @@ export function parseFrame(raw: unknown): ParsedFrame {
     return parsed.success ? { kind: 'transcript-grew', frame: parsed.data } : { kind: 'malformed', reason: 'transcript.grew failed its schema' };
   }
 
+  if (type === 'voice.rooms') {
+    const parsed = VoiceRoomsFrameSchema.safeParse(raw);
+    return parsed.success ? { kind: 'voice-rooms', frame: parsed.data } : { kind: 'malformed', reason: 'voice.rooms failed its schema' };
+  }
+
   // R8: dropped here so no consumer downstream can ever observe one. The
   // server does not put these on the durable stream today; this is the belt
   // beside that brace, and it is one line.
@@ -312,6 +320,7 @@ export function openSocket(
       case 'workspace-sync': handlers.onWorkspaceSync?.(frame.frame); return;
       case 'craft-workspace': handlers.onCraftWorkspacePush?.(frame.frame); return;
       case 'transcript-grew': handlers.onTranscriptGrew?.(frame.frame); return;
+      case 'voice-rooms': handlers.onVoiceRooms?.(frame.frame); return;
       case 'bridge-connection-auth': handlers.onBridgeConnectionAuth?.(frame.frame); return;
       case 'presence': case 'chat-step': return;
       case 'malformed': handlers.onMalformed?.(parsed, frame.reason); return;

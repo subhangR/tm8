@@ -351,6 +351,10 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
       command: (spaceId, craftId, input) => ops.commandCraftWorkspace(spaceId as SpaceId, craftId, input),
       onPush: (cb) => connection.onCraftWorkspacePush(cb),
     },
+    voice: {
+      pass: (roomId) => ops.voicePass(roomId),
+      onRooms: (cb) => connection.onVoiceRooms(cb),
+    },
     workspaceBridge: {
       send: (frame) => connection.sendWorkspace(frame),
       onCommand: (cb) => connection.onWorkspaceCommand(cb),

@@ -44,12 +44,14 @@ export function KindLine({ kind, spaceName, onKind }: { kind: string; spaceName:
 export const MAKES = [
   { kind: 'task', label: 'Task', how: 'name' }, { kind: 'work_session', label: 'Session', how: 'session' }, { kind: 'doc', label: 'Doc', how: 'name' }, { kind: 'drawing', label: 'Drawing', how: 'name' },
   { kind: 'artifact', label: 'Artifact', how: 'artifact' }, { kind: 'team_member', label: 'Teammate', how: 'teammate' }, { kind: 'chat', label: 'Chat', how: 'chat' },
+  { kind: 'voice_channel', label: 'Voice room', how: 'name' },
 ] as const;
 export type Make = (typeof MAKES)[number];
 /** Kinds that hold others of their kind, and are made by their title alone. */
 export const NESTS: ReadonlySet<string> = new Set(['task', 'doc', 'drawing']);
 
-export function MakeMenu({ spaceName, onPick, onClose }: { spaceName: string; onPick(make: Make): void; onClose(): void }) {
+/** `voice`: the server of this Space has voice rooms. */
+export function MakeMenu({ spaceName, voice, onPick, onClose }: { spaceName: string; voice: boolean; onPick(make: Make): void; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.querySelector('button')?.focus();
@@ -68,7 +70,7 @@ export function MakeMenu({ spaceName, onPick, onClose }: { spaceName: string; on
   };
   return (
     <div ref={box} className="dk-make" role="menu" aria-label={`New in ${spaceName}`} onKeyDown={onKey} data-testid="symphony-make">
-      {MAKES.map((one) => <button key={one.kind} type="button" role="menuitem" onClick={() => onPick(one)} data-kind={one.kind}><KindIcon kind={one.kind} size={15} />{one.label}</button>)}
+      {MAKES.filter((one) => voice || one.kind !== 'voice_channel').map((one) => <button key={one.kind} type="button" role="menuitem" onClick={() => onPick(one)} data-kind={one.kind}><KindIcon kind={one.kind} size={15} />{one.label}</button>)}
     </div>
   );
 }

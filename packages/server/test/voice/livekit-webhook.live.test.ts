@@ -22,10 +22,12 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { VoiceRoomsFrame } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createVoiceWebhookRoute } from '../../src/http/voice-webhook.js';
-import { InMemoryVoiceRosterStore } from '../../src/voice/roster.js';
+import { createLiveKitRooms } from '../../src/voice/livekit-rooms.js';
+import { VoiceRoster } from '../../src/voice/roster.js';
 
 // Spawning an SFU and waiting for an ICE handshake does not fit in vitest's
 // 5s test / 10s hook defaults, and those defaults are LOAD-SENSITIVE — they
@@ -42,13 +44,21 @@ const SFU_PORT = 7885;
 const WEBHOOK_PORT = 4699;
 const ROOM = 'voice-channel-entity-id-under-test';
 const IDENTITY = 'member-entity-id-under-test';
+const SPACE = 'space-under-test';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe.skipIf(!LIVEKIT_AVAILABLE)('LiveKit webhook, against a real SFU', () => {
-  const roster = new InMemoryVoiceRosterStore();
-  const published: { voiceChannelId: string; count: number }[] = [];
+  const livekit = { url: `ws://127.0.0.1:${SFU_PORT}`, apiUrl: `http://127.0.0.1:${SFU_PORT}`, apiKey: API_KEY, apiSecret: API_SECRET };
+  const allowed = new Set([IDENTITY]);
+  const frames: VoiceRoomsFrame[] = [];
   const rejections: string[] = [];
+  // The real server asks Postgres; here the answer is fixed, because what is
+  // under test is LiveKit, not the lookup.
+  const factsOf = async (room: string, ids: readonly string[]) =>
+    (room === ROOM ? { spaceId: SPACE, members: new Set(ids.filter((id) => allowed.has(id))) } : null);
+  const roster = new VoiceRoster({ livekit: createLiveKitRooms(livekit), factsOf, publish: (frame) => frames.push(frame), log: (message) => rejections.push(message) });
+  const who = () => roster.frameFor(SPACE).rooms.flatMap((room) => room.participants.map((one) => one.memberId));
 
   let sfu: ChildProcess | undefined;
   let listener: Server | undefined;
@@ -75,17 +85,7 @@ describe.skipIf(!LIVEKIT_AVAILABLE)('LiveKit webhook, against a real SFU', () =>
       '',
     ].join('\n'));
 
-    const route = createVoiceWebhookRoute({
-      livekit: { url: `ws://127.0.0.1:${SFU_PORT}`, apiKey: API_KEY, apiSecret: API_SECRET },
-      roster,
-      // The real server resolves this through Postgres; here the mapping is
-      // fixed, because what is under test is the SIGNATURE path, not the lookup.
-      spaceOf: async (voiceChannelId) => (voiceChannelId === ROOM ? 'space-under-test' : undefined),
-      publish: async (_spaceId, voiceChannelId, participants) => {
-        published.push({ voiceChannelId, count: participants.length });
-      },
-      log: (message) => rejections.push(message),
-    });
+    const route = createVoiceWebhookRoute({ livekit, roster, log: (message) => rejections.push(message) });
 
     listener = createServer((req, res) => {
       void route(req, res, { requestId: 'req_live_test' }).then((handled) => {
@@ -129,29 +129,29 @@ describe.skipIf(!LIVEKIT_AVAILABLE)('LiveKit webhook, against a real SFU', () =>
       ROOM,
     ], { stdio: 'ignore' });
 
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-      if (roster.countAt('space-under-test', ROOM) > 0) break;
-      await sleep(500);
-    }
+    for (let attempt = 0; attempt < 60 && who().length === 0; attempt += 1) await sleep(500);
 
     // The load-bearing assertion. A rejected signature leaves the roster empty
     // and puts its reason in `rejections`, so surface that in the message
     // rather than reporting a bare "expected 1, got 0".
-    expect(roster.countAt('space-under-test', ROOM), `roster empty; webhook log: ${rejections.join(' | ')}`)
-      .toBe(1);
-    expect(roster.at('space-under-test', ROOM)[0]?.memberId).toBe(IDENTITY);
-    expect(published.some((entry) => entry.voiceChannelId === ROOM && entry.count === 1)).toBe(true);
+    expect(who(), `roster empty; webhook log: ${rejections.join(' | ')}`).toEqual([IDENTITY]);
+    expect(frames.at(-1)?.rooms[0]?.participants).toHaveLength(1);
     // No rejection was logged: proves it was ACCEPTED, not that it never arrived.
     expect(rejections.filter((line) => line.includes('rejected'))).toEqual([]);
   });
 
-  it('removes the participant when they leave', async () => {
-    joiner?.kill('SIGINT');
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-      if (roster.countAt('space-under-test', ROOM) === 0) break;
-      await sleep(500);
-    }
-    expect(roster.countAt('space-under-test', ROOM)).toBe(0);
-    expect(published.at(-1)?.count).toBe(0);
+  it('finds the same by asking, as after a restart', async () => {
+    const again = new VoiceRoster({ livekit: createLiveKitRooms(livekit), factsOf, publish: () => undefined, log: (message) => rejections.push(message) });
+    await again.check();
+    expect(rejections).toEqual([]);
+    expect(again.frameFor(SPACE).rooms.flatMap((room) => room.participants.map((one) => one.memberId))).toEqual([IDENTITY]);
+  });
+
+  it('puts out who may not be there any more, and hears of it', async () => {
+    allowed.delete(IDENTITY);
+    await roster.check();
+    for (let attempt = 0; attempt < 60 && who().length > 0; attempt += 1) await sleep(500);
+    expect(who()).toEqual([]);
+    expect(await createLiveKitRooms(livekit).who(ROOM).catch(() => [])).toEqual([]);
   });
 });

@@ -57,6 +57,7 @@ const RESOLVE_SQL = `
     join public.members m
       on m.space_id = v.space_id
      and m.identity_id = internal.identity_id()
+     and m.status = 'active'
     left join public.user_profiles u on u.identity_id = m.identity_id
    where v.entity_id = $1
 `;

@@ -15,15 +15,15 @@
  * caller's member entity id, so LiveKit's own roster is already expressed in
  * tm8 ids and needs no mapping table.
  *
- * TTL. Ten minutes. The token is spent at connect time and LiveKit keeps the
+ * TTL. One minute. The token is spent at connect time and LiveKit keeps the
  * session alive on its own after that, so a long TTL buys nothing and widens
  * the window in which a leaked token is a working microphone.
  */
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
-/** Ten minutes — see the TTL note above. */
-export const VOICE_TOKEN_TTL_SECONDS = 600;
+/** One minute — see the TTL note above. */
+export const VOICE_TOKEN_TTL_SECONDS = 60;
 
 export interface AccessTokenInput {
   readonly apiKey: string;
@@ -57,20 +57,22 @@ function signHs256(signingInput: string, secret: string): string {
   return base64Url(createHmac('sha256', secret).update(signingInput).digest());
 }
 
+/** Any LiveKit token: a JWT, signed HS256. */
+export function signLiveKitToken(payload: object, secret: string): string {
+  const signingInput = `${base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${base64Url(JSON.stringify(payload))}`;
+  return `${signingInput}.${signHs256(signingInput, secret)}`;
+}
+
 /**
- * Mint a room-join grant.
- *
- * v1 scope is audio only, so `canPublish` is true (the microphone) while there
- * is deliberately no video or screenshare grant to revoke later — a narrower
- * token is the cheaper default, and widening it is a one-line change when
- * video ships.
+ * Mint a room-join grant: to hear, and to send a microphone and nothing else.
+ * Whoever is in a room is seen by the others for as long as they are in it, so
+ * nobody listens in hiding.
  */
 export function mintAccessToken(input: AccessTokenInput): MintedAccessToken {
   const now = input.nowSeconds ?? Math.floor(Date.now() / 1000);
   const ttl = input.ttlSeconds ?? VOICE_TOKEN_TTL_SECONDS;
   const exp = now + ttl;
 
-  const header = { alg: 'HS256', typ: 'JWT' };
   const payload = {
     iss: input.apiKey,
     sub: input.identity,
@@ -85,16 +87,16 @@ export function mintAccessToken(input: AccessTokenInput): MintedAccessToken {
       room: input.room,
       roomJoin: true,
       canPublish: true,
+      canPublishSources: ['microphone'],
       canSubscribe: true,
-      // Data messages are how the SDK carries mute/speaking hints between
-      // peers without a server round-trip.
-      canPublishData: true,
+      canPublishData: false,
+      canUpdateOwnMetadata: false,
+      hidden: false,
     },
   };
 
-  const signingInput = `${base64Url(JSON.stringify(header))}.${base64Url(JSON.stringify(payload))}`;
   return {
-    token: `${signingInput}.${signHs256(signingInput, input.apiSecret)}`,
+    token: signLiveKitToken(payload, input.apiSecret),
     expiresAt: new Date(exp * 1000).toISOString(),
   };
 }
