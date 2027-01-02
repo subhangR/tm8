@@ -8,7 +8,7 @@
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { EntityId, SpaceId, VoiceTokenGrant } from '@tm8/contract';
-import type { Engine, Heard, Line, Microphone, Other } from './engine';
+import type { Engine, Heard, Line, Microphone, Other, Way } from './engine';
 
 /** `spaceName`: where it was joined from a list that knows it. */
 export interface RoomRef { id: EntityId; title: string; spaceId: SpaceId; spaceName?: string | undefined }
@@ -23,6 +23,8 @@ export interface Call {
   mic: 'on' | 'asking' | 'denied' | 'none';
   /** It is open, and no sound has come out of it. */
   silent: boolean;
+  /** How their sound gets to the voice server. */
+  way: Way;
   /** Their own choice. It stays from room to room. */
   muted: boolean;
   /** Hears nobody, and then nobody hears them. */
@@ -38,7 +40,7 @@ export interface Call {
   problem: 'failed' | 'unset' | 'gone' | 'blocked' | 'out' | 'elsewhere' | null;
 }
 
-const OUT = { phase: 'off', room: null, me: null, mic: 'on', silent: false, others: new Map<string, Other>(), talking: new Set<string>(), tapToHear: false } as const satisfies Partial<Call>;
+const OUT = { phase: 'off', room: null, me: null, mic: 'on', silent: false, way: 'good', others: new Map<string, Other>(), talking: new Set<string>(), tapToHear: false } as const satisfies Partial<Call>;
 /** How long until a lost connection is tried again. After the last one it is given up. */
 export const AGAIN_MS = [500, 2_000, 5_000, 10_000] as const;
 
@@ -119,6 +121,7 @@ export function createCall(engine: () => Promise<Engine>): CallActions {
       ended: (why) => { if (mine()) { if (why === 'lost') lost(room, pass); else end(why); } },
       tapToHear: (tapToHear) => { if (mine()) set({ tapToHear }); },
       silent: (silent) => { if (mine()) set({ silent }); },
+      way: (way) => { if (mine() && way !== now().way) set({ way }); },
       told: (topic) => { if (mine()) for (const hear of hearers) hear(topic); },
     };
     try {

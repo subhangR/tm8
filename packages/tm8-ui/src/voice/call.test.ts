@@ -115,6 +115,10 @@ describe('the call of this page', () => {
     expect(standing(now())).toMatch(/No sound comes from your microphone/);
     lines[0]!.heard.silent(false);
     expect(standing(now())).toBeNull();
+    lines[0]!.heard.way('none');
+    expect(unheard(now())).toBe('Nobody hears you');
+    expect(standing(now())).toMatch(/does not get out of this network/);
+    lines[0]!.heard.way('good');
     says('none');
     call.askMic();
     await settle();

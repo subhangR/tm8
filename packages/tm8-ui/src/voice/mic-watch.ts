@@ -34,3 +34,24 @@ export function watchMic(track: MediaStreamTrack, tell: (silent: boolean) => voi
   } catch { rest(); }
   return () => { over = true; rest(); track.removeEventListener('mute', muted); track.removeEventListener('unmute', unmuted); };
 }
+
+/** So long the voice server has to confirm what it got. It does so every few seconds. */
+export const STUCK_MS = 16_000;
+const ASK_MS = 4_000;
+
+/** WHETHER THE SOUND ARRIVES. A network can let a person into the room and hold back their sound. Asks until the server has confirmed some. */
+export function watchWay(ask: () => Promise<{ packetsSent?: number; packetsLost?: number; roundTripTime?: number } | undefined>, tell: (stuck: boolean) => void): () => void {
+  let over = false;
+  let waited = 0;
+  const stop = () => { over = true; clearInterval(timer); };
+  const timer = setInterval(() => {
+    void ask().then((got) => {
+      /* A browser that tells nothing is no reason to say that something is wrong. */
+      if (over || !got) return;
+      if (got.packetsLost !== undefined || got.roundTripTime !== undefined) { stop(); return tell(false); }
+      waited += ASK_MS;
+      if (waited >= STUCK_MS) tell(true);
+    }, () => undefined);
+  }, ASK_MS);
+  return stop;
+}

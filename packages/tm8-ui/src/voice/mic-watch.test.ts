@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SILENT_MS, watchMic } from './mic-watch';
+import { SILENT_MS, STUCK_MS, watchMic, watchWay } from './mic-watch';
 
 let loud = 0;
 let state = 'running';
@@ -48,4 +48,24 @@ it('says at once when the computer turns it off', () => {
   expect(tell).toHaveBeenLastCalledWith(true);
   track.dispatchEvent(new Event('unmute'));
   expect(tell).toHaveBeenLastCalledWith(false);
+});
+
+it('says that the sound does not arrive when the server confirms none, and takes it back when it does', async () => {
+  const tell = vi.fn();
+  let got: { packetsSent: number; packetsLost?: number } | undefined = { packetsSent: 90 };
+  watchWay(async () => got, tell);
+  await vi.advanceTimersByTimeAsync(STUCK_MS - 100);
+  expect(tell).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(tell).toHaveBeenLastCalledWith(true);
+  got = { packetsSent: 99, packetsLost: 0 };
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(tell).toHaveBeenLastCalledWith(false);
+});
+
+it('claims nothing about the way in a browser that does not tell', async () => {
+  const tell = vi.fn();
+  watchWay(async () => undefined, tell);
+  await vi.advanceTimersByTimeAsync(STUCK_MS * 3);
+  expect(tell).not.toHaveBeenCalled();
 });

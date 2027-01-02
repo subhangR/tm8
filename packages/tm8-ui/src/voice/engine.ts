@@ -5,6 +5,7 @@ export interface Other { name: string; muted: boolean }
 /** `elsewhere`: the same person came in on another device. `out`: put out, or the room is gone. `lost`: a new try may work. */
 export type Ended = 'lost' | 'out' | 'elsewhere';
 
+export type Way = 'good' | 'weak' | 'none';
 export interface Microphone { id: string; name: string }
 
 export interface Heard {
@@ -21,6 +22,8 @@ export interface Heard {
   tapToHear(needed: boolean): void;
   /** The microphone is open, and no sound comes out of it. */
   silent(on: boolean): void;
+  /** How their own sound gets to the voice server. `none`: it has confirmed nothing of it. */
+  way(is: Way): void;
   /** The server told everybody in the room something, under this name. */
   told(topic: string): void;
 }

@@ -19,6 +19,8 @@ export function standing(call: Call): string | null {
   if (call.mic === 'denied') return 'The browser does not give tm8 the microphone, so nobody hears you. Allow it beside the address of this page, then press the microphone.';
   if (call.mic === 'none') return 'No microphone was found, or another program has it, so nobody hears you. Close that program or choose another microphone, then press the microphone.';
   if (call.silent && !call.muted && !call.deaf) return 'No sound comes from your microphone, so nobody hears you. If you are speaking, choose another one here, or turn it on in the settings of your computer.';
+  if (call.way === 'none' && !call.muted && !call.deaf) return 'Your sound does not get out of this network, so nobody hears you. Try another one, such as the one of your phone.';
+  if (call.way === 'weak') return 'Your connection is weak, so voices may break off.';
   if (call.deaf) return 'You hear nobody, and nobody hears you.';
   return null;
 }
@@ -26,5 +28,5 @@ export function standing(call: Call): string | null {
 /** What a person who thinks they are heard has to know, also while the card is closed. Null: they are heard, or they chose not to be. */
 export function unheard(call: Call): string | null {
   if (call.phase !== 'on' || call.muted || call.deaf || call.lent) return null;
-  return call.mic === 'asking' ? 'Allow the microphone' : call.mic !== 'on' || call.silent ? 'Nobody hears you' : null;
+  return call.mic === 'asking' ? 'Allow the microphone' : call.mic !== 'on' || call.silent || call.way === 'none' ? 'Nobody hears you' : null;
 }

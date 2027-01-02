@@ -2,9 +2,9 @@
  * THE SOUND, over LiveKit: its library does the network, the echo and the way back after a break. The only file of the
  * app that knows it, and loaded by the first press on a room. Set as in the Party of lvlup, where these were tried.
  */
-import { AudioPresets, DisconnectReason, MediaDeviceFailure, Room, RoomEvent, Track, TrackEvent, type Participant, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
+import { AudioPresets, ConnectionQuality, DisconnectReason, MediaDeviceFailure, Room, RoomEvent, Track, TrackEvent, type LocalAudioTrack, type Participant, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
 import type { Engine, Other } from './engine';
-import { watchMic } from './mic-watch';
+import { watchMic, watchWay } from './mic-watch';
 
 const MIC = 'tm8.voice.mic';
 const keptMic = (): string | null => { try { return localStorage.getItem(MIC); } catch { return null; } };
@@ -23,14 +23,19 @@ export const livekit: Engine = {
     });
     const hushed = new Set<string>();
     let unwatch: (() => void) | undefined;
+    let stuck = false;
+    const way = () => { const { connectionQuality: is } = room.localParticipant; heard.way(stuck ? 'none' : is === ConnectionQuality.Poor || is === ConnectionQuality.Lost ? 'weak' : 'good'); };
     const watch = () => {
       unwatch?.();
       unwatch = undefined;
       heard.silent(false);
+      stuck = false;
+      way();
       const track = micOf(room.localParticipant);
       const sound = track && !track.isMuted && !left ? track.track?.mediaStreamTrack : undefined;
       if (!sound) return;
-      unwatch = watchMic(sound, heard.silent);
+      const offs = [watchMic(sound, heard.silent), watchWay(async () => (track?.audioTrack as LocalAudioTrack | undefined)?.getSenderStats(), (on) => { stuck = on; way(); })];
+      unwatch = () => { for (const off of offs) off(); };
       /* Another device was taken, or the library put one in the place of one that went. */
       track!.track!.off(TrackEvent.Restarted, watch).on(TrackEvent.Restarted, watch);
     };
@@ -51,6 +56,7 @@ export const livekit: Engine = {
       })
       .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => { for (const element of track.detach()) element.remove(); })
       .on(RoomEvent.ActiveSpeakersChanged, (who) => heard.talking(new Set(who.map((one) => one.identity))))
+      .on(RoomEvent.ConnectionQualityChanged, (_, who) => { if (who === room.localParticipant) way(); })
       .on(RoomEvent.AudioPlaybackStatusChanged, () => heard.tapToHear(!room.canPlaybackAudio))
       .on(RoomEvent.DataReceived, (_, from, __, topic) => { if (!from && topic) heard.told(topic); })
       /* Often only the line beside the sound broke, and it is back in a moment. */
