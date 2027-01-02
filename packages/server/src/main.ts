@@ -50,6 +50,7 @@ import {
   registerEventHandlers,
   SubscriptionRegistry,
   WorkspaceEventPublisher,
+  fanOutDurable,
 } from './events/index.js';
 import { createExecutionRuntime, createLoopExecutorPort } from './facade/execution-handlers.js';
 import type { LoopExecutorPort } from './scheduler/jobs/loops.js';
@@ -129,7 +130,8 @@ import { createPasteGuard } from './vault/paste-guard.js';
 import { createVaultRelay } from './vault/relay.js';
 import { createVoiceWebhookRoute } from './http/voice-webhook.js';
 import { ConnectionAuthRelay, lazyRuntimeLink } from './bridges/connection-auth.js';
-import { InMemoryVoiceRosterStore } from './voice/roster.js';
+import { createLiveKitRooms } from './voice/livekit-rooms.js';
+import { VoiceRoster } from './voice/roster.js';
 import {
   createCredentialStreamSweepJob,
   createPtyAttachAuthorizer,
@@ -533,10 +535,19 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       })
     : undefined;
 
-  // Voice-channel roster (voice plan §2). Ephemeral for the same reason
-  // presence is, but sourced from LiveKit webhooks rather than from client
-  // claims — see voice/roster.ts on why they are two stores and not one.
-  const voiceRoster = new InMemoryVoiceRosterStore();
+  // Who is in which voice room (voice/roster.ts). Told by LiveKit, never by a browser. No person asks for it, so the
+  // database answers the voice worker (516), and what it tells goes only to those who have the Space open.
+  const voiceRoster = config.livekit && db
+    ? new VoiceRoster({
+        livekit: createLiveKitRooms(config.livekit),
+        factsOf: async (voiceChannelId, memberIds) => {
+          const room = await db.rpc<{ spaceId: string; members: string[] } | null>({ backgroundJob: 'voice.rooms' }, 'internal.voice_room_facts', [voiceChannelId, memberIds]);
+          return room ? { spaceId: room.spaceId, members: new Set(room.members) } : null;
+        },
+        publish: (frame) => { fanOutDurable(subscriptions, frame.spaceId, JSON.stringify(frame)); },
+        log: (message) => console.warn(message),
+      })
+    : undefined;
 
   /**
    * W2 B2's live delivery, and THE ONE PLACE A SECOND DATABASE IDENTITY IS
@@ -955,6 +966,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           ...(workspaceService ? { service: workspaceService } : {}),
         },
         ...(transcriptFeed ? { transcripts: transcriptFeed } : {}),
+        ...(voiceRoster ? { voice: voiceRoster } : {}),
         ...(pump ? { cursors: pump } : {}),
         ...(highWaterMark ? { highWaterMark } : {}),
         onError: (message) => console.warn(`ws control frame: ${message}`),
@@ -1207,45 +1219,9 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     if (attestation !== null) console.info(`[tm8] vault production attestation: ${attestation}`);
   }
 
-  /**
-   * The LiveKit webhook, and the FIRST PRODUCTION CALLER `publishPresence` has
-   * ever had.
-   *
-   * Everything the ephemeral channel needs was already built — the seq source,
-   * the validated envelope, the separate presence fan-out — and none of it was
-   * wired to anything: `publishPresence` appeared exactly once in
-   * `packages/server/src`, at its own definition, and every caller was a test.
-   * Voice is what connects it. Nothing about presence changes here.
-   *
-   * The room→space lookup runs under the NODE OWNER's claims, not a caller's:
-   * there is no request identity on a server-to-server callback, and the
-   * webhook has already been proven to come from the SFU by its signature.
-   */
-  const voiceWebhook = config.livekit && db && owner
-    ? createVoiceWebhookRoute({
-        livekit: config.livekit,
-        roster: voiceRoster,
-        spaceOf: async (voiceChannelId) => {
-          const nodeOwner = await owner();
-          const rows = await db.query<{ space_id: string }>(
-            { identityId: nodeOwner.identityId, nodeAdmin: nodeOwner.isNodeAdmin },
-            `select space_id from public.voice_channels where entity_id = $1`,
-            [voiceChannelId],
-          );
-          return rows[0]?.space_id;
-        },
-        publish: async (spaceId, voiceChannelId, participants) => {
-          // No `spaceId` in the body: it is an envelope key, and
-          // `publishPresence` stamps it along with the channel-local seq.
-          // Passing it here would be the one place the two could disagree.
-          await events.publishPresence(spaceId, {
-            type: 'voice.participants.changed',
-            voiceChannelId,
-            participants: [...participants],
-          });
-        },
-        log: (message) => console.warn(message),
-      })
+  /** LiveKit tells of each coming and going. It is proven to be LiveKit by its signature. */
+  const voiceWebhook = config.livekit && voiceRoster
+    ? createVoiceWebhookRoute({ livekit: config.livekit, roster: voiceRoster, log: (message) => console.warn(message) })
     : undefined;
 
   // Declared before the server so /health can late-bind to it; assigned only
@@ -1814,6 +1790,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     }
     if (telemetry) scheduler.registerAll(telemetry.jobs);
     scheduler.start();
+    voiceRoster?.start();
     console.log('  tracking: observer draining the refresh queue every 60s');
     console.log('  tracking: commit recorder walking active worktrees every 60s');
     console.log('  tracking: forge watcher closing CI/conflict/review loops every 90s');

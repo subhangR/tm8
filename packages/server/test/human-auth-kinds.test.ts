@@ -104,6 +104,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     'packages/server/src/facade/handlers/w2/entities-commands-tracking.ts',
     // The edits and the conversation of a pull request, read with the person's own GitHub login.
     'packages/server/src/work-board/pull-request-read.ts',
+    // 516: a pass for a voice room names a member, so an agent with one would be heard as that person.
+    'packages/server/src/facade/handlers/voice.ts',
     // 472: only a person approves a product craft's pages.
     'packages/server/src/crafts/handlers.ts',
   ];

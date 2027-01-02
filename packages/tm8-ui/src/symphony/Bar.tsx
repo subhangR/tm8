@@ -9,6 +9,8 @@ import { isOver } from '../agents-board/agents';
 import { createdIdOf, newEntityInput } from '../authoring';
 import { markFreshDoc, noteFreshDocEmpty } from '../doc-edit';
 import { getKind } from '../domain';
+import { titleNormalizerFor } from '../domain/title-grammar';
+import { useRooms, VoicePlace } from '../voice';
 import { BrandMark } from '../kit/BrandMark';
 import { AsOf } from '../kit/AsOf';
 import type { HostedColumnBundle } from '../views/hostedEntityColumn';
@@ -19,6 +21,7 @@ import { inOrder, moved, useBarLook } from './bar-look';
 import type { useBarMemory } from './bar-memory';
 import type { Clear, Clearable, How } from './clear';
 import { KindLine, KindList, MakeMenu, type Make } from './Kinds';
+import { Rooms } from './Rooms';
 import { readOutputs, useOutputs } from './outputs';
 import { Icon, IconButton, Outputs } from './parts';
 import { useReorder } from './reorder';
@@ -60,6 +63,7 @@ export function Bar(props: BarProps) {
   const [naming, setNaming] = useState<Naming['naming']>(null);
   const [making, setMaking] = useState<SpaceId | null>(null);
   const look = useBarLook(data.nodeKey);
+  const voice = useRooms(now) !== null;
   const spaces = useMemo(() => inOrder(data.spaces, look.order), [data.spaces, look.order]);
   const box = useRef<HTMLDivElement>(null);
   const { setOrder } = look;
@@ -78,7 +82,7 @@ export function Bar(props: BarProps) {
   const closeMenu = useCallback(() => setMaking(null), []);
   const make = (spaceId: SpaceId, { kind, how }: Make) => {
     setMaking(null);
-    if (how === 'name') { look.setKind(spaceId, kind); return setNaming({ spaceId, under: null, kind }); }
+    if (how === 'name') { if (kind !== 'voice_channel') look.setKind(spaceId, kind); return setNaming({ spaceId, under: null, kind }); }
     wish.setState({ now: { spaceId, what: how } });
     onGo(spaceId, how === 'teammate' ? 'teammates' : 'new');
   };
@@ -107,7 +111,8 @@ export function Bar(props: BarProps) {
                 <IconButton art="plus" label={`New in ${space.name}`} onPress={() => { memory.set(space.id, true); setNaming(null); setMaking(making === space.id ? null : space.id); }} tag="symphony-add-top" />
                 <IconButton art="open" label={`Open ${space.name} in full`} onPress={() => onOpenSpace(space.id)} tag="symphony-open-space" />
               </div>
-              {making === space.id ? <MakeMenu spaceName={space.name} onPick={(one) => make(space.id, one)} onClose={closeMenu} /> : null}
+              {making === space.id ? <MakeMenu spaceName={space.name} voice={current && voice} onPick={(one) => make(space.id, one)} onClose={closeMenu} /> : null}
+              {open && current ? <Rooms data={data} spaceId={space.id} onPeek={props.onPeek} /> : null}
               {open ? <KindLine kind={kind} spaceName={space.name} onKind={(one) => { setNaming(null); look.setKind(space.id, one); }} /> : null}
               {open && nameIn && nameIn.under === null ? <NameNew {...rest} spaceId={space.id} under={null} depth={0} kind={nameIn.kind} /> : null}
               {!open ? null : kind !== 'task' ? (
@@ -120,6 +125,7 @@ export function Bar(props: BarProps) {
         {before === 'end' ? <div className="dk-drop" /> : null}
       </div>
       {picking ? <PickBar picking={picking} clear={props.clear} onPick={setPicking} /> : null}
+      {props.phone ? null : <VoicePlace shown={page === 'items' ? id : undefined} onOpen={(room) => onGo(room.spaceId, 'items', room.id)} />}
     </nav>
   );
 }
@@ -153,6 +159,8 @@ function NameNew({ data, spaceId, under, depth, kind, onGo, onTab, onName }: Pic
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  /* The name of a room is a short word, as that of a channel is. */
+  const spelled = titleNormalizerFor(getKind(kind));
   useEffect(() => { field.current?.focus(); field.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
   const make = async (event: FormEvent) => {
     event.preventDefault();
@@ -165,7 +173,8 @@ function NameNew({ data, spaceId, under, depth, kind, onGo, onTab, onName }: Pic
       if (spaceId === data.spaceId) data.reconcileCommand(made);
       const id = createdIdOf(made);
       onName(null);
-      if (!id) return;
+      /* A room stands in the list at once. To go in is a press of its own. */
+      if (!id || kind === 'voice_channel') return;
       if (kind === 'task') return onGo(spaceId, 'launch', id);
       /* It opens in the editor, as New doc does. It has a name, so it is not one that goes when it is left empty. */
       if (kind === 'doc') { markFreshDoc(id); noteFreshDocEmpty(id, false); }
@@ -179,7 +188,7 @@ function NameNew({ data, spaceId, under, depth, kind, onGo, onTab, onName }: Pic
   return (
     <form className="dk-name" style={{ paddingInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step) + 22px)` }} onSubmit={(event) => void make(event)} data-testid="symphony-name">
       <input ref={field} value={title} readOnly={busy} maxLength={240} enterKeyHint="go" aria-label={what} placeholder={what}
-        onChange={(event) => setTitle(event.target.value)}
+        onChange={(event) => setTitle(spelled(event.target.value))}
         onBlur={() => { if (!title.trim() && !busy) onName(null); }}
         onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onName(null); } }} />
       {problem ? <p className="dk-told" role="alert">{problem}</p> : null}

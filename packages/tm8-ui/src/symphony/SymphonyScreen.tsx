@@ -34,6 +34,7 @@ import { TabStrip } from './TabStrip';
 import { TaskView } from './TaskView';
 import { Teammates } from './Teammates';
 import { Town } from './town/Town';
+import { RoomPage, useCall } from '../voice';
 import './symphony.css';
 
 export interface SymphonyScreenProps {
@@ -91,6 +92,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   const [mate, setMate] = useState<string | null>(null);
   /* A doc, an artifact, a pull request, a teammate: over what is on the screen, which stays as it is. */
   const [peek, setPeek] = useState<(Opened & { spaceId: SpaceId }) | null>(null);
+  const call = useCall();
   const store = tabsOf(data.nodeKey);
   const tabs = useStore(store);
   const shown = id && page !== 'chats' && page !== 'items' ? tasks.get(id) ?? null : null;
@@ -151,6 +153,10 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
     const next = follow(store.getState(), place);
     if (next) store.setState(next);
   }, [store, place, spaceId]);
+  /* A voice room has no sheet that reads it. Its tab wants its name. */
+  const { pull } = data;
+  const inRoom = page === 'items' && id !== undefined && call.room?.id === id;
+  useEffect(() => { if (inRoom && id) pull?.(id); }, [inRoom, id, pull]);
   const known = id ? (shown ? { title: shown.title, kind: 'task' } : data.detailOf(id) ?? null) : null;
   useEffect(() => {
     if (!known) return;
@@ -195,6 +201,8 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
         ) : page === 'town' ? (
           <Town key={spaceId} data={data} here={here.asOf === null ? here : { ...here, tasks: NO_TASKS, ready: false }} sessions={sessions} reads={reads} spaceName={data.spaces.find((space) => space.id === spaceId)?.name ?? 'This Space'}
             onOpenTask={(one, space) => goIn(space, 'tasks', one)} onPeek={onPeek} onNew={() => onGo('new')} />
+        ) : page === 'items' && id && (known?.kind === 'voice_channel' || call.room?.id === id) ? (
+          <RoomPage key={id} seam={data.seam} spaceId={spaceId} id={id} name={known?.title ?? call.room?.title ?? 'Voice room'} />
         ) : page === 'items' && id ? (
           <Sheet key={id} opened={{ id, kind: known?.kind ?? 'entity' }} host={host} sessions={sessions} reads={reads} onBringBack={onBringBack} onOpen={(one, kind) => onPeek(one, kind)} onClose={() => onGo('tasks')} />
         ) : page === 'chats' && id ? (

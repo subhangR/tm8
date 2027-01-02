@@ -291,7 +291,7 @@ export { DRAWER_TREE_KINDS, drawerTreeKinds, isDrawerChatKind } from './drawer-t
  * shell composes from `domain/`, and this is the one place the two navigation
  * vocabularies are joined.
  */
-export { CHANNEL_KIND, VIEW_REF_ROUTE, landingOfRoute, navViewOfName, routeViewOf } from './nav-targets';
+export { CHANNEL_KIND, VOICE_KIND, VIEW_REF_ROUTE, landingOfRoute, navViewOfName, routeViewOf } from './nav-targets';
 export type { Landing } from './nav-targets';
 
 /* SC-5: the launch picker's credential source options (D4/D5/D6a/D10). */

@@ -36,6 +36,7 @@ import {
   isHumanAuthKind,
   WorkspaceControlFrameSchema,
   type SpaceId,
+  type VoiceRoomsFrame,
   type WorkspaceControlAck,
   type WorkspaceControlFrame,
 } from '@tm8/contract';
@@ -168,6 +169,8 @@ export interface ControlChannelDeps {
     /** Spec D: the stored workspace. Absent = windows get no state and cannot write. */
     readonly service?: WorkspaceService;
   };
+  /** Who is in the voice rooms of a Space, for a page that just opened it. Absent = this node has no voice. */
+  readonly voice?: { frameFor(spaceId: SpaceId): VoiceRoomsFrame };
   /** Tells a page that a session has said something. Absent = `transcript.watch` refused, and the page goes on asking by itself. */
   readonly transcripts?: Pick<TranscriptFeed, 'watch' | 'unwatch'>;
 }
@@ -232,6 +235,7 @@ export function createControlChannel(deps: ControlChannelDeps): ControlChannel {
             // for and cannot tell from new events.
             if (mark !== null) deps.cursors.seed(sink.id, spaceId, mark);
           }
+          if (deps.voice) sink.send(JSON.stringify(deps.voice.frameFor(spaceId)));
         }
         return;
       }

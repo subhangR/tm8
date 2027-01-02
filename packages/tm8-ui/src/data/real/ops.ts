@@ -57,6 +57,7 @@ import {
   type ActivityItem,
   type ArtifactPreviewSession,
   type ArtifactsPreviewStartInput,
+  type VoiceTokenGrant,
   type AttentionRequestListQuery,
   type AttentionRequestMutationResult,
   type AttentionRequestPage,
@@ -1837,6 +1838,10 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
         params: { id: entityId },
         body: { clientMutationId: newId('seen') },
       });
+    },
+
+    voicePass(id: EntityId): Promise<VoiceTokenGrant> {
+      return http.call<VoiceTokenGrant>('voice.token.create', { params: { id }, body: { clientMutationId: newId('voice') } });
     },
 
     previewArtifact(id: EntityId, input: ArtifactsPreviewStartInput): Promise<ArtifactPreviewSession> {

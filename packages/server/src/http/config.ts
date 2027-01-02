@@ -369,6 +369,8 @@ export interface MobileAppConfig {
 export interface LiveKitConfig {
   /** Client-facing signalling URL, e.g. `ws://localhost:7880` (dev) or `wss://…`. */
   readonly url: string;
+  /** Where this process asks it, over HTTP: `TM8_LIVEKIT_API_URL`, else the same address. */
+  readonly apiUrl: string;
   readonly apiKey: string;
   readonly apiSecret: string;
 }
@@ -1062,5 +1064,9 @@ function resolveLiveKit(env: NodeJS.ProcessEnv): LiveKitConfig | undefined {
       `TM8_LIVEKIT_URL must be a ws:// or wss:// signalling URL, got ${JSON.stringify(url)}`,
     );
   }
-  return { url, apiKey, apiSecret };
+  const apiUrl = env.TM8_LIVEKIT_API_URL?.trim() || url.replace(/^ws/, 'http');
+  if (!/^https?:\/\//.test(apiUrl)) {
+    throw new ConfigError(`TM8_LIVEKIT_API_URL must be an http:// or https:// address, got ${JSON.stringify(apiUrl)}`);
+  }
+  return { url, apiUrl: apiUrl.replace(/\/+$/, ''), apiKey, apiSecret };
 }

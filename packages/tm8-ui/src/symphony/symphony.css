@@ -34,6 +34,10 @@
 .dk .dk-bar__do:hover, .dk .dk-bar__do[aria-current] { background: var(--pn-hover); }
 .dk-bar__spaces { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; margin: 12px -8px 0; padding: 0 8px 24px; border-top: 1px solid var(--pn-line); }
 .dk-bar__spaces > section { padding-top: 10px; }
+.dk-rooms { padding-block: 2px 4px; }
+.dk-rooms .dk-row__main { padding-inline-start: 24px; }
+.dk-rooms .dk-row__main > svg { flex: none; }
+.dk-rooms__faces { flex: none; display: flex; align-items: center; gap: 5px; margin-inline-start: auto; padding-inline-end: 4px; }
 .dk-bar__note { padding: 4px 8px 4px 28px; color: var(--dk-mute); }
 .dk-space { display: flex; align-items: center; border-radius: 8px; }
 .dk-space:hover { background: var(--pn-hover); }

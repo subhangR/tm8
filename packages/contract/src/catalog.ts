@@ -642,7 +642,7 @@ export const OPERATIONS = [
   // touches tm8-server; this op only mints the room-join grant (voice plan §2).
   // The LiveKit webhook is a server-to-server callback, not a client op, so it
   // is registered directly on the HTTP router rather than in this catalog.
-  { name: 'voice.token.create',      method: 'POST',   path: '/v2/entities/:id/commands/voice-token',       kind: 'command', status: 'v1' },
+  { name: 'voice.token.create',      method: 'POST',   path: '/v2/entities/:id/commands/voice-token',       kind: 'command', status: 'v1', humanOnly: true },
 
   // W0 dossier A01-A20 — adopted additive rows, exact frozen order
   { name: 'spaces.menu.get',                              method: 'GET',    path: '/v2/spaces/:spaceId/menu',                                           kind: 'read',    status: 'v1' },

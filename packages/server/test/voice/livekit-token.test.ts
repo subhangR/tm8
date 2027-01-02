@@ -72,13 +72,17 @@ describe('mintAccessToken', () => {
       room: 'room-entity-id',
       roomJoin: true,
       canPublish: true,
+      canPublishSources: ['microphone'],
       canSubscribe: true,
-      canPublishData: true,
+      canPublishData: false,
+      canUpdateOwnMetadata: false,
+      hidden: false,
     });
   });
 
-  it('expires in ten minutes and reports that instant as the grant expiry', () => {
+  it('expires in one minute and reports that instant as the grant expiry', () => {
     const { payload } = decode(minted.token);
+    expect(VOICE_TOKEN_TTL_SECONDS).toBe(60);
     expect(payload['exp']).toBe(NOW + VOICE_TOKEN_TTL_SECONDS);
     expect(minted.expiresAt).toBe(new Date((NOW + VOICE_TOKEN_TTL_SECONDS) * 1000).toISOString());
   });
@@ -87,9 +91,9 @@ describe('mintAccessToken', () => {
     expect(decode(minted.token).payload['nbf']).toBe(NOW - 60);
   });
 
-  it('grants no video or screenshare — v1 is audio only, so there is nothing to revoke later', () => {
+  it('lets a microphone in and nothing else, and no rights over the room', () => {
     const grant = decode(minted.token).payload['video'] as Record<string, unknown>;
-    expect(grant['canPublishSources']).toBeUndefined();
+    expect(grant['canPublishSources']).toEqual(['microphone']);
     expect(grant['roomAdmin']).toBeUndefined();
     expect(grant['roomCreate']).toBeUndefined();
   });

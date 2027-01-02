@@ -196,7 +196,7 @@ describe('Voice channels amendment (2026-07-31 plan) — additive, does not touc
     const firstAdditive = OPERATIONS.findIndex((op) => op.name === ADDITIVE_OPERATIONS[0].name);
     expect(OPERATIONS[firstAdditive - 1]).toEqual({
       name: 'voice.token.create', method: 'POST', path: '/v2/entities/:id/commands/voice-token',
-      kind: 'command', status: 'v1',
+      kind: 'command', status: 'v1', humanOnly: true,
     });
   });
 });
