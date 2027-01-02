@@ -535,25 +535,14 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       })
     : undefined;
 
-  // Who is in which voice room (voice/roster.ts). Told by LiveKit, never by a
-  // browser. The lookup runs under the NODE OWNER's claims: nobody asks for it
-  // here, and what comes of it goes only to those who may open the Space.
-  const voiceRoster = config.livekit && db && owner
+  // Who is in which voice room (voice/roster.ts). Told by LiveKit, never by a browser. No person asks for it, so the
+  // database answers the voice worker (516), and what it tells goes only to those who have the Space open.
+  const voiceRoster = config.livekit && db
     ? new VoiceRoster({
         livekit: createLiveKitRooms(config.livekit),
         factsOf: async (voiceChannelId, memberIds) => {
-          const nodeOwner = await owner();
-          const rows = await db.query<{ space_id: string; members: string[] }>(
-            { identityId: nodeOwner.identityId, nodeAdmin: nodeOwner.isNodeAdmin },
-            `select v.space_id, array(
-                 select m.entity_id::text from public.members m
-                  where m.space_id = v.space_id and m.status = 'active' and m.entity_id::text = any($2::text[])
-               ) as members
-               from public.voice_channels v join public.entities e on e.id = v.entity_id and e.deleted_at is null
-              where v.entity_id::text = $1`,
-            [voiceChannelId, memberIds],
-          );
-          return rows[0] ? { spaceId: rows[0].space_id, members: new Set(rows[0].members) } : null;
+          const room = await db.rpc<{ spaceId: string; members: string[] } | null>({ backgroundJob: 'voice.rooms' }, 'internal.voice_room_facts', [voiceChannelId, memberIds]);
+          return room ? { spaceId: room.spaceId, members: new Set(room.members) } : null;
         },
         publish: (frame) => { fanOutDurable(subscriptions, frame.spaceId, JSON.stringify(frame)); },
         log: (message) => console.warn(message),

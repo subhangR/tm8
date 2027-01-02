@@ -28,6 +28,9 @@ server {
   error_log  /var/log/nginx/tm8-error.log warn;
   client_max_body_size 8m;
 
+  # Voice rooms, where they are set up (deploy/utho/voice). With a star: no such file is no error.
+  include /etc/nginx/snippets/tm8-voice*.conf;
+
   # Event and PTY sockets share this catalog path. The application performs
   # exact Origin/Host checks, cookie authentication, and one-shot PTY grant
   # consumption before the 101. Nginx adds coarse per-client admission.

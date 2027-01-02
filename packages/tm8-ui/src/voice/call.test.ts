@@ -161,7 +161,7 @@ describe('the call of this page', () => {
 
   it('says at once that a server has no voice, or that the room is gone', async () => {
     const { call, now } = setUp();
-    for (const [code, problem] of [['not_implemented', 'unset'], ['not_found', 'gone']] as const) {
+    for (const [code, problem] of [['not_implemented', 'unset'], ['not_found', 'gone'], ['no_sound', 'blocked']] as const) {
       call.join(room('a'), () => Promise.reject(Object.assign(new Error(code), { code })));
       await settle();
       expect(now().problem).toBe(problem);
