@@ -9,6 +9,7 @@ import { useWork, type WorkReads } from '../agents-board/reads';
 import { PanelResizer, usePanelWidth } from '../kit/PanelResizer';
 import { useNow } from '../kit/time';
 import type { GateData } from '../views/useGateData';
+import { NameNew } from './NameNew';
 import { readOutputs, useOutputs } from './outputs';
 import { IconButton, Outputs, useSeen } from './parts';
 import { RobotOf } from './Robot';
@@ -21,17 +22,20 @@ const WIDE = { width: 440, min: 320, max: 900 } as const;
 export const kidsInOrder = (tree: Tree, id: EntityId): readonly SymphonyTask[] =>
   [...(tree.kids.get(id) ?? [])].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || (a.activityAt < b.activityAt ? 1 : -1));
 
-export interface AsideProps extends Pick<TaskViewProps, 'task' | 'tree' | 'host' | 'reads' | 'doors' | 'onOpenTask' | 'onPeek' | 'onSubTask' | 'onBringBack' | 'onChanged' | 'clear' | 'busyOn'> {
+export interface AsideProps extends Pick<TaskViewProps, 'task' | 'tree' | 'host' | 'reads' | 'doors' | 'onOpenTask' | 'onPeek' | 'onStart' | 'onBringBack' | 'onChanged' | 'clear' | 'busyOn'> {
   /** The sub-task that is open here. Null: the list. */
   open: SymphonyTask | null;
   /** What the middle may not go below. */
   room: number;
+  /** The cursor goes into the box for a new one, each time this is another number. */
+  adding: number;
+  onAdd(): void;
   onOpen(id: EntityId | null): void;
   onClose(): void;
 }
 
-export function Aside({ open, room, onOpen, onClose, ...rest }: AsideProps) {
-  const { task, tree, host, reads, onSubTask, onOpenTask } = rest;
+export function Aside({ open, room, adding, onAdd, onOpen, onClose, ...rest }: AsideProps) {
+  const { task, tree, host, reads, onStart, onOpenTask } = rest;
   const wide = usePanelWidth('symphony.aside', WIDE.width, WIDE.min);
   const max = Math.max(WIDE.min, Math.min(WIDE.max, room)), width = Math.min(wide.width, max);
   const kids = useMemo(() => kidsInOrder(tree, task.id), [tree, task.id]);
@@ -45,8 +49,9 @@ export function Aside({ open, room, onOpen, onClose, ...rest }: AsideProps) {
       ) : (
         <>
           <header className="dk-aside__head"><h2>Sub-tasks</h2><span className="dk-quiet">{[String(kids.length), runs > 0 ? `${runs} running` : ''].filter(Boolean).join(', ')}</span><span className="dk-gap" />
-            <IconButton art="plus" label="Add a sub-task" onPress={onSubTask} /><IconButton art="close" label="Close the sub-tasks" onPress={onClose} tag="symphony-aside-close" /></header>
+            <IconButton art="plus" label="Add a sub-task" onPress={onAdd} tag="symphony-aside-add" /><IconButton art="close" label="Close the sub-tasks" onPress={onClose} tag="symphony-aside-close" /></header>
           <div className="dk-aside__list">
+            <NameNew data={host.data} spaceId={host.data.spaceId as SpaceId} under={task.id} kind="task" stays={adding} onMade={(id) => { if (id) onStart(id, task.id); }} />
             <ul>{kids.map((kid) => <Kid key={kid.id} kid={kid} under={(tree.kids.get(kid.id) ?? []).length} data={host.data} reads={reads} onOpen={onOpen} onPeek={rest.onPeek} />)}</ul>
           </div>
         </>

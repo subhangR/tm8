@@ -3,13 +3,11 @@
  * sessions, docs and the rest. The one that is pressed fills the list below, as a tree. The plus of a Space makes any of
  * them, the plus of a row makes one inside it. The arrow beside a Space opens the whole app.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { EntityId, EntityKind, SpaceId } from '@tm8/contract';
 import { isOver } from '../agents-board/agents';
-import { createdIdOf, newEntityInput } from '../authoring';
 import { markFreshDoc, noteFreshDocEmpty } from '../doc-edit';
 import { getKind } from '../domain';
-import { titleNormalizerFor } from '../domain/title-grammar';
 import { useRooms, VoicePlace } from '../voice';
 import { BrandMark } from '../kit/BrandMark';
 import { AsOf } from '../kit/AsOf';
@@ -21,6 +19,7 @@ import { inOrder, moved, useBarLook } from './bar-look';
 import type { useBarMemory } from './bar-memory';
 import type { Clear, Clearable, How } from './clear';
 import { KindLine, KindList, MakeMenu, type Make } from './Kinds';
+import { NameNew } from './NameNew';
 import { Rooms } from './Rooms';
 import { TalkButton } from './TalkButton';
 import { readOutputs, useOutputs } from './outputs';
@@ -116,10 +115,10 @@ export function Bar(props: BarProps) {
               {making === space.id ? <MakeMenu spaceName={space.name} voice={current && voice} onPick={(one) => make(space.id, one)} onClose={closeMenu} /> : null}
               {open && current ? <Rooms data={data} spaceId={space.id} onPeek={props.onPeek} /> : null}
               {open ? <KindLine kind={kind} spaceName={space.name} onKind={(one) => { setNaming(null); look.setKind(space.id, one); }} /> : null}
-              {open && nameIn && nameIn.under === null ? <NameNew {...rest} spaceId={space.id} under={null} depth={0} kind={nameIn.kind} /> : null}
+              {open && nameIn && nameIn.under === null && nameIn.kind !== 'task' ? <NameHere {...rest} spaceId={space.id} under={null} depth={0} kind={nameIn.kind} /> : null}
               {!open ? null : kind !== 'task' ? (
                 <KindList key={kind} {...props} spaceId={space.id} kind={kind as EntityKind} taskOf={current ? (one) => ofSession.get(one) ?? null : undefined} naming={nameIn?.under ?? null} onUnder={(under) => setNaming(nameIn?.under === under ? null : { spaceId: space.id, under, kind: kind as Named })}
-                  field={(depth) => (nameIn ? <NameNew {...rest} spaceId={space.id} under={nameIn.under} depth={depth} kind={nameIn.kind} /> : null)} />
+                  field={(depth) => (nameIn ? <NameHere {...rest} spaceId={space.id} under={nameIn.under} depth={depth} kind={nameIn.kind} /> : null)} />
               ) : current ? <SpaceTree {...rest} spaceId={space.id} all={here} /> : <Elsewhere {...rest} spaceId={space.id} />}
             </section>
           );
@@ -155,46 +154,17 @@ function PickBar({ picking, clear, onPick }: { picking: Picking; clear: Clear; o
   );
 }
 
-/** Its title, in the place where it will stand. Enter makes it. The launch of a task opens then, and the others in a tab. */
-function NameNew({ data, spaceId, under, depth, kind, onGo, onTab, onName }: Pick<BarProps, 'data' | 'onGo' | 'onTab'> & Pick<Naming, 'onName'> & { spaceId: SpaceId; under: EntityId | null; depth: number; kind: Named }) {
-  const [title, setTitle] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const field = useRef<HTMLInputElement>(null);
-  /* The name of a room is a short word, as that of a channel is. */
-  const spelled = titleNormalizerFor(getKind(kind));
-  useEffect(() => { field.current?.focus(); field.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
-  const make = async (event: FormEvent) => {
-    event.preventDefault();
-    const called = title.trim();
-    if (!called || busy) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      const made = await data.seam.commands.createEntity(newEntityInput(spaceId, kind, called, under));
-      if (spaceId === data.spaceId) data.reconcileCommand(made);
-      const id = createdIdOf(made);
-      onName(null);
+/** What comes after it was named. The launch of a task opens then, and the others in a tab. */
+function NameHere({ kind, spaceId, onGo, onTab, onName, ...rest }: Pick<BarProps, 'data' | 'onGo' | 'onTab'> & Pick<Naming, 'onName'> & { spaceId: SpaceId; under: EntityId | null; depth: number; kind: Named; stays?: number }) {
+  return (
+    <NameNew data={rest.data} under={rest.under} depth={rest.depth} stays={rest.stays} kind={kind} spaceId={spaceId} onLeft={() => onName(null)} onMade={(id, called) => {
       /* A room stands in the list at once. To go in is a press of its own. */
       if (!id || kind === 'voice_channel') return;
       if (kind === 'task') return onGo(spaceId, 'launch', id);
       /* It opens in the editor, as New doc does. It has a name, so it is not one that goes when it is left empty. */
       if (kind === 'doc') { markFreshDoc(id); noteFreshDocEmpty(id, false); }
       onTab({ spaceId, page: 'items', id }, called, kind);
-    } catch (error) {
-      setProblem(String((error as { message?: string } | null)?.message ?? error));
-      setBusy(false);
-    }
-  };
-  const what = `Title of the ${under ? 'sub-' : ''}${kind === 'task' ? 'task' : getKind(kind).label.toLowerCase()}`;
-  return (
-    <form className="dk-name" style={{ paddingInlineStart: `calc(${Math.min(depth, 8)} * var(--dk-step) + 22px)` }} onSubmit={(event) => void make(event)} data-testid="symphony-name">
-      <input ref={field} value={title} readOnly={busy} maxLength={240} enterKeyHint="go" aria-label={what} placeholder={what}
-        onChange={(event) => setTitle(spelled(event.target.value))}
-        onBlur={() => { if (!title.trim() && !busy) onName(null); }}
-        onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onName(null); } }} />
-      {problem ? <p className="dk-told" role="alert">{problem}</p> : null}
-    </form>
+    }} />
   );
 }
 
@@ -205,9 +175,11 @@ function SpaceTree({ all, ...props }: BarProps & Naming & { spaceId: SpaceId; al
   const { spaceId, picking, onPick } = props;
   const chosen = picking?.spaceId === spaceId;
   const open = GROUPS.some((group) => group !== 'done' && tree.roots[group].length > 0);
-  if (!ready) return <p className="dk-bar__note" role="status">{failed ? <>Could not be read. <button type="button" className="dk-link" onClick={() => void load()}>Try again</button></> : 'Reading the tasks.'}</p>;
+  const box = <NameHere {...props} under={null} depth={0} kind="task" stays={props.naming?.spaceId === spaceId && props.naming.under === null && props.naming.kind === 'task' ? 1 : 0} />;
+  if (!ready) return <>{box}<p className="dk-bar__note" role="status">{failed ? <>Could not be read. <button type="button" className="dk-link" onClick={() => void load()}>Try again</button></> : 'Reading the tasks.'}</p></>;
   return (
     <>
+      {box}
       <AsOf at={all.asOf} failed={failed} onAgain={() => void load()} note="dk-bar__note" />
       {tasks.size === 0 ? <p className="dk-bar__note">No tasks yet.</p> : GROUPS.map((group) => <Trees key={`${group}${chosen && group !== 'done' ? ':all' : ''}`} group={group} all={all} roots={tree.roots[group]} {...props} />)}
       {later.length > 0 ? <Trees group="resting" aside all={all} roots={later} {...props} /> : null}
@@ -280,7 +252,7 @@ function Row({ task, depth, stands, aside = false, ...props }: RowsProps & { tas
         </>}
         <IconButton art="plus" label={`Add a sub-task to ${task.title}`} onPress={() => onName(named ? null : { spaceId, under: task.id, kind: 'task' })} tag="symphony-add" />
       </div>
-      {named ? <NameNew {...props} under={task.id} depth={depth + 1} kind="task" /> : null}
+      {named ? <NameHere {...props} under={task.id} depth={depth + 1} kind="task" /> : null}
       {open && opens ? <MadeOn task={task} depth={depth} {...props} /> : null}
       {open && kids.length > 0 ? <ul>{kids.map((kid) => <Row key={kid.id} task={kid} depth={depth + 1} {...props} />)}</ul> : null}
     </li>

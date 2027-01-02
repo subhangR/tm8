@@ -5,14 +5,15 @@
  * task's full page, one press away.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { isCollabError, type AcceptanceCriterion, type EntityDetail, type EntityId, type EntitySummary, type PatchTaskInput, type WorkStatus } from '@tm8/contract';
+import { isCollabError, type AcceptanceCriterion, type EntityDetail, type EntityId, type EntitySummary, type PatchTaskInput, type SpaceId, type WorkStatus } from '@tm8/contract';
 import { past } from '../agents-board/agents';
 import { Mic } from '../dictation';
 import { Markdown } from '../kit';
 import { createCoalescedTrigger } from '../views/event-refresh';
 import type { HostedColumnBundle } from '../views/hostedEntityColumn';
 import type { SymphonyTask, Tree } from './symphony-model';
-import { Icon, IconButton, Long, Outputs } from './parts';
+import { NameNew } from './NameNew';
+import { Icon, Long, Outputs } from './parts';
 import type { Clear } from './clear';
 import { Robot, RobotOf } from './Robot';
 
@@ -52,9 +53,9 @@ function useTask({ data }: HostedColumnBundle, id: EntityId) {
   return { detail, failed, load, change };
 }
 
-export function TaskPage({ task, tree, host, made, now, clear, busyOn, onOpenTask, onPeek, onSubTask, onChanged }: {
+export function TaskPage({ task, tree, host, made, now, clear, busyOn, onOpenTask, onPeek, onStart, onChanged }: {
   task: SymphonyTask; tree: Tree; host: HostedColumnBundle; made: readonly EntitySummary[]; now: number; clear: Clear; busyOn(id: string): boolean;
-  onOpenTask(id: EntityId): void; onPeek(id: EntityId, kind?: string): void; onSubTask(): void; onChanged(): void;
+  onOpenTask(id: EntityId): void; onPeek(id: EntityId, kind?: string): void; onStart(id: EntityId, under: EntityId): void; onChanged(): void;
 }) {
   const { data, viewerMemberId } = host;
   const { detail, failed, load, change } = useTask(host, task.id);
@@ -90,8 +91,9 @@ export function TaskPage({ task, tree, host, made, now, clear, busyOn, onOpenTas
       <Points all={content.acceptanceCriteria} now={now} by={viewerMemberId ?? null} nameOf={(id) => data.members.find((one) => one.id === id)?.displayName ?? data.launch.teammates.find((one) => one.id === id)?.name ?? null}
         onChange={(make) => run(() => change((is) => ({ acceptanceCriteria: make(is.acceptanceCriteria) })))} />
 
-      <Part title="Sub-tasks" count={kids.length || null} action={<IconButton art="plus" label="Add a sub-task" onPress={onSubTask} />}>
-        {kids.length === 0 ? <p className="dk-note">What needs a session of its own goes here.</p> : (
+      <Part title="Sub-tasks" count={kids.length || null}>
+        <NameNew data={data} spaceId={data.spaceId as SpaceId} under={task.id} kind="task" stays={0} onMade={(id) => { if (id) onStart(id, task.id); }} />
+        {kids.length === 0 ? null : (
           <ul className="dk-tp__kids">
             {kids.map((kid) => <li key={kid.id}><button type="button" onClick={() => onOpenTask(kid.id)}><RobotOf session={kid.session} size={22} /><span className="dk-row__title">{kid.title}</span><span className="dk-word" data-group={kid.group}>{kid.word}</span></button></li>)}
           </ul>
