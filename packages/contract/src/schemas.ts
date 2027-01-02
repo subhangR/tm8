@@ -1870,10 +1870,13 @@ export const VoiceRoomsFrameSchema: z.ZodType<VoiceRoomsFrame> = z.object({
 const VoiceTalkSettingsShape = {
   sessionId: EntityIdSchema.nullable(),
   onSubject: z.boolean(),
+  onWork: z.boolean(),
   afterPauseSec: z.number().int().min(3).max(600).nullable(),
   everyMin: z.number().int().min(1).max(60).nullable(),
   atEnd: z.boolean(),
   decides: z.enum(['jev', 'gemini']).nullable(),
+  /* One letter alone would call it with every other sentence. */
+  wakeWords: z.array(z.string().trim().min(2).max(40).regex(/[\p{L}\p{N}]/u, 'a wake word needs a letter')).max(12),
 };
 
 export const VoiceTalkInputSchema: z.ZodType<VoiceTalkInput> = z.discriminatedUnion('do', [

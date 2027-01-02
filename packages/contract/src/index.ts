@@ -82,3 +82,4 @@ export * from "./seat-change.js";
 export * from "./private-input.js";
 
 export * from "./payment-checkout.js";
+export * from "./voice-name.js";

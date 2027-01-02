@@ -1979,6 +1979,8 @@ export interface VoiceTalkSettings {
   sessionId: EntityId | null;
   /** When the decision model says that they turned to something else. */
   onSubject: boolean;
+  /** When something was said that is work, a question or a decision, after a short silence. */
+  onWork: boolean;
   /** When nobody has spoken for so many seconds. */
   afterPauseSec: number | null;
   everyMin: number | null;
@@ -1986,11 +1988,26 @@ export interface VoiceTalkSettings {
   atEnd: boolean;
   /** Which decision model is asked about each sentence. Null: the one the Space has a key for, Jev first. */
   decides: VoiceDecider | null;
+  /** What it answers to besides "tm8", in any script. */
+  wakeWords: string[];
 }
 
 export type VoiceDecider = 'jev' | 'gemini';
 /** Why the talk was handed to the session. */
-export type VoiceHandover = 'called' | 'subject' | 'pause' | 'time' | 'end';
+export type VoiceHandover = 'called' | 'work' | 'subject' | 'pause' | 'time' | 'end';
+
+/** So sure must the decision model be, 0 to 1: that they speak to tm8, that the subject ended, that it is work, and that it is work to write down. */
+export const VOICE_SURE = { called: 0.65, closed: 0.8, work: 0.7, card: 0.85, lasting: 0.8 } as const;
+
+/**
+ * Where a spoken line is. Sent to the session: when, and why then. Else why not: `deciding`, the model is asked; `soon`, it goes
+ * after a short silence; `busy`, it goes when the session has answered; `later`, it goes with the next handover; `talk`, small
+ * talk, which goes only along with something else; `nobody`, no session is connected; `trouble`, the session was not reached;
+ * `long`, too much was said for one message, and the newest went.
+ */
+export type VoiceLineState =
+  | { sent: true; at: string; why: VoiceHandover }
+  | { sent: false; because: 'deciding' | 'soon' | 'busy' | 'later' | 'talk' | 'nobody' | 'trouble' | 'long' };
 
 /** One thing that happened behind the talk of a voice room: what was asked of a model, what it answered, what followed. */
 export type VoiceEvent = { id: string; at: string } & (
@@ -1998,9 +2015,9 @@ export type VoiceEvent = { id: string; at: string } & (
   /** `answer` null: it did not answer, and `why` says why. The numbers are how sure it is, 0 to 1. */
   | {
       what: 'decided'; by: VoiceDecider; text: string; ms: number; usd: number; why: string | null; wrong: boolean;
-      answer: { kind: 'task' | 'decision' | 'question' | 'talk'; sure: number; forName: string | null; taskTitle: string | null; called: number; closed: number } | null;
-      /** What code did with it. `unsure`: not sure enough for a card. `twice`: there is such a card. `kept`: it goes with the next handover. */
-      then: ('card' | 'unsure' | 'twice' | 'called' | 'subject' | 'kept' | 'nothing')[];
+      answer: { kind: 'task' | 'decision' | 'question' | 'talk'; sure: number; forName: string | null; taskTitle: string | null; called: number; closed: number; lasting: number } | null;
+      /** What code did with it. `unsure`: not sure enough for a card. `twice`: there is such a card or task. `passing`: something to do right now in the talk, and no task. `short`: too few words for a task. `kept`: it goes with the next handover. */
+      then: ('card' | 'unsure' | 'twice' | 'passing' | 'short' | 'called' | 'subject' | 'kept' | 'nothing')[];
     }
   | { what: 'sent'; why: VoiceHandover; lines: number; body: string }
   | { what: 'held'; why: VoiceHandover; because: 'talk' | 'busy' | 'nobody' }
@@ -2043,7 +2060,7 @@ export interface VoiceTalkState {
   session: { id: EntityId; title: string; status: string } | null;
   /** It was spoken to and has not answered yet. */
   waits: boolean;
-  lines: { id: string; memberId: EntityId; name: string; text: string; at: string; typed: boolean }[];
+  lines: { id: string; memberId: EntityId; name: string; text: string; at: string; typed: boolean; state: VoiceLineState }[];
   cards: VoiceCard[];
   /** Open cards that are shown to somebody else. */
   others: number;

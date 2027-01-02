@@ -8,7 +8,7 @@ import { Behind } from './Behind';
 import { Happening } from './Happening';
 import { Face, VoiceIcon } from './parts';
 import { tellRoom, useRoomTalk } from './room-talk';
-import { Proposal } from './TalkParts';
+import { LineState, Proposal } from './TalkParts';
 import { call, useCall, useRooms } from './voice';
 import { VoiceCard } from './VoiceCard';
 import { WHY } from './words';
@@ -56,8 +56,8 @@ function Talk({ spaceId }: { spaceId: SpaceId }) {
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }); }, [count]);
   if (!now) return null;
   const all = [
-    ...now.lines.map((line) => ({ key: line.id, at: line.at, name: line.name, id: line.memberId as string, text: line.text, bot: false })),
-    ...now.said.map((one) => ({ key: one.id, at: one.at, name: 'tm8', id: 'tm8', text: one.text, bot: true })),
+    ...now.lines.map((line) => ({ key: line.id, at: line.at, name: line.name, id: line.memberId as string, text: line.text, bot: false, state: line.state })),
+    ...now.said.map((one) => ({ key: one.id, at: one.at, name: 'tm8', id: 'tm8', text: one.text, bot: true, state: null })),
   ].sort((a, b) => (a.at < b.at ? -1 : 1));
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -70,7 +70,7 @@ function Talk({ spaceId }: { spaceId: SpaceId }) {
     <section className="vc-talk" aria-label="The talk">
       {all.length === 0 ? <p className="vc-quiet">{now.on ? 'What is said stands here in a moment.' : 'Nothing is written down. Let tm8 listen, and the talk stands here for those in the room, until it is empty.'}</p> : null}
       <ol className="vc-lines" data-testid="voice-lines">
-        {all.map((line) => <li key={line.key} data-bot={line.bot || undefined}><span className="vc-lines__who">{line.name} <small>{clockTime(line.at)}</small></span><p>{line.text}</p></li>)}
+        {all.map((line) => <li key={line.key} data-bot={line.bot || undefined}><span className="vc-lines__who">{line.name} <small>{clockTime(line.at)}</small></span><p>{line.text}</p>{line.state ? <LineState state={line.state} /> : null}</li>)}
         <li ref={end} className="vc-lines__end" aria-hidden="true" />
       </ol>
       {now.waits ? <p className="vc-quiet" role="status">tm8 is on it.</p> : null}

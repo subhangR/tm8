@@ -1,6 +1,6 @@
 /** WHAT HAPPENS BEHIND THE TALK, live: what the decision model is asked and answers, what code makes of it, what the session gets and says. */
 import { useEffect, useRef, useState } from 'react';
-import type { SpaceId, VoiceDecider, VoiceEvent, VoiceHandover, VoiceTalkState } from '@tm8/contract';
+import { VOICE_SURE, type SpaceId, type VoiceDecider, type VoiceEvent, type VoiceHandover, type VoiceTalkState } from '@tm8/contract';
 import { clockTime } from '../kit/time';
 import { tellRoom, useRoomTalk } from './room-talk';
 
@@ -10,9 +10,9 @@ type Decided = Of<'decided'>;
 export const MODEL: Readonly<Record<VoiceDecider, string>> = { jev: 'Jev', gemini: 'Gemini Decision 2' };
 const KIND = { task: 'A task', decision: 'A decision', question: 'An open question', talk: 'Small talk' } as const;
 const THEN: Readonly<Record<Decided['then'][number], string>> = {
-  card: 'made a card', unsure: 'no card, not sure enough (70% needed)', twice: 'no card, there is one already', called: 'sent to Claude at once', subject: 'the subject ended, so Claude’s turn', kept: 'kept for Claude’s next turn', nothing: 'nothing to do',
+  card: 'made a card', unsure: 'no card, not sure enough', twice: 'no card, there is one or a task already', passing: 'no card, it is nothing for later', short: 'no card, too few words', called: 'sent to Claude at once', subject: 'the subject ended, so Claude’s turn', kept: 'kept for Claude’s next turn', nothing: 'nothing to do',
 };
-const SENT: Readonly<Record<VoiceHandover, string>> = { called: 'tm8 was spoken to', subject: 'the subject ended', pause: 'nobody spoke for a while', time: 'it was time again', end: 'everybody has left' };
+export const SENT: Readonly<Record<VoiceHandover, string>> = { called: 'tm8 was spoken to', work: 'something was said that needs it', subject: 'the subject ended', pause: 'nobody spoke for a while', time: 'it was time again', end: 'everybody has left' };
 const HELD = { talk: 'only small talk since the last time', busy: 'Claude still works on the last one', nobody: 'no session is connected' } as const;
 const FAILED: Readonly<Record<string, string>> = {
   key_refused: 'the key was refused', no_credit: 'the key’s account has no credit', rate_limited: 'too many questions for this key', timeout: 'it took too long', network: 'it could not be reached', overloaded: 'it has too much to do', server_error: 'an error on its side', no_key: 'there is no key', http_error: 'the request was refused',
@@ -104,8 +104,9 @@ function DecidedLine({ one }: { one: Decided }) {
             <>
               <dt>For</dt><dd>{answer.forName ?? 'nobody was named'}</dd>
               <dt>Part of</dt><dd>{answer.taskTitle ?? 'no task that exists'}</dd>
-              <dt>Said to tm8</dt><dd>{percent(answer.called)} (80% needed)</dd>
-              <dt>Subject ended</dt><dd>{percent(answer.closed)} (80% needed)</dd>
+              <dt>Said to tm8</dt><dd>{percent(answer.called)} ({percent(VOICE_SURE.called)} needed)</dd>
+              <dt>Work for later</dt><dd>{percent(answer.lasting)} ({percent(VOICE_SURE.lasting)} needed for a card, and {percent(VOICE_SURE.card)} sure that it is a task)</dd>
+              <dt>Subject ended</dt><dd>{percent(answer.closed)} ({percent(VOICE_SURE.closed)} needed)</dd>
             </>
           ) : null}
           <dt>Cost</dt><dd>{money(one.usd)}</dd>
