@@ -200,6 +200,8 @@ function recording(inner: Db): { db: Db; sql: string[] } {
   const db: Db = {
     tx: (claims, fn) => inner.tx(claims, (q) => fn({
       query: (text, params) => { sql.push(text); return q.query(text, params); },
+      // Rows by id go through a statement that is planned once (`readEntityRows`). They are on the transcript too.
+      ...(q.prepared ? { prepared: (name, text, params) => { sql.push(text); return q.prepared!(name, text, params); } } : {}),
       rpc: (fn2, args) => q.rpc(fn2, args),
     })),
     rpc: (claims, fn, args) => inner.rpc(claims, fn, args),
@@ -350,7 +352,8 @@ describe.sequential('a heavy agentic thread opens', () => {
 
     // And the positive half: envelopes ARE fetched by id. Without this the
     // assertion above could be satisfied by not reading envelopes at all.
-    expect(sql.some((text) => ENVELOPE_JOIN.test(text) && /e\.id = any\(/i.test(text))).toBe(true);
+    // `readEntityRows` looks each one up by its key, from a list of ids.
+    expect(sql.some((text) => ENVELOPE_JOIN.test(text) && /from unnest\(\$1::uuid\[\]\) as want\(id\)[\s\S]*en\.id = want\.id/i.test(text))).toBe(true);
   });
 
   it('reads the keyset from `messages` alone, so `limit` can bound the work', async () => {
