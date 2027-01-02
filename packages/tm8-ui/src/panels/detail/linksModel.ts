@@ -231,8 +231,11 @@ export interface Conversation {
 export function conversationOf(groups: readonly EdgeGroup[], selfId: string): Conversation {
   const authored = new Set<string>();
   const anchored = new Set<string>();
+  /* A detail has the newest of them, and says how many there are. */
+  const counted: { authored?: number; anchored?: number } = {};
   let latest: string | null = null;
   for (const group of groups) {
+    if (isMessageCount(group)) counted[group.type === 'authored_from' ? 'authored' : 'anchored'] = group.summary!.count;
     for (const edge of group.edges) {
       const peer = edge.source.id === selfId ? edge.target : edge.source;
       if (!isConversationEdge(group.type, group.direction, peer.kind)) continue;
@@ -240,14 +243,13 @@ export function conversationOf(groups: readonly EdgeGroup[], selfId: string): Co
       latest = newerOf(latest, edge.updatedAt ?? edge.createdAt);
     }
   }
-  const all = new Set([...authored, ...anchored]);
-  return {
-    total: all.size,
-    sent: authored.size,
-    postedHere: [...anchored].filter((id) => !authored.has(id)).length,
-    latest,
-  };
+  const sent = Math.max(authored.size, counted.authored ?? 0);
+  const postedHere = Math.max([...anchored].filter((id) => !authored.has(id)).length, counted.anchored ?? 0);
+  return { total: sent + postedHere, sent, postedHere, latest };
 }
+
+/** The messages on an entity: counted in its detail, of which the group has only the newest. */
+export const isMessageCount = (group: EdgeGroup): boolean => group.summary?.operation === 'entities.connections';
 
 // ---------------------------------------------------------------------------
 // Time

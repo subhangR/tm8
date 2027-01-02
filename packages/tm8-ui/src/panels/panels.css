@@ -5925,6 +5925,12 @@
   letter-spacing: 0.01em;
   color: var(--pn-ink);
 }
+.cv2-root .lp__asof {
+  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-label);
+  font-weight: 400;
+  white-space: nowrap;
+}
 .cv2-root .lp__headname {
   min-width: 0;
   overflow: hidden;

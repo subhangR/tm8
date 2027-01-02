@@ -25,10 +25,8 @@ import { loadActivity } from './activity.js';
 import {
   actorOf,
   assembleSummaries,
-  ENTITY_COLUMNS,
-  ENTITY_FROM,
+  readEntityRows,
   loadActors,
-  type EntityRow,
 } from '../entity-read.js';
 
 export interface SpaceRow {
@@ -277,12 +275,13 @@ export function spacesNavigation(deps: FacadeDeps): OperationHandler {
       const viewers = await loadActors(q, [viewerId]);
       const viewer = actorOf(viewers, viewerId);
 
-      const rows = await q.query<EntityRow>(
-        `select ${ENTITY_COLUMNS} ${ENTITY_FROM}
+      const channels = await q.query<{ id: string }>(
+        `select e.id from public.entities e
           where e.space_id = $1 and e.kind = 'channel' and e.deleted_at is null
           order by e.position asc, e.id asc`,
         [spaceId],
       );
+      const rows = await readEntityRows(q, channels.map((channel) => channel.id));
       // ONE `unread_counts` call serves both the per-channel counts and the
       // space-wide total. The assembler used to issue it for the channels and
       // this handler issued it again for the total — the same SECURITY DEFINER

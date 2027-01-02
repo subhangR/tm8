@@ -11,6 +11,7 @@ import { vi } from 'vitest';
 import type {
   AttentionRequest,
   AttentionRequestListQuery,
+  CollectionQuery,
   DurableWorkspaceEvent,
   EntityAttentionSummary,
   EntityId,
@@ -119,7 +120,7 @@ export function fakeSeam(
       return () => { listeners.splice(listeners.indexOf(cb), 1); };
     },
     onResync: () => () => {},
-    entity: vi.fn(async (id: EntityId) => ({ title: `Title ${id}`, state: { kind: 'task' } })),
+    query: vi.fn(async (input: CollectionQuery) => ({ page: { items: (input.filters?.idIn ?? []).map((id) => ({ id, title: `Title ${id}`, state: { kind: 'task' } })), nextCursor: null } })),
     commands: {
       resolveAttention,
       updateAttentionRequest,

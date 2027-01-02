@@ -1,22 +1,4 @@
-import { lazy, Suspense } from 'react';
-import type { SessionChatSurfaceProps } from './SessionChatSurface';
-
-const SplitSessionChatSurface = lazy(async () => {
-  const module = await import('./SessionChatSurface');
-  return { default: module.SessionChatSurface };
-});
+import { part } from '../kit/part';
 
 /** The production route boundary; direct unit tests keep importing the module. */
-export function LazySessionChatSurface(props: SessionChatSurfaceProps) {
-  return (
-    <Suspense
-      fallback={(
-        <div className="chs-host-loading" role="status">
-          Loading Chat…
-        </div>
-      )}
-    >
-      <SplitSessionChatSurface {...props} />
-    </Suspense>
-  );
-}
+export const LazySessionChatSurface = part('The chat', () => import('./SessionChatSurface').then((m) => m.SessionChatSurface), <div className="chs-host-loading" role="status">Loading Chat…</div>);

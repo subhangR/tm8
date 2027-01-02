@@ -307,6 +307,8 @@ export interface ListPageState {
    * because the first page was full and nobody asked what full meant.
    */
   total?: number;
+  /** The rows are those of last time, and from when. Absent: they were read by this page. */
+  asOf?: number;
 }
 
 /** How many rows a list is showing, said honestly. */

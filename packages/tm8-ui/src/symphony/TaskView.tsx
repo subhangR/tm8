@@ -4,15 +4,18 @@
  * session itself and all details of the task are one press away, over this page.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { AttentionRequest, DurableWorkspaceEvent, EntityId, EntitySummary, MessageView } from '@tm8/contract';
+import type { AttentionRequest, DurableWorkspaceEvent, EntityId, EntitySummary, MessageView, SpaceId } from '@tm8/contract';
 import { useStore } from 'zustand';
+import type { Seam } from '../data/seam';
 import { doing, isOver, whoOf } from '../agents-board/agents';
 import { useWork, type WorkReads } from '../agents-board/reads';
 import { RequestCard, useAttentionOptional, type NeedsYouDoors } from '../attention';
 import { Markdown } from '../kit';
+import { AsOf } from '../kit/AsOf';
 import { useMobileSurface } from '../mobile';
 import type { EmbeddedChrome } from '../panels/EntityDetailPanel';
 import type { Clear } from './clear';
+import { ofSpace, useKept } from '../data/kept';
 import { asideOf } from './later';
 import { lookAt, looks, type Look } from './looks';
 import { useNow } from '../kit/time';
@@ -42,19 +45,32 @@ function touches(event: DurableWorkspaceEvent, taskId: string, sessionId: string
   }
 }
 
-function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: EntityId | null): { page: Page; ready: boolean; failed: boolean; again(): void } {
-  const { seam, spaceId } = host.data;
+const keyOf = (spaceId: string, taskId: string): string => ofSpace(spaceId, `task/${taskId}`);
+
+async function readPage(seam: Seam, spaceId: SpaceId, taskId: EntityId, sessionId: EntityId | null): Promise<Page> {
+  const quiet = <T,>(ask: Promise<T>, none: T): Promise<T> => ask.catch(() => none);
+  /* The conversation is the page. The rest is beside it: when one of these cannot be read, the others still stand. */
+  const [messages, subtasks, made] = await Promise.all([
+    seam.messages(taskId, { order: 'newest', limit: MESSAGES }),
+    quiet(seam.children(taskId, { limit: 100 }).then((p) => p.items), []),
+    quiet(readOutputs(seam, spaceId, taskId, sessionId), []),
+  ]);
+  return { messages: messages.items, subtasks, made };
+}
+
+/** The pointer rests on a row, so its page is probably next. What was kept of it is shown anyway, so that is not read for it. */
+export function readAhead({ seam, kept }: HostedColumnBundle['data'], spaceId: SpaceId, task: SymphonyTask): void {
+  const key = keyOf(spaceId, task.id);
+  if (!kept || kept.has(key)) return;
+  void readPage(seam, spaceId, task.id, (task.session?.id ?? null) as EntityId | null).then((page) => kept.put(key, page, { disk: false }), () => undefined);
+}
+
+function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: EntityId | null): { page: Page; ready: boolean; /** It is from last time, and from when. */ asOf: number | null; failed: boolean; again(): void } {
+  const { seam, spaceId, kept } = host.data;
+  const key = keyOf(spaceId, taskId);
+  const last = useKept<Page>(kept, key);
   const [state, setState] = useState<{ page: Page; ready: boolean; failed: boolean }>({ page: NOTHING, ready: false, failed: false });
-  const read = useCallback(async () => {
-    const quiet = <T,>(ask: Promise<T>, none: T): Promise<T> => ask.catch(() => none);
-    /* The conversation is the page. The rest is beside it: when one of these cannot be read, the others still stand. */
-    const [messages, subtasks, made] = await Promise.all([
-      seam.messages(taskId, { order: 'newest', limit: MESSAGES }),
-      quiet(seam.children(taskId, { limit: 100 }).then((p) => p.items), []),
-      readOutputs(seam, spaceId, taskId, sessionId),
-    ]);
-    return { messages: messages.items, subtasks, made };
-  }, [seam, spaceId, taskId, sessionId]);
+  const read = useCallback(() => readPage(seam, spaceId, taskId, sessionId), [seam, spaceId, taskId, sessionId]);
 
   const run = useRef<() => void>(() => undefined);
   useEffect(() => {
@@ -63,7 +79,9 @@ function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: Enti
     const load = async () => {
       try {
         const page = await read();
-        if (!closed) setState({ page, ready: true, failed: false });
+        if (closed) return;
+        kept?.put(key, page);
+        setState({ page, ready: true, failed: false });
       } catch {
         if (!closed) setState((now) => ({ ...now, failed: true }));
       }
@@ -72,8 +90,9 @@ function useTaskPage(host: HostedColumnBundle, taskId: EntityId, sessionId: Enti
     void load();
     const stop = seam.onEvent((event) => { if (touches(event, taskId, sessionId)) trigger.note(); });
     return () => { closed = true; stop(); trigger.dispose(); };
-  }, [read, seam, taskId, sessionId]);
-  return { ...state, again: () => run.current() };
+  }, [read, seam, taskId, sessionId, kept, key]);
+  const again = () => run.current();
+  return !state.ready && last ? { page: last.data, ready: true, asOf: last.at, failed: state.failed, again } : { ...state, asOf: null, again };
 }
 
 export interface TaskViewProps {
@@ -106,7 +125,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
   const { data } = host;
   const { session } = task;
   const { oneSurface } = useMobileSurface();
-  const { page, ready, failed, again } = useTaskPage(host, task.id, session?.id as EntityId ?? null);
+  const { page, ready, asOf, failed, again } = useTaskPage(host, task.id, session?.id as EntityId ?? null);
   /* One task, three ways to look at it. What matters of it comes first. */
   const kept = useStore(looks, (all) => all[task.id] ?? 'timeline');
   const look: Look = kept === 'session' && !session ? 'timeline' : kept;
@@ -133,7 +152,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
   const inDialog = useMemo<NeedsYouDoors>(() => ({ ...doors, openEntity: onPeek }), [doors, onPeek]);
 
   const over = session ? isOver(session) : false;
-  const live = session && !over;
+  const live = session && !over && !task.was;
   /* What the session says goes on while the task itself stands still, so it is read by itself. */
   const { words, known } = useLastWords(data.seam, session?.id as EntityId ?? null, live === true);
 
@@ -161,7 +180,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
         </>}
         <RobotOf session={session} size={22} />
         <h2 title={task.title}>{task.title}</h2>
-        <span className="dk-word" data-group={task.group}>{task.word}</span>
+        <span className="dk-word" data-group={task.was ? undefined : task.group}>{task.word}</span>
         {task.points.of > 0 && !within ? <button type="button" className="dk-quiet dk-head-points" title="Points done" onClick={() => setLook('details')} data-testid="symphony-points">{task.points.done} of {task.points.of}</button> : null}
         <span className="dk-gap" />
         {slotted ? <><div className="dk-slot dk-slot--stats" ref={setStats} /><div className="dk-slot dk-slot--kind" ref={setKind} /><div className="dk-slot dk-slot--verbs" ref={setVerbs} /></> : null}
@@ -173,11 +192,12 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
         {within ? <IconButton art="open" label="Open it whole" onPress={within.onFull} tag="symphony-aside-full" /> : <>
         {aside ? <button type="button" className="dk-btn dk-subs" aria-pressed={aside.open} title={aside.open ? 'Hide the sub-tasks' : 'Show the sub-tasks beside it'} onClick={aside.onTurn} data-testid="symphony-aside-turn"><Icon art="aside" />{aside.count}</button> : null}
         <IconButton art="plus" label="Add a sub-task" onPress={onSubTask} tag="symphony-subtask-new" />
-        <IconButton art="archive" label="Archive" off={clear.busy} onPress={() => void clear.archive([task]).then(() => { if (asideOf(data.nodeKey).getState().gone.has(task.id)) onGone(); })} tag="symphony-archive" />
-        {task.group !== 'done' ? <button type="button" className="dk-btn" disabled={clear.busy} onClick={() => void clear.done([task], { busyOn })} data-testid="symphony-done">Mark done</button>
-          : <button type="button" className="dk-btn" disabled={clear.busy} onClick={() => void clear.back(task)} data-testid="symphony-reopen">Open again</button>}
+        <IconButton art="archive" label="Archive" off={clear.busy || task.was === true} onPress={() => void clear.archive([task]).then(() => { if (asideOf(data.nodeKey).getState().gone.has(task.id)) onGone(); })} tag="symphony-archive" />
+        {task.group !== 'done' ? <button type="button" className="dk-btn" disabled={clear.busy || task.was} onClick={() => void clear.done([task], { busyOn })} data-testid="symphony-done">Mark done</button>
+          : <button type="button" className="dk-btn" disabled={clear.busy || task.was} onClick={() => void clear.back(task)} data-testid="symphony-reopen">Open again</button>}
         </>}
       </header>
+      <AsOf at={asOf} failed={failed} onAgain={again} note="dk-note dk-task__told" />
       {problem ? <p className="dk-told dk-task__told" role="alert">{problem}</p> : null}
 
       {look === 'details' ? <TaskPage task={task} tree={tree} host={host} made={page.made} now={now} clear={clear} busyOn={busyOn} onOpenTask={onOpenTask} onPeek={onPeek} onSubTask={onSubTask} onChanged={onChanged} /> : null}
@@ -208,7 +228,7 @@ export function TaskView({ task, tree, host, reads, doors, place, onStep, onOpen
       </div>
 
       {look !== 'timeline' ? null : <Reply key={task.id} draft={task.id} placeholder={live ? `Write to ${session.teammate?.title ?? 'the session'}` : 'Write on this task'}
-        note={live ? null : <>No session is running on this, so your words are only kept here.{session && session.outcome !== 'completed' ? <> <button type="button" className="dk-link" onClick={() => void act(() => onBringBack(session.id))}>Bring the session back</button></> : null}</>}
+        note={live || task.was ? null : <>No session is running on this, so your words are only kept here.{session && session.outcome !== 'completed' ? <> <button type="button" className="dk-link" onClick={() => void act(() => onBringBack(session.id))}>Bring the session back</button></> : null}</>}
         onSend={async (body) => { await data.postMessage({ clientMutationId: crypto.randomUUID(), anchorIds: [task.id], body }); atEnd.current = true; again(); }} />}
     </section>
   );

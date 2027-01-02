@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { BridgeIdentityLink, BridgeLinksList, CreateInviteInput, SpaceInviteView } from '@tm8/contract';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { settingsPortFromSeam } from './port';
 import { SettingsShell } from './SettingsShell';
 import { LinkedIdentitiesSection, countdown, linkCommand, linkStatus } from './LinkedIdentitiesSection';

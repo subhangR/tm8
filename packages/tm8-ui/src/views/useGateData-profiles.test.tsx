@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { EntityDetail, EntitySummary } from '@tm8/contract';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { useGateData } from './useGateData';
 
 describe('launch Interaction Profile hydration', () => {

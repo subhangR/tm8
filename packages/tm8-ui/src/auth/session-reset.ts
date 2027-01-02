@@ -51,6 +51,7 @@ import { clearLastPlace } from '../views/last-place';
 import { clearLaunchCache, nodeKeyOf } from '../data/launch-cache';
 import { clearLaunchRecents } from '../data/launch-recents';
 import { clearLaunchDefaultsCache } from '../data/launch-defaults-cache';
+import { forgetKept } from '../data/kept';
 import { clearCraftOpenTabs } from '../craft/craft-open-tabs';
 import { readActiveServerId, routeBaseUrlFor } from '../servers/server-key';
 
@@ -133,6 +134,9 @@ export function endSession(end: SessionEnd, opts: SessionResetOptions = {}): voi
   screenStackStore.getState().clearAll();
   chatStore.getState().clearAll();
   resetChatEntityResolutionCache();
+  /* On both ends: the lists and pages kept for the next visit are of a pass that is nobody's now, and a server that ended
+     it may have done so for a reason. They are read again in a moment, so nothing is lost by it. */
+  forgetKept(readActiveServerId());
 
   if (end !== 'signed-out') return;
 

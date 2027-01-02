@@ -236,9 +236,8 @@ export const ENTITY_COLUMNS = `
   -- 410: a label's own row facts (name, colour, description, archive mark).
   lbl.name as label_name, lbl.colour as label_colour,
   lbl.description as label_description, lbl.archived_at as label_archived_at,
-  -- 307: points-weighted subtree progress, the same function the projector
-  -- twin selects. Computed on read, never stored.
-  case when e.kind = 'task' then internal.task_progress(e.id) end as task_progress,
+  -- 307's progress of a task is not here: a function call for each row was most
+  -- of what a list of tasks cost. \`attachTaskProgress\` asks for a page at once.
   -- Space styles (284): the whole document is row facts (spec §4.3) — it is
   -- what a push repaints from, and it is bounded by the doors.
   stl.title as sty_title, stl.description as sty_description,
@@ -512,6 +511,51 @@ export const ENTITY_FROM = `
 // reachable through `containers.providers.list` and `containers.logs`, which
 // are node-side reads with their own authorization.
 
+/**
+ * ENTITY_FROM for a list of ids, `$1`. Each entity is looked up by its key
+ * before anything is joined to it: the planner does not know how long the list
+ * is, and `e.id = any($1)` has made it read a whole Space instead (495).
+ */
+const ENTITY_FROM_IDS = ENTITY_FROM.replace('from public.entities e\n', `from unnest($1::uuid[]) as want(id)
+  cross join lateral (select en.* from public.entities en where en.id = want.id offset 0) e\n`);
+const ROWS_BY_ID_SQL = `/* entities:rows */ select ${ENTITY_COLUMNS} ${ENTITY_FROM_IDS}`;
+
+/**
+ * THE ROWS OF KNOWN IDS, IN THE ORDER OF THE IDS. Every read that has its ids
+ * comes through here, because this one statement takes far longer to plan than
+ * to run: it joins some forty tables, each under its own row rule, and planning
+ * that took 50 ms on a fast machine whether it found two hundred rows or none.
+ * One page asks it several times. Here the connection plans it once and keeps
+ * the plan.
+ *
+ * What the caller may not see is left out, and so is an id that does not exist.
+ * Deleted ones come along unless `live` is asked for.
+ */
+export async function readEntityRows(q: Querier, ids: readonly string[], how: { readonly live?: boolean } = {}): Promise<EntityRow[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return [];
+  const rows = q.prepared
+    ? await q.prepared<EntityRow>('entity-rows', ROWS_BY_ID_SQL, [unique])
+    : await q.query<EntityRow>(ROWS_BY_ID_SQL, [unique]);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return unique.flatMap((id) => {
+    const row = byId.get(id);
+    return row && !(how.live && row.deleted_at !== null) ? [row] : [];
+  });
+}
+
+/** 514: the progress of every task among the rows, in one read. A cancelled or deleted one has a figure too, as before. */
+async function attachTaskProgress(q: Querier, rows: readonly EntityRow[]): Promise<void> {
+  const ids = rows.filter((row) => row.kind === 'task' && row.task_progress === undefined).map((row) => row.id);
+  if (ids.length === 0) return;
+  const found = await q.query<{ task_id: string; progress: unknown }>(
+    `select task_id, progress from internal.task_progress_many($1::uuid[])`,
+    [[...new Set(ids)]],
+  );
+  const byId = new Map(found.map((row) => [row.task_id, row.progress]));
+  for (const row of rows) if (row.kind === 'task' && row.task_progress === undefined) row.task_progress = byId.get(row.id) ?? null;
+}
+
 export interface EntityRow {
   skill_name?: string | null;
   skill_description?: string | null;
@@ -713,6 +757,7 @@ export interface EntityRow {
   label_colour?: string | null;
   label_description?: string | null;
   label_archived_at?: Date | string | null;
+  /** 307, 514: not a column of the row read. `attachTaskProgress` puts it on. */
   task_progress?: unknown;
   sty_title?: string | null;
   sty_description?: string | null;
@@ -3116,10 +3161,7 @@ export async function loadChatSubjects(
   if (edges.length === 0) return out;
 
   const targetIds = [...new Set(edges.map((edge) => edge.dst_id))];
-  const targets = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[]) and e.deleted_at is null`,
-    [targetIds],
-  );
+  const targets = await readEntityRows(q, targetIds, { live: true });
   const byId = new Map(targets.map((row) => [row.id, row]));
   for (const edge of edges) {
     const target = byId.get(edge.dst_id);
@@ -3196,12 +3238,10 @@ export async function assembleSummaries(
   const dependencyRows =
     dependencyIds.length === 0
       ? []
-      : await q.query<EntityRow>(
-          `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[])`,
-          [dependencyIds],
-        );
+      : await readEntityRows(q, dependencyIds);
 
   const allRows = [...rows, ...dependencyRows];
+  await attachTaskProgress(q, allRows);
   const actorIds = allRows.flatMap((r) => [
     r.created_by,
     ...toolBindingActorIds(r.tool_content),
@@ -3269,13 +3309,7 @@ export async function loadEntitySummariesByIds(
   const unique = [...new Set(ids.filter(Boolean))];
   if (unique.length === 0) return [];
 
-  const rows = await q.query<EntityRow>(
-    `select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = any($1::uuid[])`,
-    [unique],
-  );
-  const summaries = await assembleSummaries(q, rows, viewerIdentityId);
-  const byId = new Map(summaries.map((s) => [s.id, s]));
-  return unique.map((id) => byId.get(id)).filter((s): s is EntitySummary => s !== undefined);
+  return assembleSummaries(q, await readEntityRows(q, unique), viewerIdentityId);
 }
 
 /**
@@ -3332,18 +3366,9 @@ export async function readAncestorRows(
   // deleted mid-chain entity still connects its children to their grandparent.
   // `includeDeleted` decides only what comes back, which is what the single
   // query did by filtering in its outer select and not in the CTE.
-  const deletedFilter = opts.includeDeleted ? '' : ' and e.deleted_at is null';
-  const rows: Array<EntityRow & { hierarchy_depth: number }> = [];
-  for (const ancestor of ids) {
-    const found = await q.query<EntityRow>(
-      `/* entities.ancestors:row */
-       select ${ENTITY_COLUMNS} ${ENTITY_FROM} where e.id = $1${deletedFilter}`,
-      [ancestor.id],
-    );
-    const hit = found[0];
-    if (hit) rows.push({ ...hit, hierarchy_depth: ancestor.hierarchy_depth });
-  }
-  return rows;
+  const depthOf = new Map(ids.map((ancestor) => [ancestor.id, ancestor.hierarchy_depth]));
+  const rows = await readEntityRows(q, ids.map((ancestor) => ancestor.id), { live: !opts.includeDeleted });
+  return rows.map((row) => ({ ...row, hierarchy_depth: depthOf.get(row.id)! }));
 }
 
 /** W10a: a credential entity's state and content — one allow-list. */

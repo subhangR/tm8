@@ -25,6 +25,8 @@ export interface SymphonyTask {
   word: string;
   /** How many docs, artifacts, drawings and pull requests the server counts on it. What only its session knows is not in it. */
   made: number;
+  /** It is from last time (`asItWas`): whether its session still runs is not known. */
+  was?: true;
   /** So many of them are pull requests. */
   pulls?: number;
   /** Its points: the pieces of work inside it. */
@@ -97,6 +99,14 @@ export function symphonyTasks(tasks: readonly EntitySummary[], sessions: readonl
     });
   }
   return all;
+}
+
+/**
+ * Tasks as they were last time. Each stands where it stood, so that the list does not jump when the new one is there. But
+ * nobody knows whether anything still runs, so no session is shown as at work, and the words say that it was.
+ */
+export function asItWas(tasks: ReadonlyMap<EntityId, SymphonyTask>): Map<EntityId, SymphonyTask> {
+  return new Map([...tasks].map(([id, task]) => [id, task.group === 'working' || task.group === 'needs' ? { ...task, was: true, word: `${task.word}, when last read` } : { ...task, was: true }]));
 }
 
 export interface Tree {

@@ -49,7 +49,7 @@ function news(stayed: number, missed: number): string {
 }
 
 /** What the store needs from the seam: the reads, the events and five writes. */
-export interface AttentionSeam extends Pick<Seam, 'attentionRequests' | 'onEvent' | 'onResync' | 'entity'> {
+export interface AttentionSeam extends Pick<Seam, 'attentionRequests' | 'onEvent' | 'onResync' | 'query'> {
   commands: Pick<Seam['commands'], 'resolveAttention' | 'updateAttentionRequest' | 'postMessage' | 'attentionV2'>;
 }
 

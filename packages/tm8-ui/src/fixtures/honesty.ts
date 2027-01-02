@@ -47,8 +47,7 @@ export const presenceViewersByEntity: Record<EntityId, ActorSummary[]> = {
   [docLayoutSpec.id]: [],
 };
 
-export const presenceHollowReason =
-  'Presence is dormant in this program: every node measures empty (charter R8). The affordance is real; the value is honestly none.';
+export { presenceHollowReason } from './hollow-reasons';
 
 /**
  * D7.3 — "from this session" provenance chips render HOLLOW.
@@ -65,5 +64,4 @@ export const authoredFromSessionByEntity: Record<EntityId, EntityId | null> = {
   [docLayoutSpec.id]: null,
 };
 
-export const authoredFromHollowReason =
-  'Session provenance is not recorded yet: authored_from is null until backend S2 lands (gap G2).';
+export { authoredFromHollowReason } from './hollow-reasons';

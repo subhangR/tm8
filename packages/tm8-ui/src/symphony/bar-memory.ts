@@ -1,5 +1,5 @@
 /** WHICH SPACES AND TASKS STAND OPEN IN THE BAR, kept on this device: the bar is the same one after a step into another Space. */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { browserStorage } from '../data/browser-store';
 
 const KEY = 'tm8.symphony.open.v1';
@@ -12,11 +12,13 @@ function read(nodeKey: string): Kept {
 /** `isOpen` is undefined for what the person never touched. */
 export function useBarMemory(nodeKey: string): { isOpen(id: string): boolean | undefined; set(id: string, open: boolean): void } {
   const [kept, setKept] = useState(() => read(nodeKey));
-  const set = useCallback((id: string, open: boolean) => setKept((now) => {
+  const now = useRef(kept);
+  const set = useCallback((id: string, open: boolean) => {
     // The last ones touched. A task that is long gone does not stay in here for ever.
-    const next = Object.fromEntries([...Object.entries(now).filter(([key]) => key !== id), [id, open]].slice(-400));
-    try { browserStorage()?.setItem(`${KEY}.${nodeKey}`, JSON.stringify(next)); } catch { /* Private mode: it lasts as long as the page. */ }
-    return next;
-  }), [nodeKey]);
+    now.current = Object.fromEntries([...Object.entries(now.current).filter(([key]) => key !== id), [id, open]].slice(-400));
+    // Written here and not in the update: on the way into another Space this page is gone before an update of it runs.
+    try { browserStorage()?.setItem(`${KEY}.${nodeKey}`, JSON.stringify(now.current)); } catch { /* Private mode: it lasts as long as the page. */ }
+    setKept(now.current);
+  }, [nodeKey]);
   return { isOpen: (id) => kept[id], set };
 }

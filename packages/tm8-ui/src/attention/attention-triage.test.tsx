@@ -169,7 +169,7 @@ it('finds urgent actions after a FYI-only first page and counts the full pending
   expect(row.dataset.root).toBe('urgent-later-page');
   expect(screen.getByTestId('attention-top-all-count').textContent).toBe('1');
   expect(screen.getByTestId('attention-scope-fyi').textContent).toBe('FYI · 1');
-  expect(fake.attentionRequests).toHaveBeenCalledWith(expect.objectContaining({ status: 'open', cursor: 'next-page', limit: 100 }));
+  expect(fake.attentionRequests).toHaveBeenCalledWith(expect.objectContaining({ status: 'open', cursor: 'next-page', limit: 200 }));
 });
 
 it('does not present a partially read queue as complete when a later page fails', async () => {

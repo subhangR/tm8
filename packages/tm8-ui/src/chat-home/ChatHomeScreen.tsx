@@ -14,7 +14,7 @@ import { CHATS_ROOT, KindIcon, homeQuickBirthKinds, type HomeRoot } from '../dom
 import { composerPicksScope, lastComposerPicks, rememberChatStart, rememberComposerPick, type ComposerPick } from '../chat-defaults/lastUsed';
 import { RibbonMark, Timestamp } from '../kit';
 import { ListRootHeader, quickBirthLabel, rootBirthAction, type ListRootOption } from '../panels/ListRootHeader';
-import { EntityHelpOverlay } from '../entity-help/EntityHelpOverlay';
+import { EntityHelpOverlay } from '../entity-help/Later';
 import type { FileUploadTask } from '../files/upload';
 import {
   AttachmentChips,

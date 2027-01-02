@@ -232,7 +232,7 @@ describe('W2.G03 edges, edge types, and placements handlers', () => {
           edgeParams = params;
           return rows as R[];
         }
-        if (sql.includes('select') && sql.includes('where e.id = any')) {
+        if (sql.includes('/* entities:rows */')) {
           return [taskRow(IDS.source, 'Source'), taskRow(IDS.target, 'Target')] as R[];
         }
         if (sql.includes('left join public.members mem') && sql.includes('user_profiles')) {
@@ -380,7 +380,7 @@ describe('W2.G03 edges, edge types, and placements handlers', () => {
   it('projects the dependency hard flag on placement CommandResult edges', async () => {
     const db = new FakeDb();
     db.queryImpl = async <R>(sql: string) => {
-      if (sql.includes('where e.id = any')) {
+      if (sql.includes('/* entities:rows */')) {
         return [taskRow(IDS.source, 'Source'), taskRow(IDS.target, 'Target')] as R[];
       }
       if (sql.includes('left join public.members mem') && sql.includes('user_profiles')) {

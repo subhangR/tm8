@@ -73,9 +73,10 @@ import {
 } from './controls/EntityControls';
 import { GenericBody, type ArtifactPreviewCommands } from './bodies/GenericBody';
 import { TerminalBody } from './bodies/TerminalBody';
-import { ToolBody } from '../tools/ToolBody';
+import { Markdown } from '../kit/Markdown';
+import { part } from '../kit/part';
 import { SubtreeBody, type SubtreeBodyProps } from './bodies/SubtreeBody';
-import { TaskDescription } from './bodies/TaskDescription';
+
 import { RailRelations, relationLinks } from './bodies/RailRelations';
 import { ReaderSurface } from './bodies/ReaderSurface';
 import type { DocCommands } from '../doc-edit';
@@ -104,6 +105,20 @@ import { TransferControl } from '../transfer';
 import { MergePullRequestFlow, type MergeInput } from './pull-requests/MergePullRequestFlow';
 import { useSeenCommit } from './pull-requests/useSeenCommit';
 import { useAlwaysDarkTheme } from '../theme/useAlwaysDarkTheme';
+
+const ToolBody = part('This tool', () => import('../tools/ToolBody').then((m) => m.ToolBody));
+/* The editor of a description is there a moment after its text. */
+export const TaskDescription = part('The editor', () => import('./bodies/TaskDescription').then((m) => m.TaskDescription), ({ detail, fileHref, attachmentSlot }) => (
+  <div className="sb-description sb-description--rich" data-stance="reading" aria-busy="true">
+    <div className="sb-description__head"><h2 className="sb-description__label">Description</h2></div>
+    <Markdown source={descriptionOf(detail)} {...(fileHref ? { fileHref } : {})} />
+    {attachmentSlot ?? null}
+  </div>
+));
+function descriptionOf(detail: EntityDetail): string {
+  const { description } = detail.content as { description?: unknown };
+  return typeof description === 'string' ? description : '';
+}
 
 /**
  * EntityDetailPanel — one of the two universal primitives (L3).

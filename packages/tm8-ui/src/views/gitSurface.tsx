@@ -10,8 +10,10 @@
  */
 import type { ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
-import { SessionGitBody } from '../git/SessionGitBody';
+import { LOADING, part } from '../kit/part';
 import type { Seam, SessionLiveness } from '../data/seam';
+
+const SessionGitBody = part('The branch', () => import('../git/SessionGitBody').then((m) => m.SessionGitBody), LOADING);
 
 export function gitSurfaceFor(
   seam: Seam | undefined,

@@ -202,7 +202,7 @@ describe('W1 contract-to-Server DTO compatibility', () => {
     const rows = [row({ id: SOURCE }), row({ id: TARGET })];
     const q = {
       query: vi.fn(async (sql: string) => {
-        if (sql.includes('where e.id = any')) return rows;
+        if (sql.includes('/* entities:rows */')) return rows;
         return [];
       }),
       rpc: vi.fn(),

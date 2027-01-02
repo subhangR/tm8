@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const cssImportsOf = (file: string): string[] =>
-  [...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(/^import\s+'([^']+\.css)';$/gm)].map((m) => m[1]!);
+  [...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(/^import\s+'([^']+(?:\.css|\/sheets))';$/gm)].map((m) => m[1]!);
 
 describe('mobile-audit fixture / main entry CSS parity', () => {
   it('loads the same stylesheets as main.tsx, in the same order', () => {
@@ -27,7 +27,8 @@ describe('mobile-audit fixture / main entry CSS parity', () => {
 
     /* Guards the guard: a regex that silently matched nothing would make this
        test pass forever while checking two empty lists against each other. */
-    expect(main.length).toBeGreaterThan(5);
+    expect(main).toEqual(['./styles/sheets']);
+    expect(cssImportsOf('./styles/sheets.ts').length).toBeGreaterThan(200);
     expect(audit).toEqual(main);
   });
 });

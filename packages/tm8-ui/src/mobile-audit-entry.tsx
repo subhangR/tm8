@@ -28,22 +28,10 @@
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import './styles/tokens.css';
-import './styles/canvas-extra.css';
-import './styles/app.css';
-import './kit/kit.css';
-import './shell/shell.css';
-import './panels/panels.css';
-import './terminal/terminal.css';
-import './shell/palette.css';
-import './graph/graph.css';
-import './servers/server.css';
-import './transfer/transfer.css';
-import './join/join.css';
-import './styles/native.css';
-import './styles/factory.css';
+import './styles/sheets';
 import { REAL_SEAM_STORAGE_KEY } from './views/realSeamFlag';
 import { installActiveStyle } from './theme/style-store';
+import { loadFixtureSeam } from './data';
 import { GateApp } from './views/GateApp';
 
 /**
@@ -89,4 +77,4 @@ try {
  */
 installActiveStyle();
 
-createRoot(document.getElementById('root')!).render(<GateApp />);
+void loadFixtureSeam().then(() => createRoot(document.getElementById('root')!).render(<GateApp />));

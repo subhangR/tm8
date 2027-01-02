@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { EntityKindCreateInputSchema } from '@tm8/contract';
 import { draftToCreateInput } from '../settings-governance/governance-model';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { settingsPortFromSeam } from './port';
 import { MenuEditor } from './MenuEditor';
 import { governancePortFromSeam } from '../settings-governance/port';

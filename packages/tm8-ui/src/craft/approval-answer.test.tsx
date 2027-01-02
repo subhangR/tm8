@@ -7,7 +7,7 @@ import type { CraftPageRole, DurableWorkspaceEvent, EntityId, SpaceId } from '@t
 import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
 import { FIXTURE_SPACE_ID } from '../fixtures';
-import { createFixtureSeam } from '../data';
+import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import type { Seam as AnySeam } from '../data/seam';
 import { olderPages } from '../views/PageAge';
 import { CraftScreen, type CraftTarget } from './CraftScreen';

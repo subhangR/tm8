@@ -149,6 +149,16 @@ describe('entity get is bounded by default', () => {
     expect(b.next).toEqual({ relationships: `tm8 entity context ${ID}`, full: `tm8 entity get ${ID} --full` });
   });
 
+  it('counts what a group counts, and not the few that it carries', () => {
+    const full = detail();
+    const message = { source: { kind: 'message' } };
+    (full.connections as { incoming: unknown }).incoming = [
+      { type: 'anchored_to', edges: [message, message], nextCursor: 'c', summary: { count: 1027, operation: 'entities.connections' } },
+      { type: 'authored_from', edges: [message, { source: { kind: 'doc' } }], summary: { count: 40, operation: 'entities.connections' } },
+    ];
+    expect((boundEntityDetail(full).edgeCounts as { incoming: unknown }).incoming).toEqual({ anchored_to: 1027, authored_from: 41 });
+  });
+
   it('a DTO without hierarchy or connections passes through untouched', () => {
     expect(isEntityDetail({ id: ID, kind: 'task', title: 'T' })).toBe(false);
   });
