@@ -116,13 +116,13 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
   const [beside, setBeside] = useState<{ of: EntityId; id: EntityId } | null>(null);
   const kids = shown ? tree.kids.get(shown.id)?.length ?? 0 : 0;
   const [adding, setAdding] = useState<{ of: EntityId; n: number } | null>(null);
-  /* One that was just made there: its start is set up over the task it belongs to, which stays. */
-  const [starting, setStarting] = useState<{ id: EntityId; under: EntityId } | null>(null);
+  /* Its start is set up over the task that is open, which stays. */
+  const [starting, setStarting] = useState<{ id: EntityId; under: EntityId | null } | null>(null);
   const asideFits = !oneSurface && room >= MIDDLE + 320;
   const asideOpen = asideFits && memory.isOpen('aside') !== false;
   const inAside = asideOpen && beside && beside.of === shown?.id ? tasks.get(beside.id) ?? null : null;
   const addTo = (of: EntityId) => { memory.set('aside', true); setBeside(null); setAdding((was) => ({ of, n: (was?.n ?? 0) + 1 })); };
-  const setUp = useCallback((one: EntityId, under: EntityId) => { void load(); setStarting({ id: one, under }); }, [load]);
+  const setUp = useCallback((one: EntityId, under: EntityId | null) => { void load(); setStarting({ id: one, under }); }, [load]);
   /* The list came without what is in them. */
   const { more } = here;
   const midId = shown?.id, besideId = inAside?.id;
@@ -241,7 +241,7 @@ export function SymphonyScreen({ page, id, host, reads, doors, onGo, onEnter, on
           onLaunched={() => { changed(); onGo('tasks', shown.id, { replace: true }); }} onDismiss={() => onGo('tasks', shown.id, { replace: true })} />
       ) : null}
       {starting && page !== 'launch' ? (
-        <LaunchDialog key={starting.id} data={data} lastProject={lastProject} taskId={starting.id} reportsTo={leads(tasks.get(starting.under)?.session)}
+        <LaunchDialog key={starting.id} data={data} lastProject={lastProject} taskId={starting.id} reportsTo={leads(starting.under ? tasks.get(starting.under)?.session : null)}
           onLaunched={() => { setStarting(null); changed(); }} onDismiss={() => setStarting(null)} />
       ) : null}
       <Told {...clear} />

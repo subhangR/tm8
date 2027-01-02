@@ -181,6 +181,36 @@ describe('TM8 Symphony', () => {
     expect(css).toContain(':is(.dk-hosted, .dk-sheet__page, .dk-talk__chat) > .page-age { flex: none; }');
   });
 
+  it('a task that nobody works on has Run, on its page and on its row: the launch opens over it', async () => {
+    const { target } = mount('/symphony');
+    await rows();
+    const idle = screen.getAllByTestId('symphony-row-run')[0]!.closest('[data-testid="symphony-row"]') as HTMLElement;
+    const id = idle.dataset['task']!;
+    press(idle);
+    const view = await screen.findByTestId('symphony-task');
+    fireEvent.click(within(view).getByTestId('symphony-run'));
+    expect(await screen.findByTestId('launch-card', {}, { timeout: 5_000 })).toBeTruthy();
+    expect(target.getHash()).toBe(`${AT}/symphony/tasks/${id}`);
+    cleanup(); resetNav(); resetPhoneHistory();
+    const again = mount('/symphony');
+    await rows();
+    fireEvent.click(within(rowOf(id)).getByTestId('symphony-row-run'));
+    expect(await screen.findByTestId('launch-card', {}, { timeout: 5_000 })).toBeTruthy();
+    expect(again.target.getHash()).toBe(`${AT}/symphony/launch/${id}`);
+  });
+
+  it('a task with a running session has no Run', async () => {
+    mount('/symphony');
+    const id = (await rows()).map((row) => row.dataset['task']!)[0]!;
+    cleanup(); resetNav(); resetPhoneHistory();
+    mount('/symphony', { work: session(1, { id: sessionLive.id as never, title: 'Draw the map', task: { id, title: 'Above', status: 'working' } }) });
+    await rows();
+    await waitFor(() => expect(rowOf(id).querySelector('.dk-robot')).not.toBeNull());
+    expect(within(rowOf(id)).queryByTestId('symphony-row-run')).toBeNull();
+    press(rowOf(id));
+    expect(within(await screen.findByTestId('symphony-task')).queryByTestId('symphony-run')).toBeNull();
+  });
+
   it('has tabs: a task pressed with ⌘ opens beside the one that is there, and closing it leads back', async () => {
     const { target } = mount('/symphony');
     const [one, two] = (await rows()).filter((row, n, all) => all.findIndex((r) => r.dataset['task'] === row.dataset['task']) === n);

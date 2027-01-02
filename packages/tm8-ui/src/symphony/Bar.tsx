@@ -234,6 +234,7 @@ function Row({ task, stands, aside = false, ...props }: RowsProps & { task: Symp
           <span className="dk-row__title">{task.title}</span><span className="dk-sr">{task.word}</span>{kids > 0 ? <span className="dk-count" data-waits={stands === 'needs' && task.group !== 'needs' ? '' : undefined}>{kids}</span> : null}{live ? <RobotOf session={live} size={20} /> : null}
         </button>
         {choosing ? null : <>
+          {!live && !finished && !aside ? <IconButton art="run" label={`Run ${task.title}`} off={wait} onPress={() => onGo(spaceId, 'launch', task.id)} tag="symphony-row-run" /> : null}
           {aside ? <IconButton art="undo" label={`Bring ${task.title} back to the list`} onPress={() => void clear.back(one)} tag="symphony-row-back" /> : !finished ? <IconButton art="time" label={`Put ${task.title} off for later`} off={wait} onPress={() => clear.later([one])} tag="symphony-row-later" /> : null}
           <IconButton art="archive" label={`Archive ${task.title}`} off={wait} onPress={() => void clear.archive([one], how)} tag="symphony-row-archive" />
         </>}

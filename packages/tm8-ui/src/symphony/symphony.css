@@ -473,7 +473,9 @@
 .dk-kid .dk-word { grid-column: 3; }
 .dk-kid__now { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pn-fs-label); }
 .dk-aside__list .dk-outputs[data-small] { padding: 2px 0 10px 32px; }
-.dk .dk-subs { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; }
+.dk .dk-subs, .dk .dk-run { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; }
+.dk .dk-run { padding-inline-end: 12px; }
+@container dk (max-width: 760px) { .dk-run > span { display: none; } .dk .dk-run { padding-inline: 10px; } }
 .dk .dk-subs[aria-pressed='true'] { background: color-mix(in srgb, var(--pn-ink) 9%, transparent); }
 /* Beside that panel the row of the task has less room. Its title stays, and what the panel or the page says too goes first. */
 .dk-split > .dk-task { container: task / inline-size; }

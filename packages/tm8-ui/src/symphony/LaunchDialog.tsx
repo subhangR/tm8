@@ -1,5 +1,5 @@
 /**
- * THE LAUNCH OF A TASK THAT WAS JUST NAMED IN THE BAR: the same dialog that Run opens on a task anywhere in the app, with
+ * THE LAUNCH OF A TASK, just named or waiting for somebody: the same dialog that Run opens on a task anywhere in the app, with
  * the teammate, the model, the project, what the agent gets to read, and a field for more words. A sub-task's session
  * reports to the one that works on the task above.
  */
