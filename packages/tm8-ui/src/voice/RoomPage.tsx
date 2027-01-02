@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { Mic } from '../dictation';
+import { clockTime } from '../kit/time';
 import { Behind } from './Behind';
 import { Face, VoiceIcon } from './parts';
 import { tellRoom, useRoomTalk } from './room-talk';
@@ -32,8 +33,6 @@ export function RoomPage({ seam, spaceId, id, name }: { seam: Seam; spaceId: Spa
   );
 }
 
-const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
 function Talk({ spaceId }: { spaceId: SpaceId }) {
   const { now, problem } = useRoomTalk();
   const [words, setWords] = useState('');
@@ -56,7 +55,7 @@ function Talk({ spaceId }: { spaceId: SpaceId }) {
     <section className="vc-talk" aria-label="The talk">
       {all.length === 0 ? <p className="vc-quiet">{now.on ? 'What is said stands here in a moment.' : 'Nothing is written down. Let tm8 listen, and the talk stands here for those in the room, until it is empty.'}</p> : null}
       <ol className="vc-lines" data-testid="voice-lines">
-        {all.map((line) => <li key={line.key} data-bot={line.bot || undefined}><span className="vc-lines__who">{line.name} <small>{time(line.at)}</small></span><p>{line.text}</p></li>)}
+        {all.map((line) => <li key={line.key} data-bot={line.bot || undefined}><span className="vc-lines__who">{line.name} <small>{clockTime(line.at)}</small></span><p>{line.text}</p></li>)}
         <li ref={end} className="vc-lines__end" aria-hidden="true" />
       </ol>
       {now.waits ? <p className="vc-quiet" role="status">tm8 is on it.</p> : null}
