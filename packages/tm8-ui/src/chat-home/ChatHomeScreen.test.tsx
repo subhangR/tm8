@@ -82,6 +82,7 @@ describe('Chat Home', () => {
     fireEvent.click(view.getByLabelText('Chat model'));
     fireEvent.click(view.getByTestId('tch-model-gpt-5.6-sol'));
     fireEvent.click(view.getByRole('button', { name: 'Add to this turn' }));
+    fireEvent.click(view.getByTestId('tch-add-connectors'));
     // This fixture has no MCP port: Codex must reach the same selection
     // component and its real availability state, rather than a harness ban.
     expect(await view.findByTestId('tch-connectors-unavailable')).toBeTruthy();

@@ -35,7 +35,7 @@ import { gatePosture, writeNodePolicy } from './projects/node-policy.js';
 
 import { createDb } from './db/index.js';
 import type { Db, DbClaims } from './db/types.js';
-import { bootDesktopSidecar, desktopNodeId, desktopServerConfig, isDesktopProfile, report } from './desktop.js';
+import { bootDesktopSidecar, desktopNodeId, desktopServerConfig, isDesktopProfile, report, returnOAuthToShell } from './desktop.js';
 import { SidecarError } from './sidecar/errors.js';
 import type { SidecarManager } from './sidecar/manager.js';
 import {
@@ -1266,6 +1266,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     ...(simpleBrowser ? {simpleBrowserRoute:simpleBrowser.route} : {}),
     ...(savedLogins ? { savedLoginsRoute: createSavedLoginsRoute({ store: savedLogins, agentsCanUse: simpleBrowser !== undefined }) } : {}),
     ...(mcpEndpointRoute ? { mcpEndpointRoute } : {}),
+    ...(isDesktopProfile() ? { oauthReturnToShell: returnOAuthToShell } : {}),
     ...(remoteSpaceLinkRoute ? { remoteSpaceLinkRoute } : {}),
     ...(remoteServerProxy ? { remoteServerProxy } : {}),
     ...(vaultRelay ? { vaultRelay } : {}),

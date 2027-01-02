@@ -17,7 +17,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MCP_CATALOG, type McpCatalogEntry } from '@tm8/contract';
 import { McpProvider } from './context';
 import { ConnectorsTable } from './ConnectorsTable';
-import { connectorGlyph, GENERIC_GLYPH } from './connector-logos';
+import { connectorGlyph, GENERIC_GLYPH, serverLogo } from './connector-logos';
 import { accessLabel, limitedAccessCount, rowStatusOf, statusLabel, typeLabel, STATUS_ROWS } from './connector-rows';
 import type { McpCatalog, McpPort, McpServer } from './port';
 
@@ -70,6 +70,11 @@ describe('S14(c)/S2 — a logo slug is a bundled mark, never an address', () => 
     for (const inherited of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
       expect(connectorGlyph(inherited), inherited).toBe(GENERIC_GLYPH);
     }
+  });
+
+  it('knows a provider added by hand by its exact address, and no other', () => {
+    expect(serverLogo({ url: 'https://mcp.figma.com/mcp' })).toBe('figma');
+    expect(serverLogo({ url: 'https://mcp.figma.com.evil.example/mcp' })).toBeUndefined();
   });
 
   it('draws a mark of its own for every catalog entry', () => {

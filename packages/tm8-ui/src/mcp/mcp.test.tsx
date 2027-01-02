@@ -45,8 +45,9 @@ describe('native MCP picker', () => {
   });
   it('shows unconnected servers unavailable with a connection route', async () => {
     const data = catalog(); data.servers[0]!.accounts[0]!.canUse = false; render(<Picker port={fixture(data)} />);
-    expect((await screen.findByRole('switch', { name: /Calendar/ }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByRole('link', { name: 'Connect Calendar' }).getAttribute('href')).toContain('/settings/connectors');
+    expect((await screen.findByRole('link', { name: 'Connect Calendar' })).getAttribute('href')).toContain('/settings/connectors');
+    // One thing to press: no switch beside Connect that cannot move.
+    expect(screen.queryByRole('switch', { name: /Calendar/ })).toBeNull();
   });
   it('hides controls without attachment permission', async () => {
     const data = catalog(); data.canAttach = false; const port = fixture(data); render(<Picker port={port} />);
@@ -75,7 +76,7 @@ describe('native MCP picker', () => {
     await screen.findByRole('switch', { name: /Calendar/ });
     await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true, null));
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId('mcp-picker-toggles-using').textContent).toBe('Using: Space defaults');
+    expect(screen.getByTestId('mcp-picker-toggles-using').textContent).toBe('The usual ones for this space.');
     expect(screen.queryByRole('alert')).toBeNull();
     // Shown as on and awaiting an account, not hidden and not warned about.
     expect((screen.getByRole('switch', { name: /Calendar/ }) as HTMLInputElement).checked).toBe(true);
