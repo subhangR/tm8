@@ -4,7 +4,7 @@
  */
 import { takeSound, type Microphone } from '../dictation/microphone';
 import { wordsToText } from '../dictation/listen';
-import { corrector, hints, keptWords, readWords } from '../dictation/own-words';
+import { corrector, hints, keptWords, readWords, type OwnWord } from '../dictation/own-words';
 import { megabytes, missing, type Language } from '../dictation/packs';
 import type { FromSpeech, ToSpeech, Word } from '../dictation/speech/messages';
 
@@ -19,6 +19,11 @@ export type EarsPhase =
 /** After this long without a new word the sentence is over, also without a full stop. */
 const QUIET_MS = 1_200;
 const LONG = 400;
+/**
+ * The name that people say to be answered, as the models wrote it when it was spoken in English, Hindi and Telugu (tried
+ * with recorded voices on 2 January 2027). The server looks for "tm8" alone.
+ */
+export const CALLED: OwnWord = { word: 'tm8', heardAs: ['TM', 'TM 8', 'T M 8', 'TM eight', 'TM ate', 'TMAT', 'TMET', 'TM AT', 'TMA', 'HM8', 'HM 8', 'TM मैच', 'टीएम', 'टीएम एट', 'टीएम मैथ', 'टीएमएथ', 'टीएमएट', 'टीएम 8', 'टीएम8', 'टी एम एट', 'టీఎం', 'టీఎం ఎయిట్', 'టీఎం 8', 'టీఎం8', 'టిఎం ఎయిట్', 'టిఎం8', 'టీ ఎం ఎయిట్', 'TM ఎయిట్'] };
 
 /** The whole sentences at the start of what is sure, and how many words they take. */
 export function sentences(words: readonly Word[]): number {
@@ -77,7 +82,7 @@ export function createEars(d: { onSentence(text: string, level: number): void; o
   async function begin(track: MediaStreamTrack, language: Language): Promise<void> {
     const mine = ++turn;
     const words = readWords(keptWords());
-    right = corrector(words);
+    right = corrector([...words, CALLED]);
     const at = ++run;
     sure = []; open = [];
     tell({ type: 'start', run: at, language, hints: [hints(words), ...expected].filter(Boolean).join(', ') });
