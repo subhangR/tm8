@@ -6,6 +6,7 @@ import type { HandlerRegistry } from '../registry.js';
 import type { LiveKitConfig } from '../../http/config.js';
 import type { FacadeDeps } from '../deps.js';
 import { VoiceService } from '../services/voice.js';
+import { requireHumanSession } from './w2/credentials.js';
 
 export function registerVoiceHandlers(
   registry: HandlerRegistry,
@@ -18,5 +19,10 @@ export function registerVoiceHandlers(
   // say the node cannot do voice at all; the service's own refusal says the
   // node can, but has not been given a server to point at. The second is
   // actionable and the first is not.
-  registry.register('voice.token.create', service.createToken);
+  //
+  // People only. The pass names the MEMBER it is for, and an agent acts for one:
+  // with a pass it would stand in the room, and be heard, as that person.
+  registry.registerAll({
+    'voice.token.create': requireHumanSession(service.createToken, 'a voice room is for people: an agent cannot come in with the name of the person it works for'),
+  });
 }

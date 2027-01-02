@@ -155,8 +155,9 @@ location ^~ /voice-server/rtc {
 NGINX
   if ! grep -qF 'snippets/tm8-voice' "$SITE"; then
     keep "$SITE"; local was; was=$(ls -t $BACKUPS/$(basename "$SITE").* | head -1)
-    [ "$(grep -c '^  client_max_body_size 8m;$' "$SITE")" = 1 ] || stop "$SITE is not as in the repository. Put this line into its server block for 443 by hand, and run install again: $INCLUDE"
-    sed -i "s|^  client_max_body_size 8m;\$|&\n$INCLUDE|" "$SITE"
+    # The size itself differs: 8m in the repository, 64m on the box.
+    [ "$(grep -cE '^  client_max_body_size [0-9]+m;$' "$SITE")" = 1 ] || stop "$SITE is not as in the repository. Put this line into its server block for 443 by hand, and run install again: $INCLUDE"
+    sed -i -E "s|^  client_max_body_size [0-9]+m;\$|&\n$INCLUDE|" "$SITE"
     reload_nginx "cp -a '$was' '$SITE'; rm -f $SNIPPET"
   else
     reload_nginx "rm -f $SNIPPET"
