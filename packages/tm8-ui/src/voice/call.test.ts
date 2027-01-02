@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntityId, SpaceId, VoiceTokenGrant } from '@tm8/contract';
 import { AGAIN_MS, createCall, isMute, type RoomRef } from './call';
 import type { Engine, Heard } from './engine';
+import { standing, unheard } from './words';
 
 const room = (id: string): RoomRef => ({ id: id as EntityId, title: id, spaceId: 's' as SpaceId });
 const grant = { voiceChannelId: 'a', url: 'ws://x', token: 't', roomName: 'a', identity: 'me', expiresAt: '' } as VoiceTokenGrant;
@@ -12,7 +13,7 @@ function setUp() {
   const lines: { heard: Heard; mic: ReturnType<typeof vi.fn>; leave: ReturnType<typeof vi.fn>; deaf: ReturnType<typeof vi.fn>; hush: ReturnType<typeof vi.fn> }[] = [];
   let answer: 'on' | 'denied' | 'none' = 'on';
   const connect = vi.fn(async (_: VoiceTokenGrant, heard: Heard) => {
-    const line = { heard, mic: vi.fn(async (open: boolean) => (open ? answer : 'on')), leave: vi.fn(), deaf: vi.fn(), hush: vi.fn(), hear: vi.fn(), sound: () => null };
+    const line = { heard, mic: vi.fn(async (open: boolean) => (open ? answer : 'on')), leave: vi.fn(), deaf: vi.fn(), hush: vi.fn(), hear: vi.fn(), sound: () => null, mics: async () => ({ all: [], now: null }), take: vi.fn(async () => 'on' as const) };
     lines.push(line);
     return line;
   });
@@ -88,6 +89,42 @@ describe('the call of this page', () => {
     call.askMic();
     await settle();
     expect(now().mic).toBe('on');
+  });
+
+  it('opens the microphone of the next room although the question of the last one was never answered', async () => {
+    const { call, connect, now } = setUp();
+    const usual = connect.getMockImplementation()!;
+    connect.mockImplementationOnce(async (grant, heard) => Object.assign(await usual(grant, heard), { mic: vi.fn(() => new Promise<'on'>(() => undefined)) }));
+    call.join(room('a'), pass);
+    await settle();
+    expect(now().mic).toBe('asking');
+    call.leave();
+    call.join(room('a'), pass);
+    await settle();
+    expect((await connect.mock.results[1]!.value).mic).toHaveBeenCalledWith(true);
+    expect(now().mic).toBe('on');
+  });
+
+  it('says when no sound comes from an open microphone, and lets another one be taken', async () => {
+    const { call, lines, now, says } = setUp();
+    call.join(room('a'), pass);
+    await settle();
+    expect(unheard(now())).toBeNull();
+    lines[0]!.heard.silent(true);
+    expect(unheard(now())).toBe('Nobody hears you');
+    expect(standing(now())).toMatch(/No sound comes from your microphone/);
+    lines[0]!.heard.silent(false);
+    expect(standing(now())).toBeNull();
+    says('none');
+    call.askMic();
+    await settle();
+    expect(unheard(now())).toBe('Nobody hears you');
+    says('on');
+    await call.takeMic('other');
+    await settle();
+    expect(now().mic).toBe('on');
+    call.mute(true);
+    expect(unheard(now())).toBeNull();
   });
 
   it('closes the microphone while dictation has it, and opens it after', async () => {

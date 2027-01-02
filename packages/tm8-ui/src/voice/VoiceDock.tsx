@@ -9,6 +9,7 @@ import type { RoomRef } from './call';
 import { Face } from './parts';
 import { useCall } from './voice';
 import { MicPress, VoiceCard } from './VoiceCard';
+import { unheard } from './words';
 import './voice.css';
 
 const places = createStore<{ n: number }>(() => ({ n: 0 }));
@@ -43,10 +44,12 @@ export function VoiceDock({ onOpen }: { onOpen(room: RoomRef): void }) {
   if (placed || (!room && !now.problem)) return null;
   if (!room) return <div className="vc vc-dock" data-open=""><VoiceCard /></div>;
   const all = [...others];
+  const warns = unheard(now);
   const shown = new Set([...all].sort(([a], [b]) => Number(talking.has(b)) - Number(talking.has(a))).slice(0, FACES).map(([id]) => id));
   return (
     <div ref={box} className="vc vc-dock" data-open={open ? '' : undefined} data-testid="voice-dock">
       {open ? <VoiceCard onOpen={() => { setOpen(false); onOpen(room); }} /> : null}
+      {warns && !open ? <button type="button" className="vc-unheard" role="status" onClick={() => setOpen(true)} data-testid="voice-unheard">{warns}</button> : null}
       <div className="vc-pill" role="group" aria-label={`Voice room ${room.title}`}>
         <MicPress />
         <button type="button" className="vc-there" aria-expanded={open} aria-label={`${room.title}: ${all.length === 0 ? 'nobody else yet' : all.map(([, one]) => one.name).join(', ')}`} onClick={() => setOpen(!open)} data-testid="voice-there">

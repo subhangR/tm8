@@ -2,19 +2,38 @@
  * THE SOUND, over LiveKit: its library does the network, the echo and the way back after a break. The only file of the
  * app that knows it, and loaded by the first press on a room. Set as in the Party of lvlup, where these were tried.
  */
-import { AudioPresets, DisconnectReason, MediaDeviceFailure, Room, RoomEvent, Track, type Participant, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
+import { AudioPresets, DisconnectReason, MediaDeviceFailure, Room, RoomEvent, Track, TrackEvent, type Participant, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
 import type { Engine, Other } from './engine';
+import { watchMic } from './mic-watch';
+
+const MIC = 'tm8.voice.mic';
+const keptMic = (): string | null => { try { return localStorage.getItem(MIC); } catch { return null; } };
+const why = (error: unknown) => (MediaDeviceFailure.getFailure(error) === MediaDeviceFailure.PermissionDenied ? 'denied' : 'none');
 
 const micOf = (one: Participant) => one.getTrackPublication(Track.Source.Microphone);
 
 export const livekit: Engine = {
   async connect(pass, heard) {
+    const kept = keptMic();
     const room = new Room({
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      /* A chosen one that is not there any more is passed over. */
+      audioCaptureDefaults: { ...(kept ? { deviceId: kept } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       /* For speech, and nearly nothing while nobody speaks. On mute the microphone itself is let go, so its light goes out. */
       publishDefaults: { audioPreset: AudioPresets.speech, dtx: true, red: true, stopMicTrackOnMute: true },
     });
     const hushed = new Set<string>();
+    let unwatch: (() => void) | undefined;
+    const watch = () => {
+      unwatch?.();
+      unwatch = undefined;
+      heard.silent(false);
+      const track = micOf(room.localParticipant);
+      const sound = track && !track.isMuted && !left ? track.track?.mediaStreamTrack : undefined;
+      if (!sound) return;
+      unwatch = watchMic(sound, heard.silent);
+      /* Another device was taken, or the library put one in the place of one that went. */
+      track!.track!.off(TrackEvent.Restarted, watch).on(TrackEvent.Restarted, watch);
+    };
     let deaf = false;
     let left = false;
     let entered = false;
@@ -40,6 +59,7 @@ export const livekit: Engine = {
       .on(RoomEvent.Reconnected, () => { clearTimeout(soon); others(); heard.back(); })
       .on(RoomEvent.Disconnected, (why) => {
         clearTimeout(soon);
+        unwatch?.();
         /* While they are not in yet, `connect` says how it went. */
         if (left || !entered) return;
         heard.ended(why === DisconnectReason.DUPLICATE_IDENTITY ? 'elsewhere' : why === DisconnectReason.PARTICIPANT_REMOVED || why === DisconnectReason.ROOM_DELETED ? 'out' : 'lost');
@@ -59,18 +79,36 @@ export const livekit: Engine = {
       async mic(open) {
         try {
           await room.localParticipant.setMicrophoneEnabled(open);
+          watch();
           /* An iPhone holds sound back until the page may listen. Now it may. */
           if (open && !room.canPlaybackAudio) void room.startAudio().catch(() => undefined);
           return 'on';
         } catch (error) {
-          return MediaDeviceFailure.getFailure(error) === MediaDeviceFailure.PermissionDenied ? 'denied' : 'none';
+          return why(error);
         }
+      },
+      async mics() {
+        const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+        const now = micOf(room.localParticipant)?.track?.mediaStreamTrack.getSettings().deviceId ?? null;
+        return { all: all.filter((one) => one.kind === 'audioinput' && one.deviceId && one.label).map((one) => ({ id: one.deviceId, name: one.label })), now };
+      },
+      async take(id) {
+        try {
+          /* The browser may give another one than was asked for. It is open, so it is not called missing. */
+          await room.switchActiveDevice('audioinput', id);
+          try { localStorage.setItem(MIC, id); } catch { /* It stands until they leave. */ }
+          return 'on';
+        } catch (error) {
+          /* The old one was let go already. To close it is what makes the next press open one again. */
+          await room.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+          return why(error);
+        } finally { watch(); }
       },
       hush(id, off) { if (off) hushed.add(id); else hushed.delete(id); tuneAll(); },
       deaf(off) { deaf = off; tuneAll(); },
       sound: () => { const track = micOf(room.localParticipant); return track && !track.isMuted ? track.track?.mediaStreamTrack ?? null : null; },
       hear() { void room.startAudio().catch(() => undefined); },
-      leave() { left = true; clearTimeout(soon); void room.disconnect(); },
+      leave() { left = true; clearTimeout(soon); unwatch?.(); void room.disconnect(); },
     };
   },
 };
